@@ -1272,13 +1272,14 @@ Shape rules, all enforced by that walker:
 | `switch` | `cases` an array of `[predicate, value]` **pairs**; `default` recursed if the key is present |
 | `const` | anything |
 
-**`null` is the builder's unfinished condition** (`{"type": "==", "left": null, "right": null}`):
-accepted, and compiled as is, so an empty side compares as nothing and the condition never
-depends on the user. In conditional text that case always shows and nothing after it does.
-A state condition (custom or `disabled`) with an empty side in any row, the default row with
-`"variableId": ""` too, is dropped whole: that state never becomes active.
-`verify-config.py` warns on it; finish it or delete it, and ask the user when it came with the
-flow.
+**`null` marks an unfinished condition in a draft** (`{"type": "==", "left": null, "right": null}`).
+Supply a value for a [reserved device locale condition](#device-region-and-language-systemregion-systemlanguage)
+before validation or publication. For an unfinished comparison that passes validation, an empty
+side compares as nothing and the result is independent of the user. In conditional text that case
+always shows and takes priority over later cases. A custom or `disabled` state that publishes with
+an empty side in any row, including a default row with `"variableId": ""`, stays inactive.
+`verify-config.py` warns on these rows. Finish or delete the row, and ask the user when it came
+with the flow.
 
 The three "if present" rows are load-bearing in the other direction: an **absent** `predicates`,
 `operands` or `cases` is accepted, so a checker stricter than this refuses documents the service
@@ -1504,8 +1505,9 @@ trap 17 holds for its overrides. Rules the builder keeps, so keep them too:
 - **A video restarts and a carousel goes back to its first page** when the element switches into
   or out of a custom state, as for `selected` and `disabled`. Do not put a custom state on a video
   or a carousel that must keep playing or keep its page.
-- **A condition with an empty side in any row is never active** ([trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use)).
-  A row with a value or `empty` but no variable stops the publish.
+- **A state that publishes with an empty side in any condition row stays inactive.**
+  A row with a value or `empty` but no variable stops publication.
+  See [trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
 
 ### 18. `props.verticalAlign` on text is emitted by the builder and ignored by the SDK
 
@@ -2017,9 +2019,9 @@ No input has a `required` prop or an error-message prop. Two mechanisms gate a b
 also read another element's state: `{"type": "elementState", "elementId": "<id>"}` compared with
 `==`/`!=` to a `const` state id (`"default"` is its Default state). The publish refuses, with the
 error `unknown_element_state_ref`, a reference to an element that is not on that screen or in its
-components, to a state the element does not declare, or with no comparison to a state id. A
-`disabled` condition with an empty side in any row is never active, so the button stays tappable:
-[trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
+components, to a state the element does not declare, or with no comparison to a state id.
+If a `disabled` condition publishes with an empty side in any row, the button stays tappable.
+See [trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
 
 Conditional visibility, verified from a Flow Builder export of a working screen:
 
