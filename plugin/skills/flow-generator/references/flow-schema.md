@@ -2227,27 +2227,29 @@ Two more reserved ids read the device locale, so one flow can change content or 
 user's region or language. In the builder, **Device region** and **Device language** appear next
 to **Platform** in the **System** tab of every condition editor that offers **Platform**. This
 includes element visibility, **Conditional Action**, conditional text, and element state
-conditions for **Disabled** and custom states. A rich-text variable insert only displays a
-value and has no condition editor.
+conditions for **Disabled** and custom states.
 
-- **Source.** The iOS and Android SDKs (4.0.0+) use the first reported locale. On iOS, the
-  region comes from the first preferred-language entry. With Region set to Georgia, Russian
-  first gives `ru-GE` (GE), and English (US) first gives `en-US` (US). On Android, the region
-  comes from the country of the first locale. The IP country, store country, and flow
-  localization have no effect on these values. Neither operand requires a `variables[]` entry
-  or app code.
-- **Values.** A region is two upper-case letters (ISO 3166-1 alpha-2: `"US"`, `"DE"`). A language
-  is the primary code in lower case, two or three letters (`"en"`, `"fil"`): a device on `es-MX`
-  reports `"es"`. Write the current code, never the legacy `iw`, `in` or `ji`: use `he`, `id`,
-  `yi`.
-- **Operators.** `==` / `!=` with one string, `in` / `notIn` with a non-empty list of strings, the
-  id on the left. Nothing else: no other operator, no unset value, no number.
-- **No value.** A device can report no region (a language-only setting such as `en`) or no locale.
-  Then `==` and `in` are false and `!=` and `notIn` are true, so put the fallback on the negated or
-  default branch.
-- **Conditions only.** A `setVariable` that writes either id is `write_to_reserved_locale`; a bad
-  comparison is `invalid_locale_condition`. No flag suppresses them. A `variables[]` entry with the
-  same id shadows it and is an ordinary custom variable — never declare one.
+- **Source.** Flows use only the first locale reported by the iOS or Android SDK (4.0.0+).
+  On iOS, this is the first preferred-language tag. For example, with Region set to Georgia,
+  the first tag can be `ru-GE` for Russian (region `GE`) or `en-US` for English (US) (region
+  `US`). On Android, an app-specific language setting can affect the first locale. The IP
+  country, store country, and flow localization have no effect on these values. Use the
+  reserved ids directly in conditions.
+- **Values.** The region is the two-letter subtag in the tag's region position, in upper case
+  (`"US"`, `"DE"`). The language is the two- or three-letter primary subtag in lower case
+  (`"en"`, `"fil"`). For example, `es-MX` gives `"es"`. The runtime maps `iw` to `he`, `in`
+  to `id`, and `ji` to `yi`. Use the canonical language codes in conditions.
+- **Operators.** Put the id on the left. Use a single string constant with `==` or `!=`, and
+  a non-empty list of string constants with `in` or `notIn`. Supply a value before validation
+  or publication.
+- **Missing values.** An absent or malformed first entry leaves both values unset. The Flow
+  ignores later entries. Tags such as `en` and `es-419` supply only a language. For each
+  missing operand, `==` and `in` are false and `!=` and `notIn` are true. Put the fallback
+  on the negated or default branch.
+- **Conditions only.** The verifier rejects a reserved id in a rich-text variable insert
+  as `unsupported_system_variable_use`, a write as `write_to_reserved_locale`, and a bad
+  comparison as `invalid_locale_condition`. No flag suppresses locale errors. An existing
+  `variables[]` declaration with the same id takes precedence and uses custom-variable rules.
 
 Units by region, as conditional visibility on two texts (`flowkit.region_is`):
 
