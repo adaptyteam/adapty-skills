@@ -2224,13 +2224,18 @@ platforms instead of one flow each:
 ## Device region and language: `system.region`, `system.language`
 
 Two more reserved ids read the device locale, so one flow can change content or route by the
-user's region or language. In the builder they are **Device region** and **Device language** in
-the **System** tab of a visibility condition or a conditional action.
+user's region or language. In the builder, **Device region** and **Device language** appear next
+to **Platform** in the **System** tab of every condition editor that offers **Platform**. This
+includes element visibility, **Conditional Action**, conditional text, and element state
+conditions for **Disabled** and custom states. A rich-text variable insert only displays a
+value and has no condition editor.
 
-- **The source is the device setting:** the first locale the SDK reports (iOS and Android SDK
-  4.0.0+; iOS gives its first preferred language, Android its selected locale). It is not the IP
-  country, not the store country and not the flow's localization. Nothing in the document produces
-  it, so it needs no `variables[]` entry and no app code.
+- **Source.** The iOS and Android SDKs (4.0.0+) use the first reported locale. On iOS, the
+  region comes from the first preferred-language entry. With Region set to Georgia, Russian
+  first gives `ru-GE` (GE), and English (US) first gives `en-US` (US). On Android, the region
+  comes from the country of the first locale. The IP country, store country, and flow
+  localization have no effect on these values. Neither operand requires a `variables[]` entry
+  or app code.
 - **Values.** A region is two upper-case letters (ISO 3166-1 alpha-2: `"US"`, `"DE"`). A language
   is the primary code in lower case, two or three letters (`"en"`, `"fil"`): a device on `es-MX`
   reports `"es"`. Write the current code, never the legacy `iw`, `in` or `ji`: use `he`, `id`,
