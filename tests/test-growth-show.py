@@ -125,6 +125,8 @@ ROWS = [
      ['3/2', '^']),
     ('cell is value_to of value_from, api before', conv_cmd('trial-paid', '2026-11-01', '2026-11-30'),
      tot([point('2026-11-01', 66.67, 2, 3, 1)]), ['66.67% 2/3^', '^ = an older answer'], []),
+    ('a rate above 100% of the api before is marked', conv_cmd('trial-paid', '2026-11-01', '2026-11-30'),
+     tot([point('2026-11-01', 150, 3, 2, 1)]), ['150% 3/2^', '! total', 'likely Adapty bug'], []),
     ('unfinished last month is no fall, fixed api', TRIAL_PAID,
      tot([point(m, 40, 40, 100, 0, 40) for m in TP_MONTHS] + [point('2026-11-01', 10, 30, 10, 90, 1)]),
      ['10% 1/10', 'onset: peak', 'not finished yet: total 2026-11', 'the rate to grade: total 40.00% 240/600'],
