@@ -705,8 +705,9 @@ Recorded so nobody re-litigates these from the guideline text alone.
 ## Onboarding
 
 Eight checks for the screens around the paywall. A button with a Request permission
-action (`requestPermission`, push notifications) is a permission prompt for certain. Any
-other permission, the rating sheet or a sign-in is a `custom` action whose ID the app's
+action (`requestPermission`: push, location, camera, tracking and more) is a permission prompt
+for certain. The rating sheet, a sign-in, or a permission asked for through the app is a `custom`
+action whose ID the app's
 code handles. So these checks read what the user said each ID does
 (`--custom-actions`, asked through `flow-audit`'s `custom-action-unconfirmed`), and
 until then guess the kind from **the ID only**, read as words (`rate_us`, `rateApp`,

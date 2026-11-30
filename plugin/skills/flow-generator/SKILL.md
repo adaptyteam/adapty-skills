@@ -83,7 +83,7 @@ When any route is a custom action, list the action IDs and offer to write their 
 app: "I can add the code that answers these in your app. Want me to?" — on a yes, hand the IDs to
 the `adapty-integration` skill, which owns app code; without it, find the platform's "Respond to
 actions" page through the `adapty-docs` skill and link it.
-A push notification request is in the builder (`requestPermission`, [trap 28](references/flow-schema.md#28-a-push-request-leads-on-through-onresultresponse--and-only-the-app-can-answer-it)),
+A system permission request (push, location, camera, tracking and more) is in the builder (`requestPermission`, [trap 28](references/flow-schema.md#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it)),
 but the app still answers it: say so and make the same offer.
 
 **A view the app can draw is a custom element, not a gap.** A Lottie or Rive animation that

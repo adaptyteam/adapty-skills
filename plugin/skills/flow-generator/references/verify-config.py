@@ -190,6 +190,13 @@ COND_ILLEGAL_TYPES = {'assign'}
 # `unsupported_system_variable_use`, as a `setVariable` target `invalid_action_payload`. A
 # `variables[]` entry with the same id shadows it and is an ordinary custom variable.
 SYSTEM_VARIABLES = {'system.platform': ('ios', 'android')}
+
+# The permission kinds a `requestPermission` action takes (the Adapty SDK's); publish refuses
+# another with `invalid_action_payload`.
+PERMISSION_KINDS = ('push', 'camera', 'microphone', 'location_when_use', 'location_always',
+                    'location_full_accuracy', 'photos', 'contacts', 'tracking', 'calendar',
+                    'bluetooth', 'motion', 'reminders', 'speech', 'media_library', 'local_network',
+                    'focus_status', 'homekit', 'health', 'siri', 'music')
 # A colour hex the schema allows: `#RRGGBB`. The transform service also reads `#RGB`,
 # `#RRGGBBAA` and an unprefixed hex, in a theme colour as in an element; a theme colour whose hex
 # it cannot read at all (empty, 7 digits) is refused or its solid dropped, depending on the
@@ -1417,7 +1424,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # compile and do the wrong thing.
     results_of = {'purchase': ('success', 'fail', 'userCanceled', 'pending'),
                   'restorePurchases': ('success', 'fail'),
-                  'requestPermission': ('response',)}
+                  'requestPermission': ('granted', 'denied', 'response')}
     leaving = ('navigate', 'navigateNext', 'navigateBack', 'closeFlow')
 
     def branches(a):
@@ -1462,19 +1469,22 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                             f'builder does not allow it. Navigate to a screen with its own button')
             if t == 'requestPermission':
                 perm = p.get('permission') if isinstance(p, dict) else None
-                if perm != 'push':
-                    bad.append(f'{where}: {name} asks for {perm!r}; the action asks only for '
-                               f'"push" and publish refuses anything else '
-                               f'(invalid_action_payload). Any other permission is a custom '
-                               f'action the app answers (trap 28)')
+                if perm not in PERMISSION_KINDS:
+                    bad.append(f'{where}: {name} asks for {perm!r}; publish refuses a kind '
+                               f'outside {", ".join(PERMISSION_KINDS)} '
+                               f'(invalid_action_payload, trap 28)')
                     continue
-                resp = (p.get('onResult') or {}).get('response') \
-                    if isinstance(p.get('onResult'), dict) else None
-                if not resp:
-                    warn.append(f'{where}: {name} has no actions after the response, so the '
-                                f'user stays on the screen after answering and the flow asks '
-                                f'again on every tap and every appearance. Add one, usually '
-                                f'navigateNext (trap 28)')
+                o = p.get('onResult') if isinstance(p.get('onResult'), dict) else {}
+                if not o.get('response'):
+                    if o.get('granted') or o.get('denied'):
+                        warn.append(f'{where}: {name} has no `response` actions, so an answer '
+                                    f'with no status (or a missing list) leaves the user on the '
+                                    f'screen. Add `response`, usually navigateNext (trap 28)')
+                    else:
+                        warn.append(f'{where}: {name} has no actions after the response, so '
+                                    f'the user stays on the screen after answering and the flow '
+                                    f'asks again on every tap and every appearance. Add one, '
+                                    f'usually navigateNext (trap 28)')
             if starts_store(a) and not started:
                 started = name
             if t in results_of and isinstance(p, dict) and 'onResult' in p:

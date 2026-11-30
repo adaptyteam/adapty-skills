@@ -141,7 +141,14 @@ ask = {'id': '', 'type': 'requestPermission', 'payload': {'permission': 'push',
 sc, ed, bd, un, br = graph({'screens': [screen('notify', button('b1', [ask])), screen('paywall')]})
 check('a permission request draws its response as an arrow, and is a badge',
       ed.get(('notify', 'paywall'), {}).get('labels') == ['after the answer']
-      and 'asks for push' in bd['notify'] and not un)
+      and 'asks for a permission' in bd['notify'] and not un)
+ask2 = {'id': '', 'type': 'requestPermission', 'payload': {'permission': 'camera', 'onResult': {
+    'granted': [nav('scan')], 'response': [nav('paywall')]}}}
+sc, ed, bd, un, br = graph({'screens': [screen('notify', button('b1', [ask2])), screen('scan'),
+                                        screen('paywall')]})
+check('a granted list draws its own arrow',
+      ed.get(('notify', 'scan'), {}).get('labels') == ['when allowed']
+      and ed.get(('notify', 'paywall'), {}).get('labels') == ['after the answer'] and not un)
 
 # --- the script end to end ---------------------------------------------------------------------
 
