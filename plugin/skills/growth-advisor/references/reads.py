@@ -256,6 +256,11 @@ def above_100(cmd, v):
     return (v or 0) > (VIEW_EDGE if re.search(r'--conversion view-(trial|paid)\b', cmd or '') else 100)
 
 
+def moves(cmd):
+    """A trial → paid or renewal read: its rate counts the trials or periods not finished yet."""
+    return bool(re.search(r'--conversion (trial-paid|paid-2period|\dperiod-\dperiod)\b', cmd or ''))
+
+
 def unfinished(p):
     """The rows of a conversion point whose first step is not finished yet (trials or periods still running)."""
     return p.get('value_from_unfinished') or 0
@@ -312,6 +317,9 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, sta
                 over.append(str(name))
                 name = '! ' + str(name)
             print(f"   {str(name)[:37]:37} {num(s.get('value')):>9}  for the whole window")
+        if conv and moves(cmd):
+            print('   these window rates count the trials or periods not finished yet: never grade them; grade only '
+                  'the finished periods of a read by month.')
         over_100(over)
         return segs
     if conv and 'view-paid' in cmd and not NOTED:
@@ -338,7 +346,7 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, sta
         return last_value({'values': (s.get('values') or [])[:n]})
     rest = sorted((s for s in segs if not s.get('is_total')), key=lambda s: (-lv(s), -(s.get('value') or 0)))
     shown = rest if not top or len(rest) <= top + 1 else rest[:top]
-    few_rows, over, running, edge = 0, [], [], False
+    few_rows, over, running, edge, done = 0, [], [], False, []
     for s in total + shown:
         name = (names or {}).get(s.get('key')) or s.get('title') or s.get('key') or '?'
         if conv:
@@ -346,6 +354,8 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, sta
             late = [x for x, p in zip(xs, pts) if unfinished(p)]
             if late:
                 running.append(f"{name} {', '.join(late)}")
+            v, paid, base = finished_rate(pts)
+            done.append(f'{name} {num(v)}% {num(paid)}/{num(base)}' if base else f'{name} none finished yet')
             edge = edge or any(100 < (p.get('value') or 0) and not above_100(cmd, p.get('value')) for p in pts)
             if any(above_100(cmd, p.get('value')) for p in pts):
                 over.append(str(name))
@@ -370,6 +380,8 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, sta
     if running:
         print(f"   not finished yet: {'; '.join(running)}. Those rates move until the rows finish: never grade them "
               'or date a fall from them.')
+        if moves(cmd):
+            print(f"   the window over the finished periods only, the rate to grade: {'; '.join(done)}")
     if edge:
         print(f'   a paywall view rate up to {VIEW_EDGE}% is valid: paywall views are an estimate. Read it as 100%.')
     over_100(over)
@@ -1001,7 +1013,8 @@ def grade(v, row):
 def channels(a, f, t):
     """Paid against organic trials, by `attribution_status` (No Data counts as neither): the paid share of new
     trials and each side's trial → paid. FEATURE GATE when paid brings 30%+ of trials and converts 5+ points
-    below organic. None when either side has no trials."""
+    below organic. None when either side has no trials, no finished month, or under 20 trials in its finished
+    months."""
     body, err = cli(a.adapty, chart('trials_new', f, t, 'attribution_status') + ['--app', a.app])
     segs = segments(body) if not err else []
     tot = next((s.get('value') or 0 for s in segs if s.get('is_total')), 0)
@@ -1035,8 +1048,8 @@ def geo(a, by_country, installs, f, t):
     """The top countries: the five with the most revenue, plus any of the five with the most installs whose
     revenue per install is under half the app's. Each with revenue per install (shown for sizing, never graded)
     and its App Store view → paid, view → trial and trial → paid (its periods with no unfinished rows), rates across
-    plans, graded against its
-    region's All plans row in market-grid.csv; then, across stores, its new subscriptions by plan length, and for the top three its main plan length's first renewal over 12 months."""
+    plans, graded against its region's All plans row in market-grid.csv; then, across stores, its new subscriptions
+    by plan length, and for the top three its main plan length's first renewal over 12 months."""
     plan = 'All plans'
     rev = {s.get('key'): s.get('value') or 0 for s in by_country if not s.get('is_total') and s.get('key')}
     ins = {s.get('key'): s.get('value') or 0 for s in installs if not s.get('is_total') and s.get('key')}
@@ -1073,16 +1086,20 @@ def geo(a, by_country, installs, f, t):
              'low_rpi': c in low, 'region': region, 'language': LANGUAGE.get(c, '?')}
         cells = []
         for m, k in measures:
-            v, base = None, 0
+            v, base, running = None, 0, False
             if ios:
                 body, err = cli(a.adapty, reads[(c, m)])
                 d = ((body or {}).get('data') or {}) if not err else {}
                 v, base = window_rate(d)[::2] if m == 'trial-paid' else (d.get('value'), d.get('value_from') or 0)
+                running = m == 'trial-paid' and v is None and any(s.get('values') for s in d.get('segments') or [])
                 if err:
                     FAILED.append(f'{m} in {c}: {err}')
             row = grid_row(m, plan, region, category) if region and ios else None
             few = ios and v is not None and base < 20
             r[k], r[k + '_base'], r[k + '_grade'] = v, base, (None if few else grade(v, row))
+            if running:
+                cells.append(f'{m}: no finished month yet, not graded')
+                continue
             against = f' (on {base}: too few to grade)' if few else \
                 f" vs {row['median']}% {region} median, {r[k + '_grade']}" if row else \
                 ('' if not ios else ' (no regional median)')
