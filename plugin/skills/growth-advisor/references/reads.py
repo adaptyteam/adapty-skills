@@ -50,6 +50,7 @@ NOTED = []
 NO_DATA = '00000000-0000-0000-0000-000000000000'
 FEW = 20   # paid users behind a rate below which the rate is noise
 VIEW_EDGE = 100.7   # paywall views are an estimate: a view rate can show up to this much and still be valid
+VIEW_NOTE = f'   a paywall view rate up to {VIEW_EDGE}% is valid: paywall views are an estimate. Read it as 100%.'
 
 DATA = ('chart', 'conversion', 'funnel', 'retention', 'ltv', 'cohort')   # the rate-limited analytics routes
 PACE = 0.5      # seconds between two starts on one limited route: each takes 25 calls per 10 seconds per app,
@@ -285,6 +286,17 @@ def finished_rate(pts):
     return (100 * paid / base if base else None), paid, base
 
 
+def annual_cohorts(t):
+    """The 12 monthly cohorts 13 to 24 months before the month after `t`: every annual first period in them has
+    ended, so their first renewal no longer moves. In a newer cohort no annual first period has ended."""
+    td = dt.date.fromisoformat(t)
+    return window(12, (dt.date(td.year - 1, td.month, 28) + dt.timedelta(days=4)).isoformat())
+
+
+def is_annual(plan):
+    return str(plan or '').lower() == 'annual'
+
+
 def window_rate(data):
     """finished_rate() of the total of a conversion answer read by period."""
     segs = (data or {}).get('segments') or []
@@ -317,6 +329,8 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, sta
                 over.append(str(name))
                 name = '! ' + str(name)
             print(f"   {str(name)[:37]:37} {num(s.get('value')):>9}  for the whole window")
+        if conv and any(100 < (s.get('value') or 0) and not above_100(cmd, s.get('value')) for s in segs):
+            print(VIEW_NOTE)
         if conv and moves(cmd):
             print('   these window rates count the trials or periods not finished yet: never grade them; grade only '
                   'the finished periods of a read by month.')
@@ -380,10 +394,10 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, sta
     if running:
         print(f"   not finished yet: {'; '.join(running)}. Those rates move until the rows finish: never grade them "
               'or date a fall from them.')
-        if moves(cmd):
-            print(f"   the window over the finished periods only, the rate to grade: {'; '.join(done)}")
+    if conv and moves(cmd) and done:
+        print(f"   the window over the finished periods only, the rate to grade: {'; '.join(done)}")
     if edge:
-        print(f'   a paywall view rate up to {VIEW_EDGE}% is valid: paywall views are an estimate. Read it as 100%.')
+        print(VIEW_NOTE)
     over_100(over)
     if conv and dated and total and not any(above_100(cmd, p.get('value')) for p in (total[0].get('values') or [])[:n]):
         onset(total[0], xs)   # a rate above 100% dates nothing
@@ -392,7 +406,7 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, sta
 
 def over_100(over):
     if over:
-        print(f'   ! = a rate above 100% ({", ".join(over)}): a conversion counts the share of the first step that '
+        print(f'   ! = a rate above 100%, or a paywall view rate above {VIEW_EDGE}% ({", ".join(over)}): a conversion counts the share of the first step that '
               'reached the second, so that is not a valid reading. Leave those rows out of every grade, say in the '
               'reply that the number could not be read, and put it in the feedback note as a likely Adapty bug.')
 
@@ -1049,7 +1063,8 @@ def geo(a, by_country, installs, f, t):
     revenue per install is under half the app's. Each with revenue per install (shown for sizing, never graded)
     and its App Store view → paid, view → trial and trial → paid (its periods with no unfinished rows), rates across
     plans, graded against its region's All plans row in market-grid.csv; then, across stores, its new subscriptions
-    by plan length, and for the top three its main plan length's first renewal over 12 months."""
+    by plan length, and for the top three its main plan length's first renewal over 12 months (an annual plan's over
+    the cohorts 13 to 24 months old, all finished)."""
     plan = 'All plans'
     rev = {s.get('key'): s.get('value') or 0 for s in by_country if not s.get('is_total') and s.get('key')}
     ins = {s.get('key'): s.get('value') or 0 for s in installs if not s.get('is_total') and s.get('key')}
@@ -1096,7 +1111,7 @@ def geo(a, by_country, installs, f, t):
                     FAILED.append(f'{m} in {c}: {err}')
             row = grid_row(m, plan, region, category) if region and ios else None
             few = ios and v is not None and base < 20
-            r[k], r[k + '_base'], r[k + '_grade'] = v, base, (None if few else grade(v, row))
+            r[k], r[k + '_grade'] = v, (None if few else grade(v, row))
             if running:
                 cells.append(f'{m}: no finished month yet, not graded')
                 continue
@@ -1120,21 +1135,25 @@ def geo(a, by_country, installs, f, t):
                                                       sorted(lengths.items(), key=lambda x: -x[1]) if v)
                                            + f' (of {total})' if total else 'none'))
         if c in renew and main:
-            body, err = cli(a.adapty, renew[c])
+            af, at = annual_cohorts(t)
+            old = is_annual(main)
+            body, err = cli(a.adapty, conversion('paid-2period', af, at, filters=[f'country={fval[c]}'])
+                            + ['--group-by', 'duration', '--app', a.app] if old else renew[c])
             if err:
                 FAILED.append(f'first renewal in {c}: {err}')
             s = next((s for s in segments(body) if s.get('title') == main), None)
             v, paid, base = finished_rate((s or {}).get('values') or [])
             if base:
                 few = ' (too few to grade)' if base < 20 else ''
-                more.append(f"first renewal of {main} {num(v)}% {num(paid)}/{num(base)}, "
-                            f"{rf[:7]}..{t[:7]} finished periods{few}")
+                span = f'cohorts {af[:7]}..{at[:7]}, all finished' if old else f'{rf[:7]}..{t[:7]} finished periods'
+                more.append(f"first renewal of {main} {num(v)}% {num(paid)}/{num(base)}, {span}{few}")
                 r['first_renewal'] = {'plan': main, 'rate': v, 'base': base}
             else:
                 more.append(f'first renewal of {main}: none finished yet')
         print('      ' + ' | '.join(more))
     print('   the plan mix is across stores; the first renewal is for the country\'s main plan length, top 3 only. '
-          'Grade a country\'s first renewal of an annual plan by market.md, Renewals, of a shorter plan against the '
+          'Grade a country\'s first renewal of an annual plan by market.md, Renewals (read over cohorts 13 to 24 months '
+          'old: no newer annual first period has ended), of a shorter plan against the '
           'app\'s own rate for that length.')
     return out
 
@@ -1173,6 +1192,7 @@ def audit_reads(a, f, t):
     reads += [['analytics', 'values', '--dimension', 'country'], ['analytics', 'values', '--dimension', 'store'],
               ['analytics', 'retention', '--date-from', f, '--date-to', t, '--group-by', 'duration'],
               conversion('paid-2period', rf, t) + ['--group-by', 'duration'],
+              conversion('paid-2period', *annual_cohorts(t)) + ['--group-by', 'duration'],
               ['analytics', 'ltv', '--date-from', lf, '--date-to', lt, '--group-by', 'duration',
                '--period-type', 'days', '--renewal-days', '30,90,180,365']]
     f13, t13 = window(13, a.to)
@@ -1327,11 +1347,13 @@ def audit(a):
                                          '--group-by', 'duration'], cols=13)
     td = dt.date.fromisoformat(t)
     rf, rt = dt.date(td.year - (td.month < 12), td.month % 12 + 1, 1).isoformat(), t
-    R(f'first renewal by plan length, {rf[:7]}..{rt[:7]}: a renewal here belongs to a buyer one period earlier, '
-      'so annual renewals are in it even when the data starts less than a year ago; '
-      'grade the annual row by market.md, Renewals, only from its periods with no unfinished rows, '
-      'never against weekly or monthly',
+    R(f'first renewal by plan length, {rf[:7]}..{rt[:7]}: no annual first period here has ended, so the annual row '
+      'is graded only from the next read; never compare plan lengths',
       conversion('paid-2period', rf, rt) + ['--group-by', 'duration'], conv=True)
+    af, at = annual_cohorts(t)
+    R(f'first renewal by plan length, cohorts {af[:7]}..{at[:7]} (13 to 24 months old, every annual first period '
+      'ended): grade the annual row by market.md, Renewals, never against weekly or monthly',
+      conversion('paid-2period', af, at) + ['--group-by', 'duration'], conv=True)
     lf, lt = window(6, (dt.date.fromisoformat(t) - dt.timedelta(days=364)).isoformat())
     R(f'12. LTV by plan length, by day, cohorts {lf[:7]}..{lt[:7]}: every plan has reached day 365, so the plans compare',
       ['analytics', 'ltv', '--date-from', lf, '--date-to', lt, '--group-by', 'duration',

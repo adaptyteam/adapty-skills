@@ -51,6 +51,9 @@ RENEW = [{'title': 'Weekly', 'value': 60.0, 'value_from': 200, 'value_to': 120,
           'values': [{'x': '2026-06-01', 'value': 60.0, 'value_to': 120, 'value_from': 200}]},
          {'title': 'Annual', 'value': 30.0, 'value_from': 10, 'value_to': 3,
           'values': [{'x': '2026-06-01', 'value': 30.0, 'value_to': 3, 'value_from': 10}]}]
+RENEW_FROM = {}   # --date-from of a paid-2period read: its groups in place of RENEW
+COUNTRY_VALUES = [('US', 'United States'), ('GB', 'United Kingdom'), ('DE', 'Germany'), ('FR', 'France'),
+                  ('CA', 'Canada'), ('BR', 'Brazil'), ('JP', 'Japan')]
 
 
 def p(x, value, to, frm, unf=None):
@@ -58,8 +61,6 @@ def p(x, value, to, frm, unf=None):
     if unf is not None:
         pt['value_from_unfinished'] = unf
     return pt
-COUNTRY_VALUES = [('US', 'United States'), ('GB', 'United Kingdom'), ('DE', 'Germany'), ('FR', 'France'),
-                  ('CA', 'Canada'), ('BR', 'Brazil'), ('JP', 'Japan')]
 
 
 def run(stores=('app_store',), category='Productivity', f='2026-05-01', t='2026-10-31'):
@@ -72,7 +73,7 @@ def run(stores=('app_store',), category='Productivity', f='2026-05-01', t='2026-
         if args[:2] == ['analytics', 'chart'] and 'subscriptions_new' in args:
             return {'data': {'segments': total([seg(k, k, v) for k, v in MIX])}}, None
         if args[:2] == ['analytics', 'conversion'] and 'paid-2period' in args:
-            return {'data': {'segments': RENEW}}, None
+            return {'data': {'segments': RENEW_FROM.get(args[args.index('--date-from') + 1], RENEW)}}, None
         if args[:2] == ['analytics', 'conversion']:
             conv = args[args.index('--conversion') + 1]
             flt = [args[i + 1] for i, x in enumerate(args) if x == '--filter']
@@ -174,30 +175,61 @@ def test_deeper_countries():
     check('no per-country reach read', 'reach' not in out.split('## top countries')[1], out[-900:])
 
 
+def months_left(pts):
+    return [p('2026-09-01', 40, 40, 100, 0), p('2026-10-01', 40, 40, 100, 0)] + pts
+
+
+TP_FIXED = months_left([p('2026-11-01', 5, 5, 10, 90)])
+TP_BEFORE = months_left([p('2026-11-01', 50, 5, 10, 90)])
+MONTHLY = [('Monthly', 80), ('Annual', 20)]
+ANNUAL = [('Annual', 80), ('Monthly', 20)]
+
+
+def renew_group(title, last):
+    return [{'title': title, 'value': 31.8, 'value_from': 60, 'value_to': 35,
+             'values': [p('2026-10-01', 50, 30, 60, 0), p('2026-11-01', last, 5, 0, 50)]}]
+
+
+ANNUAL_OLD = {'2024-12-01': [{'title': 'Annual', 'value': 40.0, 'value_from': 100, 'value_to': 40,
+                              'values': [p('2025-01-01', 40, 20, 50, 0), p('2025-06-01', 40, 20, 50, 0)]}]}
+UNFINISHED_ROWS = [
+    # (id, trial-paid points, plan mix, recent renewal groups, older cohorts by --date-from, lines that must print)
+    ('fixed api', TP_FIXED, MONTHLY, renew_group('Monthly', 9), {},
+     ['trial-paid 40.00% vs', 'first renewal of Monthly 50.00% 30/60, 2025-12..2026-11 finished periods']),
+    ('api before', TP_BEFORE, MONTHLY, renew_group('Monthly', 0), {},
+     ['trial-paid 40.00% vs', 'first renewal of Monthly 50.00% 30/60, 2025-12..2026-11 finished periods']),
+    ('annual main plan, older cohorts', TP_FIXED, ANNUAL, renew_group('Annual', 9), ANNUAL_OLD,
+     ['first renewal of Annual 40.00% 40/100, cohorts 2024-12..2025-11, all finished']),
+]
+
+
 def test_unfinished_months_not_graded():
-    """external: the trial-paid grade and the first renewal line come from the months with no unfinished rows, with
-    the answer of the fixed API (a running month's rate counts its unfinished rows) and of the API before it."""
+    """external: the printed trial-paid grade and first renewal line come from the months with no unfinished rows,
+    with the answer of the fixed API (a running month's rate counts its unfinished rows) and of the API before it;
+    an annual main plan's first renewal comes from the cohorts 13 to 24 months old, all finished."""
     global MIX, RENEW
-    keep = MIX, RENEW
-    for rid, tp_last, rn_last in (('fixed api', 5, 9), ('api before', 50, 0)):
-        POINTS[('trial-paid', 'US')] = [p('2026-09-01', 40, 40, 100, 0), p('2026-10-01', 40, 40, 100, 0),
-                                        p('2026-11-01', tp_last, 5, 10, 90)]
+    keep = MIX, RENEW, RATES.get(('trial-paid', 'US'))
+    for rid, tp, mix, renew, older, want in UNFINISHED_ROWS:
+        POINTS[('trial-paid', 'US')] = tp
         RATES[('trial-paid', 'US')] = 28.3
-        MIX = [('Monthly', 80), ('Annual', 20)]
-        RENEW = [{'title': 'Monthly', 'value': 31.8, 'value_from': 60, 'value_to': 35,
-                  'values': [p('2026-10-01', 50, 30, 60, 0), p('2026-11-01', rn_last, 5, 0, 50)]}]
+        MIX, RENEW = mix, renew
+        RENEW_FROM.update(older)
         try:
             rows, out = run(f='2026-06-01', t='2026-11-30')
+        except Exception as e:
+            check(rid, False, f'{type(e).__name__}: {e}')
+            continue
         finally:
             POINTS.clear()
-            RATES[('trial-paid', 'US')] = 90.0
-            MIX, RENEW = keep
-        us = next(r for r in rows if r['country'] == 'US')
-        check(f'trial-paid graded on the finished months, {rid}: 40% on 200',
-              us['trial_paid'] == 40 and us['trial_paid_base'] == 200 and us['trial_paid_grade'] is not None, us)
-        check(f'first renewal from the finished months, {rid}: Monthly 50% 30/60',
-              us.get('first_renewal') == {'plan': 'Monthly', 'rate': 50, 'base': 60}
-              and 'first renewal of Monthly 50.00% 30/60' in out, (us.get('first_renewal'), out[-600:]))
+            RENEW_FROM.clear()
+            MIX, RENEW, RATES[('trial-paid', 'US')] = keep
+        lines = out.splitlines()
+        i = next((j for j, x in enumerate(lines) if x.startswith('   US ')), None)
+        block = '\n'.join(lines[i:i + 2]) if i is not None else ''
+        missing = [w for w in want if w not in block]
+        graded = 'trial-paid 40.00% vs' not in want or any(g in block.split('trial-paid', 1)[1].split('|')[0]
+                                                          for g in ('weak', 'typical', 'strong'))
+        check(f'graded from finished periods only, {rid}', not missing and graded, f'missing {missing}\n{block}')
 
 
 for t in (test_unfinished_months_not_graded, test_deeper_countries, test_all_plans_row, test_small_base_not_graded, test_zero_revenue_not_top, test_top_countries, test_grade, test_category_fallback, test_google_play_only, test_print):
