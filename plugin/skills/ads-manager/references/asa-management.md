@@ -120,7 +120,7 @@ Read `payment_model` from `orgs list` before a launch; do not assume `PAYG`.
 | Command | Flags | Notes |
 |---|---|---|
 | `asa keywords list` | scope filters only | Metadata only. Filter by `--ad-group` — unfiltered, this is the widest read in the surface. |
-| `asa keywords recommend` | `--adam-id` (Apple App Store ID from `asa apps list`), `--type` (`brand` / `generic` / `competitor`) required; optional `--country` (two-letter ISO code, repeatable, default every country in the pool) | A read: ready-made keyword pools that Adapty computes for one of your apps — the same sets the dashboard's campaign setup uses. It takes no scope filters and no pagination. `brand`: the app's own brand terms, their spelling variants, and organic terms that carry the brand; the text output also prints `brand_terms`. `generic`: non-brand terms the app and its top organic competitors rank for, minus every known brand term; `relevance_tier: top_organic` marks terms where the app already ranks in the organic top 10. `competitor`: one pool per competitor selected for the app in the dashboard's Autopilot setup — empty until someone selects competitors there, so an empty `pools` list is an answer, not an error. Read `status` before the list: `ready` is usable, `building` means retry in about a minute, `empty` is a real answer, `failed` means retry another day. A cold `brand` or `generic` call builds the pool during the request and can take tens of seconds — see [Request budgets](#request-budgets). Terms carry `country`, `popularity`, `score` and `median_organic_rank`, but no bid and no match type: those are the user's decision, then `asa keywords add` loads the chosen terms at 15 per call. |
+| `asa keywords recommend` | `--adam-id` (Apple App Store ID from `asa apps list`), `--country` (one two-letter ISO code per call) required; optional `--type` (`brand` / `generic` / `competitor`), `--page` (default `1`), `--page-size` (default `100`, max `1000`) | A read: keyword suggestions for one of your apps in one country — the rows the dashboard's Keyword Suggester shows, one per term, sorted by `relevance` (the decision model's score, 0–100; `null` until scored, those rows last). It takes no scope filters. The answer has `preparation`, `summary`, `keywords` and `meta`. Each row carries `text`, `category` (`my_brand`, `competitor_brand`, `other_brand` or `generic`), `relevance`, `decision`, `popularity`, `organic_rank`, `existing_status` and the `competitors` it belongs to. Without `--type` you get every row; `brand` keeps `my_brand`, `generic` keeps `generic`; `competitor` reads the brand terms of the app's competitors — the ones selected in the dashboard, or picked automatically — and adds a `competitors` list with each one's build state. Terms your campaigns already target in that country are hidden (`summary.hidden_existing` counts them). Read `preparation.status` before the list: the call starts the app's preparation itself; `ready` is complete, `in_progress` or `not_started` means the rows are incomplete — read again in 30–60 seconds; `failed` is retried by a later call, not sooner than 15 minutes. `summary` and the page footer cover every row, not just the page; `summary` ignores `--type` (it counts every category), while the page footer counts only the rows `--type` keeps. Terms come without bids or match types: those are the user's decision, then `asa keywords add` loads the chosen terms at 15 per call. |
 | `asa keywords add` | `--ad-group` plus `--text` (repeatable) and/or `--from-file`; optional `--bid`, `--match-type` (`BROAD`/`EXACT`, default `BROAD`), `--status` (`ACTIVE`/`PAUSED`, default `ACTIVE`) | Batch call, capped at 100 keywords per call — the skill's own practice caps a single call lower, at 15 (see `SKILL.md`'s `## Never`). `--from-file` reads one keyword per line, trims each line, drops blank lines, and combines the result with any `--text` values. Default match type is `BROAD`, which widens spend beyond exact matches; pass `--match-type EXACT` to narrow it. |
 | `asa keywords update <id> [<id>...]` | one or more positional ids | The same change (e.g. `--bid`, `--status`) is applied to every id in the list. `--text` is only valid when a single id is given — you cannot bulk-rename keyword text. |
 
@@ -313,7 +313,7 @@ per 10 seconds, and the metrics fields described in the metrics reference). Plan
 |---|---|
 | catalog lists and gets, automation reads | 120/min |
 | `keywords list` | 30/min, burst 5 per 10s, its own 2-concurrent pool, 60s server timeout |
-| `keywords recommend` | 10/min, one in-flight `brand`/`generic` build at a time, `Retry-After: 5` on `cli_analytics_busy` |
+| `keywords recommend` | 10/min; the background preparation it starts runs at most once per 15 min per app |
 | `change-history list` / `get` | 30/min, burst 5 per 10s, one request in flight per company (`Retry-After: 5` on `cli_analytics_busy`), 50s server timeout (`504 cli_read_timeout`) |
 | all writes | 20/min |
 | template conversion (`bulk-create --from-file`) | 10/min, one conversion at a time |
@@ -323,9 +323,7 @@ per 10 seconds, and the metrics fields described in the metrics reference). Plan
 the account-size reason to filter it in Scope filters. `metrics`, `metrics overview`,
 `search-terms list`, and `competitors summary` share a separate analytics pool with its own
 budget and its own `429 cli_analytics_busy`; that pool and its numbers live in the metrics
-reference, not here. `keywords recommend` answers the same `cli_analytics_busy` code from a
-different, one-slot pool of its own: a busy `brand`/`generic` build answers with this
-section's `Retry-After: 5`, not the metrics pool's numbers. `change-history` reads Apple live, so it
+reference, not here. `change-history` reads Apple live, so it
 adds Apple's own failures: `429 cli_upstream_rate_limited` carries Apple's `Retry-After`, and
 `403 cli_ad_account_unreadable` means the organization can't be read at all — a revoked Apple token, an
 organization no longer linked, or Apple refusing access — so retrying won't help; check `asa whoami`.
@@ -342,10 +340,10 @@ previous `Retry-After` has run out; twenty strikes within 5 minutes escalate int
 `asa` command from that token, not just the one that tripped it.
 
 Two transport failures depend on the HTTP method, not on whether the command changes anything.
-A `GET` that fails on the network — every `list` and `get`, `whoami`, `search-terms list`,
-`keywords recommend` — is retried once by the CLI. Everything sent as a `POST` or
-`PUT` is not: every write, and also `metrics`, `metrics overview` and `competitors summary`,
-which are reads sent as `POST`. A `NetworkError` on one of those three changed nothing, so run it
+A `GET` that fails on the network — every `list` and `get`, `whoami`, `search-terms list` — is
+retried once by the CLI, and so is `keywords recommend`, a read sent as `POST`. Everything else
+sent as a `POST` or `PUT` is not: every write, and also `metrics`, `metrics overview` and
+`competitors summary`, which are reads sent as `POST`. A `NetworkError` on one of those three changed nothing, so run it
 again. A `NetworkError` on a write means the outcome is unknown — read the entity back, and resend
 only with the same `--idempotency-key` (see [Writes and idempotency](#writes-and-idempotency)).
 A `2xx` whose body is not JSON fails as `malformed_response`: the response was cut short and
