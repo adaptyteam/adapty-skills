@@ -2046,7 +2046,7 @@ wrapper.
 | A unary predicate uses **`left`**, exactly like a binary one — there is no `value` or `operand` form | builder export; plus four `left`-shaped conditions passing shape validation into codegen |
 | An input's value is **`<customId>.value`** | builder export (`email_input.value`, where `email_input` is the input's `customId`), then **confirmed on device across three input types** — `email-input`, `password-input` and `text-input` all gated their button correctly from `<customId>.value`. So the form is not specific to one input type, and nothing needs declaring in `config.variables` for an input to be in scope |
 | The **`&&` wrapper around a single predicate is optional** | render: an unwrapped `empty` behaved identically to the wrapped control, and a garbage operator in the same slot failed closed, so the unwrapped form really was evaluated |
-| `ExpressionType` is a closed set: `const`, `var`, `switch`, `&&`, `||`, `==`, `!=`, `has`, `notHas`, **`empty`**, **`notEmpty`**, `in`, `notIn`, `>`, `<`, `size`, `assign`, `concat` | schema |
+| `ExpressionType` is a closed set: `const`, `var`, `switch`, `&&`, `||`, `==`, `!=`, `has`, `notHas`, **`empty`**, **`notEmpty`**, `in`, `notIn`, `>`, `<`, `>=` (only with [`sdk.version`](#older-and-newer-sdks-sdkversion)), `size`, `assign`, `concat` | schema |
 
 **Emit the `&&` wrapper anyway.** It is optional but it is what the builder writes, and matching the
 builder keeps a round trip clean.
@@ -2140,6 +2140,35 @@ names an identifier you thought you had removed, look for a duplicate screen bef
 error, and do **not** write it off as a stale cache: nothing here is cached, and the diagnostic is
 accurate about a screen that really is still in the config.
 
+
+## Older and newer SDKs: `sdk.version`
+
+A condition can read the installed Adapty SDK version, so an element or a screen that needs a
+newer SDK has a fallback on app versions that ship an older one:
+
+```json
+{"type": ">=", "left": {"type": "var", "variableId": "sdk.version"},
+ "right": {"type": "const", "value": "4.4"}}
+```
+
+- **Nothing produces it.** The SDK reports its native version, also inside React Native,
+  Flutter, Unity, Kotlin Multiplatform and Capacitor, so it needs no `variables[]` entry and no
+  app code. In the builder it is **SDK version** in the **System** tab of the condition picker.
+- **Only `>=` ("This version and above") and `<` ("Below this version"),** with the id on the
+  left and a string `"major.minor"` or `"major.minor.patch"` on the right (`"4.4"` is 4.4.0).
+  `>=` exists only for this id. A version the SDK cannot report counts as older than every
+  threshold: `<` is true, `>=` is false.
+- **Only in four places:** a visibility condition, a custom or Disabled state, a conditional
+  text case, a conditional action case. Anything else (text, a `setVariable`, `==`) is refused
+  as `invalid_sdk_version_condition`, and no flag lets it publish. Build it with
+  `flowkit.sdk_version_at_least('4.4')` and `flowkit.sdk_version_below('4.4')`.
+- **Pair the two:** the new element under `sdk_version_at_least`, its fallback under
+  `sdk_version_below` with the same threshold, so every app version shows exactly one. A screen
+  is gated like a platform-only screen below: a conditional action on the button before it.
+- **The builder preview counts as the newest SDK.** Check the fallback on a device with an
+  older app build.
+- A `variables[]` entry with the id `sdk.version` is an ordinary custom variable — never
+  declare one.
 
 ## One flow for iOS and Android: `system.platform`
 
@@ -2286,6 +2315,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | A **custom tag**: a `variables[]` entry with `external: true` whose `name` the app's code passes, shown by a rich-text `variable` node. Text only, and it needs app code — [trap 25](#25-a-value-only-the-app-knows-is-a-custom-tag--shown-in-text-never-read-by-logic). |
+| show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |
 | show, hide or skip something based on what the app knows (VIP status, a permission already granted, country) | **Not buildable from a custom tag** — logic sees only its fallback. A separate flow per segment behind the placement's audiences, or a `custom` action the app handles. Say so rather than wiring a condition that never fires. |
 | ask for push notifications, a notifications screen with an "Enable" or "Continue" button | A `requestPermission` action on the button (`fk.request_permission()`), and the app answers it: [trap 28](#28-a-push-request-leads-on-through-onresultresponse--and-only-the-app-can-answer-it). Any other permission (location, camera, tracking) is a `custom` action. |
 | a thank-you or welcome screen once they subscribe, more onboarding after the paywall, an upsell after a purchase, "my paywall has to be the last screen" | `onResult.success` on the `purchase`: [patterns.md](patterns.md#what-the-user-sees-after-they-buy). Never a `navigate` beside the purchase (trap 16). |

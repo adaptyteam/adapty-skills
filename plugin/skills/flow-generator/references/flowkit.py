@@ -61,6 +61,7 @@ try:
     except ImportError:  # pragma: no cover - importing flowkit from another directory
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import icons
+    import sdk_version
     import localization
     import formulas
 finally:
@@ -498,6 +499,8 @@ def _bad_expr_path(v, path):
         target = v.get('target')
         return None if isinstance(target, dict) and target.get('kind') in (
             'product', 'selected') else f'{path}.target'
+    if sdk_version.is_comparison(v):
+        return None
     if t in _BINARY:
         return (_bad_side(v.get('left', _MISSING), f'{path}.left')
                 or _bad_side(v.get('right', _MISSING), f'{path}.right'))
@@ -566,6 +569,29 @@ def ref(variable_id):
 # SDK 4.0.0+), so the app passes nothing and nothing in the document produces it. Conditions only:
 # not text, not a `setVariable` target, and only the listed values.
 SYSTEM_VARIABLES = {'system.platform': ('ios', 'android')}
+
+
+def _sdk_version_threshold(version, name):
+    if not sdk_version.is_threshold(version):
+        raise ValueError(f'{name}() takes a version string "major.minor" or "major.minor.patch" '
+                         f'in digits, such as "4.4" or "4.4.1"; got {version!r}')
+    return lit(version)
+
+
+def sdk_version_at_least(version):
+    """`sdk.version >= version`: the installed Adapty SDK is this version or newer (a wrapper SDK
+    reports its native one). An SDK that reports no version counts as older than every version,
+    so this is false there. Only in a condition: visibility, a state, a conditional text case,
+    a conditional action case."""
+    return {'type': '>=', 'left': ref(sdk_version.VARIABLE_ID),
+            'right': _sdk_version_threshold(version, 'sdk_version_at_least')}
+
+
+def sdk_version_below(version):
+    """`sdk.version < version`: the installed Adapty SDK is older than this version, or reports
+    none. The complement of `sdk_version_at_least(version)`."""
+    return {'type': '<', 'left': ref(sdk_version.VARIABLE_ID),
+            'right': _sdk_version_threshold(version, 'sdk_version_below')}
 
 
 def platform_is(platform):
@@ -4077,6 +4103,8 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                         trees.append(lv)
             for tree in trees:
                 for vid in _condition_var_ids(tree, set()):
+                    if vid == sdk_version.VARIABLE_ID and vid not in custom_vars:
+                        continue
                     head = vid.split('.')[0]
                     if vid in SYSTEM_VARIABLES and vid not in custom_vars:
                         continue
@@ -4084,6 +4112,11 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                             or head in product_ids):
                         continue
                     unresolved.add(vid)
+    # `sdk.version` works only as the left of `>=` / `<` with a threshold, in a condition.
+    sdk_issue = next(sdk_version.issues(screens, components, custom_vars), None)
+    if sdk_issue:
+        code, path, message = sdk_issue
+        raise ValueError(f'{path}: {message} ({code})')
     # A system variable compared with a value the SDK never reports fails the service's type
     # check (`invalid_system_variable_value`); one in text or written by `setVariable` is refused
     # too. Walk every screen, conditional actions included.

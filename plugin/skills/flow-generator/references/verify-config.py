@@ -73,6 +73,11 @@ try:
 except Exception:                                        # noqa: BLE001 - any import failure degrades
     _formulas = None
 try:
+    # The `sdk.version` rule, shared with flowkit. Optional like `formulas`.
+    import sdk_version as _sdk_version
+except Exception:                                        # noqa: BLE001 - any import failure degrades
+    _sdk_version = None
+try:
     # The catalog reader. Not optional like `icons`: without it every localizable value is an
     # opaque `{_lid}` and half the checks below would pass by seeing nothing.
     import localization as _loc
@@ -257,6 +262,8 @@ def bad_expr_path(v, path):
         field = v.get('field')
         if field is not None and field not in PRODUCT_FIELDS:
             return f'{path}.field ({field!r} is not a product variable)'
+        return None
+    if _sdk_version is not None and _sdk_version.is_comparison(v):
         return None
     if t in _BINARY:
         return (_bad_operand(v.get('left', _MISSING), f'{path}.left')
@@ -3463,6 +3470,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         if (v in system_ids or v in custom_vars or head in all_custom_ids or head in group_ids
                 or head in allprod or head in bound_products or head in product_groups):
             continue
+        if v == 'sdk.version':
+            continue  # the system SDK version; its uses are checked below
         bad.append(f'condition variable {v!r} resolves to nothing: no input customId, '
                    f'selectableGroup, bound product or variables[] entry produces it. The '
                    f'publish refuses it (unknown_variable_ref, "Variable ... is not declared in '
@@ -3502,6 +3511,10 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                                f'(invalid_action_payload)')
     walk(d.get('screens') or [], _system_uses)
     walk(d.get('components') or {}, _system_uses)
+    if _sdk_version is not None:
+        for code, where, message in _sdk_version.issues(d.get('screens'), d.get('components'),
+                                                        custom_vars):
+            bad.append(f'{where}: {message} ({code})')
 
     # ---- Formula and Date variables (flow-schema.md trap 27). Every finding is a publish
     # refusal, under the service's own code, so each is an ERROR.

@@ -192,7 +192,8 @@ Each file **owns** its facts; link rather than restate, or the copies drift.
 
 Executable, all under `references/`: `flowkit.py` (authoring), `icons.py` (glyph lookup,
 any phase), `localization.py` (phase 2, the catalog), `formulas.py` (the formula and date
-variable checks `flowkit` and `verify-config.py` run), `verify-config.py` (phase 3),
+variable checks `flowkit` and `verify-config.py` run), `sdk_version.py` (the
+`sdk.version` condition rule they share), `verify-config.py` (phase 3),
 `validate-with-schema.mjs` (phase 3), `diff-config.py` (phases 2, 4 and 5), `montage.py`,
 `render-measure.py` and `canvas.py` (phase 4, and whenever someone asks how screens connect), `preview-with-playwright.mjs` (phase 4, through `shoot.sh`),
 `mobile-preview.mjs` (phase 5, the device-preview QR), `weigh-config.py` (phase 2 before an
