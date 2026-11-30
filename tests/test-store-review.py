@@ -505,6 +505,27 @@ check('KNOWN LIMITATION: no-period-disclosed stays silent on a feature bullet re
       not of(findings, 'no-period-disclosed'),
       str(of(findings, 'no-period-disclosed')))
 
+# SILENT: a price line stating the period as a day count ("$4.99 per 7 days") discloses it.
+# A bare "7 days free" does not: without a rate word a day count is a trial or a guarantee.
+def one_line(text):
+    doc = copy.deepcopy(stripped)
+    for s in doc['screens']:
+        if s['id'] != 'scr_paywall':
+            continue
+        for eid, e in ((s.get('elements') or {}).get('map') or {}).items():
+            if e.get('type') == 'text':
+                e['props']['content'] = {'values': {'en': [
+                    {'type': 'paragraph', 'content': [{'type': 'text', 'text': text}]}]}}
+                break
+    return doc
+for text in ('$4.99 per 7 days', '$9.99 every 30 days', '$39.99 / 365 days'):
+    rc, findings = run(one_line(text))
+    check(f'no-period-disclosed silent on a price line reading "{text}"',
+          not of(findings, 'no-period-disclosed'), str(of(findings, 'no-period-disclosed')))
+rc, findings = run(one_line('7 days free'))
+check('no-period-disclosed still fires on a bare "7 days free"',
+      len(of(findings, 'no-period-disclosed')) == 1, str(of(findings, 'no-period-disclosed')))
+
 print('task 5 — trial terms')
 
 for path in corpus():

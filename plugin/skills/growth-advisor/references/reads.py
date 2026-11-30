@@ -44,6 +44,7 @@ import os
 import random
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import threading
@@ -94,7 +95,10 @@ def argv(adapty):
         return _ARGV[adapty]
     words = shlex.split(adapty)
     spec = next((w for w in words[1:] if not w.startswith('-')), None)
-    if words and os.path.basename(words[0]) in ('npx', 'npx.cmd') and spec:
+    npx = bool(words) and os.path.basename(words[0]) in ('npx', 'npx.cmd')
+    if words:
+        words[0] = shutil.which(words[0]) or words[0]  # Windows: `adapty` and `npx` are .cmd shims
+    if npx and spec:
         try:
             p = subprocess.run([words[0], '--yes', '-p', spec, '-c', 'command -v adapty'], capture_output=True,
                                text=True, timeout=300)

@@ -299,7 +299,7 @@ https://adapty.io/docs/android-handle-paywall-actions.md
 
 **v4 API names:** Flow Builder uses the new `getFlow` / `AdaptyFlow` / `getFlowConfiguration` / `AdaptyFlowView` / `AdaptyFlowScreen` family. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are required for users migrating from Paywall Builder.
 
-**Required call signature** — pass `locale` to `getFlowConfiguration` (not to `getFlow`):
+**Required call signature** — pass the user's languages to `getFlowConfiguration` as `preferredLocales` (not to `getFlow`). From 4.5 the older `locale =` form is deprecated:
 ```kotlin
 Adapty.getFlow(AppConstants.PLACEMENT_ID) { result ->
     if (result is AdaptyResult.Success) {
@@ -309,7 +309,10 @@ Adapty.getFlow(AppConstants.PLACEMENT_ID) { result ->
         // screen from flow.remoteConfigs: https://adapty.io/docs/present-remote-config-paywalls-android.md
         if (!flow.hasViewConfiguration) return@getFlow
 
-        AdaptyUI.getFlowConfiguration(flow, locale = "en") { configResult ->
+        AdaptyUI.getFlowConfiguration(
+            flow,
+            preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(","),
+        ) { configResult ->
             if (configResult is AdaptyResult.Success) {
                 val flowConfiguration = configResult.value
                 // display the flow

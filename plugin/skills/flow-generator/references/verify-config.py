@@ -2025,6 +2025,10 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # order: declare the element before the sibling it must sit under and drop the zIndex. On a
     # page with no filled ancestor the same rail draws, which is why the defect hides until the
     # rail meets a card.
+    def _abs_media(e):
+        pos = (e.get('props') or {}).get('position')
+        return e.get('type') in ('image', 'video') and isinstance(pos, dict) and pos.get('type') == 'absolute'
+
     def _neg_z_under_fill(m, node, filled):
         for ch in node.get('children') or []:
             e = m.get(ch.get('id'))
@@ -2032,7 +2036,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                 continue
             p = e.get('props') or {}
             z = (p.get('position') or {}).get('zIndex') if isinstance(p.get('position'), dict) else None
-            if isinstance(z, (int, float)) and z < 0 and filled:
+            if isinstance(z, (int, float)) and z < 0 and filled and not _abs_media(e):
                 yield e, filled[-1]
             yield from _neg_z_under_fill(m, ch, filled + ([e['id']] if p.get('fill') else []))
     for s in d.get('screens', []):
@@ -2043,6 +2047,29 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             warn.append(f"{s['id']}/{e['id']}: negative zIndex inside {anc}, which has a fill — "
                         f"the element draws behind that fill and disappears. Drop the zIndex and "
                         f"declare it before the sibling it should sit under")
+
+    # An absolute image or video below the screen root is an overlay on a device: it draws over the
+    # in-flow content of its parent whatever its zIndex, which only orders absolute siblings among
+    # themselves. A negative zIndex does not put a photo under the text beside it. The parent's
+    # image fill does. A root-level layer is left to the screen-sized check below.
+    def _neg_z_media(m, node, depth):
+        for ch in node.get('children') or []:
+            e = m.get(ch.get('id'))
+            if not isinstance(e, dict):
+                continue
+            z = ((e.get('props') or {}).get('position') or {}).get('zIndex') if _abs_media(e) else None
+            if depth and isinstance(z, (int, float)) and z < 0:
+                yield e, node.get('id')
+            yield from _neg_z_media(m, ch, depth + 1)
+    for s in d.get('screens', []):
+        els_ = s.get('elements') or {}
+        if not isinstance(els_, dict):
+            continue
+        for e, parent in _neg_z_media(els_.get('map') or {}, els_.get('hierarchy') or {}, 0):
+            warn.append(f"{s['id']}/{e['id']}: absolute {e['type']} with a negative zIndex inside "
+                        f"{parent} — on a device it draws over {parent}'s other content, not under "
+                        f"it; zIndex only orders absolute siblings. For a photo behind content, put "
+                        f"it in {parent}'s image fill and drop this element")
 
     # A zIndex on a relative element does nothing: in the preview render an absolute sibling paints
     # over it at zIndex 10 or 1000, listed before or after. Two field reports raised a headline and
