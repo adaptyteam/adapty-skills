@@ -993,8 +993,16 @@ def main():
                   {'id': 'act_permission_response', 'type': 'navigateNext'}]}}})
     check('request_permission(on_response=None) is a bare request with no onResult',
           'onResult' not in fk.request_permission(on_response=None)['payload'])
-    check('request_permission refuses a permission other than push',
-          raises(lambda: fk.request_permission(permission='camera')))
+    check('request_permission refuses a permission the action does not know',
+          raises(lambda: fk.request_permission(permission='notifications')))
+    loc = fk.request_permission(permission='location_when_use', on_granted=fk.navigate('scr_map'),
+                                on_denied=fk.navigate('scr_why'))
+    check('request_permission takes a kind and granted, denied and response lists',
+          loc['payload']['permission'] == 'location_when_use'
+          and list(loc['payload']['onResult']) == ['granted', 'denied', 'response']
+          and loc['payload']['onResult']['granted'][0]['id'] == 'act_permission_granted')
+    check('request_permission refuses granted or denied without response',
+          raises(lambda: fk.request_permission(on_granted=fk.navigate('scr_x'), on_response=None)))
     check('a response cannot start a purchase',
           raises(lambda: fk.request_permission(on_response=fk.purchase('plans'))))
     check('a purchase outcome cannot hold a permission request',

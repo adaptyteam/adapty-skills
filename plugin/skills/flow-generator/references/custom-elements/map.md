@@ -27,7 +27,8 @@ fk.custom_element('map', 'fitness_centers', fixed_h=280, corner=fk.radius(16), c
 
 **Around the box:** one line above the map that says why the app wants the location ("Find gyms
 near you"). The system location prompt appears when the map opens, and this line is the context
-for it. A flow element cannot ask for the permission itself.
+for it. To ask before the map instead, put a `requestPermission` action for
+`location_when_use` on the button that leads to it (flow-schema.md trap 28).
 
 **Placement:** never inside a `carousel` or another container that answers a swipe: a drag on the
 map would move both.

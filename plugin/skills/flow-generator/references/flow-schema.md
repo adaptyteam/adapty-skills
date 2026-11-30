@@ -264,7 +264,7 @@ row here is unreachable, because the number is the only address anyone cites.
 | 25 | A value only the app knows is a custom tag — shown in text, never read by logic |
 | 26 | A theme colour can be a layer stack — and only a fill reads all of it |
 | 27 | A value the flow works out is a `formula` — calculated, never set |
-| 28 | A push request leads on through `onResult.response` — and only the app can answer it |
+| 28 | A permission request leads on through `onResult` — and only the app can answer it |
 
 ### 1. A localizable field is a ref, and its entry's `kind` decides the value shape
 
@@ -1315,7 +1315,7 @@ looser than the service on every row:
 | `setVariable` | an **array** payload; each entry needs `left.variableId` | SetVariable action requires an array payload |
 | `conditional` | an object payload with a `cases` **array** of `[predicate, value]` tuples | Conditional action requires an array of cases |
 | `purchase` | `.payload.product` is either an **expression** or a record with a non-empty `.id` | Purchase action requires a product id |
-| `requestPermission` | `.payload.permission`, and it is `push` | Request permission action requires one of: push |
+| `requestPermission` | `.payload.permission`, one of the kinds in [trap 28](#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it) | Request permission action requires one of: push, camera, … |
 
 The `purchase` row is the one worth reading twice: the service accepts *any* object carrying a
 string `type` without looking further, which is why the `var` form every real export uses passes
@@ -1383,13 +1383,22 @@ on_success=fk.navigate('scr_thanks'))` and `fk.restore(on_fail=…)`; what each 
 
 `verify-config.py` warns on each of these and errors on an `onResult` that is not a map of lists.
 
-### 28. A push request leads on through `onResult.response` — and only the app can answer it
+### 28. A permission request leads on through `onResult` — and only the app can answer it
 
-`requestPermission` asks the app to request push notifications. The SDK shows no dialog: the
-app's code shows the system one and sends the answer back, and then the flow runs
-`payload.onResult.response`, whether the user allowed or denied. Build it with
-`fk.request_permission()`, which starts `response` with `navigateNext` as Flow Builder does, or
-`fk.request_permission(on_response=fk.navigate('scr_paywall'))`.
+`requestPermission` asks the app to request a system permission. The SDK shows no dialog: the
+app's code shows the system one and sends the answer back, and then the flow runs one list of
+`payload.onResult`:
+
+| list | runs when |
+|---|---|
+| `granted` | the user allowed |
+| `denied` | the app answers "not allowed" with the status `denied`, `restricted` or `permanently_denied` |
+| `response` | any other answer (no status, `unsupported`), and in place of a `granted` or `denied` list that is missing or empty |
+
+Build it with `fk.request_permission()`, which asks for `push` and starts `response` with
+`navigateNext` as Flow Builder does, or name the kind and the lists:
+`fk.request_permission(permission='location_when_use', on_granted=fk.navigate('scr_map'),
+on_response=fk.navigate_next())`.
 
 ```json
 {"id": "act_permission", "type": "requestPermission", "payload": {
@@ -1397,28 +1406,42 @@ app's code shows the system one and sends the answer back, and then the flow run
   "onResult": {"response": [{"id": "act_permission_response", "type": "navigateNext"}]}}}
 ```
 
-- **`push` is the only `permission`;** publish refuses any other (`invalid_action_payload`).
-  Location, camera, tracking and any other prompt stay a `custom` action the app answers.
+- **`permission` is one of** `push`, `camera`, `microphone`, `location_when_use`,
+  `location_always`, `location_full_accuracy`, `photos`, `contacts`, `tracking`, `calendar`,
+  `bluetooth`, `motion`, `reminders`, `speech`, `media_library`, `local_network`,
+  `focus_status`, `homekit`, `health`, `siri`, `music`; publish refuses any other
+  (`invalid_action_payload`). Android has no `tracking`, `music`, `reminders`, `homekit`,
+  `focus_status`, `siri` or `health` prompt: an Android app answers them as unsupported, so
+  `response` runs there.
+- **Always give `response` actions.** It is the only list that runs on every answer; a flow with
+  only `granted` and `denied` stays on the screen when the app sends no status. Use `granted` or
+  `denied` only when the two answers lead to different screens.
+- **`denied` runs only if the app sends a denial status.** An app that answers "not allowed"
+  with no status runs `response`. When the flow has a `denied` list, tell the user the app must
+  send the status.
 - **Put it on a button's tap or in On Appear,** the two triggers the builder offers it on. On a
-  screen that explains the notifications, use the button, so people read the screen before the
-  dialog covers it.
-- **The flow cannot branch on the answer:** `response` runs for both.
-- **Without `response` actions the user stays on the screen after answering,** and the flow asks
+  screen that explains the permission, use the button, so people read the screen before the
+  dialog covers it. One request per action list: a second one in the same list is skipped.
+- **Without any outcome actions the user stays on the screen after answering,** and the flow asks
   again on every tap and every appearance, Back included.
-- **A permission decided before is answered at once,** so `response` runs right away and the
+- **A permission decided before is answered at once,** so its list runs right away and the
   screen flashes past.
 - **The rules of trap 16 apply:** a `navigate` beside the request in the same list leaves at the
-  tap (`navigation_before_store_result`), and `response` cannot hold a purchase, a restore or
+  tap (`navigation_before_store_result`), and no outcome list can hold a purchase, a restore or
   another request (`nested_store_operation`), nor can an outcome of a purchase hold the request.
 - **The app must answer before the flow ships.** Without its code, iOS, Flutter, Unity and Kotlin
   Multiplatform apps keep the user on the screen, and Android, React Native and Capacitor apps run
-  `response` at once without asking. A published flow also reaches app versions that cannot
-  answer, so show it only to versions that can: an audience on the app version. Tell the user
-  both, link [Request permission](https://adapty.io/docs/onboarding-actions#request-permission),
-  and offer the app code as for a custom action.
+  `response` at once without asking. On iOS a permission other than `push` also needs its
+  purpose string in `Info.plist`, or the app crashes when it asks. A published flow also reaches
+  app versions that cannot answer, so show it only to versions that can: an audience on the app
+  version. Tell the user all of it, link
+  [Request permission](https://adapty.io/docs/onboarding-actions#request-permission) and the
+  platform's permission guide (for example
+  [iOS](https://adapty.io/docs/ios-handle-permissions)), and offer the app code as for a custom
+  action.
 
-`verify-config.py` refuses another `permission` and warns on a request with no `response`
-actions and on the trap 16 shapes.
+`verify-config.py` refuses another `permission` and warns on a request with no outcome actions,
+on `granted` or `denied` without `response`, and on the trap 16 shapes.
 
 ### 17. A state override replaces each prop it names whole — nothing is inherited from the base
 
@@ -2266,7 +2289,7 @@ never treat its absence here as evidence the file is invalid.
 | element `type` (in `components`) | `progress-bar`, `progress-bar-segment`, `progress-bar-loader` | `progress-bar` and `progress-bar-loader` in `quiz` + `timer`; `progress-bar-segment` in `quiz` only. All three observed *only* inside `components`, never directly on a screen |
 | element `type` (**not in these exports**, present in the transformer's front-format fixtures) | `divider`; the tabs family `tabs`, `tab-bar`, `tab-item`, `tab-content-wrapper`, `tab-content`; the input family `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker` | Absence from the three exports is absence of coverage, not evidence a type is invalid. These are real front-format inputs. `tabs` is a **composite**, not one element — see the request map below |
 | action `type` | **17 types.** In these exports: `navigate`, `conditional`, `purchase`, `closeFlow`, `nothing`. Also valid, and none of them appear here: `navigateBack`, `navigateNext`, `restorePurchases`, `setVariable`, `openUrl`, `alert`, `custom`, `showElement`, `hideElement`, `selectProduct`, `requestPermission`, `startLoader` | `closeFlow` in all three; `navigate` in `quiz` + `timer`; `purchase` in `quiz` + `comparison`; `conditional` and `nothing` in `quiz` only. `nothing` appears only as a `conditional` case value, never as a top-level action. The other nine come from the builder transformer's front-format fixtures, and `selectProduct`, `requestPermission` and `startLoader` from the schema — and `navigateBack`/`navigateNext` are the **two most common actions there**, more common than `navigate` itself, so a Next button does not need a named destination. Payload shapes below |
-| action payloads | `navigate` → `{screen, transition?}` ([how the screen arrives](patterns.md#a-screen-transition)) · `restorePurchases` → no payload, or `{onResult}` ([trap 16](#16-a-purchase-or-restore-leads-on-only-through-onresult--a-navigate-beside-it-leaves-at-the-tap)) · `navigateBack` / `navigateNext` / `closeFlow` / `nothing` → **no payload** · `openUrl` → `{url, external?}` · `alert` → `{title, message}` · `custom` → `{id}` (the "Action ID" whose absence is a publish blocker) · `showElement` / `hideElement` → `{elements: ["<element id>", …]}`, a **list** even for one element (`fk.show_elements()` / `fk.hide_elements()`) · `setVariable` → an array of `{type: "assign", left, right}` · `purchase` → `{product, type?, onResult?}`, see below and trap 16 · `requestPermission` → `{permission: "push", onResult?: {response}}` ([trap 28](#28-a-push-request-leads-on-through-onresultresponse--and-only-the-app-can-answer-it)) · `startLoader` → `{elements: [loaderId]}`, loaders on the same screen with `autostart: false` | Observed in the transformer's front fixtures. `purchase` is the one with two product forms — see the next row. The `elements` list is the schema's shape and the builder template's (`component-catalog.json`); `validate` also passes a singular `{element}`, and some builder-saved configs carry it — keep it in a config you read, never author it |
+| action payloads | `navigate` → `{screen, transition?}` ([how the screen arrives](patterns.md#a-screen-transition)) · `restorePurchases` → no payload, or `{onResult}` ([trap 16](#16-a-purchase-or-restore-leads-on-only-through-onresult--a-navigate-beside-it-leaves-at-the-tap)) · `navigateBack` / `navigateNext` / `closeFlow` / `nothing` → **no payload** · `openUrl` → `{url, external?}` · `alert` → `{title, message}` · `custom` → `{id}` (the "Action ID" whose absence is a publish blocker) · `showElement` / `hideElement` → `{elements: ["<element id>", …]}`, a **list** even for one element (`fk.show_elements()` / `fk.hide_elements()`) · `setVariable` → an array of `{type: "assign", left, right}` · `purchase` → `{product, type?, onResult?}`, see below and trap 16 · `requestPermission` → `{permission, onResult?: {granted?, denied?, response?}}` ([trap 28](#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it)) · `startLoader` → `{elements: [loaderId]}`, loaders on the same screen with `autostart: false` | Observed in the transformer's front fixtures. `purchase` is the one with two product forms — see the next row. The `elements` list is the schema's shape and the builder template's (`component-catalog.json`); `validate` also passes a singular `{element}`, and some builder-saved configs carry it — keep it in a config you read, never author it |
 | `purchase` `payload.product` | `{"type": "var", "variableId": "<groupId>.selectedProduct"}` when the screen has a product group, **or** `{"type": "const", "value": {"id": "<productUUID>", "offerId"?}}` when it does not | The `const` form is what a paywall with a single implied plan uses — one CTA, no product cards; its product still needs a `_meta.screens` entry ([products.md](products.md#a-purchase-can-bind-a-product-with-no-product-element)). Do not add an empty product group to satisfy the `var` form. A `payload.type` of `"native"` also appears alongside `product`; it is optional in practice |
 | interaction `trigger` | `tap` | the only trigger in all three. The schema also has `screen-appear` (On Appear: [patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later)), `change`, `scroll-bottom`, `playback-finished`, `submit`, `timer-end` and `progress-finished` (a `loader` only, the builder's On Load Complete: [patterns.md](patterns.md#a-progress-bar-that-moves-the-flow-on-counts-up-or-plays-in-turn)) |
 | `conditional` `payload.type` | `switch` | `quiz` only. `cases` is an array of `[predicate, {type: "const", value: [actions]}]` pairs, plus a `default` in the same value shape. Actions nested inside a case carry `"id": ""`, not an `act_` id — including the `navigate` that a screen deletion has to repair, which is why a dangling target can sit two levels down inside a `default` branch |
@@ -2317,7 +2340,7 @@ style error: you will search for an element type that does not exist, or invent 
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | A **custom tag**: a `variables[]` entry with `external: true` whose `name` the app's code passes, shown by a rich-text `variable` node. Text only, and it needs app code — [trap 25](#25-a-value-only-the-app-knows-is-a-custom-tag--shown-in-text-never-read-by-logic). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |
 | show, hide or skip something based on what the app knows (VIP status, a permission already granted, country) | **Not buildable from a custom tag** — logic sees only its fallback. A separate flow per segment behind the placement's audiences, or a `custom` action the app handles. Say so rather than wiring a condition that never fires. |
-| ask for push notifications, a notifications screen with an "Enable" or "Continue" button | A `requestPermission` action on the button (`fk.request_permission()`), and the app answers it: [trap 28](#28-a-push-request-leads-on-through-onresultresponse--and-only-the-app-can-answer-it). Any other permission (location, camera, tracking) is a `custom` action. |
+| ask for a permission: push notifications, location, camera, tracking (a screen with an "Enable" or "Continue" button) | A `requestPermission` action on the button (`fk.request_permission(permission=...)`), and the app answers it: [trap 28](#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it). A screen per answer goes in `granted` and `denied`, with `response` as the way on for every other answer. |
 | a thank-you or welcome screen once they subscribe, more onboarding after the paywall, an upsell after a purchase, "my paywall has to be the last screen" | `onResult.success` on the `purchase`: [patterns.md](patterns.md#what-the-user-sees-after-they-buy). Never a `navigate` beside the purchase (trap 16). |
 | a different screen when they cancel the payment, it fails or it waits for approval; a screen after a restore | `onResult.userCanceled`, `fail` or `pending` on the `purchase`, `success` or `fail` on the `restorePurchases`: [patterns.md](patterns.md#what-the-user-sees-after-they-buy). |
 | how a screen arrives — slides up, fades in, no animation | `payload.transition` on the `navigate`: [patterns.md](patterns.md#a-screen-transition). Not a `bottom-sheet` or a `sliding-sheet`, which are parts of one screen. |

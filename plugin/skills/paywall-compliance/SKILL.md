@@ -224,9 +224,9 @@ literal `adapty`.
      trial toggle, permission screens, a sign-up wall, an exit offer) and one is Google Play's
      (a purchase button worded like the buttons before it). Re-run with `--stores ios`,
      `--stores android` or `--stores ios,android`.
-   - **What each custom action does**, when the flow has one. A flow cannot ask for a permission
-     (other than push notifications), open the rating sheet or sign anyone in on its own: a button
-     fires an action ID that the app's code carries out. Name each by its screen and button, map
+   - **What each custom action does**, when the flow has one. A flow cannot open the rating sheet
+     or sign anyone in on its own, and some flows ask for a permission through the app too: a
+     button fires an action ID that the app's code carries out. Name each by its screen and button, map
      each answer to one kind, and re-run with `--custom-actions id=kind[,id=kind…]`:
 
      | kind | the action… |

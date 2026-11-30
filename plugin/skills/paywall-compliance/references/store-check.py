@@ -1126,9 +1126,9 @@ def check_external_purchase(config, stores):
     return out
 
 
-# --- CUSTOM ACTIONS. Apart from push notifications (`requestPermission`), a flow cannot ask
-# for a permission, open the rating sheet or sign anyone in: a button that does any of these
-# fires a `custom` action whose ID the app's
+# --- CUSTOM ACTIONS. Apart from a system permission (`requestPermission`), a flow cannot open
+# the rating sheet or sign anyone in, and some flows ask for a permission through the app too: a
+# button that does any of these fires a `custom` action whose ID the app's
 # code matches, and an ID the app does not handle does nothing at all (Adapty's actions
 # doc: "A custom action does nothing on its own"). So every ID is put to the user once,
 # and the answers (`--custom-actions`) decide which store rules apply to which screen.
@@ -1251,8 +1251,8 @@ def screen_text(config, screen):
                     if e.get('type') == 'text')
 
 
-# The key a Request permission action takes among the custom action IDs: a push prompt for
-# certain, so it is answered and never put to the user.
+# The key a Request permission action takes among the custom action IDs: a permission prompt
+# for certain, so it is answered and never put to the user.
 NATIVE_PERMISSION = 'Request permission'
 
 
@@ -1625,7 +1625,7 @@ def _does(node, config, locale):
         elif t == 'custom' and p.get('id'):
             out.append(f'fires the custom action "{p["id"]}"')
         elif t == 'requestPermission':
-            out.append('shows the push-notification prompt')
+            out.append(f'asks for the {p.get("permission") or "system"} permission')
         elif t == 'selectProduct':
             out.append('selects a plan')
         elif t == 'showElement':

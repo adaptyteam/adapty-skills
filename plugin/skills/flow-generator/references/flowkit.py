@@ -2280,8 +2280,12 @@ def tabs(tabs_, *, group_id, item_selected, width='fill', height='hug', gap=16,
 
 PURCHASE_RESULTS = ('success', 'fail', 'userCanceled', 'pending')
 RESTORE_RESULTS = ('success', 'fail')
-PERMISSION_RESULTS = ('response',)
-PERMISSION_KINDS = ('push',)
+PERMISSION_RESULTS = ('granted', 'denied', 'response')
+# The Adapty SDK permission kinds the action takes; publish refuses another.
+PERMISSION_KINDS = ('push', 'camera', 'microphone', 'location_when_use', 'location_always',
+                    'location_full_accuracy', 'photos', 'contacts', 'tracking', 'calendar',
+                    'bluetooth', 'motion', 'reminders', 'speech', 'media_library', 'local_network',
+                    'focus_status', 'homekit', 'health', 'siri', 'music')
 # Each opens a system sheet and runs its `onResult` on the answer; publish treats the three alike.
 STORE_ACTIONS = ('purchase', 'restorePurchases', 'requestPermission')
 
@@ -2752,24 +2756,30 @@ _RESPONSE_DEFAULT = object()
 
 
 def request_permission(action_id='act_permission', *, on_response=_RESPONSE_DEFAULT,
-                       permission='push'):
-    """`requestPermission`: ask the app to request push notifications (trap 28).
+                       on_granted=None, on_denied=None, permission='push'):
+    """`requestPermission`: ask the app to request a system permission (trap 28).
 
-    The SDK shows no dialog: the app's code does, and answers the flow. `on_response` runs on
-    any answer, allowed or denied; it defaults to `navigate_next()`, as a new action in Flow
-    Builder does. `on_response=None` makes a bare request: the user stays on the screen after
-    answering, and the flow asks again on every tap and every appearance. Use it on a button's
-    tap (`actions=[...]`) or in `on_appear()`, the two triggers the builder offers it on.
+    The SDK shows no dialog: the app's code does, and answers the flow. `on_granted` runs when
+    the user allowed, `on_denied` when the app answers with a denial status, and `on_response`
+    on any other answer and in place of a missing `on_granted` or `on_denied`; it defaults to
+    `navigate_next()`, as a new action in Flow Builder does. `on_response=None` with no other
+    list makes a bare request: the user stays on the screen after answering, and the flow asks
+    again on every tap and every appearance. Use it on a button's tap (`actions=[...]`) or in
+    `on_appear()`, the two triggers the builder offers it on.
     """
     if permission not in PERMISSION_KINDS:
-        raise ValueError(f'request_permission(permission={permission!r}): the action asks only '
-                         f'for {PERMISSION_KINDS} (publish refuses another with '
-                         f'invalid_action_payload). Any other permission is a custom_action() '
-                         f'the app answers')
+        raise ValueError(f'request_permission(permission={permission!r}): the action asks for '
+                         f'one of {PERMISSION_KINDS} (publish refuses another with '
+                         f'invalid_action_payload)')
     if on_response is _RESPONSE_DEFAULT:
         on_response = navigate_next()
+    if (on_granted is not None or on_denied is not None) and on_response is None:
+        raise ValueError('request_permission(): give on_response too. It runs on every answer '
+                         'that is not granted or a reported denial; without it the user stays '
+                         'on the screen (trap 28)')
     payload = {'permission': permission}
-    on_result = _outcomes(action_id, PERMISSION_RESULTS, {'response': on_response},
+    on_result = _outcomes(action_id, PERMISSION_RESULTS,
+                          {'granted': on_granted, 'denied': on_denied, 'response': on_response},
                           'request_permission()')
     if on_result:
         payload['onResult'] = on_result
