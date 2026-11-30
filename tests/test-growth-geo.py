@@ -56,10 +56,12 @@ COUNTRY_VALUES = [('US', 'United States'), ('GB', 'United Kingdom'), ('DE', 'Ger
                   ('CA', 'Canada'), ('BR', 'Brazil'), ('JP', 'Japan')]
 
 
-def p(x, value, to, frm, unf=None):
+def p(x, value, to, frm, unf=None, fin=None):
     pt = {'x': x, 'value': value, 'value_to': to, 'value_from': frm}
     if unf is not None:
         pt['value_from_unfinished'] = unf
+    if fin is not None:
+        pt['value_to_finished'] = fin
     return pt
 
 
@@ -175,43 +177,50 @@ def test_deeper_countries():
     check('no per-country reach read', 'reach' not in out.split('## top countries')[1], out[-900:])
 
 
-def months_left(pts):
-    return [p('2026-09-01', 40, 40, 100, 0), p('2026-10-01', 40, 40, 100, 0)] + pts
+def months_left(pts, fixed):
+    return [p(m, 40, 40, 100, 0, 40 if fixed else None) for m in ('2026-09-01', '2026-10-01')] + pts
 
 
-TP_FIXED = months_left([p('2026-11-01', 5, 5, 10, 90)])
-TP_BEFORE = months_left([p('2026-11-01', 50, 5, 10, 90)])
+# the fixed API's November is value_to_finished 1 of value_from 10 with 90 unfinished; the API before it gives
+# value_to 5 of value_from 10 and no value_to_finished
+TP_FIXED = months_left([p('2026-11-01', 10, 5, 10, 90, 1)], True)
+TP_BEFORE = months_left([p('2026-11-01', 50, 5, 10, 90)], False)
 MONTHLY = [('Monthly', 80), ('Annual', 20)]
 ANNUAL = [('Annual', 80), ('Monthly', 20)]
 
 
-def renew_group(title, last):
-    return [{'title': title, 'value': 31.8, 'value_from': 60, 'value_to': 35,
-             'values': [p('2026-10-01', 50, 30, 60, 0), p('2026-11-01', last, 5, 0, 50)]}]
+def renew_group(title, fixed):
+    """October has ended (30 of 60), November has not (50 unfinished, none ended)."""
+    if fixed:
+        return [{'title': title, 'value': 50, 'value_from': 60, 'value_to': 35, 'value_to_finished': 30,
+                 'values': [p('2026-10-01', 50, 30, 60, 0, 30), p('2026-11-01', 0, 5, 0, 50, 0)]}]
+    return [{'title': title, 'value': 58.3, 'value_from': 60, 'value_to': 35,
+             'values': [p('2026-10-01', 50, 30, 60, 0), p('2026-11-01', 0, 5, 0, 50)]}]
 
 
-ANNUAL_OLD = {'2024-12-01': [{'title': 'Annual', 'value': 40.0, 'value_from': 100, 'value_to': 40,
-                              'values': [p('2025-01-01', 40, 20, 50, 0), p('2025-06-01', 40, 20, 50, 0)]}]}
+ANNUAL_OLD = {'2024-12-01': [{'title': 'Annual', 'value': 40.0, 'value_from': 100, 'value_to': 40, 'value_to_finished': 40,
+                              'values': [p('2025-01-01', 40, 20, 50, 0, 20), p('2025-06-01', 40, 20, 50, 0, 20)]}]}
 UNFINISHED_ROWS = [
     # (id, trial-paid points, plan mix, recent renewal groups, older cohorts by --date-from, lines that must print)
-    ('fixed api', TP_FIXED, MONTHLY, renew_group('Monthly', 9), {},
+    ('fixed api', TP_FIXED, MONTHLY, renew_group('Monthly', True), {},
      ['trial-paid 40.00% vs', 'first renewal of Monthly 50.00% 30/60, 2025-12..2026-11 finished periods']),
-    ('api before', TP_BEFORE, MONTHLY, renew_group('Monthly', 0), {},
+    ('api before', TP_BEFORE, MONTHLY, renew_group('Monthly', False), {},
      ['trial-paid 40.00% vs', 'first renewal of Monthly 50.00% 30/60, 2025-12..2026-11 finished periods']),
-    ('annual main plan, older cohorts', TP_FIXED, ANNUAL, renew_group('Annual', 9), ANNUAL_OLD,
+    ('annual main plan, older cohorts', TP_FIXED, ANNUAL, renew_group('Annual', True), ANNUAL_OLD,
      ['first renewal of Annual 40.00% 40/100, cohorts 2024-12..2025-11, all finished']),
 ]
 
 
 def test_unfinished_months_not_graded():
     """external: the printed trial-paid grade and first renewal line come from the months with no unfinished rows,
-    with the answer of the fixed API (a running month's rate counts its unfinished rows) and of the API before it;
+    with the answer of the fixed API (value_to_finished of value_from) and of the API before it (no
+    value_to_finished);
     an annual main plan's first renewal comes from the cohorts 13 to 24 months old, all finished."""
     global MIX, RENEW
     keep = MIX, RENEW, RATES.get(('trial-paid', 'US'))
     for rid, tp, mix, renew, older, want in UNFINISHED_ROWS:
         POINTS[('trial-paid', 'US')] = tp
-        RATES[('trial-paid', 'US')] = 28.3
+        RATES[('trial-paid', 'US')] = 38.6   # data.value: 81 of 210 on the fixed API, not graded
         MIX, RENEW = mix, renew
         RENEW_FROM.update(older)
         try:

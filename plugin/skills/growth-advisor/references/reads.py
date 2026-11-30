@@ -258,7 +258,7 @@ def above_100(cmd, v):
 
 
 def moves(cmd):
-    """A trial → paid or renewal read: its rate counts the trials or periods not finished yet."""
+    """A trial → paid or renewal read: its periods move until their trials or periods have ended."""
     return bool(re.search(r'--conversion (trial-paid|paid-2period|\dperiod-\dperiod)\b', cmd or ''))
 
 
@@ -267,14 +267,18 @@ def unfinished(p):
     return p.get('value_from_unfinished') or 0
 
 
-def cell(p):
-    """A conversion point as `rate% to/from`, plus `+unfinished` when the rate counts those rows, so the counts
-    give the rate whichever way the answer made it."""
-    v, to, fr, un = p.get('value'), p.get('value_to') or 0, p.get('value_from') or 0, unfinished(p)
-    text = f"{num(v)}% {num(p.get('value_to'))}/{num(p.get('value_from'))}"
-    if un and v is not None and abs(v - 100 * to / (fr + un)) <= abs(v - (100 * to / fr if fr else 0)):
-        text += f'+{num(un)}'
-    return text
+def converted(p):
+    """The paid count that a conversion's `value` is made of: `value_to_finished`, the first steps that have ended
+    and converted. An older answer has no such field and its `value` is `value_to` of `value_from`."""
+    fin = p.get('value_to_finished')
+    return p.get('value_to') if fin is None else fin
+
+
+def cell(p, older=False):
+    """A conversion point as `rate% converted/from`, so the counts give the rate. `older`: a trial → paid or renewal
+    read, whose point with no `value_to_finished` is an older answer: the cell ends in `^`."""
+    mark = '^' if older and p.get('value_to_finished') is None else ''
+    return f"{num(p.get('value'))}% {num(converted(p))}/{num(p.get('value_from'))}{mark}"
 
 
 def finished_rate(pts):
@@ -282,7 +286,7 @@ def finished_rate(pts):
     graded or compared. (None, 0, 0) when no point is finished."""
     done = [p for p in pts if p.get('value_from') and not unfinished(p)]
     base = sum(p['value_from'] for p in done)
-    paid = sum(p.get('value_to') or 0 for p in done)
+    paid = sum(converted(p) or 0 for p in done)
     return (100 * paid / base if base else None), paid, base
 
 
@@ -332,8 +336,8 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, sta
         if conv and any(100 < (s.get('value') or 0) and not above_100(cmd, s.get('value')) for s in segs):
             print(VIEW_NOTE)
         if conv and moves(cmd):
-            print('   these window rates count the trials or periods not finished yet: never grade them; grade only '
-                  'the finished periods of a read by month.')
+            print('   these window rates take in periods not finished yet: never grade them; grade only the finished '
+                  'periods of a read by month.')
         over_100(over)
         return segs
     if conv and 'view-paid' in cmd and not NOTED:
@@ -360,7 +364,7 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, sta
         return last_value({'values': (s.get('values') or [])[:n]})
     rest = sorted((s for s in segs if not s.get('is_total')), key=lambda s: (-lv(s), -(s.get('value') or 0)))
     shown = rest if not top or len(rest) <= top + 1 else rest[:top]
-    few_rows, over, running, edge, done = 0, [], [], False, []
+    few_rows, over, running, edge, done, older = 0, [], [], False, [], False
     for s in total + shown:
         name = (names or {}).get(s.get('key')) or s.get('title') or s.get('key') or '?'
         if conv:
@@ -374,9 +378,10 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, sta
             if any(above_100(cmd, p.get('value')) for p in pts):
                 over.append(str(name))
                 name = '! ' + str(name)
-            elif pts and max((p.get('value_to') or 0) for p in pts) < FEW:
+            elif pts and max((converted(p) or 0) for p in pts) < FEW:
                 name, few_rows = '~ ' + str(name), few_rows + 1
-            cells = [cell(p) for p in pts]
+            cells = [cell(p, moves(cmd)) for p in pts]
+            older = older or any(c.endswith('^') for c in cells)
         else:
             cells = [num(p.get('value')) for p in (s.get('values') or [])[:n]]
         print(f'   {str(name)[:37]:37} ' + '  '.join(f'{c:>{w}}' for c in cells))
@@ -388,7 +393,9 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, sta
         live = sum(1 for s in rest if lv(s))
         print(f'   groups: {len(rest)}, with a value in {xs[-1] if xs else "the last period"}: {live}')
     if conv:
-        print('   cells: rate % paid/first step, +unfinished when the rate counts the first steps not finished yet.'
+        print('   cells: rate % paid/first step' + (' (trial → paid and renewals: of the first steps that have ended)'
+                                                     if moves(cmd) else '') + '.'
+              + (' ^ = an older answer with no value_to_finished: the cell is value_to/value_from.' if older else '')
               + (f' ~ = under {FEW} paid in every period: those rates are noise.'
                  ' Give the counts, and do not compare, rank, date or explain a change from them.' if few_rows else ''))
     if running:
@@ -419,7 +426,7 @@ def onset(seg, xs):
     idx = [i for i, x in enumerate(v) if x is not None and i > 0]   # the first period starts mid-history
     if len(idx) < 4:
         return
-    paid = [(p.get('value_to') or 0) for p in (seg.get('values') or [])][:len(xs)]
+    paid = [(converted(p) or 0) for p in (seg.get('values') or [])][:len(xs)]
     if sorted(paid[i] for i in idx)[len(idx) // 2] < FEW:
         print(f'   onset: none to name: under {FEW} paid in most periods, so the rate moves by chance.')
         return

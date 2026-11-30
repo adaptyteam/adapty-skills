@@ -42,8 +42,8 @@ Rules for reading any answer:
   `data.segments` starts with the total, then one segment per group. Tell the total from a group
   by `is_total` alone: a group's `key` can be null too. A segment's own `value` is its number for
   the whole window, and its `values` list holds one `{"x", "value"}` per period (`x` is the period's
-  start; a conversion adds `value_from` and `value_to`). Read every chart this way, `billing_issue`
-  and `grace_period` included; there is no `points` field. A segment with a `value` and no `values`
+  start; a conversion adds `value_from`, `value_to` and `value_to_finished`). Read every chart this
+  way, `billing_issue` and `grace_period` included; there is no `points` field. A segment with a `value` and no `values`
   answers the window only: report that number, never "no data".
 - `null` means the value cannot be computed (an LTV period the cohort has not reached, a cohort
   that cannot be predicted). Never read it as zero, and never fill it in. `segments: []` means no
@@ -136,13 +136,14 @@ $ADAPTY analytics conversion --app <APP_ID> --conversion view-paid --date-from $
 
 A conversion answer's `data.value` is the rate in percent, `value_to` of `value_from` (for
 `view-paid`, `value_to` is not new buyers: "Before you state a conclusion"). For `trial-paid`
-and the renewal steps it is `value_to` of `value_from` plus `value_from_unfinished`, the trials
-or periods not finished yet; an older answer leaves them out, and the counts that give `value`
-tell which (a `reads.py` cell shows `+unfinished` when the rate counts them).
-Only a period carries `value_from_unfinished`: for a group or the whole window, the unfinished
-count is the sum over its periods. Those rates move until the rows finish, so grade a rate and
-date a fall only from periods whose `value_from_unfinished` is 0, as `reads.py` does. A paywall
-view rate up to 100.7% is valid: paywall views are an estimate. If the
+and the renewal steps it is `value_to_finished` of `value_from`: `value_from` counts the trials
+or periods that have ended, `value_to_finished` those of them that converted, and `value_to`
+also counts the conversions of the `value_from_unfinished` ones, not ended yet. Each period,
+group and the whole window has its own `value_to_finished`, and a `reads.py` cell shows
+`value_to_finished/value_from`. An older answer has no `value_to_finished`: its `value` is
+`value_to` of `value_from`, and the cell ends in `^`. A period with unfinished rows still moves,
+so grade a rate and date a fall only from periods whose `value_from_unfinished` is 0, as
+`reads.py` does. A paywall view rate up to 100.7% is valid: paywall views are an estimate. If the
 window has none, `meta.recommended_period` can name one that has. `view-paid` and `view-trial`
 are the conversion rate of a paywall: filter them by `paywall_id` (or `placement_id`, `flow_id`)
 with a value from `analytics values`, one call per paywall, or group them by it when the catalog lists that

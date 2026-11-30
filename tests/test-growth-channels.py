@@ -29,8 +29,8 @@ def check(label, ok, detail=''):
 
 def months(rate, base):
     """One finished month that gives `rate` on `base`."""
-    return [{'x': '2026-10-01', 'value': rate, 'value_to': rate * base / 100, 'value_from': base,
-             'value_from_unfinished': 0}]
+    return [{'x': '2026-10-01', 'value': rate, 'value_to': rate * base / 100, 'value_to_finished': rate * base / 100,
+             'value_from': base, 'value_from_unfinished': 0}]
 
 
 def run(trials, rates, keyed=True, bases=None, points=None):
@@ -90,18 +90,23 @@ def test_no_data_only():
     check('nothing graded printed', 'FEATURE GATE' not in out and 'paid' not in out.split('\n', 2)[-1], out)
 
 
-def p(x, value, to, frm, unf):
-    return {'x': x, 'value': value, 'value_to': to, 'value_from': frm, 'value_from_unfinished': unf}
+def p(x, value, to, frm, unf, fin=None):
+    pt = {'x': x, 'value': value, 'value_to': to, 'value_from': frm, 'value_from_unfinished': unf}
+    if fin is not None:
+        pt['value_to_finished'] = fin
+    return pt
 
 
 def test_unfinished_month_not_compared():
     """external: the paid and organic rates the gate line prints come from the finished months only, with the
-    answer of the fixed API (a running month's rate counts its unfinished trials) and of the API before it."""
-    for rid, paid_last, organic_last in (('fixed api', 4, 5), ('api before', 40, 50)):
-        pts = {'non_organic': [p('2026-09-01', 30, 15, 50, 0), p('2026-10-01', 30, 15, 50, 0),
-                               p('2026-11-01', paid_last, 2, 5, 45)],
-               'organic': [p('2026-09-01', 40, 20, 50, 0), p('2026-10-01', 40, 20, 50, 0),
-                           p('2026-11-01', organic_last, 5, 10, 90)]}
+    answer of the fixed API (value_to_finished of value_from) and of the API before it (no value_to_finished)."""
+    for rid, fixed in (('fixed api', True), ('api before', False)):
+        def q(x, value, to, frm, unf, fin, old_value):
+            return p(x, value, to, frm, unf, fin) if fixed else p(x, old_value, to, frm, unf)
+        pts = {'non_organic': [q('2026-09-01', 30, 15, 50, 0, 15, 30), q('2026-10-01', 30, 15, 50, 0, 15, 30),
+                               q('2026-11-01', 20, 2, 5, 45, 1, 40)],
+               'organic': [q('2026-09-01', 40, 20, 50, 0, 20, 40), q('2026-10-01', 40, 20, 50, 0, 20, 40),
+                           q('2026-11-01', 10, 5, 10, 90, 1, 50)]}
         r, out = run({'non_organic': 400, 'organic': 600}, {'non_organic': 28.0, 'organic': 25.0}, points=pts)
         ok = r and abs(r['paid_trial_paid'] - 30) < 1e-9 and abs(r['organic_trial_paid'] - 40) < 1e-9 and r['fires']
         check(f'finished months only, {rid}: 30% against 40%', ok, r)
