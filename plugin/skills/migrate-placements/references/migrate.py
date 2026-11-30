@@ -680,8 +680,10 @@ def cli_json(adapty, args):
     with an `AttributeError` two frames away from the cause.
     """
     import shlex
+    import shutil
     import subprocess
     cmd = shlex.split(adapty) + list(args) + ['--json']
+    cmd[0] = shutil.which(cmd[0]) or cmd[0]  # Windows: `adapty` and `npx` are .cmd shims
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
         raise CliError(f'{" ".join(cmd)} exited {proc.returncode}: {proc.stderr.strip()}')

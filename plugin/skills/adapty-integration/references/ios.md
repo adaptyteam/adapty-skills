@@ -262,12 +262,12 @@ https://adapty.io/docs/handle-paywall-actions.md
 
 **v4 API names:** Flow Builder uses the new `getFlow` / `AdaptyFlow` / `AdaptyFlowController` / `.flow()` / `AdaptyFlowView` family. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are required for users migrating from Paywall Builder.
 
-**Required call signature** — always use the labeled parameter, and pass `locale` to `getFlowConfiguration` (not to `getFlow`):
+**Required call signature** — always use the labeled parameter, and pass the user's languages to `getFlowConfiguration` as `preferredLocales` (not to `getFlow`). From 4.5 the older `locale:` form does not compile:
 ```swift
 // Correct
 try await AdaptyService.shared.activation?.value
 let flow = try await Adapty.getFlow(placementId: AppConstants.placementId)
-let flowConfiguration = try await AdaptyUI.getFlowConfiguration(forFlow: flow, locale: "en")
+let flowConfiguration = try await AdaptyUI.getFlowConfiguration(forFlow: flow, preferredLocales: Locale.preferredLanguages)
 
 // Wrong — Swift will not infer the label; this compiles but is incorrect usage
 let flow = try await Adapty.getFlow(AppConstants.placementId)

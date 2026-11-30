@@ -478,7 +478,14 @@ TRIAL_RE = re.compile(r'\b\d+\s*(?:-|\s)?\s*(?:day|week|month)s?\s*(?:free\s*)?t
 # against the extra trailing "s". The ordering and destructive consumption are
 # unchanged: "12 months" is still eaten whole by the annual multiplied-unit rule
 # before the bare monthly rule ever sees it, so it still resolves to {'annual'} alone.
+# A day count names a period only right after a rate word ("per 7 days", "every 30 days",
+# "/365 days"), and only for a store's own lengths. Bare, "7 days" is as often a trial or a
+# guarantee ("7 days free"), so it stays out.
+DAYS = r'(?:\b(?:per|every|each)\s+|/\s*)'
 PERIOD_RULES = [
+    ('weekly',    DAYS + r'7[\s-]*days?\b'),
+    ('monthly',   DAYS + r'3[01][\s-]*days?\b'),
+    ('annual',    DAYS + r'36[56][\s-]*days?\b'),
     ('annual',    r'\b(?:12[\s-]*(?:mo|mos|month|months)|52[\s-]*(?:wk|weeks?))\b'),
     ('quarterly', r'\b(?:3[\s-]*(?:mo|mos|month|months)|13[\s-]*(?:wk|weeks?))\b'),
     ('annual',    r'\b(?:year|yearly|annual|annually|yr)\b|/\s*(?:yr|year)'),
