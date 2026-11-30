@@ -369,7 +369,7 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, sta
         name = (names or {}).get(s.get('key')) or s.get('title') or s.get('key') or '?'
         if conv:
             pts = (s.get('values') or [])[:n]
-            late = [x for x, p in zip(xs, pts) if unfinished(p)]
+            late = [f'{x} ({num(unfinished(p))} still running)' for x, p in zip(xs, pts) if unfinished(p)]
             if late:
                 running.append(f"{name} {', '.join(late)}")
             v, paid, base = finished_rate(pts)
