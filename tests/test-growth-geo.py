@@ -1,8 +1,9 @@
 """growth-advisor's top-countries block, driven offline: `reads.py`'s `geo()` against fixture answers.
 
 Country keys are ISO codes as charts give them; conversions are read per country with `--filter country=`
-and `--filter store=` (App Store), and their `data.value` is the rate in percent. Grades come from
-`market-grid.csv` next to `reads.py`. Numbers are made up.
+and `--filter store=` (App Store), by month. Trial → paid and the first renewal are graded from the months with
+no unfinished rows only; the view rates from `data.value`. Grades come from `market-grid.csv` next to `reads.py`.
+Numbers are made up.
 """
 import argparse
 import contextlib
@@ -44,11 +45,24 @@ INSTALLS = total([seg('US', 'United States', 40000), seg('BR', 'Brazil', 30000),
                   seg('CA', 'Canada', 3000)])
 RATES = {('trial-paid', 'JP'): 1.0, ('trial-paid', 'US'): 90.0}
 BASES = {}
+POINTS = {}   # (conversion, country): monthly points in place of one finished month
+MIX = [('Annual', 30), ('Weekly', 70)]
+RENEW = [{'title': 'Weekly', 'value': 60.0, 'value_from': 200, 'value_to': 120,
+          'values': [{'x': '2026-06-01', 'value': 60.0, 'value_to': 120, 'value_from': 200}]},
+         {'title': 'Annual', 'value': 30.0, 'value_from': 10, 'value_to': 3,
+          'values': [{'x': '2026-06-01', 'value': 30.0, 'value_to': 3, 'value_from': 10}]}]
+
+
+def p(x, value, to, frm, unf=None):
+    pt = {'x': x, 'value': value, 'value_to': to, 'value_from': frm}
+    if unf is not None:
+        pt['value_from_unfinished'] = unf
+    return pt
 COUNTRY_VALUES = [('US', 'United States'), ('GB', 'United Kingdom'), ('DE', 'Germany'), ('FR', 'France'),
                   ('CA', 'Canada'), ('BR', 'Brazil'), ('JP', 'Japan')]
 
 
-def run(stores=('app_store',), category='Productivity'):
+def run(stores=('app_store',), category='Productivity', f='2026-05-01', t='2026-10-31'):
     def fake(_adapty, args):
         if args[:3] == ['analytics', 'values', '--dimension'] and args[3] == 'country':
             return {'data': [{'value': 'v-' + c, 'label': t} for c, t in COUNTRY_VALUES]}, None
@@ -56,10 +70,9 @@ def run(stores=('app_store',), category='Productivity'):
             labels = {'app_store': 'App Store', 'play_store': 'Google Play'}
             return {'data': [{'value': s, 'label': labels[s]} for s in stores]}, None
         if args[:2] == ['analytics', 'chart'] and 'subscriptions_new' in args:
-            return {'data': {'segments': total([seg('Annual', 'Annual', 30), seg('Weekly', 'Weekly', 70)])}}, None
+            return {'data': {'segments': total([seg(k, k, v) for k, v in MIX])}}, None
         if args[:2] == ['analytics', 'conversion'] and 'paid-2period' in args:
-            return {'data': {'segments': [{'title': 'Weekly', 'value': 60.0, 'value_from': 200, 'value_to': 120},
-                                          {'title': 'Annual', 'value': 30.0, 'value_from': 10, 'value_to': 3}]}}, None
+            return {'data': {'segments': RENEW}}, None
         if args[:2] == ['analytics', 'conversion']:
             conv = args[args.index('--conversion') + 1]
             flt = [args[i + 1] for i, x in enumerate(args) if x == '--filter']
@@ -67,8 +80,11 @@ def run(stores=('app_store',), category='Productivity'):
             if not code.startswith('v-'):
                 return None, f'not a filter value: {code}'
             code = code[2:]
-            return {'data': {'value': RATES.get((conv, code), 30.0 if conv == 'trial-paid' else 1.5),
-                             'value_from': BASES.get((conv, code), 1000)}}, None
+            rate = RATES.get((conv, code), 30.0 if conv == 'trial-paid' else 1.5)
+            base = BASES.get((conv, code), 1000)
+            pts = POINTS.get((conv, code)) or [p('2026-10-01', rate, rate * base / 100, base, 0)]
+            return {'data': {'value': rate, 'value_from': base,
+                             'segments': [{'key': None, 'title': 'Total', 'is_total': True, 'values': pts}]}}, None
         return None, f'unexpected call {args}'
     reads.run_read = fake
     reads._CALLS.clear()
@@ -76,7 +92,7 @@ def run(stores=('app_store',), category='Productivity'):
     a = argparse.Namespace(adapty='fake', app='app', to=None, category=category)
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        rows = reads.geo(a, REVENUE, INSTALLS, '2026-05-01', '2026-10-31')
+        rows = reads.geo(a, REVENUE, INSTALLS, f, t)
     return rows, out.getvalue()
 
 
@@ -158,7 +174,33 @@ def test_deeper_countries():
     check('no per-country reach read', 'reach' not in out.split('## top countries')[1], out[-900:])
 
 
-for t in (test_deeper_countries, test_all_plans_row, test_small_base_not_graded, test_zero_revenue_not_top, test_top_countries, test_grade, test_category_fallback, test_google_play_only, test_print):
+def test_unfinished_months_not_graded():
+    """external: the trial-paid grade and the first renewal line come from the months with no unfinished rows, with
+    the answer of the fixed API (a running month's rate counts its unfinished rows) and of the API before it."""
+    global MIX, RENEW
+    keep = MIX, RENEW
+    for rid, tp_last, rn_last in (('fixed api', 5, 9), ('api before', 50, 0)):
+        POINTS[('trial-paid', 'US')] = [p('2026-09-01', 40, 40, 100, 0), p('2026-10-01', 40, 40, 100, 0),
+                                        p('2026-11-01', tp_last, 5, 10, 90)]
+        RATES[('trial-paid', 'US')] = 28.3
+        MIX = [('Monthly', 80), ('Annual', 20)]
+        RENEW = [{'title': 'Monthly', 'value': 31.8, 'value_from': 60, 'value_to': 35,
+                  'values': [p('2026-10-01', 50, 30, 60, 0), p('2026-11-01', rn_last, 5, 0, 50)]}]
+        try:
+            rows, out = run(f='2026-06-01', t='2026-11-30')
+        finally:
+            POINTS.clear()
+            RATES[('trial-paid', 'US')] = 90.0
+            MIX, RENEW = keep
+        us = next(r for r in rows if r['country'] == 'US')
+        check(f'trial-paid graded on the finished months, {rid}: 40% on 200',
+              us['trial_paid'] == 40 and us['trial_paid_base'] == 200 and us['trial_paid_grade'] is not None, us)
+        check(f'first renewal from the finished months, {rid}: Monthly 50% 30/60',
+              us.get('first_renewal') == {'plan': 'Monthly', 'rate': 50, 'base': 60}
+              and 'first renewal of Monthly 50.00% 30/60' in out, (us.get('first_renewal'), out[-600:]))
+
+
+for t in (test_unfinished_months_not_graded, test_deeper_countries, test_all_plans_row, test_small_base_not_graded, test_zero_revenue_not_top, test_top_countries, test_grade, test_category_fallback, test_google_play_only, test_print):
     try:
         t()
     except Exception as e:  # a missing function is a failure, not a crash of the whole file

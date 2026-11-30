@@ -135,7 +135,13 @@ $ADAPTY analytics conversion --app <APP_ID> --conversion view-paid --date-from $
 ```
 
 A conversion answer's `data.value` is the rate in percent, `value_to` of `value_from` (for
-`view-paid`, `value_to` is not new buyers: "Before you state a conclusion"); if the
+`view-paid`, `value_to` is not new buyers: "Before you state a conclusion"). For `trial-paid`
+and the renewal steps it is `value_to` of `value_from` plus `value_from_unfinished`, the trials
+or periods not finished yet (a `reads.py` cell shows `+unfinished` when the rate counts them).
+Only a period carries `value_from_unfinished`: for a group or the whole window, the unfinished
+count is the sum over its periods. Those rates move until the rows finish, so grade a rate and
+date a fall only from periods whose `value_from_unfinished` is 0, as `reads.py` does. A paywall
+view rate up to 100.7% is valid: paywall views are an estimate. If the
 window has none, `meta.recommended_period` can name one that has. `view-paid` and `view-trial`
 are the conversion rate of a paywall: filter them by `paywall_id` (or `placement_id`, `flow_id`)
 with a value from `analytics values`, one call per paywall, or group them by it when the catalog lists that

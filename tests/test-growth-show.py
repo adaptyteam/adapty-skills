@@ -1,6 +1,8 @@
 """growth-advisor's `reads.py` printers, driven offline: `show()` on conversion and chart answers, and the
 name fallbacks. A rate above 100% is flagged in both shapes of answer and dates nothing; a period after the
-window's end is never starred or read; a row with no name prints its id. Ids and numbers are made up.
+window's end is never starred or read; a row with no name prints its id. A cell's counts give its rate whether
+or not the rate counts the first steps not finished yet, and a period with unfinished rows dates no fall. A paywall
+view rate up to 100.7% is valid. Ids and numbers are made up.
 """
 import argparse
 import contextlib
@@ -79,6 +81,75 @@ body = {'data': {'segments': [{'key': 'a', 'values': [{'x': m, 'value': 1} for m
 reads.call = lambda _ad, _args: type('F', (), {'result': lambda self: (body, None)})()
 b, _ = reads.cli('adapty', ['analytics', 'chart', '--date-from', '2025-01-01', '--date-to', '2025-06-30', '--app', 'x'])
 check('cli() drops the period after --date-to', [p['x'] for p in reads.segments(b)[0]['values']][-1] == '2025-06-01', b)
+
+# d: the agent reads the cells, the onset and the ! mark (external: output lines the skill acts on). Each row has a
+# fake answer of the fixed API (`value` counts `value_from_unfinished`) and of the API before it (`value` is
+# `value_to` of `value_from` alone): both must give counts that make the rate and the same onset.
+def conv_cmd(conv_id, f, t):
+    return f'analytics conversion --conversion {conv_id} --date-from {f} --date-to {t} --granularity month'
+
+
+def point(x, value, to, frm, unf=None):
+    p = {'x': x, 'value': value, 'value_to': to, 'value_from': frm}
+    if unf is not None:
+        p['value_from_unfinished'] = unf
+    return p
+
+
+def tot(values):
+    return {'data': {'segments': [{'key': 'total', 'is_total': True, 'values': values}]}}
+
+
+TP_MONTHS = ['2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01']
+TRIAL_PAID = conv_cmd('trial-paid', '2026-05-01', '2026-11-27')
+RN_MONTHS = ['2026-03-01', '2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01']
+RENEWAL = conv_cmd('paid-2period', '2026-03-01', '2026-11-27')
+
+
+def renewal(running_value, last_value):
+    return tot([point(m, 50, 50, 100, 0) for m in RN_MONTHS]
+               + [point(m, running_value, 20, 40, 60) for m in ('2026-08-01', '2026-09-01', '2026-10-01')]
+               + [point('2026-11-01', last_value, 1, 0, 50)])
+
+
+ROWS = [
+    # (id, cmd, answer, lines that must be printed, lines that must not)
+    ('cell counts unfinished, fixed api', conv_cmd('trial-paid', '2026-11-01', '2026-11-30'),
+     tot([point('2026-11-01', 50, 2, 3, 1)]), ['50% 2/3+1'], []),
+    ('cell counts finished only, api before', conv_cmd('trial-paid', '2026-11-01', '2026-11-30'),
+     tot([point('2026-11-01', 66.67, 2, 3, 1)]), ['66.67% 2/3'], ['2/3+']),
+    ('unfinished last month is no fall, fixed api', TRIAL_PAID,
+     tot([point(m, 40, 40, 100, 0) for m in TP_MONTHS] + [point('2026-11-01', 10, 10, 10, 90)]),
+     ['10% 10/10+90', 'onset: peak', 'not finished yet: total 2026-11'], ['below it since']),
+    ('unfinished last month is no fall, api before', TRIAL_PAID,
+     tot([point(m, 40, 40, 100) for m in TP_MONTHS] + [point('2026-11-01', 100, 10, 10, 90)]),
+     ['100% 10/10', 'onset: peak'], ['10/10+', 'below it since']),
+    ('old periods with unfinished rows are no fall, fixed api', RENEWAL, renewal(20, 2),
+     ['20% 20/40+60', 'onset: peak', 'not finished yet: total 2026-08, 2026-09, 2026-10, 2026-11'], ['below it since']),
+    ('old periods with unfinished rows are no fall, api before', RENEWAL, renewal(50, 0),
+     ['50% 20/40', 'onset: peak'], ['20/40+', 'below it since']),
+    ('a view rate of 100.4% is valid', conv_cmd('view-trial', '2026-10-01', '2026-10-31'),
+     tot([point('2026-10-01', 100.4, 502, 500)]), ['up to 100.7% is valid'], ['! total', 'likely Adapty bug']),
+    ('a view rate past 100.7% is marked', conv_cmd('view-trial', '2026-10-01', '2026-10-31'),
+     tot([point('2026-10-01', 100.8, 504, 500)]), ['! total', 'likely Adapty bug'], []),
+    ('an install rate of 300% is marked', conv_cmd('install-trial', '2026-10-01', '2026-10-31'),
+     tot([point('2026-10-01', 300, 300, 100)]), ['! total', 'likely Adapty bug'], ['up to 100.7% is valid']),
+]
+
+
+def test_conversion_cells():
+    for rid, cmd, body, want, never in ROWS:
+        try:
+            text = shown(cmd, body)
+        except Exception as e:
+            check(rid, False, f'{type(e).__name__}: {e}')
+            continue
+        missing = [w for w in want if w not in text]
+        extra = [w for w in never if w in text]
+        check(rid, not missing and not extra, f'missing {missing}, unexpected {extra}\n{text}')
+
+
+test_conversion_cells()
 
 # c: no name falls back to the id
 ID = '00000000-0000-4000-8000-0000000000f1'
