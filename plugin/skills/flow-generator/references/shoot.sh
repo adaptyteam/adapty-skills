@@ -111,7 +111,9 @@ finish() {  # $1 = exit code
   if [ "$n" -eq 1 ]; then
     echo; echo "LOOK AT: ${shots#"$NL"}"
   else
-    strip="$OUT/strip-$CFGSIG$LOCTAG$DEVTAG$ORITAG.png"
+    # The screen list is in the name: a second call on the same config with other screens makes
+    # its own strip instead of overwriting the first.
+    strip="$OUT/strip-$CFGSIG-$(printf '%s' "$SCREENS" | cksum | awk '{print $1}')$LOCTAG$DEVTAG$ORITAG.png"
     IFS="$NL"; set -f; set -- ${shots#"$NL"}; set +f; IFS="$old_ifs"
     $PY "$HERE/montage.py" "$strip" "$@" >/dev/null
     echo; echo "LOOK AT: $strip  ($n screens, left to right in the order given)"
