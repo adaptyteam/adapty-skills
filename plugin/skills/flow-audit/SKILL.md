@@ -272,6 +272,19 @@ for p in glob.glob('siblings/*.json')}, open('sibling-locales.json', 'w'))"
 `flows.json` is the Phase 2 list, every page. If this fetch fails, leave
 `--sibling-locales` off; nothing else depends on it.
 
+Then read the app's revenue by country over the last three full months, so the audit can say
+when one of its top countries speaks a language this flow does not have:
+
+```bash
+read FROM TO <<< "$(python3 -c "import datetime as d; t = d.date.today().replace(day=1); \
+print((t - d.timedelta(days=80)).replace(day=1), t - d.timedelta(days=1))")"
+$ADAPTY analytics chart --chart revenue --group-by country --granularity month \
+  --date-from "$FROM" --date-to "$TO" --app "$APP" --json > countries.json
+```
+
+If this read fails (no analytics access, a new app), leave `--countries` off; nothing else
+depends on it.
+
 **Read every page of all three lists.** `--page-size` defaults to 20 and stops at 100, and a
 short read gives a wrong finding, not a smaller one: a product on a later page reads as "not in
 the catalog", a blocker; a placement on a later page as "no placement shows this flow"; a flow
@@ -296,7 +309,7 @@ python3 "$FG/references/verify-config.py" flow.config.json
 $ADAPTY fonts list --app "$APP" --json > fonts.json   # CLI only: see below
 python3 <skill>/references/audit-flow.py flow.config.json --catalog catalog.json \
   --offers offers.json --placements placements.json --ab-tests ab-tests.json \
-  --sibling-locales sibling-locales.json --fonts fonts.json \
+  --sibling-locales sibling-locales.json --countries countries.json --fonts fonts.json \
   --report --name "$NAME" --status "$STATUS" --flow-id "$FLOW"
 $ADAPTY flows config validate "$FLOW" --app "$APP" --config-file flow.config.json --json
 ```
@@ -343,6 +356,23 @@ Consumer law, the app around the screens and what developers report lately are
 `paywall-compliance`'s own layers and are not in this report. When the flow sells, offer them as a
 next step in one line ("I can also check this flow against subscription consumer law and what
 Apple has been rejecting lately") and invoke `paywall-compliance` on a yes.
+
+**Copy review, when the flow has more than one language.** Print every text side by side:
+
+```bash
+python3 <skill>/references/audit-flow.py flow.config.json --copy-table
+```
+
+Read it as a reviewer fluent in each language, comparing each text with the default language's.
+Note only what you are sure of, of these three kinds:
+
+1. a typo or a grammar error;
+2. a meaning that differs from the default language's: a trial, price, period, discount or
+   promise added, dropped or changed;
+3. text in another language than its own.
+
+A free translation that means the same, a matter of style, a brand or product name, and a text a
+numbered finding already names are not notes.
 
 `flows config validate` takes `--config-file`, **not** `--config` (that flag wants a
 literal JSON string and fails with `Invalid --config JSON` on a file path). It also
@@ -453,6 +483,18 @@ pastes into an appeal, but a bare guideline number sends them to a wall of polic
 The link lives here rather than inside the findings' own `fix` strings on purpose:
 `scripts/lint-links.mjs` walks `.md` files only, so a URL written into `audit-flow.py`
 would be unlinted and would rot silently.
+
+**The copy review's notes go in their own section just before What happens next,** headed
+**Copy review (advisory, doesn't change the verdict)**, one line per note: the language, the
+screen, the text as it reads, what is wrong, and the corrected text. Then add the notes to the
+"I can fix" line of What happens next ("…and the copy review's notes"). No note, no section. The
+shape, not words to copy:
+
+> **Copy review (advisory, doesn't change the verdict)**
+>
+> - German, "Paywall": "Jetzt abonieren" has a typo. Should be "Jetzt abonnieren".
+> - French, "Paywall": "Essai gratuit de 7 jours" promises a free trial that the English text
+>   ("Unlock everything") does not. Should be "Débloquez tout".
 
 **What happens next** is printed whenever at least one finding fired. It routes every
 numbered finding by who acts on it, pointing back at numbers and never restating a

@@ -21,8 +21,9 @@ Usage:
                 [--json | --report] [--name <name>] [--flow-id <id>] [--status <status>]
                 [--placements <placements.json>] [--ab-tests <ab-tests.json>]
                 [--custom-actions id=kind,...] [--offers <offers.json>]
-                [--fonts <fonts.json>]
+                [--fonts <fonts.json>] [--countries <countries.json>]
   audit-flow.py <config.json> --list-offer-products
+  audit-flow.py <config.json> --copy-table
 Exit: 0 no blockers, 1 at least one blocker, 2 usage or unreadable input.
 
 `--json` prints the raw findings; `--report` prints the user-facing report (verdict,
@@ -35,7 +36,9 @@ of `ab-tests get` bodies for the tests those placements run, whose variants coun
 to its `product-offers list` rows; `--list-offer-products` prints the product ids bound with an
 offer, one per line, which is the list Phase 3 reads offers for. `--fonts` is the answer of
 `fonts list --json`: the fonts family then checks the app's current font names, which publishing
-uses, instead of the copy saved with the flow.
+uses, instead of the copy saved with the flow. `--countries` is the `analytics chart --chart
+revenue --group-by country` answer, for `missing-top-country-language`. `--copy-table` prints every
+visible text side by side in each language, for the copy review the agent reads.
 """
 import ast, json, os, re, struct, subprocess, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -1233,6 +1236,224 @@ def check_localization(config):
     return out
 
 
+def copy_table(config):
+    """`--copy-table`: every visible text side by side in each language, screen by screen in
+    reading order, for the copy review the agent does. A language with no text of its own is
+    marked as showing the default's; a text with no letters (a lone price, "50%") is left out;
+    a switch prints each case by name with every language under it."""
+    locales = locale_ids(config)
+    if len(locales) < 2:
+        return 'This flow has one language, so there is nothing to compare.'
+    base = default_locale(config)
+    name = locale_names(config)
+    nm = lambda c: name.get(c) or c
+
+    def rows(vals, pick):
+        out = []
+        for code in [base] + [c for c in locales if c != base]:
+            own = pick(vals.get(code)) if code in vals else ''
+            out.append(f'    {nm(code)}: ' + (own or f'(shows {nm(base)})'))
+        return out
+
+    lines = [f'Copy in every language. {nm(base)} is the default: a language with no text of '
+             f'its own shows {nm(base)} there.']
+    for s in config.get('screens') or []:
+        emap = (s.get('elements') or {}).get('map') or {}
+        order = []
+
+        def walk(node):
+            if node.get('id') in emap and node['id'] not in order:
+                order.append(node['id'])
+            for c in node.get('children') or []:
+                walk(c)
+        if (s.get('elements') or {}).get('hierarchy'):
+            walk(s['elements']['hierarchy'])
+        order += [eid for eid in emap if eid not in order]
+        block = []
+        for eid in order:
+            e = emap[eid]
+            props = e.get('props') or {}
+            for prop in ('content', 'placeholder'):
+                v = props.get(prop)
+                vals = v.get('values') if isinstance(v, dict) else None
+                if not isinstance(vals, dict) or base not in vals:
+                    continue
+                bv = vals[base]
+                if isinstance(bv, dict) and bv.get('type') == 'switch':
+                    texts = _switch_leaves(bv)
+                    if None in texts or not any(ch.isalpha() for t in texts for ch in t):
+                        continue
+                    block.append('  A text that changes with a condition:')
+                    for i, label in enumerate(_case_labels(bv)):
+                        block.append(f'   {label}:')
+
+                        def leaf(sw, i=i):
+                            if not (isinstance(sw, dict) and sw.get('type') == 'switch'):
+                                return ''
+                            ls = _switch_leaves(sw)
+                            return ls[i] if i < len(ls) and ls[i] else ''
+                        block += rows(vals, leaf)
+                    continue
+                if not any(ch.isalpha() for ch in _printed(bv)):
+                    continue
+                block.append('  A text' if prop == 'content' else '  A field\'s placeholder')
+                block += rows(vals, lambda x: '' if _loc.is_empty('rich-text', x) else _printed(x))
+        if block:
+            lines += ['', f'Screen "{s.get("caption") or s.get("id")}"'] + block
+    return '\n'.join(lines)
+
+
+# The builder's offer-dependent text is a switch on the selected product's offer flags. A case
+# on one of these reads as words in the report; any other case is numbered.
+OFFER_CASES = {'is_free_trial': 'with a free trial',
+               'is_pay_as_you_go': 'with a pay-as-you-go offer',
+               'is_pay_up_front': 'with a pay-up-front offer'}
+
+
+def _printed(value):
+    """What a branch prints, variables included: two branches that differ only in which
+    price they show are different, and `flat_text` would read them as the same."""
+    out = []
+
+    def walk(n):
+        if isinstance(n, dict):
+            if n.get('type') == 'text':
+                out.append(n.get('text', ''))
+            elif n.get('type') in ('variable', 'token'):
+                a = n.get('attrs') or {}
+                ref = a.get('variableId') or a.get('id') or a.get('name') or ''
+                out.append('{' + str(ref).rsplit('.', 1)[-1] + '}')
+            for x in (n.get('content') or []):
+                walk(x)
+        elif isinstance(n, list):
+            for x in n:
+                walk(x)
+        elif isinstance(n, str):
+            out.append(n)
+    walk(value)
+    return ' '.join(''.join(out).split())
+
+
+def _switch_leaves(sw):
+    """Each branch's printed text, cases then default; None for a branch that is not a
+    constant text (a nested switch), which this check leaves alone."""
+    leaves = [c[1] for c in (sw.get('cases') or []) if isinstance(c, list) and len(c) == 2]
+    if sw.get('default') is not None:
+        leaves.append(sw['default'])
+    return [_printed(x.get('value')) if isinstance(x, dict) and x.get('type') == 'const'
+            and not (isinstance(x.get('value'), dict) and x['value'].get('type') == 'switch')
+            else None for x in leaves]
+
+
+def _offer_flag(p):
+    """(flag, value) for `<offer flag> == true/false`, the flag read through a product ref
+    or as a `<group>.selectedProduct.<flag>` variable; None for any other condition."""
+    left, right = (p or {}).get('left') or {}, (p or {}).get('right') or {}
+    if (p or {}).get('type') != '==' or right.get('type') != 'const' \
+            or not isinstance(right.get('value'), bool):
+        return None
+    field = left.get('field') if left.get('type') == 'productRef' else \
+        str(left.get('variableId') or '').rsplit('.', 1)[-1] if left.get('type') == 'var' else None
+    return (field, right['value']) if field in OFFER_CASES else None
+
+
+def _case_label(p, i):
+    """The case in words: the builder's offer cases by name, any other by its number."""
+    flag = _offer_flag(p)
+    if flag and flag[1]:
+        return OFFER_CASES[flag[0]]
+    parts = [_offer_flag(x) for x in ((p or {}).get('predicates') or [])] \
+        if (p or {}).get('type') == '&&' else []
+    if parts and all(x and not x[1] for x in parts):
+        return 'with no offer'
+    return f'under condition {i + 1}'
+
+
+def _case_labels(sw):
+    labels = [_case_label(c[0] if isinstance(c, list) and c else None, i)
+              for i, c in enumerate(sw.get('cases') or [])]
+    if sw.get('default') is not None:
+        labels.append('in any other case')
+    return labels
+
+
+def _equal_pattern(texts):
+    """Which branches print the same text: the shape the languages must agree on."""
+    return tuple(tuple(j for j, t in enumerate(texts) if t == texts[i])
+                 for i in range(len(texts)))
+
+
+def _join_or(items):
+    items = list(items)
+    return items[0] if len(items) == 1 else ', '.join(items[:-1]) + ' or ' + items[-1]
+
+
+def check_branch_locales(config):
+    """`branch-differs-by-locale`: a text that changes with a condition changes at
+    different points in different languages, so users in one language see something users
+    in another do not -- "Start Free Trial" for everyone in English, "Continue" without a
+    trial in the others. A case with no text of its own in a language shows the default
+    language's text there, and is compared as that. A question: only the user knows which
+    language says what they meant."""
+    out = []
+    locales = locale_ids(config)
+    if len(locales) < 2:
+        return out
+    base = default_locale(config)
+    name = locale_names(config)
+    nm = lambda c: name.get(c) or c
+
+    def describe(texts, labels):
+        groups = []
+        for i, t in enumerate(texts):
+            g = next((g for g in groups if g[0] == t), None)
+            if g:
+                g[1].append(labels[i])
+            else:
+                groups.append((t, [labels[i]]))
+        if len(groups) == 1:
+            return f'"{groups[0][0]}" in every case'
+        return ', '.join(f'"{t}" {_join_or(ls)}' for t, ls in groups)
+
+    for s, eid, e in elements(config):
+        v = (e.get('props') or {}).get('content')
+        vals = v.get('values') if isinstance(v, dict) else None
+        bsw = (vals or {}).get(base)
+        if not (isinstance(bsw, dict) and bsw.get('type') == 'switch'):
+            continue
+        bt = _switch_leaves(bsw)
+        if len(bt) < 2 or None in bt:
+            continue
+        labels = _case_labels(bsw)
+        groups = {}
+        for code in locales:
+            if code == base:
+                continue
+            sw = vals.get(code)
+            lt = _switch_leaves(sw) if isinstance(sw, dict) and sw.get('type') == 'switch' else bt
+            if len(lt) != len(bt) or None in lt:
+                continue
+            lt = [t or bt[i] for i, t in enumerate(lt)]
+            if _equal_pattern(lt) != _equal_pattern(bt):
+                groups.setdefault(_equal_pattern(lt), []).append((code, lt))
+        if not groups:
+            continue
+        parts = [f'{nm(base)}: {describe(bt, labels)}.']
+        for members in groups.values():
+            first, texts = members[0]
+            names = [nm(c) for c, _ in members]
+            shown = _join_and(names[:3] + ([f'{len(names) - 3} more'] if len(names) > 3 else []))
+            head = shown if len(members) == 1 else f'{shown}, for example {nm(first)}'
+            parts.append(f'{head}: {describe(texts, labels)}.')
+        out.append(finding(
+            'question', 'localization', 'branch-differs-by-locale',
+            'This text changes at different points in different languages, so some users see '
+            'something others do not. ' + ' '.join(parts),
+            'Make every language change at the same point, or tell me which version is right '
+            'and I can make the others match it.', s['id'], eid))
+    return out
+
+
 # Anchored or multi-word on purpose. A bare word list flags real copy: "Sample a new
 # workout every week" is a legitimate headline, so `sample` alone cannot be a signal.
 PLACEHOLDER_RE = re.compile(
@@ -1946,16 +2167,112 @@ def purchase_routes(config):
     return out
 
 
-def check_sibling_locales(config, siblings):
+# A country's main language, for `missing-top-country-language`. The same table as
+# `growth-advisor`'s `reads.py` (one rule for "a top country whose language the paywall does
+# not have"), plus Serbia; a country it does not list is skipped, never guessed.
+COUNTRY_LANGUAGE = {
+    'US': 'en', 'GB': 'en', 'IE': 'en', 'CA': 'en', 'AU': 'en', 'NZ': 'en', 'IN': 'en',
+    'SG': 'en', 'ZA': 'en', 'NG': 'en', 'KE': 'en', 'PH': 'en', 'DE': 'de', 'AT': 'de',
+    'CH': 'de', 'FR': 'fr', 'BE': 'fr', 'LU': 'fr', 'NL': 'nl', 'ES': 'es', 'MX': 'es',
+    'AR': 'es', 'CO': 'es', 'CL': 'es', 'PE': 'es', 'VE': 'es', 'EC': 'es', 'UY': 'es',
+    'PY': 'es', 'BO': 'es', 'GT': 'es', 'CR': 'es', 'PA': 'es', 'DO': 'es', 'PT': 'pt',
+    'BR': 'pt', 'IT': 'it', 'PL': 'pl', 'CZ': 'cs', 'SK': 'sk', 'HU': 'hu', 'RO': 'ro',
+    'BG': 'bg', 'GR': 'el', 'DK': 'da', 'NO': 'nb', 'SE': 'sv', 'FI': 'fi', 'UA': 'uk',
+    'RU': 'ru', 'BY': 'ru', 'KZ': 'ru', 'TR': 'tr', 'IL': 'he', 'SA': 'ar', 'AE': 'ar',
+    'EG': 'ar', 'QA': 'ar', 'KW': 'ar', 'JP': 'ja', 'KR': 'ko', 'CN': 'zh-Hans',
+    'TW': 'zh-Hant', 'HK': 'zh-Hant', 'TH': 'th', 'VN': 'vi', 'ID': 'id', 'MY': 'ms',
+    'RS': 'sr'}
+LANGUAGE_NAMES = {
+    'en': 'English', 'de': 'German', 'fr': 'French', 'nl': 'Dutch', 'es': 'Spanish',
+    'pt': 'Portuguese', 'it': 'Italian', 'pl': 'Polish', 'cs': 'Czech', 'sk': 'Slovak',
+    'hu': 'Hungarian', 'ro': 'Romanian', 'bg': 'Bulgarian', 'el': 'Greek', 'da': 'Danish',
+    'nb': 'Norwegian', 'sv': 'Swedish', 'fi': 'Finnish', 'uk': 'Ukrainian', 'ru': 'Russian',
+    'tr': 'Turkish', 'he': 'Hebrew', 'ar': 'Arabic', 'ja': 'Japanese', 'ko': 'Korean',
+    'zh-Hans': 'Simplified Chinese', 'zh-Hant': 'Traditional Chinese', 'th': 'Thai',
+    'vi': 'Vietnamese', 'id': 'Indonesian', 'ms': 'Malay', 'sr': 'Serbian'}
+# Old or sibling codes for one language: Norwegian `no`/`nn` read as `nb`, and the codes
+# Java still reports for Hebrew and Indonesian.
+_LANGUAGE_ALIASES = {'no': 'nb', 'nn': 'nb', 'iw': 'he', 'in': 'id'}
+TOP_COUNTRIES, TOP_COUNTRY_MIN_SHARE = 5, 0.05
+
+
+def _languages_of(code):
+    """The COUNTRY_LANGUAGE values a flow locale code serves. By main language, any case,
+    `_` read as `-`: `pt-BR` serves Portugal too. Chinese by script: `zh-Hant`, `zh-TW`,
+    `zh-HK` and `zh-MO` are Traditional, `zh-Hans`, `zh-CN` and `zh-SG` Simplified, a bare
+    `zh` both."""
+    parts = code.strip().lower().replace('_', '-').split('-')
+    lang = _LANGUAGE_ALIASES.get(parts[0], parts[0])
+    if lang != 'zh':
+        return {lang}
+    rest = set(parts[1:])
+    if rest & {'hant', 'tw', 'hk', 'mo'}:
+        return {'zh-Hant'}
+    if rest & {'hans', 'cn', 'sg'}:
+        return {'zh-Hans'}
+    return {'zh-Hans', 'zh-Hant'}
+
+
+def check_top_countries(config, chart):
+    """`missing-top-country-language`: a language spoken in one of the app's top countries by
+    revenue is not among this flow's languages.
+
+    `chart` is the `analytics chart --chart revenue --group-by country` answer, or None when it
+    was not read. A top country is one of the five with the most revenue, with at least 5% of
+    it. A country is not a device language, so the finding says users there whose phone is set
+    to that language see the default one. A risk: the app may be English-only on purpose.
+    Returns (findings, the missing language codes) so the sibling check does not repeat them.
+    """
+    segs = (((chart or {}).get('data') or {}).get('segments') or []) \
+        if isinstance(chart, dict) else []
+    rows = [s for s in segs if isinstance(s, dict) and not s.get('is_total')
+            and isinstance(s.get('key'), str) and isinstance(s.get('value'), (int, float))
+            and s['value'] > 0]
+    total = sum(s['value'] for s in rows)
+    if not total:
+        return [], set()
+    have = set()
+    for l in config.get('locales') or []:
+        if isinstance(l.get('code'), str) and l['code'].strip():
+            have |= _languages_of(l['code'])
+    missing = []
+    for s in sorted(rows, key=lambda s: -s['value'])[:TOP_COUNTRIES]:
+        lang = COUNTRY_LANGUAGE.get(s['key'].upper())
+        if s['value'] / total >= TOP_COUNTRY_MIN_SHARE and lang and lang not in have:
+            missing.append((s.get('title') or s['key'], lang, s['value'] / total))
+    if not missing:
+        return [], set()
+    by_lang = {}
+    for country, lang, share in missing:
+        by_lang.setdefault(lang, []).append((country, share))
+    names = [LANGUAGE_NAMES.get(l, l) for l in by_lang]
+    parts = []
+    for lang, rows in by_lang.items():
+        pct = round(sum(sh for _, sh in rows) * 100)
+        parts.append(f'{_join_and(c for c, _ in rows)} ({pct}% of revenue) '
+                     f'{"speaks" if len(rows) == 1 else "speak"} {LANGUAGE_NAMES.get(lang, lang)}')
+    base = locale_names(config).get(default_locale(config)) or 'the default language'
+    return [finding(
+        'risk', 'localization', 'missing-top-country-language',
+        f'Among your top countries by revenue, {_join_and(parts)}, and this flow has no '
+        f'{_join_or(names)}. People there whose phone is set to {_join_or(names)} see it in '
+        f'{base}.',
+        f'Add {_join_and(names)} to this flow.')], set(by_lang)
+
+
+def check_sibling_locales(config, siblings, skip=()):
     """Languages the app's other published flows offer and this one does not.
 
     `siblings` is {flow name: [locale codes]} for the app's OTHER published flows, or
     None when they were not fetched. The audit cannot know which markets the app
     serves; what it can see is that the rest of the app already speaks a language this
     flow does not. A risk, never a blocker: an English-only flow is a legitimate choice.
+    A language in `skip` was already named by `missing-top-country-language` and is not
+    said twice.
     """
     if not siblings:
         return []
+    skip = set(skip)
     # Sibling flows are compared by language CODE: ids are per-flow and need not agree. And
     # case-insensitively, with `_` read as `-`: pt-BR, pt-br and pt_BR are one language, so a
     # sibling flow that spells it another way is not a language this flow lacks.
@@ -1968,7 +2285,8 @@ def check_sibling_locales(config, siblings):
     for flow, entries in siblings.items():
         for x in entries or []:
             code = x.get('code') if isinstance(x, dict) else x
-            if not isinstance(code, str) or not code.strip() or key(code) in mine:
+            if not isinstance(code, str) or not code.strip() or key(code) in mine \
+                    or _languages_of(code) & skip:
                 continue
             names.setdefault(key(code), (x.get('name') if isinstance(x, dict) else None) or code)
             have.setdefault(key(code), []).append(flow)
@@ -2345,6 +2663,7 @@ def audit(config, catalog=None, stores=None, answers=None, offers=None, store=No
     findings += check_price_integrity(config, catalog)
     findings += paywall
     findings += check_localization(config)
+    findings += check_branch_locales(config)
     findings += check_placeholders(config)
     findings += check_fake_carousel(config)
     findings += check_variables(config)
@@ -2830,6 +3149,7 @@ CHECK_TO_GROUP = {
     'locale-entirely-empty': GROUP_FLOW,
     'missing-translation': GROUP_FLOW,
     'untranslated': GROUP_OPTIONAL,
+    'branch-differs-by-locale': GROUP_FLOW,
     'placeholder-copy': GROUP_FLOW,
     'fake-carousel': GROUP_FLOW,
     'variable-no-consumer': GROUP_FLOW,
@@ -2840,6 +3160,7 @@ CHECK_TO_GROUP = {
     'branch-mismatch': GROUP_FLOW,
     'fallthrough-to-answer-screen': GROUP_FLOW,
     'missing-sibling-locale': GROUP_FLOW,
+    'missing-top-country-language': GROUP_FLOW,
     'placement-inactive': GROUP_DASHBOARD,
     'placement-test-unread': GROUP_DASHBOARD,
     'trial-toggle': GROUP_FLOW,
@@ -2882,7 +3203,7 @@ CHECK_TO_GROUP = {
 # them is a question whose ANSWER changes whether the finding is a problem.
 VERDICT_CONDITIONAL = {'no-terms-link', 'no-privacy-link', 'no-escape-in-flow',
                         'product-store-gap', 'custom-action-unconfirmed',
-                        'store-check-missing'}
+                        'store-check-missing', 'branch-differs-by-locale'}
 
 # The Flow Builder's own status labels, so the header says what the dashboard says.
 # `dirty` reads as "Dirty" there, which means nothing to a newcomer, so it carries
@@ -2895,7 +3216,7 @@ STATUS_LABELS = {'draft': 'Draft', 'dirty': 'Dirty (unpublished changes)',
 # Questions whose answer IS the whole next step: there is nothing to fix until the user
 # has said what each thing does, so they get the GROUP_ANSWER line and nothing else --
 # "I can fix it for you" under an unanswered question promises a fix nobody can name.
-ANSWER_ONLY = {'custom-action-unconfirmed', 'store-check-missing'}
+ANSWER_ONLY = {'custom-action-unconfirmed', 'store-check-missing', 'branch-differs-by-locale'}
 
 
 def _next_step_groups(f):
@@ -2928,6 +3249,9 @@ def _answer_prompt(f, n):
     if check == 'custom-action-unconfirmed':
         return (f'What does each custom action in finding {n} do in your app? One your '
                 f'app does not handle is a button that does nothing.')
+    if check == 'branch-differs-by-locale':
+        return (f'Finding {n}: which version is right? I can make the other languages '
+                'match it.')
     if check == 'store-check-missing':
         return (f'Finding {n}: once the store rules have run, the verdict can change. '
                 'Can you install the whole Adapty skills plugin?')
@@ -3300,7 +3624,7 @@ def _voice(line):
 
 VALUE_FLAGS = ('--catalog', '--stores', '--name', '--flow-id', '--status',
                '--placements', '--ab-tests', '--sibling-locales', '--custom-actions',
-               '--offers', '--fonts')
+               '--offers', '--fonts', '--countries')
 
 # What the user said each custom action ID does. A flow cannot request a permission,
 # show the rating sheet or sign anyone in: each of those is a `custom` action whose
@@ -3386,11 +3710,16 @@ def main(argv):
             flags.get('--offers'), str) else None
         app_fonts = json.load(open(flags['--fonts'], encoding='utf-8')) if isinstance(
             flags.get('--fonts'), str) else None
+        countries = json.load(open(flags['--countries'], encoding='utf-8')) if isinstance(
+            flags.get('--countries'), str) else None
     except (OSError, ValueError) as exc:
         print(f'cannot read input: {exc}', file=sys.stderr)
         return 2
     if flags.get('--list-offer-products'):
         print('\n'.join(offer_products(config)))
+        return 0
+    if flags.get('--copy-table'):
+        print(copy_table(config))
         return 0
     if isinstance(catalog, dict):
         catalog = catalog.get('data') or []
@@ -3417,7 +3746,9 @@ def main(argv):
     placement_findings, meta['shown_by'] = check_placements(placements, meta['flow_id'],
                                                                 meta['status'], ab_tests)
     findings += placement_findings
-    findings += check_sibling_locales(config, siblings)
+    top, top_langs = check_top_countries(config, countries)
+    findings += top
+    findings += check_sibling_locales(config, siblings, top_langs)
     if flags.get('--report'):
         print(render(findings, config, meta, stores, answers))
     elif flags.get('--json'):
