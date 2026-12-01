@@ -124,15 +124,19 @@ a single copied skill cannot read this file. Change a rule here first, then in e
 
 Where a script prints the user-facing text, fix the script's wording first: agents relay it
 nearly verbatim. A skill's own templates and examples are what leak into replies, so fix the
-template, not the rule. A condition the agent cannot observe is not followed; make it a check.
+template, not the rule.
 
 ## Editing skills
 
 - **Invoke `superpowers:writing-skills` first.** It owns frontmatter, structure and the Iron Law.
-- **Behaviour changes need test rounds.** The local bar is two consecutive clean rounds. A change
+- **Behaviour changes need test rounds, shown in the PR body:** what ran, how many runs, against
+  what, and the two consecutive clean rounds; a PR whose rounds are pending stays a draft. A change
   a round could not justify is trimmed or reverted. Design a round against
   [`docs/green-round-gate.md`](docs/green-round-gate.md) before dispatching agents. Arms overlay
   only what ships: never put `CLAUDE.md` or `tests/` in one arm only.
+- **Every branch starts on something the agent can observe:** a read, a command's output or the
+  user's words. A case users rarely name (an EU account, the plan lengths of a test's arms) says
+  how to find out; a condition the agent cannot observe is not followed.
 - **A change that moves, collapses or merges skill text is tested old against new** on the same
   prompts, stand-in and model: tokens loaded, cost, time and quality, judged by `main`'s checker.
 - **Every CLI call goes through `$ADAPTY`, resolved once per run:** `npm i -g adapty@latest`, with
@@ -165,7 +169,9 @@ template, not the rule. A condition the agent cannot observe is not followed; ma
   exact heading.
 - **A rule enforced in code is one line of prose** ("`verify-config.py` refuses X"); the why lives
   in the error message, which agents read only when it fires.
-- **One owner per fact; link, never restate.**
+- **One owner per fact; link, never restate.** Across skills, grep before you add: a rule about a
+  question another skill also answers (a test's leader, a price, a user's coins) agrees with it,
+  and the per-skill rule names the owner.
 - **A fix replaces a sentence before it adds one.**
 - **Remove what loses its premise:** a rule the source disproves, a workaround for a bug fixed
   upstream, wording a null round showed inert. Remove its check and tests with it; never patch it
