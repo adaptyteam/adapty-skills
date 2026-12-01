@@ -250,7 +250,10 @@ one it shows that is not there:
   ([flow-schema.md](flow-schema.md#element-and-screen-ids-become-identifiers)).
 
 - **Which typeface the device will actually use.** The page loads the webfont from
-  `_meta.fonts[].url`, so a custom face renders here from a URL alone. The device resolves it by
+  `_meta.fonts[].url`, so a custom face renders here from a URL alone. That copy is filled at
+  publish, so before it a font uploaded with `fonts upload` draws as a fallback serif: `shoot.sh`
+  says so, and with `APP=<app uuid>` renders from a copy holding the entries the publish would
+  write (`render-fonts.py`), never the file you save. The device resolves it by
   **family name** out of the app bundle (`iosName` / `androidName`) and falls back to the system
   font, silently, when the file is not there — which is the normal state, since a font is not
   shipped by the flow ([flow-schema.md trap 8](flow-schema.md)). So a correct-looking heading in

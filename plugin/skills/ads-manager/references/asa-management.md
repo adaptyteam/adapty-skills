@@ -313,7 +313,7 @@ per 10 seconds, and the metrics fields described in the metrics reference). Plan
 |---|---|
 | catalog lists and gets, automation reads | 120/min |
 | `keywords list` | 30/min, burst 5 per 10s, its own 2-concurrent pool, 60s server timeout |
-| `keywords recommend` | 10/min; the background preparation it starts runs at most once per 15 min per app |
+| `keywords recommend` | 10/min, one in-flight `brand`/`generic` build at a time, `Retry-After: 5` on `cli_analytics_busy` |
 | `change-history list` / `get` | 30/min, burst 5 per 10s, one request in flight per company (`Retry-After: 5` on `cli_analytics_busy`), 50s server timeout (`504 cli_read_timeout`) |
 | all writes | 20/min |
 | template conversion (`bulk-create --from-file`) | 10/min, one conversion at a time |
@@ -323,7 +323,9 @@ per 10 seconds, and the metrics fields described in the metrics reference). Plan
 the account-size reason to filter it in Scope filters. `metrics`, `metrics overview`,
 `search-terms list`, and `competitors summary` share a separate analytics pool with its own
 budget and its own `429 cli_analytics_busy`; that pool and its numbers live in the metrics
-reference, not here. `change-history` reads Apple live, so it
+reference, not here. `keywords recommend` answers the same `cli_analytics_busy` code from a
+different, one-slot pool of its own: a busy `brand`/`generic` build answers with this
+section's `Retry-After: 5`, not the metrics pool's numbers. `change-history` reads Apple live, so it
 adds Apple's own failures: `429 cli_upstream_rate_limited` carries Apple's `Retry-After`, and
 `403 cli_ad_account_unreadable` means the organization can't be read at all — a revoked Apple token, an
 organization no longer linked, or Apple refusing access — so retrying won't help; check `asa whoami`.
@@ -340,10 +342,10 @@ previous `Retry-After` has run out; twenty strikes within 5 minutes escalate int
 `asa` command from that token, not just the one that tripped it.
 
 Two transport failures depend on the HTTP method, not on whether the command changes anything.
-A `GET` that fails on the network — every `list` and `get`, `whoami`, `search-terms list` — is
-retried once by the CLI, and so is `keywords recommend`, a read sent as `POST`. Everything else
-sent as a `POST` or `PUT` is not: every write, and also `metrics`, `metrics overview` and
-`competitors summary`, which are reads sent as `POST`. A `NetworkError` on one of those three changed nothing, so run it
+A `GET` that fails on the network — every `list` and `get`, `whoami`, `search-terms list`,
+`keywords recommend` — is retried once by the CLI. Everything sent as a `POST` or
+`PUT` is not: every write, and also `metrics`, `metrics overview` and `competitors summary`,
+which are reads sent as `POST`. A `NetworkError` on one of those three changed nothing, so run it
 again. A `NetworkError` on a write means the outcome is unknown — read the entity back, and resend
 only with the same `--idempotency-key` (see [Writes and idempotency](#writes-and-idempotency)).
 A `2xx` whose body is not JSON fails as `malformed_response`: the response was cut short and

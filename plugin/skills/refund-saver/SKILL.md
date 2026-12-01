@@ -157,7 +157,8 @@ confirmation nobody gives. In `zsh`, run `setopt shwordsplit` before using a mul
 Write a literal `adapty` in a command you show the user.
 
 Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. Read with
-`--json`; take the other flags from the command's `--help`.
+`--json`; take the other flags from the command's `--help`. No command here takes `--yes`: the
+writes ask nothing, so the card is the only confirmation.
 
 | CLI `refund-saver …` | MCP tool `refund_saver_…` | Does | Yes |
 |---|---|---|---|

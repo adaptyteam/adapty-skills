@@ -26,7 +26,8 @@ CATALOG = os.path.join(ROOT, 'tests', 'catalog-fixture.json')
 fails = []
 
 
-def run(config, catalog=CATALOG, stores=None, custom=None, offers=None, fonts=None):
+def run(config, catalog=CATALOG, stores=None, custom=None, offers=None, fonts=None,
+        countries=None, siblings=None):
     """Return (rc, findings). `config` is a path or a dict; `offers` a dict of
     product id -> `product-offers list` rows."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -48,6 +49,12 @@ def run(config, catalog=CATALOG, stores=None, custom=None, offers=None, fonts=No
         if fonts is not None:
             json.dump(fonts, open(os.path.join(tmp, 'fonts.json'), 'w'))
             cmd += ['--fonts', os.path.join(tmp, 'fonts.json')]
+        if countries is not None:
+            json.dump(countries, open(os.path.join(tmp, 'countries.json'), 'w'))
+            cmd += ['--countries', os.path.join(tmp, 'countries.json')]
+        if siblings is not None:
+            json.dump(siblings, open(os.path.join(tmp, 'siblings.json'), 'w'))
+            cmd += ['--sibling-locales', os.path.join(tmp, 'siblings.json')]
         r = subprocess.run(cmd, capture_output=True, text=True)
     try:
         return r.returncode, json.loads(r.stdout)['findings']
@@ -1180,6 +1187,27 @@ check('the language note names the untranslated language',
       bool(re.search(rf"\b{re.escape(_sr)} (is not|isn't) translated", _txt)), _txt[-600:])
 check('the language note does not name the translated one',
       not re.search(rf"{re.escape(_srl)} (is not|isn't) translated", _txt))
+# A word only some languages repeat may be that language's own word (Italian "Privacy"), so
+# the note names those languages and leaves that open, never "translate it" outright.
+_c = load()
+_vals = next(v for v in audit_mod._localizable_values(_c, ['en', 'sr', 'sr-Latn'])
+             if {'en', 'sr', 'sr-Latn'} <= set(v)
+             and len(audit_mod.flat_text(v['en'], 'en')) > 3
+             and audit_mod.flat_text(v['sr-Latn'], 'sr-Latn') != audit_mod.flat_text(v['en'], 'en'))
+_word = audit_mod.flat_text(_vals['en'], 'en')
+_vals['sr'] = copy.deepcopy(_vals['en'])
+with tempfile.TemporaryDirectory() as _tmp:
+    _p = os.path.join(_tmp, 'c.json')
+    json.dump(_c, open(_p, 'w'))
+    _txt = subprocess.run([sys.executable, AUDIT, _p, '--report'],
+                          capture_output=True, text=True).stdout
+_note = next((l for l in _txt.splitlines()
+              if l.startswith('  ') and _word[:30] in l and 'same as' in l), '')
+check('a word some languages repeat: the note names the language that repeats it',
+      f'in {_sr}' in _note and _srl not in _note.split(':')[0], _note)
+check('...and allows that the language uses the same word',
+      'uses the same word' in _note and 'translate it unless it' not in _note, _note)
+
 _rtxt = subprocess.run([sys.executable, AUDIT, FLOW, '--report'],
                        capture_output=True, text=True).stdout
 check('the untouched fixture still reads its repeats as a brand name',
@@ -2659,6 +2687,273 @@ check('report: a purchase leading on reminds the app to stay open, naming the sc
       'keeps the flow open' in _rep and '"Thanks"' in _rep, _rep[-900:])
 check('report: no such line on the fixture without outcomes',
       'keeps the flow open' not in audit_mod.render([], load(QUIZ)))
+
+print('\nbranch-differs-by-locale')
+# The builder's offer-dependent text: one switch on the selected product's offer flags, each
+# branch its own catalog entry, so every locale has the same cases and its own text per case.
+
+
+def _offer_pred(field):
+    return {'type': '==', 'loose': False,
+            'left': {'type': 'productRef', 'field': field,
+                     'target': {'kind': 'selected', 'groupId': 'products'}},
+            'right': {'type': 'const', 'value': True}}
+
+
+def _offer_switch(trial, other):
+    """`trial`/`other`: a branch value -- text, a node list, or None for no value."""
+    def leaf(v):
+        if v is None:
+            return {'type': 'const', 'value': ''}
+        return {'type': 'const', 'value': _para(v) if isinstance(v, str) else v}
+    return {'type': 'switch', 'cases': [[_offer_pred('is_free_trial'), leaf(trial)]],
+            'default': leaf(other)}
+
+
+def _with_offer_text(per_locale, path=FLOW):
+    """The fixture with its first text element's content replaced by an offer switch."""
+    c = load(path)
+    for _s in c['screens']:
+        for _e in _s['elements']['map'].values():
+            if _e.get('type') == 'text':
+                _e['props']['content'] = {'_localizable': True, 'values': {
+                    l: _offer_switch(*v) for l, v in per_locale.items()}}
+                return c
+    raise AssertionError('no text element in the fixture')
+
+
+_bd = of(run(_with_offer_text({'en': ('Start Free Trial', 'Start Free Trial'),
+                               'sr': ('Počni besplatnu probu', 'Nastavi'),
+                               'sr-Latn': ('Počni besplatnu probu', 'Nastavi')}))[1],
+         'branch-differs-by-locale')
+check('FIRES: one language reads the same in every case, the others change',
+      len(_bd) == 1, _bd)
+check('it is a localization question',
+      bool(_bd) and (_bd[0]['severity'], _bd[0]['family']) == ('question', 'localization'), _bd)
+check('it names both sides and the texts',
+      bool(_bd) and all(w in _bd[0]['message'] for w in
+                        ('English', 'Serbian', 'Start Free Trial', 'Nastavi')), _bd)
+check('it names the case in words, never the flag',
+      bool(_bd) and 'free trial' in _bd[0]['message'] and 'is_free_trial' not in _bd[0]['message'],
+      _bd)
+check('it points at the element', bool(_bd) and _bd[0]['screen'] and _bd[0]['element'], _bd)
+
+_bd = of(run(_with_offer_text({'en': ('Start Free Trial', 'Continue'),
+                               'sr': ('Nastavi', 'Nastavi'),
+                               'sr-Latn': ('Počni besplatnu probu', 'Nastavi')}))[1],
+         'branch-differs-by-locale')
+check('FIRES: the default language changes, one other does not',
+      len(_bd) == 1 and 'Serbian' in _bd[0]['message']
+      and 'Serbian (Latin)' not in _bd[0]['message'], _bd)
+
+_bd = of(run(_with_offer_text({'en': ('Start Free Trial', 'Continue'),
+                               'sr': ('Počni besplatnu probu', 'Nastavi'),
+                               'sr-Latn': ('Počni besplatnu probu', 'Nastavi')}))[1],
+         'branch-differs-by-locale')
+check('SILENT: every language changes at the same point', not _bd, _bd)
+
+_bd = of(run(_with_offer_text({'en': ('Start Free Trial', 'Continue'),
+                               'sr': ('Počni besplatnu probu', None),
+                               'sr-Latn': (None, None)}))[1],
+         'branch-differs-by-locale')
+check('SILENT: a case with no text of its own shows the default language, not a match',
+      not _bd, _bd)
+
+_price = lambda field: [{'type': 'paragraph', 'content': [
+    {'type': 'text', 'text': 'Then '},
+    {'type': 'variable', 'attrs': {'variableId': f'products.selectedProduct.{field}'}}]}]
+_bd = of(run(_with_offer_text({'en': (_price('offer_price'), _price('prod_price')),
+                               'sr': (_price('offer_price'), _price('prod_price')),
+                               'sr-Latn': (_price('offer_price'), _price('prod_price'))}))[1],
+         'branch-differs-by-locale')
+check('SILENT: branches that differ only in a price read as different in every language',
+      not _bd, _bd)
+
+def _flag(field, value):
+    return {'type': '==', 'loose': False,
+            'left': {'type': 'var', 'variableId': f'products.selectedProduct.{field}'},
+            'right': {'type': 'const', 'value': value}}
+
+
+def _builder_switch(trial, none):
+    """The builder's own shape, flags read as variables: trial, pay-as-you-go, pay-up-front,
+    none of them, then the default."""
+    t = lambda x: {'type': 'const', 'value': _para(x)}
+    return {'type': 'switch', 'cases': [
+        [_flag('is_free_trial', True), t(trial)],
+        [_flag('is_pay_as_you_go', True), t(none)],
+        [_flag('is_pay_up_front', True), t(none)],
+        [{'type': '&&', 'predicates': [_flag(f, False) for f in
+                                       ('is_free_trial', 'is_pay_as_you_go', 'is_pay_up_front')]},
+         t(none)]], 'default': t(trial)}
+
+
+c = load()
+_el = next(e for s in c['screens'] for e in s['elements']['map'].values() if e.get('type') == 'text')
+_el['props']['content'] = {'_localizable': True, 'values': {
+    'en': _builder_switch('Continue', 'Continue'),
+    'sr': _builder_switch('Probaj za 0 din', 'Nastavi')}}
+_bd = of(run(c)[1], 'branch-differs-by-locale')
+check('FIRES on the builder shape with the flags read as variables', len(_bd) == 1, _bd)
+check('...and names its cases in words',
+      bool(_bd) and all(w in _bd[0]['message'] for w in
+                        ('with a free trial', 'with no offer', 'pay-as-you-go'))
+      and 'condition' not in _bd[0]['message'], _bd)
+
+_fx = sorted(f for f in os.listdir(FIX) if f.endswith('.json'))
+_hits = {f: of(run(os.path.join(FIX, f))[1], 'branch-differs-by-locale') for f in _fx}
+check('SILENT on every tracked fixture', not any(_hits.values()),
+      {k: v for k, v in _hits.items() if v})
+
+_bd_f = of(run(_with_offer_text({'en': ('Start Free Trial', 'Start Free Trial'),
+                                 'sr': ('Počni besplatnu probu', 'Nastavi')}))[1],
+           'branch-differs-by-locale')
+_rep = audit_mod.render(_bd_f, load())
+check('report: it is asked under "Answer these first"',
+      'Answer these first' in _rep and 'which version is right' in _rep, _rep[-1200:])
+
+print('\nmissing-top-country-language')
+# `--countries` is the `analytics chart --chart revenue --group-by country` answer as the CLI
+# prints it: `data.segments`, a total row plus one row per country code.
+
+
+def _revenue(**by_country):
+    segs = [{'key': None, 'title': 'Total', 'is_total': True,
+             'value': sum(by_country.values())}]
+    names = {'US': 'United States', 'DE': 'Germany', 'RS': 'Serbia', 'JP': 'Japan',
+             'GB': 'United Kingdom', 'FR': 'France', 'IT': 'Italy', 'ES': 'Spain',
+             'BR': 'Brazil', 'PT': 'Portugal', 'NO': 'Norway', 'CN': 'China', 'TW': 'Taiwan',
+             'XK': 'Kosovo'}
+    segs += [{'key': k, 'title': names[k], 'is_total': False, 'value': v}
+             for k, v in by_country.items()]
+    return {'data': {'value': sum(by_country.values()), 'segments': segs}}
+
+
+def _with_locales(codes):
+    c = load()
+    c['locales'] = [{'id': x, 'code': x, 'name': x} for x in codes]
+    return c
+
+
+_tc = of(run(FLOW, countries=_revenue(US=500, DE=300, RS=200, JP=100))[1],
+         'missing-top-country-language')
+check('FIRES: a top country whose language the flow lacks', len(_tc) == 1, _tc)
+check('it is a localization risk',
+      bool(_tc) and (_tc[0]['severity'], _tc[0]['family']) == ('risk', 'localization'), _tc)
+check('it names the countries, the languages and their share of revenue',
+      bool(_tc) and all(w in _tc[0]['message'] for w in
+                        ('Germany', 'German', 'Japan', 'Japanese', '27%', '9%')), _tc)
+check('it says users there see the default language',
+      bool(_tc) and 'English' in _tc[0]['message'], _tc)
+check('a country whose language the flow has is not named (US, Serbia)',
+      bool(_tc) and 'United States' not in _tc[0]['message']
+      and 'Serbia' not in _tc[0]['message'], _tc)
+
+check('SILENT: every top country speaks one of the flow\'s languages',
+      not of(run(FLOW, countries=_revenue(US=500, GB=300, RS=200))[1],
+             'missing-top-country-language'))
+check('SILENT: no revenue at all',
+      not of(run(FLOW, countries=_revenue())[1], 'missing-top-country-language'))
+check('SILENT: no --countries',
+      not of(run(FLOW)[1], 'missing-top-country-language'))
+check('SILENT: an unreadable answer degrades, it never crashes',
+      run(FLOW, countries={'error': 'forbidden'})[1] is not None
+      and not of(run(FLOW, countries={'error': 'forbidden'})[1], 'missing-top-country-language'))
+
+_tc = of(run(FLOW, countries=_revenue(US=900, DE=40, FR=30, JP=20, IT=10))[1],
+         'missing-top-country-language')
+check('a top-5 country under 5% of revenue is left out',
+      len(_tc) == 0, _tc)
+
+_tc = of(run(FLOW, countries=_revenue(US=100, DE=100, FR=100, JP=100, IT=100, ES=100))[1],
+         'missing-top-country-language')
+check('only the top 5 countries count',
+      len(_tc) == 1 and sum(w in _tc[0]['message'] for w in
+                            ('Germany', 'France', 'Japan', 'Italy', 'Spain')) == 4, _tc)
+
+check('a region in the flow\'s code still matches: pt-BR covers Brazil and Portugal',
+      not of(run(_with_locales(['en', 'pt-BR']), countries=_revenue(BR=100, PT=50))[1],
+             'missing-top-country-language'))
+check('...and `_` reads as `-`, any case: PT_br',
+      not of(run(_with_locales(['en', 'PT_br']), countries=_revenue(BR=100))[1],
+             'missing-top-country-language'))
+check('Norwegian `no` covers Norway (`nb`)',
+      not of(run(_with_locales(['en', 'no']), countries=_revenue(NO=100))[1],
+             'missing-top-country-language'))
+check('Traditional Chinese does not cover China',
+      len(of(run(_with_locales(['en', 'zh-Hant']), countries=_revenue(CN=100))[1],
+             'missing-top-country-language')) == 1)
+check('zh-TW covers Taiwan',
+      not of(run(_with_locales(['en', 'zh-TW']), countries=_revenue(TW=100))[1],
+             'missing-top-country-language'))
+check('a bare zh covers both China and Taiwan',
+      not of(run(_with_locales(['en', 'zh']), countries=_revenue(CN=100, TW=100))[1],
+             'missing-top-country-language'))
+check('a country with no language in the table is skipped',
+      not of(run(FLOW, countries=_revenue(US=100, XK=100))[1], 'missing-top-country-language'))
+
+_f = run(FLOW, countries=_revenue(US=500, DE=300),
+         siblings={'Main paywall': [{'code': 'de', 'name': 'German'},
+                                    {'code': 'fr', 'name': 'French'}]})[1]
+_sib = of(_f, 'missing-sibling-locale')
+check('a language the top-country finding names is not repeated by the sibling one',
+      len(_sib) == 1 and 'German' not in _sib[0]['message'] and 'French' in _sib[0]['message'],
+      _sib)
+_f = run(FLOW, countries=_revenue(US=500, DE=300),
+         siblings={'Main paywall': [{'code': 'de', 'name': 'German'}]})[1]
+check('...and a sibling finding left with nothing is dropped',
+      not of(_f, 'missing-sibling-locale') and of(_f, 'missing-top-country-language'), _f)
+
+print('\n--copy-table')
+# The copy review reads every visible text side by side in each language. The table is what the
+# agent reads instead of the JSON, so it carries the screen, each language's own text, the
+# default's text where a language has none, and a switch's branches by case.
+
+
+def _table(config):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, 'c.json')
+        json.dump(config, open(path, 'w'))
+        r = subprocess.run([sys.executable, AUDIT, path, '--copy-table'],
+                           capture_output=True, text=True)
+    return r.returncode, r.stdout
+
+
+_c = load()
+_rc, _t = _table(_c)
+check('exit 0', _rc == 0, _rc)
+check('it names every language by its builder name',
+      all(n in _t for n in ('English', 'Serbian', 'Serbian (Latin)')), _t[:400])
+check('it groups by screen caption', all(f'"{s.get("caption")}"' in _t
+                                         for s in _c['screens'] if s.get('caption')), _t[:400])
+_first_sr = next(v for v in audit_mod._localizable_values(_c, ['en', 'sr'])
+                 if audit_mod.flat_text(v.get('sr'), 'sr')
+                 and any(ch.isalpha() for ch in audit_mod.flat_text(v.get('en'), 'en')))
+check('it prints a field\'s own text in each language',
+      audit_mod.flat_text(_first_sr['en'], 'en') in _t
+      and audit_mod.flat_text(_first_sr['sr'], 'sr') in _t, _first_sr)
+
+_c = load()
+check('fixture setup: a Serbian value dropped', _drop_first_sr(_c, _para('Only in English')))
+check('a language with no text of its own is marked as showing the default',
+      'shows English' in _table(_c)[1])
+
+_rc, _t = _table(_with_offer_text({'en': ('Start Free Trial', 'Continue'),
+                                   'sr': ('Počni besplatnu probu', 'Nastavi'),
+                                   'sr-Latn': ('Počni besplatnu probu', 'Nastavi')}))
+check('a switch prints each case by name, with every language under it',
+      'with a free trial' in _t and 'in any other case' in _t
+      and 'Počni besplatnu probu' in _t and 'Nastavi' in _t, _t[:600])
+
+_c = load()
+_c['screens'][0]['elements']['map'][next(iter(_c['screens'][0]['elements']['map']))] = {
+    'type': 'text', 'props': {'content': {'_localizable': True, 'values': {
+        'en': _para('50%'), 'sr': _para('50%')}}}}
+check('a text with no letters is left out', '50%' not in _table(_c)[1])
+
+_rc, _t = _table(load(QUIZ))
+check('a one-language flow prints one line and no table',
+      _rc == 0 and len(_t.strip().splitlines()) == 1, _t[:300])
 
 if fails:
     print(f'\n{len(fails)} FAILED')
