@@ -19,7 +19,7 @@ It does not own:
 
 - **The numbers:** how much it saved, the win rate, whether it pays off, refunds against the
   market → `growth-advisor`, which reads them.
-- **Connecting a store, the keys and server notifications** → `adapty-integration`; this skill
+- **Connecting a store, the keys and server notifications** → `store-connection`; this skill
   names what is missing and where.
 - **App code** that records a user's consent or preference: the docs page, "Manage Refund Saver
   from your app code" (https://adapty.io/docs/refund-saver#manage-refund-saver-from-your-app-code).
@@ -236,8 +236,8 @@ stops and reports the card and the command for the user to run, written with a l
 1. **Read `get` and `readiness`** and lead with what they mean: on or off, and each store ready or
    not. A store that is not ready names what is missing, in App settings in the dashboard: the App
    Store needs the bundle ID and the App Store Connect API key (key ID, issuer ID, private key);
-   Google Play the bundle ID and the service account key. Neither the CLI nor MCP sets these: the
-   user does, or `adapty-integration` walks them through it on a yes. Say a ready store as "has
+   Google Play the bundle ID and the service account key. `store-connection` writes these on a
+   yes, through the CLI's `stores` topic or MCP; else the user sets them in the dashboard. Say a ready store as "has
    the keys Refund Saver needs"; that is all `readiness` shows.
 2. **Say what no read can see,** once, as the user's checks: **the store notifications reach
    Adapty** (App Store Server Notifications V2, Google Play's real-time developer notifications);
@@ -257,7 +257,7 @@ stops and reports the card and the command for the user to run, written with a l
 ## When it does not work
 
 - **`on` refused (exit 4):** say the error's reason in plain words, and who acts on it: the add-on
-  is the account owner's, in Billing; Apple keys are fixed in App settings. Never retry
+  is the account owner's, in Billing; Apple keys are fixed by `store-connection` or in App settings. Never retry
   `refund_saver_addon_unavailable`; the user contacts Adapty support.
 - **`edit_rights_required` (exit 3):** the account can see the app but not change it. A company
   owner or admin grants edit rights; never retry before.
