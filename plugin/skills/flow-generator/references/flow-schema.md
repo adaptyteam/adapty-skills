@@ -392,10 +392,11 @@ And an element-level `font` is either a preset reference or a full override with
 "font": {"family": {"id": "<font-uuid>", "type": "user"}, "size": 32, "weight": "semibold"}
 ```
 
-Do not add a `preset` to the second form to make it look like the first. Beside a preset, a
-`size` replaces the preset's size, while a `weight` or a `family` is ignored and the preset's
-face draws; `verify-config.py` warns on the `family` mix. A different weight is a different
-preset, or a manual font with no preset.
+Do not add a `preset` to the second form to make it look like the first. A preset that resolves
+draws whole: its `size`, `weight`, `family`, `lineHeight` and `letterSpacing` win, and the same
+keys beside it are ignored, on the device and in the builder; only the element's own `align`
+counts. `verify-config.py` warns on the mix. A different size or weight is a different preset,
+or a manual font with no preset.
 
 ### 4. Built-in variables are referenced but never declared
 

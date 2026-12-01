@@ -162,6 +162,8 @@ BASELINE_ONLY_LITERALS = (('price', CURRENCY_LITERAL),
 # on a background it cannot be told apart from. Over the corpus, the gap between the
 # two is wide and empty: real accent-on-card text bottoms out at 1.89 (amber stars on a light
 # card, a deliberate rating visual) and the next value down is 1.08 (near-white on white).
+# The font keys a resolved typography preset overrides on an element (flow-schema.md, trap 3).
+MANUAL_FONT_KEYS = ('family', 'size', 'weight', 'lineHeight', 'letterSpacing')
 MIN_LEGIBLE_CONTRAST = 1.5
 # Below this a fill does not establish a background at all — what shows through is whatever is
 # behind it, which may be an image or a gradient we cannot resolve. Unresolvable means SKIP,
@@ -4499,16 +4501,15 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                    f'{{"variableId": "..."}}}}')
 
     # An element font is a preset reference OR a manual font with no `preset` key
-    # (flow-schema.md, trap 3). The schema takes both at once, and which one draws is not
-    # something any export shows; no export in the corpus mixes them. A preset with only a
-    # `weight` or `size` on top is the state-override shape trap 17 and `on_selected()` accept,
-    # so the marker of a manual font is its own `family`.
+    # (flow-schema.md, trap 3). The schema takes both at once; a preset that resolves then draws
+    # whole and the keys beside it are ignored. No export in the corpus mixes them.
     mixed = []
     def _font(o):
         for where in [o.get('props')] + list((o.get('propsByState') or {}).values()):
             f = where.get('font') if isinstance(where, dict) else None
-            if isinstance(f, dict) and 'preset' in f and 'family' in f:
-                mixed.append(f'{o.get("id")} ({f["preset"]!r} + family)')
+            own = [k for k in MANUAL_FONT_KEYS if isinstance(f, dict) and k in f]
+            if isinstance(f, dict) and 'preset' in f and own:
+                mixed.append(f'{o.get("id")} ({f["preset"]!r} + {", ".join(own)})')
     for s in d.get('screens', []):
         for e in ((s.get('elements') or {}).get('map') or {}).values():
             _font(e)
@@ -4516,10 +4517,12 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         for e in ((comp or {}).get('map') or {}).values():
             _font(e)
     if mixed:
-        warn.append(f'font sets a preset AND a family on {", ".join(mixed)} — a font is a preset '
-                    f'reference or a manual font (family, size, weight) with no `preset` key, and '
-                    f'with both set the preset\'s face draws and the family is ignored. Keep one: drop the preset, '
-                    f'or drop the manual keys and change the preset in `theme.typography`')
+        warn.append(f'font sets a preset AND its own font keys on {", ".join(mixed)} — a font is a '
+                    f'preset reference or a manual font (family, size, weight) with no `preset` key. '
+                    f'With both, the preset draws whole and the own keys are ignored on the device '
+                    f'and in the builder. Keep one: drop the own keys and use or add a preset in '
+                    f'`theme.typography` with that size or weight, or drop the preset and write the '
+                    f'full manual font')
 
     bad_fit, warn_fit = text_fit_findings(raw)
     bad += bad_fit
