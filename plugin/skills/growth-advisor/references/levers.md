@@ -367,12 +367,12 @@ Adapty](https://adapty.io/docs/create-offer.md).
 | Change | App Store | Google Play |
 |---|---|---|
 | Add a plan length | A new subscription in the existing group, created and pushed from Adapty (`pricing.md`, "Adding a plan length"); a lifetime plan is a non-consumable in-app purchase | A new base plan on the existing subscription, pushed from Adapty; a lifetime plan is a one-time product |
-| Add, change or remove a trial | An introductory offer on the product, made by the user in App Store Connect. It reaches every eligible buyer of that product, so a test needs a second product with or without it | An offer on the product's base plan with a free phase (at least 3 days), pushed from Adapty; the test is a paywall that sells the product with the offer against one without |
+| Add, change or remove a trial | An introductory offer on the product, pushed from Adapty. It reaches every eligible buyer of that product, so a test needs a second product with or without it | An offer on the product's base plan with a free phase (at least 3 days), pushed from Adapty; the test is a paywall that sells the product with the offer against one without |
 | A discount for former subscribers | A win-back offer on the existing product, pushed from Adapty and picked on the paywall. Only churned users are eligible; no new product | An offer on the base plan with `developer_determined` eligibility, pushed from Adapty, shown only to the win-back audience |
 | A discount for anyone (a follow-up offer) | A promotional offer on the existing product, pushed from Adapty, or a second product | An offer on the base plan, pushed from Adapty |
 
-- **An offer is yours to push** ("Pushing an offer to the store"). An App Store introductory offer
-  is never pushed or added: it applies on its own.
+- **An offer is yours to push** ("Pushing an offer to the store"), an App Store introductory offer
+  too; that one applies on its own, with no paywall or flow picking it.
 - **A paywall's products and offers lock** once it has sales or is over 30 days old: a test
   needs a copy of the paywall. A flow can change them at any time.
 - **Billing failures differ by store.** When one store has a much larger share of billing-issue
@@ -384,8 +384,8 @@ Adapty](https://adapty.io/docs/create-offer.md).
 
 `product-offers push` creates an offer in the user's store account and adds it to the product in
 Adapty, in one command: an App Store promotional or win-back offer, or a Google Play offer on the
-product's base plan (a Google Play trial is one, with a free phase). It cannot make an App Store
-introductory offer: that one is the user's, in App Store Connect. One push is one store; an offer
+product's base plan (a Google Play trial is one, with a free phase), or an App Store introductory
+offer (`introductory`: a free trial or an intro price). One push is one store; an offer
 for both stores is two pushes, the second with the `offer_id` of the Adapty offer the first wrote.
 A push needs the store connection, on the App Store the App Store Connect API key (`pricing.md`,
 "Reading the app's prices").
@@ -400,14 +400,17 @@ $ADAPTY product-offers create --app <APP_ID> --product <PRODUCT_ID> --title "<OF
 ```
 
 A Google Play offer is `promotional` with only `--android-offer-id`, and `win_back` takes only
-`--ios-offer-id`. The same command adds an offer the user already made in the store.
+`--ios-offer-id`. The same command adds an offer the user already made in the store. An App Store
+introductory offer is never added: without the push the user makes it in App Store Connect, and it
+applies on its own.
 
 1. **Read first:** `$ADAPTY product-offers list --app <APP_ID> --product <PRODUCT_ID> --json`
    (an offer the product already has for this store is used, not made again; its `id` is the
    `offer_id` for the second store) and `$ADAPTY product-prices list --product <PRODUCT_ID> --app
    <APP_ID> --json` for the regions the product sells in, with each currency and price.
 2. **Plan it with the user:** the store offer ID and, on the App Store, the reference name (you
-   propose both; the user approves them: the store offer ID cannot change later), the title in Adapty, the
+   propose both; the user approves them: the store offer ID cannot change later; an introductory
+   offer has neither), the title in Adapty, the
    terms, the regions and the price in each. The discount and the prices are the user's: never name
    one. Nothing is converted or rounded: an App Store price must be one of Apple's price points
    in that region, and below the subscription price for the periods it pays for; a Google Play
@@ -431,7 +434,11 @@ A Google Play offer is `promotional` with only `--android-offer-id`, and `win_ba
    `play_store` with `phases` (each `type` `free`, `price` or `relative_discount`, an ISO
    `duration` such as `P1M`, and `recurrence_count`) and `eligibility` (`new_customer`, `upgrade`
    or `developer_determined`). A free offer's rows carry no price; each row is a region the offer
-   is in.
+   is in. An introductory request has only `offer_type` `introductory`, `title`, `app_store`
+   (`offer_mode`, `duration`, `number_of_periods`, no `win_back`) and `rows`: no store offer ID,
+   no reference name, no `offer_id`. A free trial with no `rows` goes to every territory where the
+   subscription has a price; a paid one needs a priced row for each region. It starts on the day
+   of the push, with no end date.
 4. **Preview it:**
 
    ```bash
@@ -441,7 +448,10 @@ A Google Play offer is `promotional` with only `--android-offer-id`, and `win_ba
    Over MCP the preview is `product_offers_push_preview` and the push `product_offers_push`, with
    the request's keys as parameters. Errors push nothing (exit 4); each names its region and code,
    such as `price_is_not_a_price_point`: fix the rows with the user and preview again, never work
-   around an error. A store offer listed with `same_terms` yes is skipped by the push.
+   around an error. A store offer listed with `same_terms` yes is skipped by the push. On the
+   App Store a territory keeps one introductory offer at a time: another one there that has not
+   ended is `introductory_offer_overlap`; the user ends it in App Store Connect or leaves that
+   region out.
 5. **Ask,** with the previewed prices (the shape, not words to copy):
 
    > I'll create the promotional offer **Spring** (`spring_promo`) on **Annual** in the App Store,
@@ -449,16 +459,20 @@ A Google Play offer is `promotional` with only `--android-offer-id`, and `win_ba
    > once a paywall or flow shows it. Shall I go ahead?
 
    A Google Play offer is active as soon as it is created, and an active one cannot be deleted,
-   only deactivated: say so in the ask.
+   only deactivated: say so in the ask. An introductory offer reaches every eligible new buyer of
+   the product from that day, with no paywall or flow picking it: say so too.
 6. **On a yes:** the same command without `--dry-run` and with `--yes`. The user's yes is the
    confirmation: without `--yes` the CLI stops with exit 6 and pushes nothing. Never repeat a push
    whose answer was lost: read `product-offers list` and preview again first.
 7. **Check the result:** `store_result` counts `created`, `skipped` and `failed` (App Store
    territories; a Google Play offer counts as one). `failed` above 0 exits 4 with each failure's
    region and code: report each. `offer` null means the store took nothing and Adapty has no
-   offer. Then `product-offers list` shows the offer on the product.
+   offer. When the failures include `deadline_exceeded` or `store_timeout` (an introductory push
+   ran out of time), run the same push again on the same yes: it creates only the territories that
+   are not in the store yet and skips the rest. Repeat on no other failure. Then
+   `product-offers list` shows the offer on the product.
 
-The offer reaches buyers only once a paywall or flow picks it for that product: a flow copy
+A promotional, win-back or Google Play offer reaches buyers only once a paywall or flow picks it for that product: a flow copy
 through `flow-generator`, a paywall copy in the dashboard. An App Store trial is never picked:
 with no promotional offer on the card, iPhone buyers get the product's introductory offer, and a
 Google Play trial on the same card does not take it away.
