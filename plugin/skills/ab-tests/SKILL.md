@@ -290,9 +290,10 @@ The leader is not a winner. Take it only from `total` or `list`, never from the 
 `paywalls get`, a flow arm's from the `_meta.screens` of `flows config get`, and each product's
 `period` from `products get`. When they differ (weekly against monthly or annual), the arm with the
 longer plan was paid for its whole period up front: lifetime P2BB counts all of it now and none of
-the shorter plan's later renewals. Say the leader came out ahead during the test, and the date by
-which the longer plan's first buyers have had to renew; until then the result is not settled. To
-show what has renewed so far, read the arms from the test's start to today with
+the shorter plan's later renewals. **When the longer plan leads,** say it came out ahead during the
+test, and give the date by which its first buyers have had to renew; until then the result is not
+settled. **When the shorter plan leads,** its lead can only grow until that date: say so. To show
+what has renewed so far, read the arms from the test's start to today with
 `--filter placement_audience_version_id=<test id>`: `analytics retention --group-by paywall_id`
 (`flow_id` for a flow test), and `analytics ltv` once per arm with `--filter paywall_id=<id>` (or
 `flow_id`), and say how many renewal periods each arm has lived through.
