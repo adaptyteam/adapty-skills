@@ -1232,10 +1232,13 @@ def main():
     check('on_selected refuses a font override that drops the base preset',
           'font.preset' in _message(lambda: fk.on_selected(
               fk.text(fk.rich('x'), preset='plan'), font={'weight': 'bold'})))
-    check('on_selected accepts the same override with the preset repeated',
-          fk.on_selected(fk.text(fk.rich('x'), preset='plan'),
-                         font={'preset': 'plan', 'weight': 'bold'})
-          ['propsByState']['selected']['font']['weight'] == 'bold')
+    # A resolved preset draws whole (flow-schema.md, trap 3): a weight beside it is ignored.
+    check('on_selected refuses a preset with its own weight',
+          'preset AND weight' in _message(lambda: fk.on_selected(
+              fk.text(fk.rich('x'), preset='plan'), font={'preset': 'plan', 'weight': 'bold'})))
+    check('on_selected accepts another preset in place of the base one',
+          fk.on_selected(fk.text(fk.rich('x'), preset='plan'), font={'preset': 'planBold'})
+          ['propsByState']['selected']['font'] == {'preset': 'planBold'})
     check('on_selected accepts a manual font with its own size in place of the preset',
           fk.on_selected(fk.text(fk.rich('x'), preset='plan'),
                          font={'size': 16, 'weight': 'bold'})

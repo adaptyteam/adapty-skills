@@ -66,7 +66,8 @@ def append_node(d, lid, node):
 
 VAR = lambda vid: {'type': 'variable', 'attrs': {'variableId': vid}}
 DEFAULT = 'default: true'
-FINDINGS = (DEFAULT, 'beside `attrs`', 'a preset AND a family')
+MIX = 'a preset AND its own font keys'
+FINDINGS = (DEFAULT, 'beside `attrs`', MIX)
 
 # SILENT on every tracked export, for every check in this file.
 for f in sorted(glob.glob(os.path.join(ROOT, 'tests', 'fixtures*', '*.json'))):
@@ -112,31 +113,44 @@ check('SILENT: the same variable inside attrs',
       not any('beside `attrs`' in x for x in e + w), e)
 
 # --- preset XOR manual font -----------------------------------------------------------------
+# A resolved preset draws whole: the own keys beside it are ignored (flow-schema.md, trap 3).
 d = load('vpn-timer-draft.json')
 fam = next(e['props']['font']['family'] for s in d['screens'] for e in s['elements']['map'].values()
            if isinstance((e.get('props') or {}).get('font'), dict) and 'family' in e['props']['font'])
 d = load('onboarding-quiz-paywall.json')
 el = element(d, 'el_GtJBKATh48')
-el['props']['font'] = dict(el['props']['font'], family=fam, size=18)
+el['props']['font'] = dict(el['props']['font'], family=fam)
 _, w = run(d)
 check('FIRES: a font with a preset and a family',
-      any('a preset AND a family' in x and 'el_GtJBKATh48' in x for x in w), w)
+      any(MIX in x and 'el_GtJBKATh48' in x and 'family' in x for x in w), w)
+d = load('onboarding-quiz-paywall.json')
+el = element(d, 'el_GtJBKATh48')
+el['props']['font'] = dict(el['props']['font'], size=20)
+_, w = run(d)
+check('FIRES: a font with a preset and its own size',
+      any(MIX in x and 'el_GtJBKATh48' in x and 'size' in x for x in w), w)
 d = load('onboarding-quiz-paywall.json')
 el = element(d, 'el_7xR3X1HUGD')
 el.setdefault('propsByState', {}).setdefault('selected', {})['font'] = {'preset': 'body',
                                                                        'weight': 'bold'}
 _, w = run(d)
-check('SILENT: a state font of a preset plus a weight',
-      not any('a preset AND a family' in x for x in w), w)
+check('FIRES: a state font of a preset plus a weight',
+      any(MIX in x and 'el_7xR3X1HUGD' in x and 'weight' in x for x in w), w)
+d = load('onboarding-quiz-paywall.json')
+el = element(d, 'el_7xR3X1HUGD')
+el.setdefault('propsByState', {}).setdefault('selected', {})['font'] = {'preset': 'body'}
+_, w = run(d)
+check('SILENT: a state font of another preset alone', not any(MIX in x for x in w), w)
 
 # --- flowkit --------------------------------------------------------------------------------
-try:
-    fk.on_selected(fk.text(fk.rich('x'), preset='plan'),
-                   font={'preset': 'plan', 'family': {'type': 'system', 'family': 'system'}})
-    check('FLOWKIT: on_selected refuses a preset with a family', False, 'did not raise')
-except ValueError as exc:
-    check('FLOWKIT: on_selected refuses a preset with a family', 'preset AND a family' in str(exc),
-          str(exc))
+for label, font in (('family', {'preset': 'plan', 'family': {'type': 'system', 'family': 'system'}}),
+                    ('size', {'preset': 'plan', 'size': 20})):
+    try:
+        fk.on_selected(fk.text(fk.rich('x'), preset='plan'), font=font)
+        check(f'FLOWKIT: on_selected refuses a preset with a {label}', False, 'did not raise')
+    except ValueError as exc:
+        check(f'FLOWKIT: on_selected refuses a preset with a {label}',
+              'preset AND' in str(exc) and label in str(exc), str(exc))
 
 print()
 if fails:

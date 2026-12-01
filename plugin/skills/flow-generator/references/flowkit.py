@@ -2009,14 +2009,16 @@ def on_selected(node, **props):
     if not props:
         raise ValueError('on_selected() with no props does nothing — pass the overrides that '
                          'should apply while selected, e.g. fill=fill("planOn").')
-    # A preset with a weight on top is the shape below; a preset with its own `family` is a
-    # manual font with a preset added (flow-schema.md, trap 3): the preset's face draws and the
-    # family is ignored.
+    # A resolved preset draws whole, so its own font keys beside it are ignored
+    # (flow-schema.md, trap 3).
     font = props.get('font')
-    if isinstance(font, dict) and 'preset' in font and 'family' in font:
+    own = [k for k in ('family', 'size', 'weight', 'lineHeight', 'letterSpacing')
+           if isinstance(font, dict) and k in font]
+    if isinstance(font, dict) and 'preset' in font and own:
         raise ValueError(
-            f'on_selected(font={font!r}) sets a preset AND a family — a font is either '
-            f'{{"preset": "<id>", ...}} or a manual font (family, size, weight) with no preset.')
+            f'on_selected(font={font!r}) sets a preset AND {", ".join(own)} — the preset draws '
+            f'whole and those keys are ignored. Use another preset (font={{"preset": "<id>"}}) or '
+            f'a manual font (family, size, weight) with no preset.')
     dropped = state_override_drops(node.get('props') or {}, props)
     if dropped:
         raise ValueError(
