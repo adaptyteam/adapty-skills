@@ -31,6 +31,7 @@ Gemini CLI), all shipped in one plugin, `adapty-skills`:
 | `purchase-testing` | The first sandbox purchase and every failed one |
 | `refund-saver` | Runs Refund Saver through the CLI's `refund-saver` topic or its MCP tools: store readiness, the switch, store and per-user preferences, consent policy, troubleshooting |
 | `retention-messaging` | Runs Apple Retention Messaging through the CLI's `retention-messaging` topic or its MCP tools: setup status, URL and performance test, messages, their status and numbers |
+| `store-connection` | Connects an app to the App Store and Google Play through the CLI's `stores` topic or its MCP tools: status, keys by file path, notification URL and topic, key check, test notification |
 | `virtual-currencies` | Runs virtual currencies through the CLI's `virtual-currencies` topic or its MCP tools: currencies, product mappings, the coin ledger, a user's balances and a manual correction of one user's balance |
 
 Three distribution channels: the Claude Code plugin (marketplace `.claude-plugin/marketplace.json`,
@@ -303,6 +304,13 @@ Standing rules only. The evidence for each is in `docs/maintainers/<skill>.md`.
 - **Only the CLI uploads images and adds bullet points;** with MCP only the skill names the CLI command or the dashboard and does not run it.
 - **Never repeat a create whose answer was lost;** find the candidates by name and read each by id.
 - **Commands and flags come from `src/cli/commands/retention-messaging/**` in `adapty-cli`, the change-file keys from `src/sdk/adapty/retention-messaging/change.ts`, the MCP parameters from the `retention_messaging_*` tools (`message_type` for `--type`);** the skill names only the flags it needs and sends the rest to `--help`.
+
+### `store-connection`
+
+- **A key goes only by file path** (`--*-file`, or over MCP the upload link's `curl -T`); the skill never opens, prints, pastes or summarizes a key file, and never puts a key in a flag, a tool argument or the chat.
+- **Every write runs only after the user's yes to its card;** replacing a stored key is its own yes, shown with the stored key's ID, then `--replace --yes` (MCP: `replace` true). An unattended run never writes.
+- **The Google Play test proves only the delivery from the topic to Adapty;** every result says so and sends the user to Play Console's own test button for the Play Console setting.
+- **Commands and flags come from `src/cli/commands/stores/**` in `adapty-cli`, the MCP parameters from the `stores_*` tools and `uploads_create_store_key`;** each `stores` command keeps its fallback to the dashboard steps in the references.
 
 ### `virtual-currencies`
 
