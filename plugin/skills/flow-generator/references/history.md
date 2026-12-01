@@ -222,9 +222,10 @@ command makes the copy in another app of the same account. Check it first:
 `npx --yes adapty@latest flows duplicate --help`; if that lists it, use that form only after you
 tell the user it runs the latest release, not their installed CLI, and they say yes. If it is still
 missing, say that this CLI does not copy a flow to another app yet, and use
-[the old way](#the-old-way-with-an-older-cli). Over MCP
-there is no tool for it: run this command with the CLI when it is ready; else offer to set up the
-CLI, or the old way.
+[the old way](#the-old-way-with-an-older-cli). Over MCP the copy is `flows_duplicate` with
+`to_app`, and the `--help` checks above do not apply; if its schema has no `to_app`, run this
+command with the CLI when it is ready, else offer to set up the CLI, or the old way. When an MCP copy
+gets no answer, the error says what to check before another call: do that, never call it again first.
 
 ```bash
 $ADAPTY apps list --json     # both ids; the target is another app of the same account
