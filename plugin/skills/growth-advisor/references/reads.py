@@ -21,7 +21,8 @@ bodies, it first checks each draft against what the server accepts and gives it 
 already holds of each: new, tested, testing, in the backlog, live or dismissed.
 
 `audit` runs "The audit reads" in diagnosis.md over the last full months, and lists the app's paywall
-and flow A/B tests. `placement` reads each placement given: its audiences by name, the A/B tests that
+and flow A/B tests. When the month still running holds more installs or revenue than that whole window (a new
+app), it ends with the main reads again over this month so far, unmarked, as counts. `placement` reads each placement given: its audiences by name, the A/B tests that
 ran on it, every paywall or flow that sold on it, the weekly purchase count a Time line needs, and, when
 one paywall replaced another, the before/after comparison.
 
@@ -255,11 +256,12 @@ def last_value(s):
     return (v[-1].get('value') or 0) if v else 0
 
 
-def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None):
+def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None, star=True):
     """Print one read. Returns its segments (empty on failure).
 
     `top` prints the largest groups and sums the rest into one line, so a total over every group
-    stays visible; `cols` keeps the first periods of a non-date axis (retention, LTV)."""
+    stays visible; `cols` keeps the first periods of a non-date axis (retention, LTV). `star=False` leaves
+    the last period unmarked: a month still running is never the last full one."""
     print(f'\n## {title}\n   adapty {cmd}')
     if err:
         print(f'   FAILED: {err}')
@@ -297,7 +299,7 @@ def show(title, cmd, body, err, names=None, conv=False, top=None, cols=None):
     xs = xs[:n]
     w = 17 if conv else 9
     head = [f'{x:>{w}}' for x in xs]
-    if dated and head:
+    if dated and head and star:
         head[-1] = f'{xs[-1] + "*":>{w}}'
     print('   ' + ' ' * 38 + '  '.join(head))
     total = [s for s in segs if s.get('is_total')]
@@ -828,9 +830,9 @@ def split_new(a, f, t, names, start=0, flt=(), suffix=''):
     return out
 
 
-def read(adapty, app, title, args, names=None, conv=False, top=None, cols=None):
+def read(adapty, app, title, args, names=None, conv=False, top=None, cols=None, star=True):
     body, err = cli(adapty, args + ['--app', app])
-    return show(title, ' '.join(args), body, err, names, conv, top, cols)
+    return show(title, ' '.join(args), body, err, names, conv, top, cols, star)
 
 
 def chart(chart_id, f, t, gb=None, gran='month', filters=()):
@@ -1146,16 +1148,55 @@ def month_in_progress(a, f, t):
     if more:
         print(f'   NOTE: this month so far ({m1} .. {m2}) has more '
               + ' and more '.join(f'{c} ({num(out[c][1])}) than the whole window ({num(out[c][0])})' for c in more)
-              + f'. The app or its placements are new, and every read below ends {t}. Before saying a read has no '
-              f'data, run it again with --date-from {m1} --date-to {m2}. This month is not over: count it, and '
-              'compare no rate from it with a full month\'s.')
+              + f'. The app or its placements are new, and every read below ends {t}: the section "this month '
+              f'so far" at the end reads {m1} .. {m2}. That month is not over: count it, and compare no rate from '
+              'it with a full month\'s.')
     return out
+
+
+def running_month_leads(out):
+    """True when month_in_progress found the month still running ahead of the whole window."""
+    return any(now > whole for whole, now in (out or {}).values())
+
+
+def this_month(a, names):
+    """The audit's main reads over the month still running, for an app whose window holds little: the
+    same groups, one column, never marked as a full month. Counts only; a rate here is not a month's."""
+    today = dt.date.fromisoformat(a.to) if a.to else dt.date.today()
+    m1, m2 = today.replace(day=1).isoformat(), today.isoformat()
+    reads = [('revenue by payment', chart('revenue', m1, m2, 'period'), {}),
+             ('revenue by store', chart('revenue', m1, m2, 'store'), {}),
+             ('revenue by plan length', chart('revenue', m1, m2, 'duration'), {}),
+             ('revenue by country', chart('revenue', m1, m2, 'country'), {'top': 12}),
+             ('installs by country', chart('installs', m1, m2, 'country'), {'top': 12}),
+             ('installs by store', chart('installs', m1, m2, 'store'), {}),
+             ('installs by channel', chart('installs', m1, m2, 'attribution_channel'), {'top': 12}),
+             ('new paid subscriptions by first-payment offer', chart('subscriptions_new', m1, m2, 'offer_category'), {}),
+             ('new paid subscriptions by plan length', chart('subscriptions_new', m1, m2, 'duration'), {}),
+             ('new trials by product', chart('trials_new', m1, m2, 'store_product_id'), {}),
+             ('new subscriptions by placement', chart('subscriptions_new', m1, m2, 'placement_id'), {}),
+             ('new subscriptions by paywall', chart('subscriptions_new', m1, m2, 'paywall_id'), {})]
+    reads += [(f'conversion {c}', conversion(c, m1, m2), {'conv': True})
+              for c in ('install-trial', 'trial-paid', 'install-paid', 'view-trial', 'view-paid')]
+    prefetch(a.adapty, [r + ['--app', a.app] for _, r, _ in reads])
+    print(f'\n# this month so far, {m1} .. {m2}: not over. Count it; compare no rate from it with a full month\'s, '
+          'and grade nothing in it against market.md')
+    got = {}
+    for title, args, kw in reads:
+        got[title] = read(a.adapty, a.app, f'{title}, this month so far', args, names, star=False, **kw)
+    sold = [s for s in got['new subscriptions by placement']
+            if not s.get('is_total') and s.get('key') not in (None, NO_DATA) and last_value(s)]
+    prefetch(a.adapty, [conversion('view-paid', m1, m2, filters=[f"placement_id={s['key']}"]) + ['--app', a.app]
+                        for s in sold])
+    for s in sold:
+        read(a.adapty, a.app, f"view-paid on {names.get(s['key']) or s.get('title')}, this month so far",
+             conversion('view-paid', m1, m2, filters=[f"placement_id={s['key']}"]), names, conv=True, star=False)
 
 
 def audit(a):
     f, t = window(a.months, a.to)
     print(f'# audit {f} .. {t} (the last full month is marked *)')
-    month_in_progress(a, f, t)
+    running = month_in_progress(a, f, t)
     prefetch(a.adapty, audit_reads(a, f, t))
     names, lists = name_map(a.adapty, a.app, ('placements', 'paywalls', 'flows', 'products', 'segments'))
     print('\n## lists, every page: ' + ', '.join(f'{n} {len(r)}' for n, r in lists.items()))
@@ -1239,6 +1280,8 @@ def audit(a):
         R(f"13. view-paid on {names.get(s['key']) or s.get('title')}",
           conversion('view-paid', f, t, filters=[f"placement_id={s['key']}"]), conv=True)
     paywall_map(a, names, lists['placements'])
+    if running_month_leads(running):
+        this_month(a, names)
     print('\nNext, for the placements a hypothesis would run on, in one run: reads.py placement --placement <id> '
           '[--placement <id> ...]')
 
