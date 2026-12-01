@@ -227,13 +227,13 @@ custom element, and native code cannot read the framework's state: the app hands
 way it already shares data with native code, before the flow opens. Its pages own the rest
 (where each file goes, the Android UI library, the device test):
 
-| Platform | Setup | Recipes ([Lottie](custom-elements/lottie.md), [chart](custom-elements/chart.md), [map](custom-elements/map.md)) |
-| :--- | :--- | :--- |
-| React Native | https://adapty.io/docs/react-native-flow-custom-elements.md | https://adapty.io/docs/react-native-custom-element-lottie-animation.md, https://adapty.io/docs/react-native-custom-element-interactive-chart.md, https://adapty.io/docs/react-native-custom-element-map.md |
-| Flutter | https://adapty.io/docs/flutter-flow-custom-elements.md | https://adapty.io/docs/flutter-custom-element-lottie-animation.md, https://adapty.io/docs/flutter-custom-element-interactive-chart.md, https://adapty.io/docs/flutter-custom-element-map.md |
-| Unity | https://adapty.io/docs/unity-flow-custom-elements.md | https://adapty.io/docs/unity-custom-element-lottie-animation.md, https://adapty.io/docs/unity-custom-element-interactive-chart.md, https://adapty.io/docs/unity-custom-element-map.md |
-| Kotlin Multiplatform | https://adapty.io/docs/kmp-flow-custom-elements.md | https://adapty.io/docs/kmp-custom-element-lottie-animation.md, https://adapty.io/docs/kmp-custom-element-interactive-chart.md, https://adapty.io/docs/kmp-custom-element-map.md |
-| Capacitor | https://adapty.io/docs/capacitor-flow-custom-elements.md | https://adapty.io/docs/capacitor-custom-element-lottie-animation.md, https://adapty.io/docs/capacitor-custom-element-interactive-chart.md, https://adapty.io/docs/capacitor-custom-element-map.md |
+| Platform | Setup page (it links its recipes) |
+| :--- | :--- |
+| React Native | https://adapty.io/docs/react-native-flow-custom-elements.md |
+| Flutter | https://adapty.io/docs/flutter-flow-custom-elements.md |
+| Unity | https://adapty.io/docs/unity-flow-custom-elements.md |
+| Kotlin Multiplatform | https://adapty.io/docs/kmp-flow-custom-elements.md |
+| Capacitor | https://adapty.io/docs/capacitor-flow-custom-elements.md |
 
 ## Checking it
 
