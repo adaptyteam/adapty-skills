@@ -221,9 +221,9 @@ command makes the copy in another app of the same account. Check it first:
 `$ADAPTY flows duplicate --help`. `--to-app` is missing only as
 [SKILL.md → The CLI surface](../SKILL.md#the-cli-surface) says (one `npx --yes adapty@beta` try);
 then say that this CLI does not copy a flow to another app yet, and use
-[the old way](#the-old-way-with-an-older-cli). Over MCP
-there is no tool for it: run this command with the CLI when it is ready; else offer to set up the
-CLI, or the old way.
+[the old way](#the-old-way-with-an-older-cli). Over MCP it is `flows_duplicate` with `to_app` when
+the tool's schema has that parameter; without it, run this command with the CLI when it is ready,
+else offer to set up the CLI, or the old way.
 
 ```bash
 $ADAPTY apps list --json     # both ids; the target is another app of the same account
