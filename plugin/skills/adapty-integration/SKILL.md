@@ -538,13 +538,15 @@ coins each period), Adapty credits them only once the product is mapped to a vir
 After the products exist, offer it as an outcome ("I can set up how many gems each pack gives")
 and invoke `virtual-currencies` on a yes.
 
-**Offers on these products.** An offer set up in the store applies only once it is also added to the product in Adapty, and a missing one fails silently: the buyer pays full price and nothing reports it. What gets added ([Add offers to Adapty](https://adapty.io/docs/create-offer.md)):
+**Offers on these products.** An offer applies only once it is on the product in Adapty, and a missing one fails silently: the buyer pays full price and nothing reports it. What goes on a product ([Add offers to Adapty](https://adapty.io/docs/create-offer.md)):
 
 - App Store promotional and win-back offers.
-- **Every Google Play offer on a base plan, free trials included:** on Google Play a trial is an offer, so an Android trial that is not added never applies.
-- Never an App Store introductory offer (an iOS free trial or intro price). It applies on its own, and the CLI has no type for it.
+- **Every Google Play offer on a base plan, free trials included:** on Google Play a trial is an offer, so an Android trial that is not on the product never applies.
+- Never an App Store introductory offer (an iOS free trial or intro price). It applies on its own, the CLI has no type for it, and only the user makes it, in App Store Connect.
 
-Once the products exist, ask once, naming only the stores the app targets: "Do any of these products have offers in App Store Connect or Google Play — a Google Play free trial, a promotional or a win-back offer?" A "no" or an empty answer skips this. Per offer, take the product, its store offer ID in each store, and whether it is win-back. Like a store product ID, an offer ID comes from the user, the code or config, never from a guess: `product-offers update` can correct an ID, but there is no `product-offers delete`.
+Once the products exist, ask once, naming only the stores the app targets: "Do these products have offers in App Store Connect or Google Play, or should I create one — a Google Play free trial, a promotional or a win-back offer?" A "no" or an empty answer skips this.
+
+**An offer that is already in the store** is added with `product-offers create`. Per offer, take the product, its store offer ID in each store, and whether it is win-back. Like a store product ID, an offer ID comes from the user, the code or config, never from a guess: `product-offers update` can correct an ID, but there is no `product-offers delete`.
 
 ```bash
 # --type: promotional, or win_back (App Store only: never with --android-offer-id).
@@ -558,7 +560,32 @@ $ADAPTY product-offers create \
   --android-offer-id "<STORE_OFFER_ID>"
 ```
 
-An added offer applies only where a paywall or flow picks it for that product. A flow picks it in `flow-generator` (Step 5 hands the offer over with the product). A paywall picks it in the dashboard, because `paywalls create` takes products only: put that step in `ADAPTY_SETUP.md` beside the paywall. A deferred product defers its offers too: write their `product-offers create` commands into `ADAPTY_SETUP.md` after its `products create`, with `<STORE_OFFER_ID>` slots.
+**A new offer** you create in the store and on the product with one `product-offers push`, one store per push: it needs the store connection of path C (the App Store Connect API key on the App Store). For the second store of the same offer, pass the `id` of the Adapty offer the first push wrote as `offer_id`. If `$ADAPTY product-offers push --help` does not describe it and one `npx --yes adapty@beta product-offers push --help` does not either, the user creates the offer in the store and you add it as above.
+
+1. **Read** `$ADAPTY product-offers list --app <APP_ID> --product <PRODUCT_UUID> --json` (an offer the product already has for this store is not made again) and `$ADAPTY product-prices list --app <APP_ID> --product <PRODUCT_UUID> --json` for its regions and their currencies.
+2. **Plan it with the user:** you propose the store offer ID (and on the App Store a reference name) and they approve it, because the store offer ID cannot change later; then the title in Adapty, the terms, the regions and the price in each. Prices and the discount are the user's. Nothing is converted or rounded: an App Store price must be one of Apple's price points in that region and below the subscription price.
+3. **Write the request file,** one row for each region the offer is in (the shapes, not values to copy):
+
+   ```json
+   {"offer_type": "promotional", "store_offer_id": "<STORE_OFFER_ID>", "title": "Free trial",
+    "play_store": {"phases": [{"type": "free", "duration": "P1W", "recurrence_count": 1}], "eligibility": "new_customer"},
+    "rows": [{"region_code": "US"}, {"region_code": "DE"}]}
+   ```
+
+   ```json
+   {"offer_type": "promotional", "store_offer_id": "<STORE_OFFER_ID>", "title": "Spring",
+    "reference_name": "<REFERENCE_NAME>",
+    "app_store": {"offer_mode": "pay_as_you_go", "duration": "one_month", "number_of_periods": 3},
+    "rows": [{"region_code": "US", "app_store_currency": "USD", "app_store_price": 4.99}]}
+   ```
+
+   App Store `offer_mode` is `free_trial`, `pay_as_you_go` or `pay_up_front`, and `duration` is one period (`three_days` to `one_year`). A win-back offer adds `app_store.win_back` (`paid_subscription_duration_in_months`, `time_since_last_subscribed_in_months` with `minimum` and `maximum`, `priority`, `start_date` and an optional `end_date`, the first day on which the offer is no longer available). A Google Play phase `type` is `free`, `price` (a price per row in the base plan's currency) or `relative_discount` (0.5 is 50% off); `eligibility` is `new_customer`, `upgrade` or `developer_determined`. A free offer's rows carry no price.
+4. **Preview:** `$ADAPTY product-offers push --app <APP_ID> --product <PRODUCT_UUID> --store <app_store|play_store> --file <FILE> --dry-run`. Over MCP the preview is `product_offers_push_preview` and the push `product_offers_push`, with the request's keys as parameters. Errors push nothing (exit 4) and name the region and code, such as `price_is_not_a_price_point`: fix the rows with the user and preview again. A store offer listed with `same_terms` yes is skipped by the push.
+5. **Ask** with the previewed regions and prices, and what the user cannot take back: a Google Play offer is active at once and an active one cannot be deleted, only deactivated.
+6. **On a yes:** the same command without `--dry-run`, with `--yes` (without it the CLI exits 6 and pushes nothing). Never repeat a push whose answer was lost: read `product-offers list` and preview again first.
+7. **Check:** `store_result` counts `created`, `skipped` and `failed` (App Store territories; a Google Play offer counts as one); `failed` above 0 exits 4 with each failure's region and code, and `offer` null means the store took nothing and Adapty has no offer. Report each failure, then confirm the offer with `product-offers list`.
+
+An offer on the product applies only where a paywall or flow picks it for that product. A flow picks it in `flow-generator` (Step 5 hands the offer over with the product). A paywall picks it in the dashboard, because `paywalls create` takes products only: put that step in `ADAPTY_SETUP.md` beside the paywall. A deferred product defers its offers too: write their `product-offers create` commands, or the push request and command, into `ADAPTY_SETUP.md` after its `products create`, with `<STORE_OFFER_ID>` slots.
 
 ### Step 5: Create paywall/flow and placement
 
