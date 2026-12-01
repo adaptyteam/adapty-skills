@@ -102,7 +102,7 @@ a new bullet point is refused with the CLI command to name.
 ## The numbers
 
 `messages list` returns `data[]` with `message_id`, `name`, `type`, `state`, `products_count`,
-`started_at`, and six numbers over the message's whole life, plus `meta.pagination` (`page`,
+`started_at`, and six numbers over the last 12 months, plus `meta.pagination` (`page`,
 `pages`, `count`) and `meta.exists` (whether the environment has any message at all, filters
 aside). An Adapty test message is never in the list.
 
@@ -117,7 +117,9 @@ aside). An Adapty test message is never in the list.
 
 Rates have one decimal and are `0.0` when nothing is counted yet. Saved users above retained is
 normal: a saved subscriber whose next payment has not come is not retained yet. A default message
-shows fewer views than a promo one on the same product, because it is the fallback. More:
+shows fewer views than a promo one on the same product, because it is the fallback. The
+dashboard table counts the period selected above it (Last 30 days by default), so its numbers
+can differ from the list's. More:
 https://adapty.io/docs/retention-messaging-analytics
 
 ## Refusals the server sends

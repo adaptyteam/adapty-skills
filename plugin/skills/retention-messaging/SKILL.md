@@ -254,8 +254,8 @@ and **without** `--yes`.
    App Store Connect API key is set
    (https://adapty.io/docs/troubleshoot-app-store-integration#products-dont-appear-or-show-no-app-store-status). Write the English texts and each language yourself, within the
    limits. Choose the title position now: it cannot change later.
-4. **Read the numbers:** `messages list --mode production` (the dashboard's table: every number
-   covers the message's whole life). Say what each number means once, from `references/messages.md`,
+4. **Read the numbers:** `messages list --mode production` (every number covers the last
+   12 months). Say what each number means once, from `references/messages.md`,
    "The numbers".
 5. **Edit:** name only what changes; everything else stays. Deleting a language, a bullet point,
    a product or the image is only an explicit remove field. A new bullet point needs its text in
