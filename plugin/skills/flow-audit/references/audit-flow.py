@@ -3464,10 +3464,23 @@ def render(findings, config, meta=None, stores=None, answers=None):
                                  f'{verb} the same in every language, which is right for a '
                                  f'brand or product name.')
                 if partial:
-                    verb = 'is' if len(partial) == 1 else 'are'
-                    parts.append(f'{_join_and(chr(34) + x + chr(34) for x in partial)} '
-                                 f'{verb} the same as {lname.get(base, base)} in some '
-                                 f'languages only: translate it unless it is a name.')
+                    # Only some languages repeat it: a missed translation, a name, or that
+                    # language's own word ("Privacy" is Italian too). Say which languages,
+                    # so the reader can judge; never "translate it" outright.
+                    langs = {x: [lname.get(c, c) for c in rest if x in examples[c]]
+                             for x in partial}
+                    bl = lname.get(base, base)
+                    if len(partial) == 1:
+                        x, ls = partial[0], langs[partial[0]]
+                        who = ls[0] if len(ls) == 1 else 'that language'
+                        parts.append(f'"{x}" is the same as {bl} in {_join_and(ls)} only. '
+                                     f'Translate it unless {who} uses the same word too, or '
+                                     f'it is a name.')
+                    else:
+                        said = _join_and(f'"{x}" in {_join_and(langs[x])}' for x in partial)
+                        parts.append(f'{said} are the same as {bl} there only. Translate '
+                                     f'each unless that language uses the same word too, or '
+                                     f'it is a name.')
             parts.append('Nothing is missing.' if not gap_total
                          else f'{gap_total} field(s) are missing or empty above.')
             lines.append('  ' + ' '.join(parts))

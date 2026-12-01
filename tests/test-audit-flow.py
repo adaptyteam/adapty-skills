@@ -1187,6 +1187,27 @@ check('the language note names the untranslated language',
       bool(re.search(rf"\b{re.escape(_sr)} (is not|isn't) translated", _txt)), _txt[-600:])
 check('the language note does not name the translated one',
       not re.search(rf"{re.escape(_srl)} (is not|isn't) translated", _txt))
+# A word only some languages repeat may be that language's own word (Italian "Privacy"), so
+# the note names those languages and leaves that open, never "translate it" outright.
+_c = load()
+_vals = next(v for v in audit_mod._localizable_values(_c, ['en', 'sr', 'sr-Latn'])
+             if {'en', 'sr', 'sr-Latn'} <= set(v)
+             and len(audit_mod.flat_text(v['en'], 'en')) > 3
+             and audit_mod.flat_text(v['sr-Latn'], 'sr-Latn') != audit_mod.flat_text(v['en'], 'en'))
+_word = audit_mod.flat_text(_vals['en'], 'en')
+_vals['sr'] = copy.deepcopy(_vals['en'])
+with tempfile.TemporaryDirectory() as _tmp:
+    _p = os.path.join(_tmp, 'c.json')
+    json.dump(_c, open(_p, 'w'))
+    _txt = subprocess.run([sys.executable, AUDIT, _p, '--report'],
+                          capture_output=True, text=True).stdout
+_note = next((l for l in _txt.splitlines()
+              if l.startswith('  ') and _word[:30] in l and 'same as' in l), '')
+check('a word some languages repeat: the note names the language that repeats it',
+      f'in {_sr}' in _note and _srl not in _note.split(':')[0], _note)
+check('...and allows that the language uses the same word',
+      'uses the same word' in _note and 'translate it unless it' not in _note, _note)
+
 _rtxt = subprocess.run([sys.executable, AUDIT, FLOW, '--report'],
                        capture_output=True, text=True).stdout
 check('the untouched fixture still reads its repeats as a brand name',
