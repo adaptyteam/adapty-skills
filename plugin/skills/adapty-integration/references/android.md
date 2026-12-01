@@ -399,7 +399,7 @@ https://adapty.io/docs/report-transactions-observer-mode-android.md
 
 **Checkpoint:** After a sandbox purchase through the existing purchase flow, the transaction appears in the Adapty dashboard **Event Feed**.
 
-**Gotcha:** No events in the dashboard → transactions aren't being reported to Adapty, or Google Play RTDN isn't configured in App settings → Android SDK.
+**Gotcha:** No events in the dashboard → transactions aren't being reported to Adapty, or Google Play RTDN isn't configured in App settings → Android SDK. `stores status` (CLI or MCP) names the next missing step.
 
 ---
 
@@ -594,7 +594,7 @@ Do not proceed to the manual checklist until the build is clean. Do not hand off
 
 Read and follow `references/store-setup-android.md` (in this skill directory). It contains the store-side checklist — the three things that must be true before a purchase can work:
 1. Creating products in Google Play Console (subscriptions or one-time products)
-2. Connecting Google Play to Adapty (Service Account key, Real-Time Developer Notifications)
+2. Connecting Google Play to Adapty (Service Account key, Real-Time Developer Notifications) — through the `stores` commands of the CLI or MCP (the `store-connection` skill when installed), with the dashboard as the fallback
 3. Giving the flow a design — via the `flow-generator` skill, a template, Figma, from scratch, or converted from a legacy paywall *(Flow Builder only)*
 
 Once those three hold, **the purchase itself belongs to the `purchase-testing` skill** — test accounts, device state, running it, confirming it reached Adapty, and diagnosing it when it does not. Invoke it rather than working through a store console here.
@@ -615,8 +615,8 @@ https://adapty.io/docs/release-checklist.md
 ```
 
 **Checkpoint:** All items confirmed:
-- Google Play connected in App settings → Android SDK
-- Real-Time Developer Notifications (RTDN) configured in App settings → Android SDK
+- Google Play connected in App settings → Android SDK — or check `stores status` (CLI or MCP)
+- Real-Time Developer Notifications (RTDN) configured in App settings → Android SDK — or check `stores status` (CLI or MCP)
 - Proguard rule added: `-keep class com.adapty.** { *; }`
 - Sandbox purchase flow works end-to-end on a real device
 - Premium content is gated on access level check (not just purchase callback)
@@ -624,7 +624,7 @@ https://adapty.io/docs/release-checklist.md
 - `AdaptyLogLevel` set to `AdaptyLogLevel.ERROR` or `AdaptyLogLevel.NONE` for production builds
 - Privacy policy URL set in Google Play Console
 
-**Gotcha:** Missing Real-Time Developer Notifications → subscription events (renewal, cancellation, billing retry) won't appear in the Adapty dashboard or reach integrations. This must be configured in **App settings → Android SDK** in the Adapty Dashboard and in the Google Play Console pubsub topic settings.
+**Gotcha:** Missing Real-Time Developer Notifications → subscription events (renewal, cancellation, billing retry) won't appear in the Adapty dashboard or reach integrations. It needs the service account key in Adapty (the `stores` commands of the CLI or MCP, or **App settings → Android SDK** in the Adapty Dashboard) and the topic from `stores status` in the Google Play Console RTDN settings.
 
 ---
 

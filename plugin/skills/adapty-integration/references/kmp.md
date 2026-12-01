@@ -737,7 +737,7 @@ Both platforms require store-side setup before sandbox testing works.
 
 **For iOS:** Read and follow `references/store-setup-ios.md` (in this skill directory). It covers the store side — the three things that must be true before a purchase can work:
 1. Creating products in App Store Connect
-2. Connecting App Store to Adapty (Bundle ID, In-App Purchase Key, App Store Server Notifications)
+2. Connecting App Store to Adapty (Bundle ID, In-App Purchase Key, App Store Server Notifications) — through the `stores` commands of the CLI or MCP (the `store-connection` skill when installed), with the dashboard as the fallback
 3. Giving the flow a design — via the `flow-generator` skill, a template, Figma, from scratch, or converted from a legacy paywall *(Flow Builder only)*
 
 Once those three hold, **the purchase itself belongs to the `purchase-testing` skill** — test accounts, device state, running it, confirming it reached Adapty, and diagnosing it when it does not. Invoke it rather than working through a store console here.
@@ -748,7 +748,7 @@ Present the iOS checklist with the exact iOS product IDs from Phase 3 already fi
 
 **For Android:** Read and follow `references/store-setup-android.md` (in this skill directory). It covers the store side — the three things that must be true before a purchase can work:
 1. Creating products in Google Play Console
-2. Connecting Google Play to Adapty (Service Account key, Package name) and enabling Real-Time Developer Notifications
+2. Connecting Google Play to Adapty (Service Account key, Package name) and enabling Real-Time Developer Notifications — through the `stores` commands of the CLI or MCP (the `store-connection` skill when installed), with the dashboard as the fallback
 3. Giving the flow a design — via the `flow-generator` skill, a template, Figma, from scratch, or converted from a legacy paywall *(Flow Builder only)*
 
 Once those three hold, **the purchase itself belongs to the `purchase-testing` skill** — test accounts, device state, running it, confirming it reached Adapty, and diagnosing it when it does not. Invoke it rather than working through a store console here.
@@ -769,10 +769,10 @@ https://adapty.io/docs/release-checklist.md
 ```
 
 **Checkpoint:** All items confirmed:
-- App Store connected in App settings (iOS apps)
-- Google Play connected in App settings (Android apps)
-- App Store Server Notifications configured in App settings → iOS SDK
-- Google Play RTDN configured in App settings → Android SDK
+- App Store connected in App settings (iOS apps) — or check `stores status` (CLI or MCP)
+- Google Play connected in App settings (Android apps) — or check `stores status` (CLI or MCP)
+- App Store Server Notifications configured in App settings → iOS SDK — or check `stores status` (CLI or MCP)
+- Google Play RTDN configured in App settings → Android SDK — or check `stores status` (CLI or MCP)
 - Sandbox purchase flow works end-to-end on both platforms
 - Premium content is gated on access level check
 - Restore purchases button present (required by both Apple and Google)

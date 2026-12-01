@@ -64,7 +64,8 @@ Adapty imports a store's prices through that store's connection. Check it with
 `$ADAPTY product-groups list --app <APP_ID> --store <STORE>`: exit 4 with
 `missing_store_credentials` means the connection is missing, and on the App Store that is the
 [App Store Connect API key](https://adapty.io/docs/app-store-connection-configuration.md), not the
-In-App Purchase key. Tell the user prices cannot be read for that store until it is connected,
+In-App Purchase key. Tell the user prices cannot be read for that store until it is connected (`store-connection`
+connects it on a yes),
 and make no price claim for it unless they give you the price.
 
 Its columns, in order:

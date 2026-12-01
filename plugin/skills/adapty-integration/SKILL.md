@@ -457,7 +457,7 @@ Google Play blocks creating in-app products and subscriptions until at least one
 - A push needs a **USD base price**; the store derives regional prices from it. It is set once and cannot change from the CLI after, so the user confirms it.
 - **Every App Store push carries a review screenshot** of the paywall (see "The review screenshot" below). A subscription also goes into a **subscription group**.
 
-On C, route the user to store connection now (`references/store-setup-ios.md` Parts 2a-2d, `references/store-setup-android.md` Part 2). Then check it before creating anything: `$ADAPTY product-groups list --app <APP_ID> --store app_store` (or `play_store`) exits 4 with `missing_store_credentials` while the connection is missing. Only when it lists, per product, collect the same fields as path A (the store product IDs are new ones the user approves, since they are permanent) plus the USD price, and run:
+On C, route the user to store connection now: the `store-connection` skill when installed, else `references/store-setup-ios.md` Parts 2a-2d and `references/store-setup-android.md` Part 2, which write the keys through the CLI's `stores` topic with the dashboard as the fallback. Then check it before creating anything: `$ADAPTY product-groups list --app <APP_ID> --store app_store` (or `play_store`) exits 4 with `missing_store_credentials` while the connection is missing. Only when it lists, per product, collect the same fields as path A (the store product IDs are new ones the user approves, since they are permanent) plus the USD price, and run:
 
 ```bash
 # 1. The Adapty product, with no store ID (the push adds it) and the USD base price
