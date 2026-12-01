@@ -218,10 +218,9 @@ offer another version. `flow_archived` is the same as for a restore.
 
 For "copy this flow to another app", "move my paywall from the test app to production": one
 command makes the copy in another app of the same account. Check it first:
-`$ADAPTY flows duplicate --help`. If `--help` does not list `--to-app`, try it once as
-`npx --yes adapty@latest flows duplicate --help`; if that lists it, use that form only after you
-tell the user it runs the latest release, not their installed CLI, and they say yes. If it is still
-missing, say that this CLI does not copy a flow to another app yet, and use
+`$ADAPTY flows duplicate --help`. `--to-app` is missing only as
+[SKILL.md → The CLI surface](../SKILL.md#the-cli-surface) says (one `npx --yes adapty@beta` try);
+then say that this CLI does not copy a flow to another app yet, and use
 [the old way](#the-old-way-with-an-older-cli). Over MCP
 there is no tool for it: run this command with the CLI when it is ready; else offer to set up the
 CLI, or the old way.
