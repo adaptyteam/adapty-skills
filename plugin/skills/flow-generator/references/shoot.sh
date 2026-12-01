@@ -8,6 +8,7 @@
 #   DEVICE=google-pixel-9 shoot.sh draft.json scr_a      # a tall phone (412x924)
 #   DEVICE=iphone-duo ORIENTATION=landscape shoot.sh draft.json scr_a   # turned (default portrait)
 #   LOCALE=de shoot.sh draft.json scr_a                  # another language (the page draws one)
+#   APP=<app uuid> shoot.sh draft.json scr_a             # draw fonts the publish has not copied in yet
 #   CHROME=/path/to/browser shoot.sh draft.json scr_a    # any Chromium-based browser
 #   TIME_LIMIT=900 shoot.sh draft.json scr_a ...         # seconds before it stops (default 300)
 #
@@ -281,6 +282,25 @@ RCFG="$ABS_CFG"
 if [ -n "$LOCALE" ]; then
   RCFG="$OUT/locale-$CFGSIG$LOCTAG.json"
   copy_config "$ABS_CFG" "$RCFG" --locale "$LOCALE" || exit 2
+fi
+
+# An uploaded font draws only from its `_meta.fonts` entry, which the publish fills. Before that the
+# page draws a fallback serif. With APP= the render copy gets the entries the publish would write
+# (render-fonts.py); the config the caller saves is never touched.
+FONTREFS="$($PY "$HERE/render-fonts.py" --missing "$RCFG" 2>/dev/null | tr '\n' ' ')"
+if [ -n "${FONTREFS// /}" ]; then
+  if [ -n "${APP:-}" ]; then
+    FONTS_JSON="$OUT/fonts-$CFGSIG.json"
+    if $ADAPTY_BIN fonts list --app "$APP" --json > "$FONTS_JSON" 2>/dev/null \
+       && $PY "$HERE/render-fonts.py" "$RCFG" "$FONTS_JSON" "$OUT/fonts-$CFGSIG$LOCTAG.render.json"; then
+      RCFG="$OUT/fonts-$CFGSIG$LOCTAG.render.json"
+    else
+      echo "shoot: could not read the app's fonts; font(s) ${FONTREFS% } render in a fallback face" >&2
+    fi
+  else
+    echo "shoot: font(s) ${FONTREFS% } have no _meta.fonts entry until a publish, so they render in a fallback" >&2
+    echo "       face here. Pass APP=<app uuid> to draw them from the app's uploaded fonts." >&2
+  fi
 fi
 
 # One launch, watchdogged -- and it returns the moment the PNG is complete rather than waiting for

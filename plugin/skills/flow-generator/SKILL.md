@@ -683,6 +683,7 @@ flow, `diff-config.py` lists them on its `render:` line.
 ```bash
 python3 references/diff-config.py flow.backup.json draft.json   # render: / no render: / flow-wide:
 references/shoot.sh draft.json scr_a scr_b scr_c     # preview + screenshot + montage
+APP=<APP_UUID> references/shoot.sh draft.json scr_a  # also draws fonts uploaded since the last publish
 ```
 
 It previews locally (no `--app`, no auth, no save — file-only tasks included), screenshots each
