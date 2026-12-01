@@ -218,19 +218,20 @@ offer another version. `flow_archived` is the same as for a restore.
 
 For "copy this flow to another app", "move my paywall from the test app to production": one
 command makes the copy in another app of the same account. Check it first:
-`$ADAPTY flows copy --help`. If `--help` says the command does not exist, try it once as
-`npx --yes adapty@beta flows copy --help`; if that works, use that form only after you tell the
-user it is a beta release and they say yes. If it is still missing, say that this CLI does not
-copy a flow to another app yet, and use [the old way](#the-old-way-with-no-flows-copy). Over MCP
+`$ADAPTY flows duplicate --help`. If `--help` does not list `--to-app`, try it once as
+`npx --yes adapty@latest flows duplicate --help`; if that lists it, use that form only after you
+tell the user it runs the latest release, not their installed CLI, and they say yes. If it is still
+missing, say that this CLI does not copy a flow to another app yet, and use
+[the old way](#the-old-way-with-an-older-cli). Over MCP
 there is no tool for it: run this command with the CLI when it is ready; else offer to set up the
 CLI, or the old way.
 
 ```bash
 $ADAPTY apps list --json     # both ids; the target is another app of the same account
-$ADAPTY flows copy <FLOW_ID> --app <SOURCE_APP_UUID> --to-app <TARGET_APP_UUID> --json
+$ADAPTY flows duplicate <FLOW_ID> --app <SOURCE_APP_UUID> --to-app <TARGET_APP_UUID> --json
 ```
 
-- **Content:** the draft, else the live version; there is no `--version`. For the live version of
+- **Content:** the draft, else the live version; `--version` is refused with `--to-app`. For the live version of
   a `dirty` flow, or an older version, duplicate that version first
   ([Duplicate a version to a new flow](#duplicate-a-version-to-a-new-flow)) and copy the new flow;
   tell the user that the duplicate stays in the source app. The copy then has the duplicate's
@@ -252,13 +253,13 @@ $ADAPTY flows copy <FLOW_ID> --app <SOURCE_APP_UUID> --to-app <TARGET_APP_UUID> 
   app's same font; do not run `fonts upload` for them. `$ADAPTY fonts list --app <TARGET_APP_UUID>
   --json` shows them.
 - **Errors:** `target_app_not_available` (a wrong id, no access, or another account: say so, never
-  pick another app yourself); `target_app_is_source_app` (use `flows duplicate`); `flow_archived`
+  pick another app yourself); `target_app_is_source_app` (use `flows duplicate` with no `--to-app`); `flow_archived`
   as for a restore; `flow_not_found` (the flow is not in `--app`: check both ids);
   `flow_version_not_found` (the flow has no version yet: there is nothing to copy).
 
 Then go on with the edit on the new flow: phase 2 as an existing flow, with `--app` the target app.
 
-### The old way, with no `flows copy`
+### The old way, with an older CLI
 
 `flows create` in the target app, then one write of the fetched source config, after you tell the
 user what that drops ([Look at one version](#look-at-one-version)) and they say yes. Before the
