@@ -17,7 +17,8 @@ everything it can reach itself, first, and only then asks anyone to open a brows
 
 **This skill does not connect stores and does not write code.** Creating store products,
 uploading an App Store In-App Purchase Key, setting up a Google Play service account and
-RTDN, and writing the SDK calls all belong to `adapty-integration`. When a check here
+RTDN, and writing the SDK calls all belong to `adapty-integration` (the keys and the
+notifications also to `store-connection`). When a check here
 lands on one of those, offer the outcome ("I can add the code that closes the paywall
 after a purchase. Want me to?") and invoke `adapty-integration` on a yes.
 
@@ -206,7 +207,8 @@ app's own bundle ID or package name (in the Xcode project or `applicationId` in 
 money, the paywall reports an error, and nothing reaches the Event Feed. That is the store
 connection, and `adapty-integration` sets it up — offer it. The ID alone is not the
 connection: Adapty also needs the store's credentials (the In-App Purchase key; a Google
-Play service account), which only the dashboard takes. `apps update --apple-bundle-id` or
+Play service account), which `store-connection` writes through the CLI's `stores` topic or
+MCP, or the user uploads in the dashboard. `apps update --apple-bundle-id` or
 `--google-bundle-id` sets the ID from here, but offer the whole connection, never the ID
 alone as if it were the fix. While it is missing, it is the problem: never tell the user
 "nothing is broken". Do not take "I've connected the store" on trust; this read is free.
@@ -379,9 +381,11 @@ check each one:
   the store ID is. Only the console tells you whether a product with that ID exists,
   is priced, and is active — name the ID and where to look it up.
 - **Events and profiles.** The CLI has no command for either; step 4 is the user's.
-- **The store connection itself.** Check 1 sees only the bundle ID. Whether the In-App
-  Purchase key and the server notifications URL (App Store), or the service account key and
-  RTDN (Google Play), are in place the user checks in the dashboard's App settings:
+- **The store connection itself.** Check 1 sees only the bundle ID. When the CLI has the
+  `stores` topic, `$ADAPTY stores status --app <APP_ID>` (MCP: `stores_status`) shows whether
+  the In-App Purchase key and the server notifications URL (App Store), or the service account
+  key and RTDN (Google Play), are in place, with the next missing step; else the user
+  checks in the dashboard's App settings:
   https://adapty.io/docs/app-store-connection-configuration.md,
   https://adapty.io/docs/google-play-store-connection-configuration.md.
 - **Production behavior.** Sandbox uses different accounts, different servers, and an
