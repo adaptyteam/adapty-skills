@@ -360,9 +360,9 @@ each create consumes an id the previous printed. Neither the order nor any key i
 Mint `<run>` once per launch, so a second launch cannot collide. Create the campaign `PAUSED`,
 verify the structure, then enable it with workflow 6 — nothing spends until you do. Set
 `--match-type` yourself: it defaults to `BROAD`, which is the widest, most expensive targeting.
-No keyword list from the user? Read one pool first with
-`keywords recommend --adam-id <adam-id> --type <brand|generic|competitor>` — the same `--adam-id` —
-and show the user the terms you would add. A pool carries no bids and no match types, so both stay
+No keyword list from the user? Read suggestions first with
+`keywords recommend --adam-id <adam-id> --country <country-code> [--type <brand|generic|competitor>]` — the same
+`--adam-id` and the campaign's country — and show the user the terms you would add. Suggestions carry no bids and no match types, so both stay
 the user's call. → `references/asa-management.md`, `## Keywords` and `## Writes and idempotency`.
 
 ```
