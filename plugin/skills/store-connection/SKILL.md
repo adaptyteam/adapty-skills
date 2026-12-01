@@ -159,8 +159,10 @@ written; use the dashboard steps. Do not compare version numbers. `--yes` on `np
 without it `npx` waits for a confirmation nobody gives. In `zsh`, run `setopt shwordsplit` before
 using a multi-word `$ADAPTY`. Write a literal `adapty` in a command you show the user.
 
-Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. Read with
-`--json`; take the other flags from the command's `--help`.
+Every `stores` command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`;
+`apps update` takes that UUID as its first argument instead. Read with `--json`; take the other
+flags from the command's `--help`. Over MCP, use the tool of the MCP column below: it wins over
+the name rule of "CLI or MCP".
 
 | CLI | MCP | Does | Yes |
 |---|---|---|---|
@@ -187,8 +189,10 @@ value nor the path. The shared secret goes in a text file too: the user saves it
 has them, and `replace` (false unless the user said yes to a replacement). Its answer's `command`
 is `curl -T <file> "<upload_url>"`: run it with the path in place of `<file>`, and read the
 answer: the connection status, or the refusal. The link works for 3 minutes and for one saved
-key; a refused send leaves it usable until then. When your sandbox blocks the send, follow the
-answer's `if_blocked`.
+key; a refused send leaves it usable until then, and a second send after a saved key answers
+409 `upload_link_used`: make a new link. When your sandbox blocks the send, follow the answer's
+`if_blocked`. With no shell to run `curl` (a chat with no code execution), the key goes through
+the CLI on the user's computer, else the dashboard step of the store's reference.
 
 Exit codes: 0 done (also any check result or test status: read them); 2 bad input, nothing sent; 3
 no sign-in, or `edit_rights_required`: a company owner or admin gives edit rights; 4 the server's
@@ -203,10 +207,12 @@ no yes.
 - **The card names** the store, the setting, the file's name (never its content), the key ID and
   issuer ID, and what it changes: "Adapty validates the app's App Store purchases with this key
   from now".
-- **Then run the write with `--yes`.** Without it, the CLI asks at a terminal and exits 6
-  `confirm_required` elsewhere, with nothing sent.
+- **Then run the `stores` write with `--yes`.** Without it, the CLI asks at a terminal and exits 6
+  `confirm_required` elsewhere, with nothing sent. `apps update` has no `--yes` and asks nothing:
+  after the yes, run it as the table shows.
 - **A replacement is its own yes.** Read `stores status` before each write. When the setting is
-  already set, the card says so, with the stored key's ID, and that **the stored key cannot be
+  already set, the card says so, with the stored key's ID (the shared secret has no ID: the card
+  says that one is set), and that **the stored key cannot be
   restored**: a wrong new key stops purchase validation for every user of the app. Only after a
   yes to that, run `--replace --yes` (MCP: a new upload link with `replace` true). A write that
   exits 6 or answers 409 `store_key_already_set` names the stored key: show that, ask, and only
@@ -217,7 +223,7 @@ no yes.
 Example of a card's shape, not words to copy:
 
 > Write the In-App Purchase key to Adapty for Atlas.
-> - File: AuthKey_ABC123DEFG.p8 (I pass the path; I do not open it)
+> - File: SubscriptionKey_ABC123DEFG.p8 (I pass the path; I do not open it)
 > - Key ID ABC123DEFG, issuer ID 57246542-…
 > - From now Adapty validates the app's App Store purchases with this key.
 >
@@ -226,19 +232,22 @@ Example of a card's shape, not words to copy:
 ## Workflow
 
 1. **Read `stores status`** and lead with what it means for each store the app sells in: what is
-   set, and the next missing step (`next_step`, null when the store is connected). Then go step
-   by step in this order, reading `stores status` again after each write.
+   set, and the next missing step (`next_step`). Then go step by step in this order, reading
+   `stores status` again after each write. `next_step` null means every step that a read can see
+   is done; it never proves the Play Console setting (step 3).
 2. **App Store** — the console steps, where each key is and the test:
    [references/app-store.md](references/app-store.md). In order: the bundle ID, the Apple App
    ID, the In-App Purchase key, the notification URL in App Store Connect (Production and Sandbox,
-   Version 2), the test notification and its result. Then, when the user needs them: the App
-   Store Connect API key (to push products to the store, to read prices, for Retention Messaging),
-   the shared secret, the promotional offers key.
+   Version 2), the test notification and its result, then the App Store Connect API key, the last
+   step of `next_step`. Do not call the App Store connected before that key is set. Only when the
+   user needs them: the shared secret, the promotional offers key (never a `next_step`).
 3. **Google Play** — the console steps and the test:
    [references/google-play.md](references/google-play.md). In order: the package name, the
    Google Cloud service account and its key, the Play Console permissions, the key write, the
    topic from the status pasted into Play Console (or the user's own topic with `topic`), the
-   test notification and its result, then the Play Console test button.
+   test notification and its result, then the Play Console test button. Whatever `next_step`
+   shows after Adapty's own test message, only the Play Console test button proves the Play
+   Console setting.
 4. **Check the keys** with `check` when the user asks whether the connection works, or after a
    write: each key is `valid`, `not_valid`, `not_set` or `unavailable` (no answer from the store:
    retry later).
@@ -258,9 +267,13 @@ console asks for a second factor: say who can do that step, and wait.
 - **`store_key_rejected`:** Apple or Google did not accept the key: a wrong key ID or issuer ID, a
   revoked key, or a key of another account. Ask the user to check the IDs against the console; a
   new key is a new file.
-- **`store_setting_format_invalid`:** the file or an ID has the wrong shape: the field names which.
-- **`google_pubsub_permission_denied`:** the service account may not make the topic. The key was
-  not saved: give it the role in [references/google-play.md](references/google-play.md), "2. The
+- **`store_setting_format_invalid`, `store_setting_empty`, `store_key_parts_missing`:** the file or
+  an ID has the wrong shape, is empty, or a part of the key is missing: the field names which.
+- **`store_key_not_set`:** a test notification or a topic write needs a key that is not stored:
+  write that key first.
+- **`google_pubsub_permission_denied`:** Adapty could not make the topic in the key's project:
+  the service account has no Pub/Sub Admin role, or the Cloud Pub/Sub API is off there. The key
+  was not saved: check both in [references/google-play.md](references/google-play.md), "2. The
   service account and its key", then write it again.
 - **`store_unavailable` (503):** Apple or Google did not answer; nothing was saved. Retry once
   later.
@@ -272,7 +285,7 @@ console asks for a second factor: say who can do that step, and wait.
 - **Never open, print, paste, copy or summarize a key file,** also to check it; never put a key in
   a flag, a tool argument, the chat or a file you write.
 - **Never replace a stored key without its own yes,** and never ask for that yes before the user
-  has seen the stored key's ID.
+  has seen the stored key's ID (for a shared secret: that one is set).
 - **Never set a console setting for the user** or change a role, a permission or a policy.
 - **Never guess an ID:** take each from the user, the console steps or a read.
 
