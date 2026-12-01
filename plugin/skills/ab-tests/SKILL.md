@@ -286,13 +286,16 @@ The leader is not a winner. Take it only from `total` or `list`, never from the 
 (`metrics get`): a period's P2BB is a running total for a paywall test, so say no trend and never
 "led on a day". Ask the user for the winner; stop only on their answer.
 
-When the arms sell different plan lengths (weekly against monthly or annual), P2BB ranks revenue so
-far, and the shorter plan collects its payments sooner: a weekly arm can lead after a month and earn
-less over a year. Before you name the leader, compare the arms' renewals and LTV for the test, with
+**Before you name a leader, read the plan lengths each arm sells:** a paywall arm's products from
+`paywalls get`, a flow arm's from the `_meta.screens` of `flows config get`, and each product's
+`period` from `products get`. When they differ (weekly against monthly or annual), the arm with the
+longer plan was paid for its whole period up front: lifetime P2BB counts all of it now and none of
+the shorter plan's later renewals. Say the leader came out ahead during the test, and the date by
+which the longer plan's first buyers have had to renew; until then the result is not settled. To
+show what has renewed so far, read the arms from the test's start to today with
 `--filter placement_audience_version_id=<test id>`: `analytics retention --group-by paywall_id`
 (`flow_id` for a flow test), and `analytics ltv` once per arm with `--filter paywall_id=<id>` (or
-`flow_id`). A test filter gives no prediction, so say how many renewal periods each arm has lived
-through. Then show the leader with that caveat beside it.
+`flow_id`), and say how many renewal periods each arm has lived through.
 
 ## A new placement
 
