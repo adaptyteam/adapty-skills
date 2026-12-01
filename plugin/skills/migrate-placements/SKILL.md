@@ -107,7 +107,9 @@ options.
   the user's sign-in. The Claude app also needs Adapty's domains allowed first:
   https://adapty.io/docs/developer-cli-cowork
 
-  **EU account:** first check that the CLI knows the region: `ADAPTY_REGION=xx $ADAPTY auth status`
+  **EU account** (the user says so, or signs in to the dashboard through
+  https://app.adapty.io/eu-login: ask in the same question, and again when a login does not
+  finish): first check that the CLI knows the region: `ADAPTY_REGION=xx $ADAPTY auth status`
   exits 2. On any other exit, set `ADAPTY="npx --yes adapty@latest"` and keep it for the login and
   every next call, also in a new shell, whatever the version block printed. Then log in with
   `$ADAPTY auth login --region eu` (or `ADAPTY_REGION=eu`); where this skill has the user log in,
@@ -135,6 +137,8 @@ Example of the question's shape, not words to copy:
 > I can reach your Adapty account in two ways. Which one should I set up?
 > 1. The Adapty CLI: I install it, and you sign in once in the browser.
 > 2. The Adapty MCP server: you add it to your AI tool and sign in; nothing to install.
+>
+> If you sign in to the dashboard through app.adapty.io/eu-login, say so: your account is on EU servers.
 
 **This skill needs the CLI:** `migrate.py` reads the inventory, holds the guards and builds
 every create. When both are ready, use the CLI. With MCP only, offer the CLI in one line; on a
