@@ -2,7 +2,8 @@
 
 Paid vs organic is the `attribution_status` dimension: `non_organic`, `organic`, and No Data (`""`), which
 counts as neither. `trials_new` grouped by it gives the share; `conversion trial-paid` filtered to each status
-gives the rates. The gate fires at 30%+ paid trials and paid trial → paid 5+ points below organic.
+gives the rates, from the months with no unfinished trials only. The gate fires at 30%+ paid trials and paid
+trial → paid 5+ points below organic.
 """
 import argparse
 import contextlib
@@ -26,8 +27,14 @@ def check(label, ok, detail=''):
         failures.append(label)
 
 
-def run(trials, rates, keyed=True, bases=None):
-    """trials: {status_key: count}; rates: {status_value: trial-paid %}."""
+def months(rate, base):
+    """One finished month that gives `rate` on `base`."""
+    return [{'x': '2026-10-01', 'value': rate, 'value_to': rate * base / 100, 'value_to_finished': rate * base / 100,
+             'value_from': base, 'value_from_unfinished': 0}]
+
+
+def run(trials, rates, keyed=True, bases=None, points=None):
+    """trials: {status_key: count}; rates: {status_value: trial-paid %}; points: {status_value: monthly points}."""
     def fake(_adapty, args):
         if args[:2] == ['analytics', 'chart']:
             segs = [{'key': k if keyed else None, 'title': {'non_organic': 'Non Organic', 'organic': 'Organic', '': 'No Data'}[k],
@@ -37,7 +44,10 @@ def run(trials, rates, keyed=True, bases=None):
         if args[:2] == ['analytics', 'conversion']:
             flt = [args[i + 1] for i, x in enumerate(args) if x == '--filter']
             st = next(x.split('=', 1)[1] for x in flt if x.startswith('attribution_status='))
-            return {'data': {'value': rates.get(st), 'value_from': (bases or {}).get(st, 500)}}, None
+            base = (bases or {}).get(st, 500)
+            pts = (points or {}).get(st) or (months(rates[st], base) if rates.get(st) is not None else [])
+            return {'data': {'value': rates.get(st), 'value_from': base,
+                             'segments': [{'key': None, 'title': 'Total', 'is_total': True, 'values': pts}]}}, None
         return None, f'unexpected call {args}'
     reads.run_read = fake
     reads._CALLS.clear()
@@ -80,7 +90,29 @@ def test_no_data_only():
     check('nothing graded printed', 'FEATURE GATE' not in out and 'paid' not in out.split('\n', 2)[-1], out)
 
 
-for t in (test_channels_fire, test_channels_quiet, test_titles_without_keys, test_small_numbers_quiet, test_no_data_only):
+def p(x, value, to, frm, unf, fin=None):
+    pt = {'x': x, 'value': value, 'value_to': to, 'value_from': frm, 'value_from_unfinished': unf}
+    if fin is not None:
+        pt['value_to_finished'] = fin
+    return pt
+
+
+def test_unfinished_month_not_compared():
+    """external: the paid and organic rates the gate line prints come from the finished months only, with the
+    answer of the fixed API (value_to_finished of value_from) and of the API before it (no value_to_finished)."""
+    for rid, fixed in (('fixed api', True), ('api before', False)):
+        def q(x, value, to, frm, unf, fin, old_value):
+            return p(x, value, to, frm, unf, fin) if fixed else p(x, old_value, to, frm, unf)
+        pts = {'non_organic': [q('2026-09-01', 30, 15, 50, 0, 15, 30), q('2026-10-01', 30, 15, 50, 0, 15, 30),
+                               q('2026-11-01', 20, 2, 5, 45, 1, 40)],
+               'organic': [q('2026-09-01', 40, 20, 50, 0, 20, 40), q('2026-10-01', 40, 20, 50, 0, 20, 40),
+                           q('2026-11-01', 10, 5, 10, 90, 1, 50)]}
+        r, out = run({'non_organic': 400, 'organic': 600}, {'non_organic': 28.0, 'organic': 25.0}, points=pts)
+        ok = r and abs(r['paid_trial_paid'] - 30) < 1e-9 and abs(r['organic_trial_paid'] - 40) < 1e-9 and r['fires']
+        check(f'finished months only, {rid}: 30% against 40%', ok, r)
+
+
+for t in (test_unfinished_month_not_compared, test_channels_fire, test_channels_quiet, test_titles_without_keys, test_small_numbers_quiet, test_no_data_only):
     try:
         t()
     except Exception as e:

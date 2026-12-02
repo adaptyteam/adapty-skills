@@ -96,8 +96,9 @@ their first year, from Adapty's [State of In-App Subscriptions
 2026](https://adapty.io/state-of-in-app-subscriptions-report/): one rate per category, region and
 start (after a trial, or a direct purchase). Name it as that report's, never as State of Paywalls.
 
-- **Compare it with** the app's `paid-2period` rate for the annual plan over the last 12 months
-  (`reads.py audit` prints it as "first renewal by plan length").
+- **Compare it with** the app's `paid-2period` rate for the annual plan over the cohorts 13 to 24
+  months old, the newest whose first year has ended (`reads.py audit` prints it as "first renewal
+  by plan length, cohorts").
 - **Pick the row:** the app's category when it is one of the eight, `All categories` otherwise;
   the main market's region (`North America` for the US), `All regions` when no market leads; and
   the start most of the annual plan's buyers have (read 4).
