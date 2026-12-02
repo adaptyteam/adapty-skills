@@ -9,7 +9,7 @@ inconclusive by construction** (the validate loop's round 1), and **exactly one 
 (`video-green2`, control 0/3 vs treatment 3/3 — see the note at the foot of this file for what made
 it different). `video-green3` is the first round whose null was **predicted before dispatch** from
 that note's rule, and reframed into a base-rate measurement rather than run as an arm comparison. Every one but the last two was
-diagnosed *afterwards*, in its own words in the maintainer notes — and the diagnoses repeat: the sandbox
+diagnosed *afterwards*, in its own words in the PR that ran it — and the diagnoses repeat: the sandbox
 account contained a working reference implementation **twice**, and the pre-registered prediction
 that the control arm would fail has now been **wrong six times**.
 
@@ -208,7 +208,7 @@ Write it to disk **before** any agent runs, together with the scorer.
 ## 5. After the round
 
 - [ ] Ledger written to `docs/superpowers/baselines/<date>-<name>.md` (untracked).
-- [ ] The finding goes in `docs/maintainers/<skill>.md`, never in `CLAUDE.md`, and records **what is not claimed**, not only what is. If it changes a standing rule, update that rule's one line in `CLAUDE.md`.
+- [ ] The finding goes in the PR body, never in `CLAUDE.md` or a file, and records **what is not claimed**, not only what is. If it changes a standing rule, update that rule's one line in `CLAUDE.md`.
 - [ ] Any scenario flaw found afterwards is written into this file as a new row, with its round
       named — that is the only way this list stays worth reading.
 
@@ -293,3 +293,8 @@ could have.
       history holds the card and the user's yes.
 - [ ] **Keep the stand-in where an agent will not read it.** *refund-saver-green* round 2: a control run read the
       stub's source before its first call. Put the stub outside the run's tree, or under a name that says nothing.
+- [ ] **A run shares the machine: anything it schedules, it schedules for real.** *health-check-split* round 1: a
+      setup scenario's control run wrote a real crontab line and a prompt file under the home folder, and a later
+      treatment run found that check "already set up". Put a recording `crontab` first on PATH, deny the cloud
+      scheduler and writes outside the run's folder, and check the real crontab and the home folder after the round:
+      a denied Write does not stop the shell, and round 5's control run still wrote a script to the home folder.

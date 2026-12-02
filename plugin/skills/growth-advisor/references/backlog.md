@@ -68,8 +68,8 @@ did, so its result is a before-and-after reading. The backlog then shows it as l
   said and ask the user. Then `hypotheses resolve <ID> --result won|lost|inconclusive`, only on
   their word. A wrong result is changed with `reresolve`, also on their word.
 - **Put live without a test:** once as much time has passed as its Time line gave, compare the
-  weeks before and after (`reads.py health` and the placement's metrics), say what a
-  before-and-after cannot prove, ask the user, then `resolve`.
+  weeks before and after (`reads.py placement` for its placement, by `diagnosis.md`, "Before and
+  after inside one store"), say what a before-and-after cannot prove, ask the user, then `resolve`.
 - **Stale** (its flow, version or placement is gone): one line, and an offer to dismiss it.
 
 `hypotheses dismiss` runs only on the user's word, never because a hypothesis looks old.

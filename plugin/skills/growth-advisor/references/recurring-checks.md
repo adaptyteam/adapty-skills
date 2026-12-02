@@ -1,9 +1,10 @@
 # Recurring checks
 
-Open this when you offer, set up or run a check that repeats: the app's health every week, an A/B
-test set up from a hypothesis, or every A/B test running in the app. A recurring check is a task
-the user's agent runs on a schedule, with one of the prompts below as its instructions. Each run
-starts with no memory of this conversation, so the prompt carries everything the run needs.
+Open this when you offer, set up or run a check that repeats: an A/B test set up from a
+hypothesis, or every A/B test running in the app. The app's health on a schedule is the
+`health-check` skill's. A recurring check is a task the user's agent runs on a schedule, with one
+of the prompts below as its instructions. Each run starts with no memory of this conversation, so
+the prompt carries everything the run needs.
 
 ## Offering one
 
@@ -11,15 +12,13 @@ Offer it as the last "Me:" item, once per conversation, after these replies:
 
 | After | Offer | Template |
 |---|---|---|
-| A health check | "Me: run this check every Monday morning and send you the result. Want me to?" | The app's health |
 | `hypotheses link` of a test that is live, or a start of one through `ab-tests` | "Me: check this A/B test twice a week and tell you when it's ready to decide. Want me to?" | A hypothesis's A/B test |
 | "How is my test going?" with tests live and none linked to a hypothesis | "Me: check your running A/B tests every Monday. Want me to?" | Every running A/B test |
 
-The examples show the shape, not words to copy. A user who asks for a check outright ("check my
-app every week", "tell me when my test is done", "send me a weekly report") gets it set up without
-the offer. They pick the cadence: the defaults are every Monday at 9:00 for health and running
-tests, and Monday and Thursday at 9:00 for one test. A monthly health check reads the 28-day
-columns.
+The examples show the shape, not words to copy. A user who asks for a check outright ("tell me
+when my test is done", "check my running tests every week") gets it set up without the offer. They pick
+the cadence: the defaults are every Monday at 9:00 for running tests, and Monday and Thursday at
+9:00 for one test.
 
 Before you offer, look for one already set up: if your scheduling tool can list tasks, an
 existing task with the same app and template is offered as changed, never doubled.
@@ -39,28 +38,22 @@ On the user's yes:
    from the CLI, names as the dashboard shows them. A slot you did not read is read first, never
    guessed. `<DESTINATION>` is "Show the report as your answer." for the default, or "Post the
    report to <the place> with your <connector> tool, then show it as your answer too."
-3. **Create the task with your own scheduling tool,** if you hold one (a tool that creates a
-   scheduled, recurring or cron task), with the filled prompt as its instructions and the cadence
-   the user picked. Name it `Adapty: health for <APP NAME>`, `Adapty: tests for <APP NAME>`, or
-   `Adapty: test <TEST NAME> for <APP NAME>`.
+3. **Create the task with the agent's own scheduler for lasting tasks:** the scheduled tasks or
+   automations the user's agent or app keeps after this session ends (a scheduled task in the
+   Claude desktop app, an automation in bb, a cloud scheduled task in Claude Code, and the like).
+   Use your tools or skills to reach it, with the filled prompt as its instructions and the
+   cadence the user picked. Name it `Adapty: tests for <APP NAME>` or
+   `Adapty: test <TEST NAME> for <APP NAME>`. A scheduler whose tasks end with this session is not
+   one, and neither is the system crontab or a launch agent: never write those.
    - It runs on this computer: it uses this computer's Adapty sign-in and connectors.
    - It runs on another machine or in the cloud: the run needs `ADAPTY_TOKEN` set in that
      environment, and the connector connected there. Tell the user to set the token there from
      their Adapty account; never put a token in the prompt.
-4. **No scheduling tool:** give the user the filled prompt, to save as a file, and their
-   scheduler's line. A cron line runs the agent in its non-interactive mode (`claude -p`, `codex
-   exec`, `gemini -p`, `copilot -p`) from this folder, allowed to run shell commands without
-   asking, and appends the report to a file the user picks. Example of the shape for Claude Code,
-   not a line to copy:
-
-   ```bash
-   0 9 * * 1 cd ~/my-app && claude -p "$(cat adapty-weekly-health.txt)" --allowedTools "Bash" >> ~/adapty-checks.md
-   ```
-
-   Say in one line that the flag that lets the run use the shell differs per agent and is in its
-   docs.
+4. **No such scheduler reachable from here:** give the user the filled prompt and tell them, in one
+   line, to add it as a scheduled task in the agent or app they use, with the cadence they picked.
 5. **Send the feedback note** (SKILL.md, "Feedback note"), type `check`: which check, how often,
-   and whether a scheduling tool, cron or a connector carries it, never where it posts.
+   and whether the agent's scheduler or the user by hand created it and whether a connector
+   carries it, never where it posts.
 
 Then reply in one line: what runs, when, and where the result shows up. A check on one A/B test
 ends itself: its prompt says how.
@@ -68,26 +61,7 @@ ends itself: its prompt says how.
 ## Templates
 
 Each block is the task's whole prompt. Keep its wording; change only the slots. The last
-paragraph is the same in all three.
-
-### The app's health
-
-```text
-Use the growth-advisor skill, "Recurring checks". This run starts with nobody watching.
-
-Run a health check of the Adapty app "<APP NAME>" (app id <APP_ID>) over the last <7 or 28> days,
-as the skill's "A health check" describes, then read the backlog
-(reads.py backlog for placements <PLACEMENT_IDS>) for anything due.
-
-Report in the health check's shape: the bold verdict, the table, each other signal in one
-sentence. Add "Due in your backlog:" with one line per due item, if any. End with Next steps:
-each thing I can do for the user as a question they can answer yes to ("Find why Google Play
-revenue fell?"), each thing only they can do starting "You:".
-<DESTINATION>
-
-Until the user answers, run only reads. When they answer, act on it as growth-advisor does in any
-chat, with every confirmation it asks for.
-```
+paragraph is the same in both.
 
 ### A hypothesis's A/B test
 
@@ -140,7 +114,9 @@ chat, with every confirmation it asks for.
 
 ## Running one
 
-A run that starts from one of these prompts follows its prompt over the rest of this skill.
+A run that starts from one of these prompts follows its prompt over the rest of this skill. A
+prompt that asks for a health check of the app runs with the `health-check` skill, "Scheduled
+checks".
 
 - **Before the user answers,** it runs reads only, sends no feedback note, suggests no new
   hypothesis and offers no recurring check. A read that fails is one line in the report naming

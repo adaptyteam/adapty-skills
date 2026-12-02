@@ -2,16 +2,16 @@
 name: growth-advisor
 description: >-
   Use when someone wants to grow a subscription app's revenue with Adapty — "audit my app", "what
-  should I test next", "I don't know what to test", "should I add a monthly plan or a trial",
-  "why did revenue or renewals drop", "my A/B test ended, what now", "do I need more placements
-  or a discount offer", "which of my ideas should I test first", "we don't have much traffic",
-  "we did it, what's next", "what's in my backlog", "check my app every week", "only use our own data", "we launch soon, no data yet", "how do we
-  win back users who cancelled", "how much did Refund Saver save".
-  Also use when a user asks for a growth plan, a monetization audit, hypotheses or test ideas without naming
-  one screen, or asks any question about their app's subscription or coin numbers.
-  Also use with no Adapty data, from a store link, the app's code, or onboarding plus paywall
-  screens: "here's our app, how do we make more money", "where are we losing money". Paywall or
-  onboarding screens alone, with no data, go to the teardown skills.
+  should I test next", "I don't know what to test", "should I add a monthly plan or a trial", "why
+  did revenue or renewals drop", "is my app healthy overall", "my A/B test ended, what now", "do I
+  need a discount offer", "which of my ideas first", "we don't have much traffic", "we did it,
+  what's next", "what's in my backlog", "only use our own data", "we launch soon, no data yet",
+  "win back users who cancelled", "how much did Refund Saver save". Also for a growth plan or
+  test ideas without naming one screen, and for questions about the app's subscription or coin
+  numbers: a metric, a breakdown, why it moved. Also with no Adapty data, from a store link, the
+  app's code, or onboarding plus paywall screens: "how do we make more money", "where are we
+  losing money". Not for recent days against the app's normal ("how is my app doing", "anything
+  wrong?": health-check), or screens alone with no data (teardown skills).
 ---
 
 # Growth advisor
@@ -89,55 +89,22 @@ their placements; only their traffic stopped. Compare by id, not by placement:
 
 Over MCP each step is its tool: `flows_metrics_get`, `paywalls_list` with `kind`, `paywalls_metrics_get`.
 
-## A health check
+## How the app is doing
 
-"How is my app doing", "how was this week", "anything wrong?", "check on my app" ask how the last
-days went against the app's own normal level, and people ask it every week or month. The audit
-judges the whole business against the market; this is not the audit.
-
-1. Pick the app and run `python3 <skill>/references/reads.py health --app <APP_ID> --adapty
-   "$ADAPTY"` once. It reads the last 12 weeks by day and prints a table (the last 7 days against
-   a usual week, the last 28 against the 28 before) and the signals, costliest first, or NONE.
-   The thresholds live in it; never judge a change by eye.
-2. Reply in about 150 words plus the table, in this order:
-   - the bold verdict: a normal week, or the costliest signal with the day it started and the
-     money so far;
-   - the table, with revenue, new paid subscriptions, new trials, installs and refunds: the 7-day
-     columns, or the 28-day ones when the user asks about a month; bold the cell that moved;
-   - each other signal in one sentence: a spike or a climb is good news, fewer installs is an
-     early sign rather than money lost, fewer new buyers is money the weeks ahead will miss;
-   - Next steps: for a signal, at most one "You:" question about that day (a release, a
-     campaign, a price change), then "Me:" find why ("Questions after the audit", why did revenue
-     drop). For a normal week, "Me:" suggest what to test next, which is the audit.
-   No market medians and no hypotheses: the audit owns those. Call a fall traffic only when the
-   trials per 1,000 installs row is not marked DOWN; name no other cause the reads do not show.
-
-Shape (the form, not words to copy):
-
-> **Revenue has been 22% under its usual level since March 3, about $9k so far, and all of it is
-> Google Play.**
->
-> | | Last 7 days | Usual week | Change |
-> |---|---|---|---|
-> | Revenue | $31.2k | $40.0k | **−22%** |
-> | New paid subscriptions | 410 | 425 | −4% |
-> | New trials | 1,180 | 1,210 | −2% |
-> | Installs | 24.1k | 24.6k | −2% |
-> | Refunds | $610 | $590 | +3% |
->
-> Buyers are coming in as usual, so the money is lost on renewals or on one store's payments.
->
-> **Next steps**
-> 1. You: did anything ship on Google Play around March 3?
-> 2. Me: find why Google Play revenue fell. Want me to?
+How the last days went against the app's own normal level goes to `health-check`, which also
+runs that check on a schedule: "how is my app doing" (with or without a time frame), "how was
+this week", "anything wrong?", "check my app every week". This skill keeps every other question
+about the numbers: one metric or a breakdown ("revenue by country last month"), why something
+moved, the business overall or against the market ("is my app healthy overall"), and what to
+test.
 
 ## Recurring checks
 
-A health check, a test the user is waiting on, and "check my app every week" can run on a
-schedule, as a task the user's agent runs, with its report shown there or posted through a
-connector (Slack, email and the like). Offer one after a health check and after you link a live
-A/B test to its hypothesis; set it up and write its prompt from `references/recurring-checks.md`,
-which also governs a run that starts from one of its prompts and the user's answer to its report.
+An A/B test the user is waiting on, and every running A/B test, can be checked on a schedule, as a
+task the user's agent runs, with its report shown there or posted through a connector (Slack,
+email and the like). Offer one after you link a live A/B test to its hypothesis; set it up and
+write its prompt from `references/recurring-checks.md`, which also governs a run that starts from
+one of its prompts and the user's answer to its report.
 
 ## Without an Adapty account
 
@@ -175,6 +142,7 @@ the first two weeks of real users.
 | Creating, starting, stopping or replacing an A/B test | `ab-tests`, on the user's yes, once "From hypothesis to A/B test" checks pass |
 | Messages on Apple's cancel screen (Retention Messaging): setup, messages, their numbers | This skill reads the status and the production list (`references/levers.md`, "Adapty features"); every write and draft: `retention-messaging`, invoked on the user's yes to the Next step |
 | Refund Saver: on or off, what it saved, its win rate, the account's other apps | This skill reads them (`references/levers.md`, "Adapty features"); turning it on or off, preferences, consent, setup and troubleshooting: `refund-saver`, invoked on the user's yes to the Next step |
+| How the last days went against the app's normal level, a weekly report on it | `health-check` |
 | How a dashboard feature works | `adapty-docs` |
 
 The CLI reads the app's charts, conversion rates (paywall view → paid included, per paywall),
@@ -447,7 +415,7 @@ too):
 ## The audit
 
 The audit is the default when the user has no specific question, and the start of every
-conversation that asks "what should I do"; how the app is doing gets "A health check" instead. It
+conversation that asks "what should I do"; how the app is doing goes to `health-check` instead. It
 looks at the whole business over the window, not at
 what changed last: a part that has been weak for all six months costs more than a dip that just
 started, and it never shows up as a change.
@@ -919,7 +887,8 @@ On a yes, run it, read the placement back, and say what changed in one line.
 | I have ideas, which first? | `levers.md`, "Ideas the user brings" |
 | We did it, what's next? | Read what ran and what came out (`diagnosis.md`, "Past tests"), ask only what that leaves open, then `levers.md`, "After a test" |
 | What's in my backlog? How is my test going? | `reads.py backlog` for the app's placements, then `references/backlog.md`, "Coming back" |
-| Check my app every week; tell me when my test is done | `recurring-checks.md` |
+| How is my app doing? Check my app every week | `health-check` |
+| Tell me when my test is done; check my running tests every week | `recurring-checks.md` |
 | Any question about the numbers | "Questions about the numbers" |
 
 ## Dashboard steps
@@ -1031,5 +1000,5 @@ shape to follow, not words to copy:
 | `references/coins.md` | The app sells coins: the coin charts, coin products in money, packs against a coin subscription, coin hypotheses |
 | `references/price-index.csv`, `references/price-response.csv` | Searched from `pricing.md`; never read whole |
 | `references/backlog.md` | Saving hypotheses, starting one, linking its A/B test, putting one live, results |
-| `references/recurring-checks.md` | Offering, setting up or running a check that repeats on a schedule |
+| `references/recurring-checks.md` | Offering, setting up or running an A/B test check that repeats on a schedule |
 | `references/without-account.md` | A store link, screenshots or code, and no account to read |
