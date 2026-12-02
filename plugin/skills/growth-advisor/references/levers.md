@@ -460,7 +460,11 @@ applies on its own.
    with a 12-month commitment. Any other value (such as `upfront` or `MONTHLY`) is a request
    validation error. The user sets the monthly plan up in App Store Connect first; the push does
    not. Apple never sells it in the United States or Singapore, and a row in a region where the
-   monthly plan is not sold is `billing_plan_not_available`: leave that region out.
+   monthly plan is not sold is `billing_plan_not_available`: leave that region out (with no
+   region, the subscription has no monthly plan yet: the user sets it up first). An offer ID that
+   Adapty already links under the other plan is `store_offer_linked_under_other_billing_plan`:
+   plan a new store offer ID. With `offer_id`, `store_offer_billing_plan_in_use` means a paywall
+   or flow sells that Adapty offer under the other plan: push without `offer_id`.
 4. **Preview it:**
 
    ```bash
@@ -474,8 +478,8 @@ applies on its own.
    the region out. Never search for a price point with repeated previews: each preview reads
    Apple's price points, and Apple then refuses requests (429). Never send the user to App Store
    Connect to read prices or to create the offer there instead. A store offer listed with `same_terms` yes is skipped by the push. On the
-   App Store a territory keeps one introductory offer at a time: any other one there that has not
-   ended (only one with the same terms and no end date is equal, and skipped) is
+   App Store a territory keeps one introductory offer at a time for each billing plan (one of the
+   other plan is no overlap): any other one of the same plan there that has not ended (only one with the same terms and no end date is equal, and skipped) is
    `introductory_offer_overlap`; the user ends it in App Store Connect or leaves that
    region out.
 5. **Ask,** with the previewed prices (the shape, not words to copy):
@@ -486,7 +490,8 @@ applies on its own.
 
    A Google Play offer is active as soon as it is created, and an active one cannot be deleted,
    only deactivated: say so in the ask. An introductory offer reaches every eligible new buyer of
-   the product from that day, with no paywall or flow picking it: say so too.
+   the product's billing plan from that day (of the monthly plan only where a paywall or flow
+   sells that plan), with no paywall or flow picking it: say so too.
 6. **On a yes:** the same command without `--dry-run` and with `--yes`. The user's yes is the
    confirmation: without `--yes` the CLI stops with exit 6 and pushes nothing. Never repeat a push
    whose answer was lost: read `product-offers list` and preview again first.
