@@ -224,7 +224,8 @@ one it shows that is not there:
   `$0.00`.** Put a sample for each value the screen shows into
   [`previewValues`](flow-schema.md#preview-values-previewvalues) of the config itself, as long as
   the real one and in the payment mode you need to see, then render again and judge that; no copy
-  of the config. Broken asset URLs are usually the preview lacking data too. And when an element
+  of the config, and none of your samples left in what you save
+  ([SKILL.md phase 4](../SKILL.md#4-preview-and-iterate-until-it-looks-right)). Broken asset URLs are usually the preview lacking data too. And when an element
   is missing rather than merely crowded, render the *source* config too and compare before
   blaming your own edit.
 

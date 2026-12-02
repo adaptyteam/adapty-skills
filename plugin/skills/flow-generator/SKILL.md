@@ -736,8 +736,9 @@ no store, so a price comes out as `$0.00` and some values as their `{{…}}` tok
 shows a sample as long as the real one in the config's own `previewValues`, one payment mode per
 product at most ([flow-schema.md](references/flow-schema.md#preview-values-previewvalues)), judge
 that render and hand it over, saying the prices in it are samples. The texts keep the variables.
-The samples are saved with the flow and the Flow Builder shows them too, so whatever hands the
-config over (the approval ask, the report on a new flow, a file) says so in one line.
+**The samples are for your renders only:** delete the keys you added before the phase-5 diff, so
+the flow you save or hand over keeps none of them; saved, they would stand in for the store prices
+on the Flow Builder canvas. The user's own entries stay as read.
 
 **A reference image was given?** Run the fidelity pass before anything is written: [preview.md → The fidelity pass](references/preview.md#the-fidelity-pass-when-a-reference-image-was-given).
 
@@ -837,7 +838,6 @@ four screenshots will otherwise assume the pictures were the whole change:
 > - Daily goal: the Continue button now opens the paywall instead of closing the flow.
 > - The two new plan cards are registered with their products, so the flow can publish.
 > - 38 texts translated into German, checked for overflow in a German render. Two plan titles were shortened to fit their cards. The 4 images stay the same in every language.
-> - Sample prices for the preview ($59.99 a year, $9.99 a month) are saved with the flow. Phones show your store's prices; the Flow Builder shows these until you empty them in its Variables panel.
 
 **Open exactly one of them live, and mark which row it is.** You are on their machine, so open it
 rather than handing over a command to paste:
