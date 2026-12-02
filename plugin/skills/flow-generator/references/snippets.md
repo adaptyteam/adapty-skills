@@ -313,8 +313,8 @@ be resolved before a write.
 - **A stranded variable's producer.** If the destination has no `text-input`, group, or product
   to supply what the fragment consumes, the reference breaks silently — the
   [invariant 12](flow-schema.md#invariants) consequence, and just as invisible to `config preview`
-  ([preview.md](preview.md#what-a-render-cannot-show-you)). `NEEDS YOU` is the only place this
-  becomes visible before a device does.
+  unless a sample value tells it apart ([preview.md](preview.md#what-a-render-cannot-show-you)).
+  `NEEDS YOU` names it either way.
 - **`raw` SVG that was never there.** An icon the source snippet didn't carry a real `raw`
   markup for cannot be synthesized here any more than anywhere else in this skill
   ([`flow-schema.md` invariant 10](flow-schema.md#invariants)).

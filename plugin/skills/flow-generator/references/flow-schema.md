@@ -81,7 +81,7 @@ reads it: a phone always shows the store's price and the user's own text.
 | :--- | :--- |
 | `<productUUID>.<field>` | a field of a product the flow declares in `_meta.screens`, from the closed set in [trap 4](#4-built-in-variables-are-referenced-but-never-declared): a price, an offer value, an `is_*` flag |
 | `<productUUID>@monthly.<field>` | the same field of that product's [monthly plan](products.md#a-yearly-product-can-be-sold-under-its-monthly-plan) binding |
-| `<customId>.value` | what the user types into the input with that `customId`, on any screen; the input itself still draws its placeholder |
+| `<customId>.value` | what the user types into the input with that `customId`, on any screen; on the render page the input itself still draws its placeholder |
 | `sdk.version` | the installed SDK version, `"major.minor"` or `"major.minor.patch"` |
 
 - **A value is a string, a number or a boolean, of the variable's own type:** a price, a period, a
@@ -89,16 +89,24 @@ reads it: a phone always shows the store's price and the user's own text.
   of another type, and a key no variable has (a product the flow does not declare, an input that
   is gone, a typo), is ignored without a word: the render keeps its own value or the token.
   `validate-with-schema.mjs` refuses only a value that is none of the three.
+- **Each field is its own key.** A sample `prod_price` leaves `prod_price_per_week` at what the
+  preview works out, so give every field the screen shows its own sample.
+- **One map for every language.** A value is not localized: it shows in each language the flow
+  has, so a sample in one currency format stands for all of them.
 - **One payment mode per product, at most.** `is_free_trial`, `is_pay_up_front` and
   `is_pay_as_you_go` are one choice on a device, and nothing checks them here: with two of them
-  `true`, every condition reads both as written. Write all three, one `true` and two `false`, or
-  none. A flag does not change `offer_price` or the periods, so set those beside it.
-- **It wins over what the preview works out,** in texts and in conditions alike: on the Flow
-  Builder canvas a sample price stands in for the price it takes from the app's products.
-- **A selection is not here.** Which plan, option or toggle starts picked is the group's
-  `default`.
-- **Carry it through a rewrite** like any other key. Renaming an input's `customId` leaves its
-  value under the old id, unused: move the key with it.
+  `true`, every condition reads both as written. Write all three or none: one `true` and two
+  `false`, or all three `false` for no offer. A flag does not change `offer_price` or the
+  periods, so set those beside it.
+- **It wins over what the preview works out,** in texts and in conditions alike, and on the Flow
+  Builder canvas too: a sample price stands in for the price the builder takes from the app's
+  products, with nothing to mark it as a sample. It goes away when someone empties its field in the
+  builder's Variables panel, or when the key is deleted.
+- **Neither a selection nor a `variables[]` entry is here.** Which plan, option or toggle starts
+  picked is the group's `default`; a variable you declared previews from its own entry there.
+- **The user's entries are theirs.** Carry the map through a rewrite as read, and add a key only
+  where the user has none. Renaming an input's `customId` leaves its value under the old id,
+  unused: move the key with it.
 
 ## Localization: the catalog
 

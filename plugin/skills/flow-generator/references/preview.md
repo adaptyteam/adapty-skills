@@ -215,16 +215,18 @@ one it shows that is not there:
 - **Anything resolving at runtime.** Real prices, store currency, user input. The render has no
   store: a declared product's prices draw as `$0.00` and its `offer_*` fields as short examples
   (`$0.00`, `1 month`, `3 months`), and its payment mode is no offer, or pay as you go when the
-  binding names an offer. That is shorter than a real price (`$119.99`, `R$ 1.199,90`), so a line
-  that fits here can still wrap on a phone. Three things still print their raw `{{…}}` token, far
-  longer than any value: a `<uuid>@monthly.<field>` binding, an input's value, and a price of a
-  product no screen declares (that one is a defect: [products.md](products.md)). A token wraps and can push text under a docked CTA, so **never
-  restyle a layout to fix crowding you only see around a token or a `$0.00`.** Put the values a
-  phone would show into [`previewValues`](flow-schema.md#preview-values-previewvalues) of the config
-  itself, at their longest real length and in the payment mode you need to see, then render again
-  and judge that; no copy of the config. Broken asset URLs are usually the preview lacking data
-  too. And when an element is missing rather than merely crowded, render the *source* config too
-  and compare before blaming your own edit.
+  binding names an offer. A real price is as long or longer (`$119.99`, `R$ 1.199,90`), so a line
+  that fits here can still wrap on a phone. Three things still print their raw `{{…}}` token,
+  usually far longer than the value: a monthly-plan binding's prices
+  (`<uuid>@monthly.prod_price`), a text input's value, and a price of a product no screen declares
+  (that one is a defect: [products.md](products.md)). A token wraps and can push text under a
+  docked CTA, so **never restyle a layout to fix crowding you only see around a token or a
+  `$0.00`.** Put a sample for each value the screen shows into
+  [`previewValues`](flow-schema.md#preview-values-previewvalues) of the config itself, as long as
+  the real one and in the payment mode you need to see, then render again and judge that; no copy
+  of the config. Broken asset URLs are usually the preview lacking data too. And when an element
+  is missing rather than merely crowded, render the *source* config too and compare before
+  blaming your own edit.
 
 - **Navigation, so the flow cannot be walked.** The page renders the screen named by `--screen`
   and stops there: a button carrying a `navigate` action leaves the
@@ -335,8 +337,8 @@ one it shows that is not there:
   the preview does not show and the device does — one stray Enter produces a device-only vertical
   gap that is hard to trace. Deliberate gaps are separate Text and Spacing
   elements, never blank lines inside a rich-text value.
-- **Prices are hardcoded stubs, everywhere short of a real app.** The builder preview's "3.99" is
-  a literal number in the page's code, and the Adapty preview app's prices are mocks too
+- **Prices are stubs or samples, everywhere short of a real app.** This page draws `$0.00` or
+  the samples in `previewValues`, and the Adapty preview app's prices are mocks too
   — so no preview surface proves a price, an offer, or trial eligibility; only the
   client's own app does. An offer configured as a free trial resolves to 0 where it resolves at
   all.

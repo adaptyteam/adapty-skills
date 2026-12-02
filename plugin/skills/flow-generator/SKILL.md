@@ -731,14 +731,13 @@ looks at an image at all.** Read the drawn box off the screenshot, choose `hug` 
 ([media.md → Geometry](references/media.md#geometry-what-changes-when-the-asset-lands)).
 
 **A screen with price variables is judged and handed over at real price length.** The render has
-no store: a price draws as `$0.00`, an offer value as a short example, and a monthly-plan price or
-an input's value as its `{{…}}` token, which wraps and pushes text under a pinned button
-([preview.md](references/preview.md#what-a-render-cannot-show-you)). Put samples as long as real
-values into the config's own `previewValues`, with at most one payment mode per product
-([flow-schema.md](references/flow-schema.md#preview-values-previewvalues)); fix the layout against
+no store, so a price comes out as `$0.00` and some values as their `{{…}}` token
+([preview.md](references/preview.md#what-a-render-cannot-show-you)). Give each value the screen
+shows a sample as long as the real one in the config's own `previewValues`, one payment mode per
+product at most ([flow-schema.md](references/flow-schema.md#preview-values-previewvalues)), judge
 that render and hand it over, saying the prices in it are samples. The texts keep the variables.
-The samples are saved with the flow, and the Flow Builder canvas shows them too, phones never: say
-so in one line of the approval ask, or of the report on a new flow.
+The samples are saved with the flow and the Flow Builder shows them too, so whatever hands the
+config over (the approval ask, the report on a new flow, a file) says so in one line.
 
 **A reference image was given?** Run the fidelity pass before anything is written: [preview.md → The fidelity pass](references/preview.md#the-fidelity-pass-when-a-reference-image-was-given).
 
@@ -838,6 +837,7 @@ four screenshots will otherwise assume the pictures were the whole change:
 > - Daily goal: the Continue button now opens the paywall instead of closing the flow.
 > - The two new plan cards are registered with their products, so the flow can publish.
 > - 38 texts translated into German, checked for overflow in a German render. Two plan titles were shortened to fit their cards. The 4 images stay the same in every language.
+> - Sample prices for the preview ($59.99 a year, $9.99 a month) are saved with the flow. Phones show your store's prices; the Flow Builder shows these until you empty them in its Variables panel.
 
 **Open exactly one of them live, and mark which row it is.** You are on their machine, so open it
 rather than handing over a command to paste:
