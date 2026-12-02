@@ -621,7 +621,7 @@ Then ask once per location, with the options that actually apply — offer the f
 > - **Create an empty placeholder** — a blank flow so the placement and your code can be finished today
 > - **I'll do it in the dashboard myself** — I'll wait and take the ID from you
 
-**Route A — reuse an existing flow.** Take its id from the list and check precondition 2; if it is a draft, the fix is to publish it, not to create another.
+**Route A — reuse an existing flow.** Take its id from the list and check precondition 2; if it is a draft, the fix is to publish it, not to create another. Whoever publishes it, you or the user, read its config first (`$ADAPTY flows config get <FLOW_ID> --app <APP_ID>`): a paywall needs a Terms link and a Privacy link that open real pages, and a missing or placeholder one is fixed before the publish, never after.
 
 **Route B — build one now.** Stop the setup interview here. Ask one thing and nothing else — no template questions, no screen-count questions, no product re-confirmation:
 
