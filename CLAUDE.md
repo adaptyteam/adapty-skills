@@ -3,9 +3,9 @@
 Guidance for working in this repository. Keep it short: it loads into every session.
 
 **This file holds standing rules only.** Evidence, test rounds, measurements and dated findings
-go in `docs/maintainers/<skill>.md` (or `docs/maintainers/repo.md` for the repo as a whole),
-never here. When a finding changes a rule, update that rule's one line here and put the evidence
-in the maintainer notes. Read a skill's notes before changing one of its rules.
+go in the PR body, never here and never in a file. When a finding changes a rule, update that
+rule's one line here and put the evidence in the PR. Read the PR that set a rule (`git log -S`)
+before changing it.
 
 ## What this repo is
 
@@ -24,6 +24,7 @@ Gemini CLI), all shipped in one plugin, `adapty-skills`:
 | `flow-audit` | Read-only: is this Flow Builder flow ready for production |
 | `flow-generator` | Reads, transforms, builds and writes Flow Builder configs; attaches a published flow to a placement |
 | `growth-advisor` | Reads the app's subscription numbers through the read-only `analytics` topic and its prices through `product-prices`, and returns hypotheses to A/B test |
+| `health-check` | How the last days went against the app's own normal level, also as a check that runs on a schedule |
 | `migrate-placements` | Moves an app from paywall placements to flow placements, by creating new ones |
 | `onboarding-teardown` | Growth hypotheses for an onboarding sequence; touches nothing |
 | `paywall-compliance` | Read-only: would the App Store or Google Play reject this paywall or onboarding, or a regulator object, from a flow, screenshots or the app's code; `flow-audit` runs its checker |
@@ -52,12 +53,11 @@ relative path (name it in backticks), and never reach into another skill's files
 - **Only `plugin/` ships** (manifests, `.mcp.json` with the Adapty MCP server, `skills/`, `assets/`,
   the user-facing `README.md`, `LICENSE`). It cannot be renamed without a new directory submission.
 - Everything else is maintainer-only: `CLAUDE.md`, `scripts/` (lints and allowlists), `tests/`
-  (the `flow-generator` fixture corpus and repo-only test scripts), `docs/` (maintainer notes,
-  `green-round-gate.md`), `.github/`.
+  (the `flow-generator` fixture corpus and repo-only test scripts), `docs/`
+  (`green-round-gate.md`), `.github/`.
 - **A script a skill tells the agent to run lives under `plugin/skills/<name>/references/`**,
   never under `tests/` or the repo root. A shipped file may not instruct running anything in
   `tests/`.
-- Per-skill file maps are in each skill's maintainer notes, under "Files".
 
 ## Lints
 
@@ -177,11 +177,11 @@ template, not the rule.
   upstream, wording a null round showed inert. Remove its check and tests with it; never patch it
   with a compensating line.
 - **Shipped files carry instructions, not history:** no "reported", "measured on" or retold
-  incidents; evidence goes in the maintainer notes.
+  incidents; evidence goes in the PR body.
 
 ## Per-skill rules
 
-Standing rules only. The evidence for each is in `docs/maintainers/<skill>.md`.
+Standing rules only. The evidence for each is in the PR that set it.
 
 ### `ab-tests`
 
@@ -255,7 +255,7 @@ Standing rules only. The evidence for each is in `docs/maintainers/<skill>.md`.
 - **Trust order: `flows config validate`, then a real export, then the schema.** A shape no export shows needs a device check.
 - **A preview never retires a device report;** a claim about tapping, scrolling or navigation needs the driven page or a device. A shape verified with diagnostics in it is the instrumented shape.
 - **The fetched config is the only write base,** never a build script or leftover file; `diff-config.py` removals go in the approval ask.
-- **Don't rebuild what was ruled out:** the fake-video detector, a draft-validate copy tool, the Google Fonts catalog, a `CircleNotch` loader guard, an `x-supported` element ban beyond `old-price`. The reasons are in the notes.
+- **Don't rebuild what was ruled out:** the fake-video detector, a draft-validate copy tool, the Google Fonts catalog, a `CircleNotch` loader guard, an `x-supported` element ban beyond `old-price`. The reasons are in the PRs that removed them.
 
 ### `growth-advisor`
 
@@ -268,6 +268,11 @@ Standing rules only. The evidence for each is in `docs/maintainers/<skill>.md`.
 - **A finished test's OUTCOME comes from `reads.py`, never from the agent's reading:** the leader is the `ab-tests` skill's, from `ab-tests metrics list` (a flow placement's lifetime tree without it); the audience before and right after comes from the placement's audience tree, matched by test id and time. Only the user's word is "won"; a conclusion about a kind of change needs two agreeing results; a lead under 95% P2BB, a too-short or too-few test rules nothing out. The words for each OUTCOME live in `diagnosis.md`, "Past tests".
 - **Filter values come from `analytics values`, never from a group's `key`;** read funnel and retention groups from the grouped answer. New segments go through `audiences`.
 - **Retention Messaging is read before its step** (setup status and production list), then handed to `retention-messaging` on a yes; growth-advisor writes no message.
+
+### `health-check`
+
+- **The thresholds live in `references/health.py`;** why a number moved and what to test are `growth-advisor`'s, invoked on a yes.
+- **A scheduled run reads only until the user answers** and sends no feedback note before then; old prompts naming growth-advisor's "Recurring checks" still run here.
 
 ### `migrate-placements`
 

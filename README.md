@@ -44,7 +44,7 @@ Other routes, including copying the skill directories by hand, are in the [plugi
 | --- | --- |
 | `plugin/` | The plugin users install: manifests for Claude Code and Codex, the skills, the logo, its README |
 | `.claude-plugin/marketplace.json` | The marketplace that `marketplace add` reads |
-| `scripts/`, `tests/`, `docs/`, `.github/` | Lints, test fixtures and maintainer notes. They do not ship |
+| `scripts/`, `tests/`, `docs/`, `.github/` | Lints, test fixtures and the test-round gate. They do not ship |
 
 ## License and security
 
