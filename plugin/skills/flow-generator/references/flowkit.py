@@ -257,10 +257,15 @@ def _check_fill(value, where):
     return value
 
 
-def gradient(angle, *stops):
+def gradient(angle, *stops, theme=None):
     """`gradient(180, ('#E1D6EB', 0), ('#EDE9F0', 1))`, or with a per-stop alpha as a third
     item: `gradient(180, ('#0E9F6E', 0, 100), ('#0E9F6E', 1, 22))`. `angle` works as in CSS:
     180 runs position 0 at the top to 1 at the bottom, 0 the reverse, 90 left to right.
+
+    A stop may be a theme colour instead of a hex, `(color('brand'), 0)`: the gradient then
+    follows light and dark mode. Only a colour that is one solid colour in each appearance works
+    there; any other is dropped from the gradient. Pass the config's `theme` to have that checked.
+    A style carries its own alpha, so a style stop takes no third item.
 
     A fade whose last stop IS the page colour makes the element's tail invisible, so it renders
     shorter than it is — see trap 12. Stop one step short of the background, or better, fade
@@ -270,6 +275,23 @@ def gradient(angle, *stops):
     out = []
     for stop in stops:
         h, p, *alpha = stop
+        if isinstance(h, dict) and h.get('type') == 'color-style':
+            if alpha:
+                raise ValueError(f'gradient stop {stop!r}: a theme colour carries its own alpha; '
+                                 f'drop the third item or use a hex stop')
+            if theme is not None:
+                entry = next((c for c in theme.get('colors') or []
+                              if c.get('id') == h.get('colorId')), None)
+                if entry is None or theme_color_hexes(entry) is None:
+                    raise ValueError(
+                        f'gradient stop {h.get("colorId")!r} is '
+                        + ('not a theme colour' if entry is None else
+                           'a theme colour that is not one solid colour in each appearance')
+                        + ': the stop is dropped from the gradient. Use a one-colour style or a '
+                          'hex; for a gradient that changes shape in dark mode, make the whole '
+                          'gradient a layered theme colour (trap 26)')
+            out.append({'color': h, 'position': p})
+            continue
         out.append({'color': hex_color(h, alpha[0] if alpha else None), 'position': p})
     return [{'type': 'gradient', 'angle': angle, 'stops': out}]
 
@@ -2768,12 +2790,48 @@ def _solid_fill(fill):
     return layer.get('color') if layer.get('type') == 'color' else None
 
 
+def _solid_side(v):
+    """One appearance's single colour as `#RRGGBBAA`: None when absent or unreadable, False when
+    it is not one colour. A `{hex, opacity}` value and a one-layer solid stack both count."""
+    if v is None:
+        return None
+    if isinstance(v, list):
+        if not (len(v) == 1 and isinstance(v[0], dict) and v[0].get('type') == 'color'
+                and isinstance(v[0].get('color'), dict) and v[0]['color'].get('type') == 'hex'):
+            return False
+        v = v[0]['color']
+    if not (isinstance(v, dict) and isinstance(v.get('hex'), str)):
+        return False
+    s = v['hex'].strip().lstrip('#')
+    if len(s) == 3:
+        s = ''.join(c * 2 for c in s)
+    if len(s) not in (6, 8) or not re.fullmatch(r'[0-9A-Fa-f]+', s):
+        return None
+    a = int(s[6:8], 16) if len(s) == 8 else 255
+    op = v.get('opacity')
+    op = 100 if not isinstance(op, (int, float)) or isinstance(op, bool) else min(max(op, 0), 100)
+    return '#' + s[:6].upper() + '%02X' % round(a * op / 100)
+
+
+def theme_color_hexes(entry):
+    """(light, dark) `#RRGGBBAA` of a `theme.colors[]` entry that is one solid colour in both
+    appearances, else None: the transform service's rule for a gradient stop or a shimmer. An
+    absent or unreadable side takes the other side's colour."""
+    out = []
+    for own, other in (('light', 'dark'), ('dark', 'light')):
+        got = _solid_side(entry.get(own))
+        got = _solid_side(entry.get(other)) if got is None else got
+        if not got:
+            return None
+        out.append(got)
+    return tuple(out)
+
+
 def theme_color_is_solid(entry):
-    """True when a `theme.colors[]` entry is one hex in both appearances: its `dark` is absent
-    or exactly its `light`, letter case included. Only such a colour can start a shimmer."""
-    light, dark = entry.get('light'), entry.get('dark')
-    return (isinstance(light, dict) and isinstance(light.get('hex'), str)
-            and (dark is None or dark == light))
+    """True when a `theme.colors[]` entry is one solid colour, the same in light and dark mode
+    once both are read as `#RRGGBBAA`. Only such a colour can start a shimmer."""
+    hexes = theme_color_hexes(entry)
+    return hexes is not None and hexes[0] == hexes[1]
 
 
 def animate(node, animation, *, theme=None):
@@ -2781,8 +2839,9 @@ def animate(node, animation, *, theme=None):
 
     Refuses what publishes but never plays on the device: a wave on an element without a fixed
     width AND height, or with a margin; a colour shift on a gradient, image or layered fill; a
-    shimmer on anything but one solid colour, or (with `theme`, the config's `theme`) on a
-    theme colour whose dark value differs. One element carries one animation.
+    shimmer on anything but one solid colour, or (with `theme`, the config's `theme`) whose fill
+    or `shimmerColor` is a theme colour that is not one solid colour, the same in light and dark.
+    One element carries one animation.
     """
     if isinstance(animation, str):
         animation = loop_animation(animation)
@@ -2808,15 +2867,18 @@ def animate(node, animation, *, theme=None):
                 f'{kind} on {node.get("id")} needs one solid colour fill'
                 + (' (or no fill)' if kind == 'color-shift' else '')
                 + ': on a gradient, image or layered fill it publishes and never plays')
-        if kind == 'shimmer' and theme is not None and solid.get('type') == 'color-style':
+        for what, col in (('fill', solid), ('shimmerColor', animation.get('shimmerColor'))):
+            if not (kind == 'shimmer' and theme is not None and isinstance(col, dict)
+                    and col.get('type') == 'color-style'):
+                continue
             entry = next((c for c in theme.get('colors') or []
-                          if c.get('id') == solid.get('colorId')), None)
+                          if c.get('id') == col.get('colorId')), None)
             if entry and not theme_color_is_solid(entry):
                 raise ValueError(
-                    f'shimmer on {node.get("id")}: its fill is the theme colour '
-                    f'{solid.get("colorId")!r}, whose dark value differs from its light one '
-                    f'(letter case counts), so the shimmer is skipped. Fill it with a hex '
-                    f'colour, or pick another effect')
+                    f'shimmer on {node.get("id")}: its {what} is the theme colour '
+                    f'{col.get("colorId")!r}, which is not one solid colour that is the same '
+                    f'in light and dark mode, so the shimmer is skipped. Use a hex colour, or '
+                    f'pick another effect')
     props['animation'] = animation
     return node
 

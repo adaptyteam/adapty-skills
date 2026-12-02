@@ -1752,10 +1752,19 @@ Worth stating because believing `lineHeight` does not exist **leaves a reachable
 the few reference properties that is otherwise genuinely out of reach, so getting this wrong turns
 a fixable gap into an ask.
 
-**A gradient follows the appearance only through a theme colour.** Gradient stops are literal
-hex, so a gradient written straight into a `fill` stays the same in dark mode while everything
-around it flips. To make it switch, put the gradient in a theme colour as a layer stack and fill
-with a reference to that colour — trap 26.
+**A gradient follows the appearance only through theme colours.** A hex stop stays the same in
+dark mode while everything around it flips. Two ways to make it switch:
+
+- **The colours change, the gradient does not:** colour each stop with a theme colour,
+  `{"color": {"type": "color-style", "colorId": "brand"}, "position": 0}`
+  (`flowkit.gradient(180, (color('brand'), 0), …, theme=…)`). The style must be one solid colour
+  in each appearance; a stop on any other style is dropped from the gradient
+  (`unresolved_gradient_stop_color`, which `verify-config.py` warns on). The Flow Builder's
+  gradient editor shows such a stop as black, and editing that gradient there turns every stop
+  into a hex.
+- **The gradient itself changes** (other stops or angle, or an image in dark mode): put the
+  gradient in a theme colour as a layer stack and fill with a reference to that colour —
+  trap 26. Stops inside a style are always hex.
 
 ### Text that must fit: `autoShrink`
 

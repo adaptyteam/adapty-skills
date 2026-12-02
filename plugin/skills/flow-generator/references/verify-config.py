@@ -705,6 +705,43 @@ def is_single_solid(t):
     return True
 
 
+def _solid_value(v):
+    """One appearance's single colour as the service's `#RRGGBBAA`: None when the value is absent
+    or its hex does not parse, False when it is not one colour (several layers, a gradient,
+    media). A `{hex, opacity}` value and a one-layer solid stack both count."""
+    if v is None:
+        return None
+    if isinstance(v, list):
+        if not (len(v) == 1 and isinstance(v[0], dict) and v[0].get('type') == 'color'
+                and isinstance(v[0].get('color'), dict) and v[0]['color'].get('type') == 'hex'):
+            return False
+        v = v[0]['color']
+    if not (isinstance(v, dict) and isinstance(v.get('hex'), str)):
+        return False
+    got = parse_hex(v['hex'])
+    if got is None:
+        return None
+    op = v.get('opacity')
+    op = 100 if not isinstance(op, (int, float)) or isinstance(op, bool) else min(max(op, 0), 100)
+    alpha = round(round(got[1] * 255) * op / 100)
+    return '#%02X%02X%02X%02X' % (*got[0], alpha)
+
+
+def solid_style_hexes(t):
+    """(light, dark) `#RRGGBBAA` of a theme colour that is one solid colour in both appearances,
+    else None. The transform service's rule for a colour in a gradient stop or a shimmer: a side
+    that is absent or unreadable takes the other side's colour; a side that is not one colour
+    makes the style unusable there."""
+    out = []
+    for variant, other in (('light', 'dark'), ('dark', 'light')):
+        own = _solid_value(t.get(variant))
+        hexval = _solid_value(t.get(other)) if own is None else own
+        if not hexval:
+            return None
+        out.append(hexval)
+    return tuple(out)
+
+
 def blend_solids(layers):
     """Source-over composite of a stack's SOLID layers, bottom to top -> ((r, g, b), alpha).
 
@@ -1595,12 +1632,18 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     warn.append(f'{at}: a {kind} needs one solid colour fill'
                                 + (' or none' if kind == 'color-shift' else '')
                                 + '; on this fill it publishes and never plays')
-                elif kind == 'shimmer' and solid.get('type') == 'color-style':
-                    c = theme_colors.get(solid.get('colorId')) or {}
-                    if c and c.get('dark') is not None and c.get('dark') != c.get('light'):
-                        warn.append(f'{at}: a shimmer on the theme colour {solid.get("colorId")!r}, '
-                                    f'whose dark value differs from its light one (letter case '
-                                    f'counts), is skipped; fill it with a hex colour')
+                elif kind == 'shimmer':
+                    for what, col in (('fill', solid), ('shimmerColor', a.get('shimmerColor'))):
+                        if not (isinstance(col, dict) and col.get('type') == 'color-style'):
+                            continue
+                        c = theme_colors.get(col.get('colorId'))
+                        hexes = solid_style_hexes(c) if c else None
+                        if c and (hexes is None or hexes[0] != hexes[1]):
+                            warn.append(f'{at}: the shimmer\'s {what} is the theme colour '
+                                        f'{col.get("colorId")!r}, which is not one solid colour '
+                                        f'that is the same in light and dark mode, so the shimmer '
+                                        f'is skipped; use a hex colour')
+                            break
 
     def _moving(anim):
         return isinstance(anim, dict) and (anim.get('delay') or 0) + (
@@ -4796,6 +4839,26 @@ def theme_style_findings(d, bad, warn):
                        f'flow (unsupported_appearance_fill_topology)')
         if isinstance(cid, str) and not is_single_solid(c):
             layered[cid] = c
+
+    # A gradient stop outside the theme may name a colour style: the service writes the style's
+    # light colour into the gradient and a dark twin when it differs. A stop whose style is not
+    # one solid colour is dropped (unresolved_gradient_stop_color); a missing id is reported
+    # above as `colorId not in theme.colors`.
+    by_id = {c.get('id'): c for c in colors}
+    content = {k: v for k, v in d.items() if k != 'theme'}
+    unresolved = {}
+    for path, v in iter_color_values(content):
+        if '.stops[' in path and isinstance(v, dict) and v.get('type') == 'color-style':
+            sid = v.get('colorId')
+            if sid in by_id and solid_style_hexes(by_id[sid]) is None:
+                unresolved.setdefault(sid, []).append(path)
+    for sid, paths in unresolved.items():
+        warn.append(f'gradient stop(s) coloured by the theme colour {sid!r} are dropped from the '
+                    f'gradient (unresolved_gradient_stop_color): a stop takes only a style that is '
+                    f'one solid colour in each appearance. At {paths[0]}'
+                    + (f' and {len(paths) - 1} more' if len(paths) > 1 else '')
+                    + '. Use a hex stop or a one-colour style; for a gradient that changes shape '
+                      'in dark mode, make the whole gradient a layered theme colour (trap 26)')
 
     if not layered:
         return

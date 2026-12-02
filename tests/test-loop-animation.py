@@ -88,20 +88,36 @@ def main():
     for why, d in fires.items():
         check(f'fires: {why}', len(warnings(d)) == 1, warnings(d))
 
-    # A shimmer on a theme colour: the dark value decides, letter case included.
-    def shimmer_on_theme(dark):
-        d = with_anim(CTA, fk.loop_animation('shimmer'),
-                      fill=[{'type': 'color', 'color': {'type': 'color-style', 'colorId': 'tst'}}])
-        entry = {'id': 'tst', 'name': 'Test', 'light': {'hex': '#adbfad'}}
+    # A shimmer on a theme colour: the transformer reads both sides as #RRGGBBAA, so the colour
+    # decides, not its spelling; a one-layer solid stack is a solid; the band colour counts too.
+    def shimmer_on_theme(dark, light={'hex': '#adbfad'}, band=False):
+        anim = fk.loop_animation('shimmer')
+        if band:
+            anim['shimmerColor'] = {'type': 'color-style', 'colorId': 'tst'}
+        d = with_anim(CTA, anim, fill=[{'type': 'color', 'color': (
+            {'type': 'hex', 'hex': '#123456'} if band else
+            {'type': 'color-style', 'colorId': 'tst'})}])
+        entry = {'id': 'tst', 'name': 'Test', 'light': light}
         if dark is not None:
             entry['dark'] = dark
         d['theme']['colors'].append(entry)
         return warnings(d)
+    one_layer = [{'type': 'color', 'color': {'type': 'hex', 'hex': '#ADBFAD'}}]
     check('silent: shimmer on a theme colour without dark', shimmer_on_theme(None) == [])
     check('silent: shimmer on a theme colour whose dark equals light',
           shimmer_on_theme({'hex': '#adbfad'}) == [])
-    check('fires: shimmer on a theme colour whose dark differs in case only',
-          len(shimmer_on_theme({'hex': '#ADBFAD'})) == 1)
+    check('silent: shimmer on a theme colour whose dark differs in case only',
+          shimmer_on_theme({'hex': '#ADBFAD'}) == [])
+    check('silent: shimmer on a one-layer solid stack equal in both',
+          shimmer_on_theme(one_layer, light=one_layer) == [])
+    check('fires: shimmer on a theme colour whose dark is another colour',
+          len(shimmer_on_theme({'hex': '#112233'})) == 1)
+    check('fires: shimmer on a theme colour whose dark is a gradient',
+          len(shimmer_on_theme(fk.gradient(180, ('#000000', 0), ('#FFFFFF', 1)))) == 1)
+    check('silent: shimmerColor on a theme colour the same in both',
+          shimmer_on_theme(None, band=True) == [])
+    check('fires: shimmerColor on a theme colour whose dark differs',
+          len(shimmer_on_theme({'hex': '#112233'}, band=True)) == 1)
     check('silent: color-shift on no fill',
           warnings(with_anim(CLOSE, fk.loop_animation('color-shift'))) == [])
 

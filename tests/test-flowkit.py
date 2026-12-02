@@ -282,7 +282,14 @@ def main():
             ('a shimmer on a theme colour whose dark differs', lambda: fk.animate(
                 {'id': 'b', 'props': {'fill': [{'type': 'color', 'color': fk.color('c')}]}},
                 'shimmer', theme={'colors': [{'id': 'c', 'light': {'hex': '#adbfad'},
-                                              'dark': {'hex': '#ADBFAD'}}]})),
+                                              'dark': {'hex': '#112233'}}]})),
+            ('a gradient stop on a layered theme colour', lambda: fk.gradient(
+                180, (fk.color('g'), 0), ('#FFFFFF', 1), theme={'colors': [
+                    {'id': 'g', 'light': fk.gradient(90, ('#000000', 0), ('#FFFFFF', 1))}]})),
+            ('a gradient stop on an unknown theme colour', lambda: fk.gradient(
+                180, (fk.color('nope'), 0), theme={'colors': []})),
+            ('a gradient stop on a theme colour with an alpha', lambda: fk.gradient(
+                180, (fk.color('c'), 0, 50))),
             ('an empty on_appear', lambda: fk.on_appear())):
         try:
             call()
