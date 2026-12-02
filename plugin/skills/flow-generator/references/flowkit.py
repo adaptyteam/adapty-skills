@@ -65,6 +65,7 @@ try:
     import localization
     import formulas
     import device_locale
+    import wheel_range
 finally:
     sys.dont_write_bytecode = _bytecode
 
@@ -1985,6 +1986,70 @@ def date_time_picker(custom_id, *, date_format='yyyy-mm-dd', time_format='24h',
     return _input('date-time-picker', custom_id, extra=extra, **kw)
 
 
+def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, locale='en',
+                  preset=None, width=None, height=None, padding=None, fill_=None, border=None,
+                  border_width=1, corner=None, margin=None, position=None, visibility=None,
+                  node_id=None, **kw):
+    """The Number Picker (`wheel-range-picker`): a wheel of rows `min`, `min + step`, … `max`,
+    for weight, height or age. Exposes `<custom_id>.value`, a number that starts at `default`.
+
+    `unit` is a plain string shown after every row ("kg"; "%" and "°" sit flush). `color_id` is
+    the rows' text colour, required: the wheel has no selected-row style, so it is the only one.
+    Without `preset` the rows use the Flow Builder's 22 pt semibold. `height` is the box around
+    the 200 pt wheel: `None` hugs it, a fixed height under 200 cuts the outer rows.
+
+    Raises on a range the device would show differently (the rule behind
+    `wheel_range_adjusted`), naming the numbers to write instead.
+    """
+    if not (isinstance(custom_id, str) and _IDENT.fullmatch(custom_id)):
+        raise ValueError(
+            f'number_picker needs a custom_id of letters, digits and underscores, got '
+            f'{custom_id!r}. It names "{custom_id}.value", and the publish refuses a wheel '
+            f'without one (missing_input_custom_id).')
+    written = {'min': min, 'max': max, 'step': step, 'defaultValue': default}
+    for key, value in written.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError(f'number_picker {key} must be a number, got {value!r}')
+    shown, moved = wheel_range.explain(written)
+    if moved:
+        raise ValueError(
+            'number_picker: the device would show another range: '
+            + '; '.join(wheel_range.describe(c) for c in moved)
+            + f'. Write min={shown["min"]}, max={shown["max"]}, step={shown["step"]}, '
+              f'default={shown["defaultValue"]}.')
+    if 'actions' in kw:
+        raise TypeError('number_picker takes no actions: the wheel has no tap, and its Change '
+                        'trigger does not run yet (deferred_input_interaction_trigger). Read '
+                        f'"{custom_id}.value" in a condition or formula instead.')
+    props = {
+        'customId': custom_id,
+        'min': shown['min'], 'max': shown['max'], 'step': shown['step'],
+        'defaultValue': shown['defaultValue'],
+        'font': {'preset': preset} if preset else {'size': 22, 'weight': 'semibold'},
+        'color': color(color_id),
+        'width': _width(width, None, position),
+        'height': height if height is not None else size('hug'),
+        'position': position if position is not None else relative(),
+    }
+    if unit is not None:
+        if not isinstance(unit, str):
+            raise TypeError(f'number_picker unit must be a plain string like "kg", got '
+                            f'{type(unit).__name__}: it is a localizable string, not rich text.')
+        props['unit'] = localized(unit, locale=locale)
+    if padding is not None:    props['padding'] = padding
+    if fill_ is not None:      props['fill'] = _check_fill(fill_, 'wheel-range-picker')
+    if border is not None:
+        if not isinstance(border, str):
+            raise TypeError('number_picker border takes a THEME COLOUR ID like \'line\', as '
+                            'stack() does. Use border_width for the width.')
+        props['border'] = {'color': color(border), 'width': border_width}
+    if corner is not None:     props['borderRadius'] = corner
+    if margin is not None:     props['margin'] = margin
+    if visibility is not None:
+        props['visibility'] = _check_visibility(visibility, 'wheel-range-picker')
+    return _node('wheel-range-picker', props, node_id=node_id, **kw)
+
+
 #: The one system state a group member receives on tap. Declared on the MEMBER; the visual
 #: overrides may sit on the member, on any descendant, or both -- real exports do all three.
 SELECTED_STATE = [{'id': 'selected', 'type': 'system'}]
@@ -3866,7 +3931,8 @@ def predeclare(screen_id, products):
 
 
 _TEXT_COLOR_TYPES = {'text', 'timer', 'old-price', 'text-input', 'email-input', 'password-input',
-                     'number-input', 'phone-input', 'date-picker', 'time-picker', 'date-time-picker'}
+                     'number-input', 'phone-input', 'date-picker', 'time-picker', 'date-time-picker',
+                     'wheel-range-picker'}
 
 
 def _style_value(value, where):
@@ -4089,7 +4155,8 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
     # A `variable` span in RICH TEXT is refused the same way, but this check does not cover
     # spans.
     INPUT_TYPES = ('text-input', 'email-input', 'password-input', 'number-input',
-                   'phone-input', 'date-picker', 'time-picker', 'date-time-picker')
+                   'phone-input', 'date-picker', 'time-picker', 'date-time-picker',
+                   'wheel-range-picker')
     produced, group_ids, product_ids = set(), set(), set()
     for s in screens:
         for e in s.get('elements', {}).get('map', {}).values():

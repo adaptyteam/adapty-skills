@@ -484,6 +484,9 @@ user when you build one:
 - **Until every source has a value, the formula has none:** the text after "Your BMI is" stays
   empty and the condition is false. Put the result on a later screen than the inputs, or make the
   button need the inputs filled ([Making a field mandatory](flow-schema.md#making-a-field-mandatory-show-the-button-conditionally)).
+  A weight, height or age asked on a Number Picker always has a value, its default until the
+  user turns it: `fk.number_picker('weight', min=30, max=200, step=1, default=70, unit='kg',
+  color_id='ink')` ([A number wheel](flow-schema.md#a-number-wheel-wheel-range-picker)).
 - **Units are the user's to choose.** The flow does no conversion the formula does not spell out:
   a height in centimetres needs `/ 100` twice.
 - **A threshold on a formula is one condition**, not the enumerated equality cases that a raw
