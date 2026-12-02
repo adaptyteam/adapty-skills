@@ -1202,7 +1202,7 @@ It is shown like any variable, with a rich-text `{"type": "variable", "attrs": {
 | operators | `+ - * /`, a leading minus, brackets; `*` and `/` before `+` and `-`. **No power operator:** square by multiplying |
 | functions | `round(n)`, `round(n, digits)` with `digits` a whole number 0–6, half away from zero; `floor(n)`; `mod(a, b)`, the remainder with the sign of `b`; `today()`; `addDays`, `addWeeks`, `addMonths`, `addYears` `(date, n)`, a missing day of the target month moving to its last day; `addOfferDuration(date, {{<group>.selectedProduct}})`, the length of the selected plan's offer; `daysBetween`, `weeksBetween`, `monthsBetween`, `yearsBetween` `(start, end)`, the whole units from start to end as a Number, negative when end is earlier. Names are case-sensitive |
 | result | A Number, or a Date when the top level is a date function. A Date takes `dateFormat`: `short`, `medium` (the default), `long`, `month-day` ("November 17") or `month-day-short` ("Nov 17"); a text node can set its own `attrs.dateFormat` |
-| no value | A `number` variable with no `value` reads as 0. Any other empty source, a division by zero, or an offer the product does not have gives **no value**: the text is empty, `is empty` is true, and every comparison is false |
+| no value | A `number` variable with no `value` reads as 0. Any other empty source, a division by zero, or an offer the product does not have or this user is not eligible for (a sandbox account that has used the trial) gives **no value**: the text is empty, `is empty` is true, and every comparison is false. Gate a line built on `addOfferDuration` with `notEmpty` on the formula or with `is_free_trial` |
 | `value`, `external` | Neither. Nothing writes a formula: **Set Variable on one is refused** |
 
 A `date` variable is the stored half: `{"valueType": "date", "value": "2026-12-01"}`, a calendar
@@ -1272,13 +1272,14 @@ Shape rules, all enforced by that walker:
 | `switch` | `cases` an array of `[predicate, value]` **pairs**; `default` recursed if the key is present |
 | `const` | anything |
 
-**`null` is the builder's unfinished condition** (`{"type": "==", "left": null, "right": null}`):
-accepted, and compiled as is, so an empty side compares as nothing and the condition never
-depends on the user. In conditional text that case always shows and nothing after it does.
-A state condition (custom or `disabled`) with an empty side in any row, the default row with
-`"variableId": ""` too, is dropped whole: that state never becomes active.
-`verify-config.py` warns on it; finish it or delete it, and ask the user when it came with the
-flow.
+**`null` marks an unfinished condition in a draft** (`{"type": "==", "left": null, "right": null}`).
+Supply a value for a [reserved device locale condition](#device-region-and-language-systemregion-systemlanguage)
+before validation or publication. For an unfinished comparison that passes validation, an empty
+side compares as nothing and the result is independent of the user. In conditional text that case
+always shows and takes priority over later cases. A custom or `disabled` state that publishes with
+an empty side in any row, including a default row with `"variableId": ""`, stays inactive.
+`verify-config.py` warns on these rows. Finish or delete the row, and ask the user when it came
+with the flow.
 
 The three "if present" rows are load-bearing in the other direction: an **absent** `predicates`,
 `operands` or `cases` is accepted, so a checker stricter than this refuses documents the service
@@ -1504,8 +1505,9 @@ trap 17 holds for its overrides. Rules the builder keeps, so keep them too:
 - **A video restarts and a carousel goes back to its first page** when the element switches into
   or out of a custom state, as for `selected` and `disabled`. Do not put a custom state on a video
   or a carousel that must keep playing or keep its page.
-- **A condition with an empty side in any row is never active** ([trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use)).
-  A row with a value or `empty` but no variable stops the publish.
+- **A state that publishes with an empty side in any condition row stays inactive.**
+  A row with a value or `empty` but no variable stops publication.
+  See [trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
 
 ### 18. `props.verticalAlign` on text is emitted by the builder and ignored by the SDK
 
@@ -1750,10 +1752,19 @@ Worth stating because believing `lineHeight` does not exist **leaves a reachable
 the few reference properties that is otherwise genuinely out of reach, so getting this wrong turns
 a fixable gap into an ask.
 
-**A gradient follows the appearance only through a theme colour.** Gradient stops are literal
-hex, so a gradient written straight into a `fill` stays the same in dark mode while everything
-around it flips. To make it switch, put the gradient in a theme colour as a layer stack and fill
-with a reference to that colour — trap 26.
+**A gradient follows the appearance only through theme colours.** A hex stop stays the same in
+dark mode while everything around it flips. Two ways to make it switch:
+
+- **The colours change, the gradient does not:** colour each stop with a theme colour,
+  `{"color": {"type": "color-style", "colorId": "brand"}, "position": 0}`
+  (`flowkit.gradient(180, (color('brand'), 0), …, theme=…)`). The style must be one solid colour
+  in each appearance; a stop on any other style is dropped from the gradient
+  (`unresolved_gradient_stop_color`, which `verify-config.py` warns on). The Flow Builder's
+  gradient editor shows such a stop as black, and editing that gradient there turns every stop
+  into a hex.
+- **The gradient itself changes** (other stops or angle, or an image in dark mode): put the
+  gradient in a theme colour as a layer stack and fill with a reference to that colour —
+  trap 26. Stops inside a style are always hex.
 
 ### Text that must fit: `autoShrink`
 
@@ -1956,7 +1967,7 @@ element, it does not qualify as evidence — a device does.
 
 ### What the schema settles
 
-- **33 element types**, not the handful these exports use: `bottom-sheet`, `carousel`,
+- **34 element types**, not the handful these exports use: `bottom-sheet`, `carousel`,
   `date-picker`, `date-time-picker`, `divider`, `email-input`, `footer` (**pinned** — see
   [patterns.md](patterns.md); its props are the plain container set, so the schema cannot tell you
   it behaves differently from a `stack`), `header` ⚠, `icon`, `image`,
@@ -1964,7 +1975,7 @@ element, it does not qualify as evidence — a device does.
   `progress-bar-loader`, `progress-bar-segment`, `selectable`, `sliding-sheet` (a screen-root
   panel that rides up over a fixed hero — see [patterns.md](patterns.md)), `spinner`, `stack`, `tab-bar`,
   `tab-content`, `tab-content-wrapper`, `tab-item`, `tabs`, `text`, `text-input`, `time-picker`,
-  `timer`, `video`.
+  `timer`, `video`, `wheel-range-picker`.
   **⚠ = in the schema, never seen on a device** — read
   [Being in the schema is not reaching a device](#being-in-the-schema-is-not-reaching-a-device)
   before authoring one. Being listed here means the builder can save it, never that users see it.
@@ -2017,9 +2028,9 @@ No input has a `required` prop or an error-message prop. Two mechanisms gate a b
 also read another element's state: `{"type": "elementState", "elementId": "<id>"}` compared with
 `==`/`!=` to a `const` state id (`"default"` is its Default state). The publish refuses, with the
 error `unknown_element_state_ref`, a reference to an element that is not on that screen or in its
-components, to a state the element does not declare, or with no comparison to a state id. A
-`disabled` condition with an empty side in any row is never active, so the button stays tappable:
-[trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
+components, to a state the element does not declare, or with no comparison to a state id.
+If a `disabled` condition publishes with an empty side in any row, the button stays tappable.
+See [trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
 
 Conditional visibility, verified from a Flow Builder export of a working screen:
 
@@ -2221,6 +2232,58 @@ platforms instead of one flow each:
 - **Screen size and device model are not readable** in a condition. Design one layout that fits
   the smallest device.
 
+## Device region and language: `system.region`, `system.language`
+
+Two more reserved ids read the device locale, so one flow can change content or route by the
+user's region or language. In the builder, **Device region** and **Device language** appear next
+to **Platform** in the **System** tab of every condition editor that offers **Platform**. This
+includes element visibility, **Conditional Action**, conditional text, and element state
+conditions for **Disabled** and custom states.
+
+- **Source.** Flows use only the first locale reported by the iOS or Android SDK (4.0.0+).
+  On iOS, this is the first preferred-language tag. For example, with Region set to Georgia,
+  the first tag can be `ru-GE` for Russian (region `GE`) or `en-US` for English (US) (region
+  `US`). On Android, an app-specific language setting can affect the first locale. The IP
+  country, store country, and flow localization have no effect on these values. Use the
+  reserved ids directly in conditions.
+- **Values.** The region is the two-letter subtag in the tag's region position, in upper case
+  (`"US"`, `"DE"`). The language is the two- or three-letter primary subtag in lower case
+  (`"en"`, `"fil"`). For example, `es-MX` gives `"es"`. The runtime maps `iw` to `he`, `in`
+  to `id`, and `ji` to `yi`. Use the canonical language codes in conditions.
+- **Operators.** Put the id on the left. Use a single string constant with `==` or `!=`, and
+  a non-empty list of string constants with `in` or `notIn`. Supply a value before validation
+  or publication.
+- **Missing values.** An absent or malformed first entry leaves both values unset. The Flow
+  ignores later entries. Tags such as `en` and `es-419` supply only a language. For each
+  missing operand, `==` and `in` are false and `!=` and `notIn` are true. Put the fallback
+  on the negated or default branch.
+- **Conditions only.** The verifier rejects a reserved id in a rich-text variable insert
+  as `unsupported_system_variable_use`, a write as `write_to_reserved_locale`, and a bad
+  comparison as `invalid_locale_condition`. No flag suppresses locale errors. An existing
+  `variables[]` declaration with the same id takes precedence and uses custom-variable rules.
+
+Units by region, as conditional visibility on two texts (`flowkit.region_is`):
+
+```json
+{"type": "in", "left": {"type": "var", "variableId": "system.region"},
+ "right": {"type": "const", "value": ["US", "LR", "MM"]}}
+```
+
+`when(region_is(['US', 'LR', 'MM']))` on the miles text and
+`when(region_is(['US', 'LR', 'MM'], negate=True))` on the kilometres text: a device with no
+region sees kilometres.
+
+Language routing, as a conditional action on a forward button (`flowkit.language_is`):
+
+```json
+{"type": "==", "left": {"type": "var", "variableId": "system.language"},
+ "right": {"type": "const", "value": "de"}}
+```
+
+`conditional_action([(language_is('de'), [navigate('scr_de_offer')])],
+default=[navigate('scr_offer')])`. `verify-config.py` refuses each shape above that the publish
+refuses, and names the current code for a legacy one.
+
 ## Conditions cannot compare numbers — enumerate equality instead
 
 **First, the way around it: compare a formula.** `<` and `>` with a `formula` or `date` variable
@@ -2272,6 +2335,33 @@ This is the clearest instance of the trust order in this file: the schema said t
 the schema was right about the *vocabulary* and wrong about the *behaviour*, and only the runtime
 settled it. When a condition silently routes everyone to `default`, suspect the operator before the
 wiring.
+
+## A number wheel: `wheel-range-picker`
+
+The Flow Builder's **Number Picker**: a wheel of rows `min`, `min + step`, … `max`, for weight,
+height or age. iOS draws its system wheel, Android five 40 pt rows (SDK 4.0.0+). Build it with
+`flowkit.number_picker()`.
+
+- **Props.** `customId` (the publish refuses a wheel without one: `missing_input_custom_id`),
+  `min`, `max`, `step`, `defaultValue`, `unit`, `font`, `color`, and the box props `width`
+  (default `fill`), `height` (default `hug`), `padding`, `fill`, `border`, `borderRadius`.
+  `unit` is a localizable plain string, stored like a placeholder: "70 kg" gets a space,
+  "45%" and "20°C" sit flush. `font` and `color` style every row: there is no selected-row style.
+- **Size.** The wheel itself is always 200 pt, five rows. `height` sizes the box around it: `hug`
+  fits it, a taller box centres it, and a fixed height under 200 or a `fill` cuts the outer rows
+  evenly, with the selected row kept in the middle. A `fill` wheel in a parent shorter than 200
+  keeps 200 on iOS and shrinks on Android.
+- **Range.** The device shows the Flow Builder's range (quarter steps, at most 1000 rows);
+  `number_picker()` raises and `verify-config.py` warns (`wheel_range_adjusted`) on any other,
+  naming the numbers it shows.
+- **The answer** is `<customId>.value`, a number that starts at `defaultValue`; there is no
+  `.isValid`. Show it with a rich-text `variable` node. Compare it through a formula
+  (`{{weight.value}}`): [conditions cannot compare numbers](#conditions-cannot-compare-numbers--enumerate-equality-instead).
+  Its Change trigger does not run yet (`deferred_input_interaction_trigger`), so turning it does
+  nothing by itself.
+- **Analytics.** `flow_user_input` with `element_type: wheel_range_picker`, the default included,
+  once per value: when the screen is left, or before a Close, purchase or custom action on its
+  screen. A wheel hidden at that moment, by its own or a parent's `visibility`, sends nothing.
 
 ## Vocabulary
 
@@ -2336,12 +2426,14 @@ style error: you will search for an element type that does not exist, or invent 
 | a progress bar, step dots | A `components` entry (`progress-bar` → `progress-bar-segment` → `progress-bar-loader`), referenced from a screen's `hierarchy` as `{"id": "pb_…", "type": "global"}`, and switched on per screen via `props.progressBar: {enabled, segment}`. **Never** fake it with a static `stack` bar or a row of decorative step/segment `stack`s — a lookalike neither advances nor tracks the flow (trap 5), the same mistake as the fake carousel/footer. |
 | a divider, a rule | A `divider` element exists. Both real exports instead use a `stack` with `height: {type: "fixed", value: 1}` and a `fill` — either is valid; prefer whichever the input already uses. |
 | a calculated number or date — a BMI, a score, a price per day, "8 weeks from today", the trial's end, an age threshold | A `formula` variable shown through a rich-text `variable` node, and compared in conditions with `<` / `>`: trap 27. `flowkit.formula()` |
+| a weight, height or age question, a number wheel, "pick a number" | A `wheel-range-picker` (`flowkit.number_picker()`): [A number wheel](#a-number-wheel-wheel-range-picker). |
 | a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | A **custom tag**: a `variables[]` entry with `external: true` whose `name` the app's code passes, shown by a rich-text `variable` node. Text only, and it needs app code — [trap 25](#25-a-value-only-the-app-knows-is-a-custom-tag--shown-in-text-never-read-by-logic). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |
-| show, hide or skip something based on what the app knows (VIP status, a permission already granted, country) | **Not buildable from a custom tag** — logic sees only its fallback. A separate flow per segment behind the placement's audiences, or a `custom` action the app handles. Say so rather than wiring a condition that never fires. |
+| show, hide or route by the phone's region or language ("miles in the US", "German speakers see the German offer") | A condition on `system.region` or `system.language`: `flowkit.when(flowkit.region_is([...]))` or `language_is(...)`, the fallback on the negated or default branch: [Device region and language](#device-region-and-language-systemregion-systemlanguage). It reads the phone's settings, not the store country or where the user is; for those, the row below. |
+| show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | **Not buildable from a custom tag** — logic sees only its fallback. A separate flow per segment behind the placement's audiences, or a `custom` action the app handles. Say so rather than wiring a condition that never fires. |
 | ask for a permission: push notifications, location, camera, tracking (a screen with an "Enable" or "Continue" button) | A `requestPermission` action on the button (`fk.request_permission(permission=...)`), and the app answers it: [trap 28](#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it). A screen per answer goes in `granted` and `denied`, with `response` as the way on for every other answer. |
 | a thank-you or welcome screen once they subscribe, more onboarding after the paywall, an upsell after a purchase, "my paywall has to be the last screen" | `onResult.success` on the `purchase`: [patterns.md](patterns.md#what-the-user-sees-after-they-buy). Never a `navigate` beside the purchase (trap 16). |
 | a different screen when they cancel the payment, it fails or it waits for approval; a screen after a restore | `onResult.userCanceled`, `fail` or `pending` on the `purchase`, `success` or `fail` on the `restorePurchases`: [patterns.md](patterns.md#what-the-user-sees-after-they-buy). |

@@ -64,6 +64,8 @@ try:
     import sdk_version
     import localization
     import formulas
+    import device_locale
+    import wheel_range
 finally:
     sys.dont_write_bytecode = _bytecode
 
@@ -255,10 +257,15 @@ def _check_fill(value, where):
     return value
 
 
-def gradient(angle, *stops):
+def gradient(angle, *stops, theme=None):
     """`gradient(180, ('#E1D6EB', 0), ('#EDE9F0', 1))`, or with a per-stop alpha as a third
     item: `gradient(180, ('#0E9F6E', 0, 100), ('#0E9F6E', 1, 22))`. `angle` works as in CSS:
     180 runs position 0 at the top to 1 at the bottom, 0 the reverse, 90 left to right.
+
+    A stop may be a theme colour instead of a hex, `(color('brand'), 0)`: the gradient then
+    follows light and dark mode. Only a colour that is one solid colour in each appearance works
+    there; any other is dropped from the gradient. Pass the config's `theme` to have that checked.
+    A style carries its own alpha, so a style stop takes no third item.
 
     A fade whose last stop IS the page colour makes the element's tail invisible, so it renders
     shorter than it is — see trap 12. Stop one step short of the background, or better, fade
@@ -268,6 +275,23 @@ def gradient(angle, *stops):
     out = []
     for stop in stops:
         h, p, *alpha = stop
+        if isinstance(h, dict) and h.get('type') == 'color-style':
+            if alpha:
+                raise ValueError(f'gradient stop {stop!r}: a theme colour carries its own alpha; '
+                                 f'drop the third item or use a hex stop')
+            if theme is not None:
+                entry = next((c for c in theme.get('colors') or []
+                              if c.get('id') == h.get('colorId')), None)
+                if entry is None or theme_color_hexes(entry) is None:
+                    raise ValueError(
+                        f'gradient stop {h.get("colorId")!r} is '
+                        + ('not a theme colour' if entry is None else
+                           'a theme colour that is not one solid colour in each appearance')
+                        + ': the stop is dropped from the gradient. Use a one-colour style or a '
+                          'hex; for a gradient that changes shape in dark mode, make the whole '
+                          'gradient a layered theme colour (trap 26)')
+            out.append({'color': h, 'position': p})
+            continue
         out.append({'color': hex_color(h, alpha[0] if alpha else None), 'position': p})
     return [{'type': 'gradient', 'angle': angle, 'stops': out}]
 
@@ -601,6 +625,34 @@ def platform_is(platform):
         raise ValueError(f'platform_is() takes one of {SYSTEM_VARIABLES["system.platform"]}, '
                          f'got {platform!r}: the SDK reports no other value')
     return eq(ref('system.platform'), lit(platform))
+
+
+def _locale_is(vid, codes, negate, name):
+    if isinstance(codes, str):
+        why = device_locale.value_issue(vid, codes)
+        if why:
+            raise ValueError(f'{name}(): {vid} {why}')
+        return (neq if negate else eq)(ref(vid), lit(codes))
+    if not isinstance(codes, (list, tuple)) or not codes:
+        raise ValueError(f'{name}() takes one code or a non-empty list of codes, got {codes!r}')
+    for c in codes:
+        why = device_locale.value_issue(vid, c)
+        if why:
+            raise ValueError(f'{name}(): {vid} {why}')
+    return {'type': 'notIn' if negate else 'in', 'left': ref(vid), 'right': lit(list(codes))}
+
+
+def region_is(codes, *, negate=False):
+    """The device region is `codes` (one code: `==`) or one of them (a list: `in`);
+    `negate=True` gives `!=` / `notIn`. A device with no region matches only the negated form:
+    `region_is(['US', 'LR', 'MM'])` shows miles, `region_is([...], negate=True)` kilometres."""
+    return _locale_is('system.region', codes, negate, 'region_is')
+
+
+def language_is(codes, *, negate=False):
+    """The device language (its primary code: `es-MX` is `es`) is `codes` or one of them;
+    `negate=True` gives `!=` / `notIn`. A device with no language matches only the negated form."""
+    return _locale_is('system.language', codes, negate, 'language_is')
 
 
 def lit(value):
@@ -2048,6 +2100,70 @@ def date_time_picker(custom_id, *, date_format='yyyy-mm-dd', time_format='24h',
     return _input('date-time-picker', custom_id, extra=extra, **kw)
 
 
+def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, locale='en',
+                  preset=None, width=None, height=None, padding=None, fill_=None, border=None,
+                  border_width=1, corner=None, margin=None, position=None, visibility=None,
+                  node_id=None, **kw):
+    """The Number Picker (`wheel-range-picker`): a wheel of rows `min`, `min + step`, … `max`,
+    for weight, height or age. Exposes `<custom_id>.value`, a number that starts at `default`.
+
+    `unit` is a plain string shown after every row ("kg"; "%" and "°" sit flush). `color_id` is
+    the rows' text colour, required: the wheel has no selected-row style, so it is the only one.
+    Without `preset` the rows use the Flow Builder's 22 pt semibold. `height` is the box around
+    the 200 pt wheel: `None` hugs it, a fixed height under 200 cuts the outer rows.
+
+    Raises on a range the device would show differently (the rule behind
+    `wheel_range_adjusted`), naming the numbers to write instead.
+    """
+    if not (isinstance(custom_id, str) and _IDENT.fullmatch(custom_id)):
+        raise ValueError(
+            f'number_picker needs a custom_id of letters, digits and underscores, got '
+            f'{custom_id!r}. It names "{custom_id}.value", and the publish refuses a wheel '
+            f'without one (missing_input_custom_id).')
+    written = {'min': min, 'max': max, 'step': step, 'defaultValue': default}
+    for key, value in written.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise TypeError(f'number_picker {key} must be a number, got {value!r}')
+    shown, moved = wheel_range.explain(written)
+    if moved:
+        raise ValueError(
+            'number_picker: the device would show another range: '
+            + '; '.join(wheel_range.describe(c) for c in moved)
+            + f'. Write min={shown["min"]}, max={shown["max"]}, step={shown["step"]}, '
+              f'default={shown["defaultValue"]}.')
+    if 'actions' in kw:
+        raise TypeError('number_picker takes no actions: the wheel has no tap, and its Change '
+                        'trigger does not run yet (deferred_input_interaction_trigger). Read '
+                        f'"{custom_id}.value" in a condition or formula instead.')
+    props = {
+        'customId': custom_id,
+        'min': shown['min'], 'max': shown['max'], 'step': shown['step'],
+        'defaultValue': shown['defaultValue'],
+        'font': {'preset': preset} if preset else {'size': 22, 'weight': 'semibold'},
+        'color': color(color_id),
+        'width': _width(width, None, position),
+        'height': height if height is not None else size('hug'),
+        'position': position if position is not None else relative(),
+    }
+    if unit is not None:
+        if not isinstance(unit, str):
+            raise TypeError(f'number_picker unit must be a plain string like "kg", got '
+                            f'{type(unit).__name__}: it is a localizable string, not rich text.')
+        props['unit'] = localized(unit, locale=locale)
+    if padding is not None:    props['padding'] = padding
+    if fill_ is not None:      props['fill'] = _check_fill(fill_, 'wheel-range-picker')
+    if border is not None:
+        if not isinstance(border, str):
+            raise TypeError('number_picker border takes a THEME COLOUR ID like \'line\', as '
+                            'stack() does. Use border_width for the width.')
+        props['border'] = {'color': color(border), 'width': border_width}
+    if corner is not None:     props['borderRadius'] = corner
+    if margin is not None:     props['margin'] = margin
+    if visibility is not None:
+        props['visibility'] = _check_visibility(visibility, 'wheel-range-picker')
+    return _node('wheel-range-picker', props, node_id=node_id, **kw)
+
+
 #: The one system state a group member receives on tap. Declared on the MEMBER; the visual
 #: overrides may sit on the member, on any descendant, or both -- real exports do all three.
 SELECTED_STATE = [{'id': 'selected', 'type': 'system'}]
@@ -2766,12 +2882,48 @@ def _solid_fill(fill):
     return layer.get('color') if layer.get('type') == 'color' else None
 
 
+def _solid_side(v):
+    """One appearance's single colour as `#RRGGBBAA`: None when absent or unreadable, False when
+    it is not one colour. A `{hex, opacity}` value and a one-layer solid stack both count."""
+    if v is None:
+        return None
+    if isinstance(v, list):
+        if not (len(v) == 1 and isinstance(v[0], dict) and v[0].get('type') == 'color'
+                and isinstance(v[0].get('color'), dict) and v[0]['color'].get('type') == 'hex'):
+            return False
+        v = v[0]['color']
+    if not (isinstance(v, dict) and isinstance(v.get('hex'), str)):
+        return False
+    s = v['hex'].strip().lstrip('#')
+    if len(s) == 3:
+        s = ''.join(c * 2 for c in s)
+    if len(s) not in (6, 8) or not re.fullmatch(r'[0-9A-Fa-f]+', s):
+        return None
+    a = int(s[6:8], 16) if len(s) == 8 else 255
+    op = v.get('opacity')
+    op = 100 if not isinstance(op, (int, float)) or isinstance(op, bool) else min(max(op, 0), 100)
+    return '#' + s[:6].upper() + '%02X' % round(a * op / 100)
+
+
+def theme_color_hexes(entry):
+    """(light, dark) `#RRGGBBAA` of a `theme.colors[]` entry that is one solid colour in both
+    appearances, else None: the transform service's rule for a gradient stop or a shimmer. An
+    absent or unreadable side takes the other side's colour."""
+    out = []
+    for own, other in (('light', 'dark'), ('dark', 'light')):
+        got = _solid_side(entry.get(own))
+        got = _solid_side(entry.get(other)) if got is None else got
+        if not got:
+            return None
+        out.append(got)
+    return tuple(out)
+
+
 def theme_color_is_solid(entry):
-    """True when a `theme.colors[]` entry is one hex in both appearances: its `dark` is absent
-    or exactly its `light`, letter case included. Only such a colour can start a shimmer."""
-    light, dark = entry.get('light'), entry.get('dark')
-    return (isinstance(light, dict) and isinstance(light.get('hex'), str)
-            and (dark is None or dark == light))
+    """True when a `theme.colors[]` entry is one solid colour, the same in light and dark mode
+    once both are read as `#RRGGBBAA`. Only such a colour can start a shimmer."""
+    hexes = theme_color_hexes(entry)
+    return hexes is not None and hexes[0] == hexes[1]
 
 
 def animate(node, animation, *, theme=None):
@@ -2779,8 +2931,9 @@ def animate(node, animation, *, theme=None):
 
     Refuses what publishes but never plays on the device: a wave on an element without a fixed
     width AND height, or with a margin; a colour shift on a gradient, image or layered fill; a
-    shimmer on anything but one solid colour, or (with `theme`, the config's `theme`) on a
-    theme colour whose dark value differs. One element carries one animation.
+    shimmer on anything but one solid colour, or (with `theme`, the config's `theme`) whose fill
+    or `shimmerColor` is a theme colour that is not one solid colour, the same in light and dark.
+    One element carries one animation.
     """
     if isinstance(animation, str):
         animation = loop_animation(animation)
@@ -2806,15 +2959,18 @@ def animate(node, animation, *, theme=None):
                 f'{kind} on {node.get("id")} needs one solid colour fill'
                 + (' (or no fill)' if kind == 'color-shift' else '')
                 + ': on a gradient, image or layered fill it publishes and never plays')
-        if kind == 'shimmer' and theme is not None and solid.get('type') == 'color-style':
+        for what, col in (('fill', solid), ('shimmerColor', animation.get('shimmerColor'))):
+            if not (kind == 'shimmer' and theme is not None and isinstance(col, dict)
+                    and col.get('type') == 'color-style'):
+                continue
             entry = next((c for c in theme.get('colors') or []
-                          if c.get('id') == solid.get('colorId')), None)
+                          if c.get('id') == col.get('colorId')), None)
             if entry and not theme_color_is_solid(entry):
                 raise ValueError(
-                    f'shimmer on {node.get("id")}: its fill is the theme colour '
-                    f'{solid.get("colorId")!r}, whose dark value differs from its light one '
-                    f'(letter case counts), so the shimmer is skipped. Fill it with a hex '
-                    f'colour, or pick another effect')
+                    f'shimmer on {node.get("id")}: its {what} is the theme colour '
+                    f'{col.get("colorId")!r}, which is not one solid colour that is the same '
+                    f'in light and dark mode, so the shimmer is skipped. Use a hex colour, or '
+                    f'pick another effect')
     props['animation'] = animation
     return node
 
@@ -3929,7 +4085,8 @@ def predeclare(screen_id, products):
 
 
 _TEXT_COLOR_TYPES = {'text', 'timer', 'old-price', 'text-input', 'email-input', 'password-input',
-                     'number-input', 'phone-input', 'date-picker', 'time-picker', 'date-time-picker'}
+                     'number-input', 'phone-input', 'date-picker', 'time-picker', 'date-time-picker',
+                     'wheel-range-picker'}
 
 
 def _style_value(value, where):
@@ -4140,7 +4297,7 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                     f'head of `{cid}.value` in the generated script.')
     for v in variables:
         vid = v.get('id') if isinstance(v, dict) else None
-        if vid and not _IDENT.fullmatch(str(vid)):
+        if vid and str(vid) not in device_locale.CODES and not _IDENT.fullmatch(str(vid)):
             raise ValueError(f'variable id {vid!r} has a character outside [A-Za-z0-9_]; it is '
                              f'emitted as an identifier in the generated script.')
 
@@ -4152,7 +4309,8 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
     # A `variable` span in RICH TEXT is refused the same way, but this check does not cover
     # spans.
     INPUT_TYPES = ('text-input', 'email-input', 'password-input', 'number-input',
-                   'phone-input', 'date-picker', 'time-picker', 'date-time-picker')
+                   'phone-input', 'date-picker', 'time-picker', 'date-time-picker',
+                   'wheel-range-picker')
     produced, group_ids, product_ids = set(), set(), set()
     for s in screens:
         for e in s.get('elements', {}).get('map', {}).values():
@@ -4212,7 +4370,8 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                     head = vid.split('.')[0]
                     if vid in SYSTEM_VARIABLES and vid not in custom_vars:
                         continue
-                    if (vid in custom_vars or head in produced or head in group_ids
+                    if (vid in custom_vars or vid in device_locale.CODES or head in produced
+                            or head in group_ids
                             or head in product_ids):
                         continue
                     unresolved.add(vid)
@@ -4244,6 +4403,11 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                 if isinstance(left, dict) and left.get('variableId') in SYSTEM_VARIABLES:
                     raise ValueError(f'setVariable writes {left["variableId"]}, which is '
                                      f'read-only.')
+    locale_issue = next(device_locale.issues(screens, components,
+                                            device_locale.CODES.keys() - custom_vars), None)
+    if locale_issue:
+        code, path, message = locale_issue
+        raise ValueError(f'{path}: {message} ({code})')
     if unresolved:
         raise ValueError(
             f'condition variable(s) {sorted(unresolved)} resolve to nothing in this document. '

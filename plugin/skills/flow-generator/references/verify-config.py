@@ -78,9 +78,15 @@ try:
 except Exception:                                        # noqa: BLE001 - any import failure degrades
     _sdk_version = None
 try:
+    # The Number Picker's range rule, shared with flowkit. Optional like `formulas`.
+    import wheel_range as _wheel_range
+except Exception:                                        # noqa: BLE001 - any import failure degrades
+    _wheel_range = None
+try:
     # The catalog reader. Not optional like `icons`: without it every localizable value is an
     # opaque `{_lid}` and half the checks below would pass by seeing nothing.
     import localization as _loc
+    import device_locale
 finally:
     sys.dont_write_bytecode = _bytecode
 
@@ -88,7 +94,7 @@ finally:
 # `single_choice`; there is no `tabs` group type. See flow-schema.md, Vocabulary.
 GROUP_TYPES = {'single_choice', 'multi_choice', 'product', 'toggle'}
 
-# The seven element types the transform service reports through `flow_user_input`, taken from
+# The eight element types the transform service reports through `flow_user_input`, taken from
 # its own input-type map (read from the transformer's source).
 # `password-input` is deliberately NOT here: the transformer omits it and the docs say a
 # password field sends no event.
@@ -96,7 +102,7 @@ GROUP_TYPES = {'single_choice', 'multi_choice', 'product', 'toggle'}
 CUSTOM_TYPE = re.compile(r'^[a-z0-9_]+$')
 
 REPORTING_INPUT_TYPES = {'text-input', 'email-input', 'number-input', 'phone-input',
-                         'date-picker', 'time-picker', 'date-time-picker'}
+                         'date-picker', 'time-picker', 'date-time-picker', 'wheel-range-picker'}
 
 # Element types the transform service has no mapper for AND that no real export uses. The SDK
 # payload never carries them even though the schema, `flows config validate` and `config
@@ -323,20 +329,24 @@ def _bad_operand(v, path):
 _BLANK_UNARY_SERVICE = ('empty', 'notEmpty')
 
 
-def blank_operand_path(v, path, unary=_UNARY):
+def blank_operand_path(v, path, unary=_UNARY, *, locale_ids=frozenset()):
     """Path of the first `null` operand, walking `&&`/`||` groups, or None. Port of the service's
     `findBlankOperandPath`: the builder's unfinished condition (`== null null`). A visibility
     condition or a text case with one compiles as is, so `==` between two empties is always true
     and the condition never depends on the user; a state condition with one is dropped whole.
-    `unary` names the unary types checked: pass `_BLANK_UNARY_SERVICE` for the service's own set."""
+    `unary` names the unary types checked. Pass the reserved `locale_ids` when looking for a
+    legacy warning because the strict locale check owns those rows."""
     if not (isinstance(v, dict) and isinstance(v.get('type'), str)):
         return None
     t = v['type']
     if t in ('&&', '||'):
         for i, p in enumerate(v.get('predicates') or []):
-            r = blank_operand_path(p, f'{path}.predicates[{i}]', unary)
+            r = blank_operand_path(p, f'{path}.predicates[{i}]', unary, locale_ids=locale_ids)
             if r:
                 return r
+        return None
+    if (device_locale.operand_id(v.get('left'), locale_ids)
+            or device_locale.operand_id(v.get('right'), locale_ids)):
         return None
     if t in _BINARY:
         if v.get('left', 0) is None:
@@ -693,6 +703,43 @@ def is_single_solid(t):
                 and layers[0]['color'].get('type') == 'hex'):
             return False
     return True
+
+
+def _solid_value(v):
+    """One appearance's single colour as the service's `#RRGGBBAA`: None when the value is absent
+    or its hex does not parse, False when it is not one colour (several layers, a gradient,
+    media). A `{hex, opacity}` value and a one-layer solid stack both count."""
+    if v is None:
+        return None
+    if isinstance(v, list):
+        if not (len(v) == 1 and isinstance(v[0], dict) and v[0].get('type') == 'color'
+                and isinstance(v[0].get('color'), dict) and v[0]['color'].get('type') == 'hex'):
+            return False
+        v = v[0]['color']
+    if not (isinstance(v, dict) and isinstance(v.get('hex'), str)):
+        return False
+    got = parse_hex(v['hex'])
+    if got is None:
+        return None
+    op = v.get('opacity')
+    op = 100 if not isinstance(op, (int, float)) or isinstance(op, bool) else min(max(op, 0), 100)
+    alpha = round(round(got[1] * 255) * op / 100)
+    return '#%02X%02X%02X%02X' % (*got[0], alpha)
+
+
+def solid_style_hexes(t):
+    """(light, dark) `#RRGGBBAA` of a theme colour that is one solid colour in both appearances,
+    else None. The transform service's rule for a colour in a gradient stop or a shimmer: a side
+    that is absent or unreadable takes the other side's colour; a side that is not one colour
+    makes the style unusable there."""
+    out = []
+    for variant, other in (('light', 'dark'), ('dark', 'light')):
+        own = _solid_value(t.get(variant))
+        hexval = _solid_value(t.get(other)) if own is None else own
+        if not hexval:
+            return None
+        out.append(hexval)
+    return tuple(out)
 
 
 def blend_solids(layers):
@@ -1585,12 +1632,18 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     warn.append(f'{at}: a {kind} needs one solid colour fill'
                                 + (' or none' if kind == 'color-shift' else '')
                                 + '; on this fill it publishes and never plays')
-                elif kind == 'shimmer' and solid.get('type') == 'color-style':
-                    c = theme_colors.get(solid.get('colorId')) or {}
-                    if c and c.get('dark') is not None and c.get('dark') != c.get('light'):
-                        warn.append(f'{at}: a shimmer on the theme colour {solid.get("colorId")!r}, '
-                                    f'whose dark value differs from its light one (letter case '
-                                    f'counts), is skipped; fill it with a hex colour')
+                elif kind == 'shimmer':
+                    for what, col in (('fill', solid), ('shimmerColor', a.get('shimmerColor'))):
+                        if not (isinstance(col, dict) and col.get('type') == 'color-style'):
+                            continue
+                        c = theme_colors.get(col.get('colorId'))
+                        hexes = solid_style_hexes(c) if c else None
+                        if c and (hexes is None or hexes[0] != hexes[1]):
+                            warn.append(f'{at}: the shimmer\'s {what} is the theme colour '
+                                        f'{col.get("colorId")!r}, which is not one solid colour '
+                                        f'that is the same in light and dark mode, so the shimmer '
+                                        f'is skipped; use a hex colour')
+                            break
 
     def _moving(anim):
         return isinstance(anim, dict) and (anim.get('delay') or 0) + (
@@ -1779,8 +1832,9 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             if cid and not _ID_RE.fullmatch(str(cid)):
                 soft.append(f"customId {cid} on {eid}")
     for v in d.get('variables') or []:
-        if v.get('id') and not _ID_RE.fullmatch(str(v['id'])):
-            soft.append(f"variables[].id {v['id']}")
+        vid = v.get('id')
+        if vid and str(vid) not in device_locale.CODES and not _ID_RE.fullmatch(str(vid)):
+            soft.append(f'variables[].id {vid}')
     if soft:
         warn.append(f"identifier(s) outside [A-Za-z0-9_]: {', '.join(soft[:4])}"
                     f"{', …' if len(soft) > 4 else ''} — these are the heads of "
@@ -2354,7 +2408,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # input and the consumers survive on screens you never opened, and the publish refuses
     # every one of them with `unknown_variable_ref`.
     INPUT_TYPES = {'text-input', 'email-input', 'password-input', 'number-input',
-                   'phone-input', 'date-picker', 'time-picker', 'date-time-picker'}
+                   'phone-input', 'date-picker', 'time-picker', 'date-time-picker',
+                   'wheel-range-picker'}
     produced = {(e.get('props') or {}).get('customId')
                 for _, e in els() if e['type'] in INPUT_TYPES}
     group_ids = {g['id'] for s_ in d.get('screens', [])
@@ -3429,6 +3484,9 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # ---- conditions the transform service compiles: shape, then variable resolution.
     # Both are hard 422s and neither is visible to any other gate — the schema types a
     # condition loosely and `config preview` renders the element in whichever state it draws.
+    custom_vars = {v['id'] for v in (d.get('variables') or [])
+                   if isinstance(v, dict) and isinstance(v.get('id'), str)}
+    locale_ids = device_locale.CODES.keys() - custom_vars
     cond_var_ids = set()
     for sid, eid, where, tree in iter_conditions(d):
         if where.startswith('states['):
@@ -3439,10 +3497,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             cond_var_ids |= {v for v in expr_var_ids(tree, set()) if v}
             blank = blank_operand_path(tree, f'{eid}.{where}', _BLANK_UNARY_SERVICE)
             if blank:
-                warn.append(f'screen {sid}: {blank} is empty — an unfinished state condition. '
-                            f'The service drops the whole condition, so this state never '
-                            f'becomes active. Finish it or delete it; if it came with the flow, '
-                            f'ask the user which they meant')
+                legacy_blank = blank_operand_path(tree, f'{eid}.{where}', _BLANK_UNARY_SERVICE,
+                                                 locale_ids=locale_ids)
+                if legacy_blank:
+                    warn.append(f'screen {sid}: {legacy_blank} is empty — an unfinished state '
+                                f'condition. The service drops the whole condition, so this state never '
+                                f'becomes active. Finish it or delete it; if it came with the flow, '
+                                f'ask the user which they meant')
                 continue
         expr_var_ids(tree, cond_var_ids)
         offending = bad_expr_path(tree, f'{eid}.{where}')
@@ -3450,7 +3511,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             bad.append(f'screen {sid}: invalid condition expression at {offending} — refused as '
                        f'invalid_visibility_condition / invalid_state_condition. Legal types are '
                        f'{sorted(EXPR_TYPES - COND_ILLEGAL_TYPES)}')
-        blank = None if offending else blank_operand_path(tree, f'{eid}.{where}')
+        blank = None if offending else blank_operand_path(tree, f'{eid}.{where}',
+                                                         locale_ids=locale_ids)
         if blank:
             warn.append(f'screen {sid}: {blank} is empty — an unfinished condition. It passes '
                         f'`validate` and ships as is: an empty side compares as nothing, so the '
@@ -3479,7 +3541,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                                            f'at {off} — refused as '
                                            f'invalid_conditional_text_predicate')
                                 continue
-                            blank = blank_operand_path(c[0], where)
+                            blank = blank_operand_path(c[0], where, locale_ids=locale_ids)
                             if blank:
                                 seen.add(i)
                                 warn.append(
@@ -3499,14 +3561,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # The publish refuses an unresolved id (`unknown_variable_ref`, with the path of the node).
     # The same id in rich text is refused too; this check reads only conditions, and the rich-text
     # case stays the warning above.
-    custom_vars = {v['id'] for v in (d.get('variables') or [])
-                   if isinstance(v, dict) and v.get('id')}
     all_custom_ids = {(e.get('props') or {}).get('customId')
                       for _, e in els() if (e.get('props') or {}).get('customId')}
     system_ids = set(SYSTEM_VARIABLES) - custom_vars
     for v in sorted(cond_var_ids):
         head = v.split('.')[0]
-        if (v in system_ids or v in custom_vars or head in all_custom_ids or head in group_ids
+        if (v in system_ids or v in locale_ids or v in custom_vars
+                or head in all_custom_ids or head in group_ids
                 or head in allprod or head in bound_products or head in product_groups):
             continue
         if v == 'sdk.version':
@@ -3525,10 +3586,11 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             if t in ('==', '!='):
                 pairs.append((o.get('right'), o.get('left')))
             for var, other in pairs:
-                if not (isinstance(var, dict) and var.get('type') == 'var'
-                        and var.get('variableId') in system_ids):
+                if not isinstance(var, dict) or var.get('type') != 'var':
                     continue
-                vid = var['variableId']
+                vid = var.get('variableId')
+                if not isinstance(vid, str) or vid not in system_ids:
+                    continue
                 if not (isinstance(other, dict) and other.get('type') == 'const'):
                     continue
                 vals = other.get('value') if t in ('in', 'notIn') else [other.get('value')]
@@ -3537,16 +3599,18 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                         bad.append(f'{vid} is compared with {val!r}, which the SDK never reports '
                                    f'(invalid_system_variable_value); use one of '
                                    f'{list(SYSTEM_VARIABLES[vid])}')
-        if t == 'variable' and isinstance(o.get('attrs'), dict) \
-                and o['attrs'].get('variableId') in system_ids:
-            bad.append(f'{o["attrs"]["variableId"]} is in text (unsupported_system_variable_use): '
+        attrs = o.get('attrs')
+        vid = attrs.get('variableId') if isinstance(attrs, dict) else None
+        if t == 'variable' and isinstance(vid, str) and vid in system_ids:
+            bad.append(f'{vid} is in text (unsupported_system_variable_use): '
                        f'a system variable works only in conditions')
         if t == 'setVariable' and isinstance(o.get('payload'), list):
             for asg in o['payload']:
                 left = asg.get('left') if isinstance(asg, dict) else None
-                if isinstance(left, dict) and left.get('variableId') in system_ids:
+                vid = left.get('variableId') if isinstance(left, dict) else None
+                if isinstance(vid, str) and vid in system_ids:
                     bad.append(f'setVariable action {o.get("id")!r} writes '
-                               f'{left["variableId"]}, which is read-only '
+                               f'{vid}, which is read-only '
                                f'(invalid_action_payload)')
     walk(d.get('screens') or [], _system_uses)
     walk(d.get('components') or {}, _system_uses)
@@ -3554,6 +3618,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         for code, where, message in _sdk_version.issues(d.get('screens'), d.get('components'),
                                                         custom_vars):
             bad.append(f'{where}: {message} ({code})')
+    locale_findings = device_locale.issues(d.get('screens') or [], d.get('components'), locale_ids)
+    bad.extend(f'{path}: {message} ({code})' for code, path, message in locale_findings)
 
     # ---- Formula and Date variables (flow-schema.md trap 27). Every finding is a publish
     # refusal, under the service's own code, so each is an ERROR.
@@ -4074,7 +4140,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
 
     # An input reports under its own customId, so without one it is untracked; the same string
     # is the producer for `<customId>.value`, so no condition can read it either. Scoped to the
-    # seven types the transformer's input-type map actually reports: `password-input` is
+    # eight types the transformer's input-type map actually reports: `password-input` is
     # deliberately absent there ("Password fields send no event"), so it is excluded here too
     # rather than warned about on a claim that would be false.
     for s in d.get('screens', []):
@@ -4086,6 +4152,21 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     f"{s['id']}/{eid} is a `{e['type']}` and the input has no customId — the "
                     f"transform service does not track it, so what the user types never "
                     f"reaches your app, and no condition can read `<customId>.value` for it")
+
+    # The Number Picker's range: the transform service shows the range the Flow Builder's rule
+    # gives (`wheel_range.explain`) and warns `wheel_range_adjusted` for each written number it
+    # moved. The Flow Builder stores only such ranges, so a moved number is ours: write the shown one.
+    if _wheel_range is not None:
+        for where, eid, e in iter_elements(d):
+            if e.get('type') != 'wheel-range-picker':
+                continue
+            shown, moved = _wheel_range.explain(e.get('props'))
+            if moved:
+                warn.append(f"{where}/{eid}: the Number Picker shows a range other than the one "
+                            f"written (wheel_range_adjusted): "
+                            f"{'; '.join(_wheel_range.describe(c) for c in moved)}. Write "
+                            f"min {shown['min']}, max {shown['max']}, step {shown['step']}, "
+                            f"defaultValue {shown['defaultValue']}")
 
     # ---- sliding sheet: the "Overlay" hero. The transform service looks for one among the root
     # children ONLY and turns the rest of the root into the cover band above it, so placement is
@@ -4605,7 +4686,7 @@ STYLE_LAYER_TYPES = {'color', 'gradient', 'image', 'video'}
 IMAGE_LAYER_KEYS = {'type', 'image', 'customMediaID'}
 INPUT_ELEMENT_TYPES = {'text-input', 'email-input', 'password-input', 'number-input',
                        'phone-input', 'date-picker', 'time-picker', 'date-time-picker'}
-TEXT_COLOR_TYPES = {'text', 'timer', 'old-price'} | INPUT_ELEMENT_TYPES
+TEXT_COLOR_TYPES = {'text', 'timer', 'old-price', 'wheel-range-picker'} | INPUT_ELEMENT_TYPES
 
 
 def _hex_warnings(layer):
@@ -4758,6 +4839,26 @@ def theme_style_findings(d, bad, warn):
                        f'flow (unsupported_appearance_fill_topology)')
         if isinstance(cid, str) and not is_single_solid(c):
             layered[cid] = c
+
+    # A gradient stop outside the theme may name a colour style: the service writes the style's
+    # light colour into the gradient and a dark twin when it differs. A stop whose style is not
+    # one solid colour is dropped (unresolved_gradient_stop_color); a missing id is reported
+    # above as `colorId not in theme.colors`.
+    by_id = {c.get('id'): c for c in colors}
+    content = {k: v for k, v in d.items() if k != 'theme'}
+    unresolved = {}
+    for path, v in iter_color_values(content):
+        if '.stops[' in path and isinstance(v, dict) and v.get('type') == 'color-style':
+            sid = v.get('colorId')
+            if sid in by_id and solid_style_hexes(by_id[sid]) is None:
+                unresolved.setdefault(sid, []).append(path)
+    for sid, paths in unresolved.items():
+        warn.append(f'gradient stop(s) coloured by the theme colour {sid!r} are dropped from the '
+                    f'gradient (unresolved_gradient_stop_color): a stop takes only a style that is '
+                    f'one solid colour in each appearance. At {paths[0]}'
+                    + (f' and {len(paths) - 1} more' if len(paths) > 1 else '')
+                    + '. Use a hex stop or a one-colour style; for a gradient that changes shape '
+                      'in dark mode, make the whole gradient a layered theme colour (trap 26)')
 
     if not layered:
         return

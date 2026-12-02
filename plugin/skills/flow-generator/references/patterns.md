@@ -408,7 +408,7 @@ for one of these.
 | `breathe` | It fades by `fadeAmount` % and back | `fadeAmount` (0-100) | any element |
 | `color-shift` | Its fill turns into `shiftColor` and back | `shiftColor` | one solid colour fill, or none |
 | `border-flash` | A `flashWidth` pt border in `flashColor` lights up and fades | `flashColor`, `flashWidth` | any element |
-| `shimmer` | A band of `shimmerColor` sweeps across at `shimmerAngle` (a gradient's angle) | `shimmerColor`, `shimmerSize` (0-100 %), `shimmerAngle` | one solid colour fill: a hex, or a theme colour whose dark value equals its light one |
+| `shimmer` | A band of `shimmerColor` sweeps across at `shimmerAngle` (a gradient's angle) | `shimmerColor`, `shimmerSize` (0-100 %), `shimmerAngle` | one solid colour fill: a hex, or a theme colour that is one solid colour, the same in light and dark; the same for a theme-colour `shimmerColor` |
 
 - **Every kind also takes `duration` (one burst), `delayBetweenLoops` and `showAfterDelay`, in ms,
   and `easing`:** `linear`, `ease-in`, `ease-out`, `ease-in-out`, `ease-out-elastic` (overshoots
@@ -484,6 +484,9 @@ user when you build one:
 - **Until every source has a value, the formula has none:** the text after "Your BMI is" stays
   empty and the condition is false. Put the result on a later screen than the inputs, or make the
   button need the inputs filled ([Making a field mandatory](flow-schema.md#making-a-field-mandatory-show-the-button-conditionally)).
+  A weight, height or age asked on a Number Picker always has a value, its default until the
+  user turns it: `fk.number_picker('weight', min=30, max=200, step=1, default=70, unit='kg',
+  color_id='ink')` ([A number wheel](flow-schema.md#a-number-wheel-wheel-range-picker)).
 - **Units are the user's to choose.** The flow does no conversion the formula does not spell out:
   a height in centimetres needs `/ 100` twice.
 - **A threshold on a formula is one condition**, not the enumerated equality cases that a raw
