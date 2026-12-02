@@ -1272,13 +1272,14 @@ Shape rules, all enforced by that walker:
 | `switch` | `cases` an array of `[predicate, value]` **pairs**; `default` recursed if the key is present |
 | `const` | anything |
 
-**`null` is the builder's unfinished condition** (`{"type": "==", "left": null, "right": null}`):
-accepted, and compiled as is, so an empty side compares as nothing and the condition never
-depends on the user. In conditional text that case always shows and nothing after it does.
-A state condition (custom or `disabled`) with an empty side in any row, the default row with
-`"variableId": ""` too, is dropped whole: that state never becomes active.
-`verify-config.py` warns on it; finish it or delete it, and ask the user when it came with the
-flow.
+**`null` marks an unfinished condition in a draft** (`{"type": "==", "left": null, "right": null}`).
+Supply a value for a [reserved device locale condition](#device-region-and-language-systemregion-systemlanguage)
+before validation or publication. For an unfinished comparison that passes validation, an empty
+side compares as nothing and the result is independent of the user. In conditional text that case
+always shows and takes priority over later cases. A custom or `disabled` state that publishes with
+an empty side in any row, including a default row with `"variableId": ""`, stays inactive.
+`verify-config.py` warns on these rows. Finish or delete the row, and ask the user when it came
+with the flow.
 
 The three "if present" rows are load-bearing in the other direction: an **absent** `predicates`,
 `operands` or `cases` is accepted, so a checker stricter than this refuses documents the service
@@ -1504,8 +1505,9 @@ trap 17 holds for its overrides. Rules the builder keeps, so keep them too:
 - **A video restarts and a carousel goes back to its first page** when the element switches into
   or out of a custom state, as for `selected` and `disabled`. Do not put a custom state on a video
   or a carousel that must keep playing or keep its page.
-- **A condition with an empty side in any row is never active** ([trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use)).
-  A row with a value or `empty` but no variable stops the publish.
+- **A state that publishes with an empty side in any condition row stays inactive.**
+  A row with a value or `empty` but no variable stops publication.
+  See [trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
 
 ### 18. `props.verticalAlign` on text is emitted by the builder and ignored by the SDK
 
@@ -2017,9 +2019,9 @@ No input has a `required` prop or an error-message prop. Two mechanisms gate a b
 also read another element's state: `{"type": "elementState", "elementId": "<id>"}` compared with
 `==`/`!=` to a `const` state id (`"default"` is its Default state). The publish refuses, with the
 error `unknown_element_state_ref`, a reference to an element that is not on that screen or in its
-components, to a state the element does not declare, or with no comparison to a state id. A
-`disabled` condition with an empty side in any row is never active, so the button stays tappable:
-[trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
+components, to a state the element does not declare, or with no comparison to a state id.
+If a `disabled` condition publishes with an empty side in any row, the button stays tappable.
+See [trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
 
 Conditional visibility, verified from a Flow Builder export of a working screen:
 
@@ -2220,6 +2222,58 @@ platforms instead of one flow each:
   screen cannot be skipped this way: never put a platform-only screen first.
 - **Screen size and device model are not readable** in a condition. Design one layout that fits
   the smallest device.
+
+## Device region and language: `system.region`, `system.language`
+
+Two more reserved ids read the device locale, so one flow can change content or route by the
+user's region or language. In the builder, **Device region** and **Device language** appear next
+to **Platform** in the **System** tab of every condition editor that offers **Platform**. This
+includes element visibility, **Conditional Action**, conditional text, and element state
+conditions for **Disabled** and custom states.
+
+- **Source.** Flows use only the first locale reported by the iOS or Android SDK (4.0.0+).
+  On iOS, this is the first preferred-language tag. For example, with Region set to Georgia,
+  the first tag can be `ru-GE` for Russian (region `GE`) or `en-US` for English (US) (region
+  `US`). On Android, an app-specific language setting can affect the first locale. The IP
+  country, store country, and flow localization have no effect on these values. Use the
+  reserved ids directly in conditions.
+- **Values.** The region is the two-letter subtag in the tag's region position, in upper case
+  (`"US"`, `"DE"`). The language is the two- or three-letter primary subtag in lower case
+  (`"en"`, `"fil"`). For example, `es-MX` gives `"es"`. The runtime maps `iw` to `he`, `in`
+  to `id`, and `ji` to `yi`. Use the canonical language codes in conditions.
+- **Operators.** Put the id on the left. Use a single string constant with `==` or `!=`, and
+  a non-empty list of string constants with `in` or `notIn`. Supply a value before validation
+  or publication.
+- **Missing values.** An absent or malformed first entry leaves both values unset. The Flow
+  ignores later entries. Tags such as `en` and `es-419` supply only a language. For each
+  missing operand, `==` and `in` are false and `!=` and `notIn` are true. Put the fallback
+  on the negated or default branch.
+- **Conditions only.** The verifier rejects a reserved id in a rich-text variable insert
+  as `unsupported_system_variable_use`, a write as `write_to_reserved_locale`, and a bad
+  comparison as `invalid_locale_condition`. No flag suppresses locale errors. An existing
+  `variables[]` declaration with the same id takes precedence and uses custom-variable rules.
+
+Units by region, as conditional visibility on two texts (`flowkit.region_is`):
+
+```json
+{"type": "in", "left": {"type": "var", "variableId": "system.region"},
+ "right": {"type": "const", "value": ["US", "LR", "MM"]}}
+```
+
+`when(region_is(['US', 'LR', 'MM']))` on the miles text and
+`when(region_is(['US', 'LR', 'MM'], negate=True))` on the kilometres text: a device with no
+region sees kilometres.
+
+Language routing, as a conditional action on a forward button (`flowkit.language_is`):
+
+```json
+{"type": "==", "left": {"type": "var", "variableId": "system.language"},
+ "right": {"type": "const", "value": "de"}}
+```
+
+`conditional_action([(language_is('de'), [navigate('scr_de_offer')])],
+default=[navigate('scr_offer')])`. `verify-config.py` refuses each shape above that the publish
+refuses, and names the current code for a legacy one.
 
 ## Conditions cannot compare numbers — enumerate equality instead
 
