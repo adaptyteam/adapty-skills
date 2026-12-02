@@ -464,7 +464,8 @@ applies on its own.
    region, the subscription has no monthly plan yet: the user sets it up first). An offer ID that
    Adapty already links under the other plan is `store_offer_linked_under_other_billing_plan`:
    plan a new store offer ID. With `offer_id`, `store_offer_billing_plan_in_use` means a paywall
-   or flow sells that Adapty offer under the other plan: push without `offer_id`.
+   or flow sells that Adapty offer under the other plan (or, for a `monthly` push, holds it as a
+   fallback offer): push without `offer_id`.
 4. **Preview it:**
 
    ```bash
