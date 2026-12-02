@@ -2,11 +2,11 @@
 name: health-check
 description: >-
   Use when someone asks how their Adapty app's last days or weeks went against its own normal
-  level, or wants that checked on a schedule — "how is my app doing", "how was this week", "how
-  was last month", "anything wrong?", "anything unusual?", "is revenue normal", "check on my app",
+  level, or wants that checked on a schedule — "how is my app doing", "how was this week",
+  "anything wrong?", "anything unusual?", "is revenue normal", "check on my app",
   "check my app every week", "send me a weekly report", "post a Monday report to Slack". Also use
   when a scheduled task's prompt names this skill, or asks growth-advisor's "Recurring checks" for
-  a health check. Not for one metric or a breakdown ("revenue by country last month"), why a
+  a health check. Not for a past month ("how was last month"), one metric or a breakdown, why a
   number moved, the business overall or against the market, or what to test next (all
   growth-advisor); A/B test checks (growth-advisor, ab-tests); ad campaigns (adapty-attribution).
 ---
@@ -22,7 +22,8 @@ scheduled task, in the user's own scheduler, on their yes.
 It does not own:
 
 - **Every other question about the numbers** → `growth-advisor`, invoked instead of a check:
-  one metric or a breakdown ("revenue by country last month"), why a number moved, the business
+  a past month ("how was last month"), one metric or a breakdown ("revenue by country last
+  month"), why a number moved, the business
   overall or against the market ("is my app healthy overall"), what to test next, the backlog. A
   health check judges the recent days against the app's own normal; "how is my app doing" with no
   time frame is a health check of the last 7 days.
@@ -176,7 +177,7 @@ command you show the user.
    - the bold verdict: a normal week, or the costliest signal with the day it started and the
      money so far;
    - the table, with revenue, new paid subscriptions, new trials, installs and refunds: the 7-day
-     columns, or the 28-day ones when the user asks about a month; bold the cell that moved;
+     columns, or the 28-day ones in a monthly scheduled check; bold the cell that moved;
    - each other signal in one sentence: a spike or a climb is good news, fewer installs is an
      early sign rather than money lost, fewer new buyers is money the weeks ahead will miss;
    - **Next steps,** at most three, one of them always a "Me:" offer of growth ideas made from
