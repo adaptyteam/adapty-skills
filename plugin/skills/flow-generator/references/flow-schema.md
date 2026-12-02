@@ -2342,12 +2342,9 @@ height or age. iOS draws its system wheel, Android five 40 pt rows (SDK 4.0.0+).
   fits it, a taller box centres it, and a fixed height under 200 or a `fill` cuts the outer rows
   evenly, with the selected row kept in the middle. A `fill` wheel in a parent shorter than 200
   keeps 200 on iOS and shrinks on Android.
-- **Range.** Both SDKs select the row equal to the value exactly, so the service shows the range
-  the Flow Builder's rule gives: every number on a 0.25 grid, a whole `min` under a whole `step`
-  (Android cuts the decimals off), `max` on the last row and at least one step above `min`, at
-  most 1000 rows, the default on the nearest row. Each written number it moves is reported in a
-  `wheel_range_adjusted` warning, and the device shows the moved one. `number_picker()` raises on
-  such a range and `verify-config.py` warns; both name the numbers to write.
+- **Range.** The device shows the Flow Builder's range (quarter steps, at most 1000 rows);
+  `number_picker()` raises and `verify-config.py` warns (`wheel_range_adjusted`) on any other,
+  naming the numbers it shows.
 - **The answer** is `<customId>.value`, a number that starts at `defaultValue`; there is no
   `.isValid`. Show it with a rich-text `variable` node. Compare it through a formula
   (`{{weight.value}}`): [conditions cannot compare numbers](#conditions-cannot-compare-numbers--enumerate-equality-instead).
