@@ -168,6 +168,15 @@ for pid in sorted({p for p, _ in pairs}):
         at = next(a for (p, _), a in sorted(where.items(), key=str) if p == pid)
         print(f'   NOT IN THIS APP: product {pid} (on {at}). validate passes it; rebind it to a'
               f' product from `products list`')
+# A product with no store product id passes `validate` and publishes, and on a device its price
+# never loads. Advisory: a product is often created first and pushed to the store later.
+for pid in sorted({p for p, _ in pairs if p in prods}):
+    vend = prods[pid].get('vendor_products')
+    if isinstance(vend, dict) and not any(isinstance(s, dict) and s.get('product_id')
+                                          for s in vend.values()):
+        print(f'   NO STORE ID (advisory): {prods[pid].get("title", pid)} has no App Store or'
+              f' Google Play product id, so a device shows no price for it and cannot sell it.'
+              f' Push it with `products push` or set its store id before users see this flow')
 for pid in sorted({p for p, o in pairs if o and p in prods}):
     try:
         offers = {o['id']: o for o in read(['product-offers', 'list', '--product', pid])['data']}

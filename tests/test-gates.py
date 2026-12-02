@@ -184,6 +184,24 @@ with tempfile.TemporaryDirectory() as tmp:
     check('IDS: a product the app does not have -> NOT IN THIS APP, gate not clear',
           f'NOT IN THIS APP: product {ghost}' in out and 'NOT CLEAR' in out, out)
 
+# A product with no store id: advisory, named, and the gate still passes. A row that names one
+# store id stays silent, and so does a row with no `vendor_products` at all (the cases above).
+FAKE_STORE = FAKE_IDS.replace(
+    '{"id": "%s", "title": "Pro Yearly"}',
+    '{"id": "%s", "title": "Pro Yearly", "vendor_products": {"app_store": {"product_id": null}, "play_store": {"product_id": ""}}}'
+).replace(
+    '{"id": "%s", "title": "Pro Monthly"}',
+    '{"id": "%s", "title": "Pro Monthly", "vendor_products": {"app_store": {"product_id": "pro.monthly"}}}')
+assert FAKE_STORE != FAKE_IDS
+_ids = FAKE_IDS
+FAKE_IDS = FAKE_STORE
+with tempfile.TemporaryDirectory() as tmp:
+    out = ids_run(tmp, lambda d: None)
+    check('IDS: a bound product with no store id -> NO STORE ID for it alone, gate still passes',
+          'NO STORE ID (advisory): Pro Yearly' in out and 'Pro Monthly has no' not in out
+          and 'ALL GATES PASS' in out, out)
+FAKE_IDS = _ids
+
 print()
 if fails:
     print(f'{len(fails)} FAILED')

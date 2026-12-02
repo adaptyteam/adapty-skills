@@ -48,6 +48,11 @@ than working from memory, because the device paths have moved between iOS versio
 
 What that page will not shout loudly enough, and what actually goes wrong:
 
+**Sandbox needs the paid-apps paperwork too.** Until the Paid Apps Agreement, the bank account
+and the tax forms all read Active in App Store Connect, the store returns no products, so ask
+the user to check them before the device steps; where to look:
+https://adapty.io/docs/InvalidProductIdentifiers.md.
+
 **A fresh sandbox account, every time.** Reusing one carries its purchase history, and a
 product it already owns cannot be bought again — the failure looks like a broken purchase
 flow rather than a used account. Plus addressing (`you+sb1@gmail.com`) reuses one inbox.
