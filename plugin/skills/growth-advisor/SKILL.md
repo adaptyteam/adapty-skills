@@ -94,9 +94,9 @@ Over MCP each step is its tool: `flows_metrics_get`, `paywalls_list` with `kind`
 How the last days went against the app's own normal level goes to `health-check`, which also
 runs that check on a schedule: "how is my app doing" (with or without a time frame), "how was
 this week", "anything wrong?", "check my app every week". This skill keeps every other question
-about the numbers: one metric or a breakdown ("revenue by country last month"), why something
-moved, the business overall or against the market ("is my app healthy overall"), and what to
-test.
+about the numbers: a past month ("how was last month", answered from the month tables), one
+metric or a breakdown ("revenue by country last month"), why something moved, the business
+overall or against the market ("is my app healthy overall"), and what to test.
 
 ## Recurring checks
 
