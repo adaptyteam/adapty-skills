@@ -798,9 +798,18 @@ $ADAPTY placements metrics get <PLACEMENT_ID> --app <APP_ID> --type flow --based
    (`paid-2period` and on) by `duration`, or by product (the grouped call after read 13), read 11
    and `analytics cohort` to find the cohort that renews worse. Ask what changed then; the CLI shows no release
    history.
-3. **New revenue fell:** chart 3 and chart 4. Installs down is traffic (`adapty-attribution` owns
-   campaigns). Installs flat and new subscriptions down is the funnel or the paywall: read 9 with
-   a compared period and read 10 to find the step that fell.
+3. **New revenue fell:** chart 3 and chart 4, then the rate per install over the same weeks
+   against the weeks before: trials per 1,000 installs when the app sells a trial, new
+   subscriptions per 1,000 installs when it does not. That rate is a row of the reply's table.
+   Trials are the first rate to move; a paid rate (view → paid, trial → paid, new subscriptions
+   per install) lags by the trial's length, so inside that window it reads as held and clears
+   nothing. The rate held: the fall is traffic (`adapty-attribution` owns campaigns). The rate
+   fell, with installs down or not: the funnel or the paywall carries part of it; when installs
+   fell too, the bold answer names both, and the reply gives each one's share of the fall. The
+   reads cannot tell a release, the store page and the paywall apart, so the reply never says the
+   paywall is not the cause, however evenly the rate fell or however long since a flow changed; it
+   asks what changed that day. Then read 9 with a compared period and read 10 to find the step
+   that fell.
 4. Split the falling side by country and by store before naming a cause. A drop in one country
    is a different story from the same percentage everywhere.
 
