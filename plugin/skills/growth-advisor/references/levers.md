@@ -417,13 +417,15 @@ applies on its own.
    <APP_ID> --json` for the regions the product sells in, with each currency and price.
 2. **Plan it with the user:** the store offer ID and, on the App Store, the reference name (you
    propose both; the user approves them: the store offer ID cannot change later; a Google Play
-   one is lowercase letters, digits and hyphens; an introductory offer has neither), the title in
-   Adapty, the
-   terms, the regions and the price in each. The discount and the prices are the user's: never name
-   one. Nothing is converted or rounded: an App Store price must be one of Apple's price points
-   in that region, and below the subscription price for the periods it pays for; a Google Play
-   offer takes a share off the base plan price or a price in the base plan's currency of each
-   region.
+   one is lowercase letters, digits and hyphens; the reference name is one no other offer of the
+   app has used, a deleted one included, because Apple keeps it reserved; an introductory offer
+   has neither), the title in Adapty, the terms, the regions and the price in each. The discount
+   and the prices are the user's: never name one. Nothing is converted or rounded: an App Store
+   price must be one of Apple's price points in that region, and below the subscription price for
+   the periods it pays for; a Google Play offer takes a share off the base plan price or a price
+   in the base plan's currency of each region. Each region's price comes from the user, against
+   the product's prices from step 1. When `product-prices list` has no price for a region, ask the
+   user for that region's price or leave the region out.
 3. **Write the request** in the temporary directory. Its shape (the form, not values to copy):
 
    ```json
@@ -436,7 +438,8 @@ applies on its own.
    `offer_mode` is `free_trial`, `pay_as_you_go` or `pay_up_front`; `duration` is one period
    (`three_days` to `one_year`), the whole offer for `pay_up_front`. A win-back offer adds
    `app_store.win_back` with `paid_subscription_duration_in_months`,
-   `time_since_last_subscribed_in_months` (`minimum` and `maximum`), an optional
+   `time_since_last_subscribed_in_months` (`minimum` and `maximum`: `minimum` below `maximum`,
+   and `maximum` from 2 to 24, or Apple refuses the push), an optional
    `wait_between_offers_in_months`, `priority` (`high` or `normal`), `start_date` and an optional
    `end_date` (`YYYY-MM-DD`), the first day on which the offer is no longer available. A Google
    Play request is `offer_type` `promotional`, with no `reference_name` and no `app_store`; it has
@@ -459,7 +462,10 @@ applies on its own.
    Over MCP the preview is `product_offers_push_preview` and the push `product_offers_push`, with
    the request's keys as parameters. Errors push nothing (exit 4); each names its region and code,
    such as `price_is_not_a_price_point`: fix the rows with the user and preview again, never work
-   around an error. A store offer listed with `same_terms` yes is skipped by the push. On the
+   around an error. On `price_is_not_a_price_point`, ask the user for that region's price or leave
+   the region out. Never search for a price point with repeated previews: each preview reads
+   Apple's price points, and Apple then refuses requests (429). Never send the user to App Store
+   Connect to read prices or to create the offer there instead. A store offer listed with `same_terms` yes is skipped by the push. On the
    App Store a territory keeps one introductory offer at a time: any other one there that has not
    ended (only one with the same terms and no end date is equal, and skipped) is
    `introductory_offer_overlap`; the user ends it in App Store Connect or leaves that
