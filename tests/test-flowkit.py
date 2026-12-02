@@ -1998,6 +1998,33 @@ def main():
           and not raises(lambda: fk.text('OK'))
           and not raises(lambda: fk.text({'_lid': 'lc_title'})))
 
+    # --- loader: a ring or a bar, chosen on every call ---
+    check('loader() needs a variant', raises(lambda: fk.loader(), TypeError))
+    check('loader() refuses a variant the schema lacks',
+          'radial' in _message(lambda: fk.loader('circle')))
+    _ring = fk.loader('radial', show_percentage=True, percentage_preset='body',
+                      on_finished=[fk.navigate('scr_b')])
+    _rp = _ring['props']
+    check('loader("radial") is a square ring with a thickness',
+          _rp['variant'] == 'radial' and _rp['width'] == _rp['height']
+          and _rp['width']['type'] == 'fixed' and 'thickness' in _rp, str(_rp))
+    check('on_finished becomes a progress-finished interaction',
+          [i['trigger'] for i in _ring['interactions']] == ['progress-finished'])
+    _bar = fk.loader('linear')['props']
+    check('loader("linear") is a full-width bar with no thickness',
+          _bar['width'] == {'type': 'fill'} and 'thickness' not in _bar, str(_bar))
+    check('a percentage style without show_percentage is refused',
+          raises(lambda: fk.loader('radial', percentage_preset='body')))
+
+    def _with_start(target):
+        first = fk.loader('linear', on_finished=[fk.start_loader([target])])
+        return fk.config(screens=[fk.screen('scr_a', [fk.stack([first, target])])],
+                         typography=[('body', 'Body', 16, 'regular')])
+    check('start_loader() on a waiting loader of the same screen builds',
+          not raises(lambda: _with_start(fk.loader('linear', autostart=False))))
+    check('start_loader() on something that is not a loader is refused',
+          'same screen' in _message(lambda: _with_start(fk.text('Hi'))))
+
     print()
     if FAILURES:
         print(f'{len(FAILURES)} failure(s): ' + ', '.join(FAILURES))

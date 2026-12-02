@@ -537,8 +537,9 @@ the spinner that are not guessable:
   `python3 references/icons.py spinner1` — and `flowkit.spinner('spinner1')` declares the
   entry for you. Any other name is legal (a `custom` icon draws its own `raw`), but then the
   markup is yours to supply through `config(icons=[…])`.
-- **`loader`** — a determinate progress bar (`duration`, `easing`), when the affordance is a bar
-  or a ring rather than a spinner. It has a completion trigger:
+- **`loader`** — fills to 100% (`duration`, `easing`), when the affordance is a ring or a bar
+  rather than a spinner: `flowkit.loader('radial')` or `flowkit.loader('linear')`. It has a
+  completion trigger:
   [below](#a-progress-bar-that-moves-the-flow-on-counts-up-or-plays-in-turn).
 - the screen's [On Appear](#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later)
   `navigate` with a `delay`: that is what moves the flow on after a spinner; the spinner is
@@ -561,8 +562,10 @@ pictures of a loader, never the loader itself.
 ### A progress bar that moves the flow on, counts up, or plays in turn
 
 A `loader` fills from 0 to 100% over `duration` each time its screen appears; `progress` is only
-the builder's still position and the device ignores it. Five optional props and one trigger cover
-the "analyzing your answers" screens:
+the builder's still position and the device ignores it. **Build it with `flowkit.loader(variant)`**,
+which takes every option below (`show_percentage`, `custom_id`, `on_finished`, `autostart`,
+`show_after_delay_ms`) and `start_loader()`; the catalog's `loader-loader` is the bar only. Five
+optional props and one trigger cover the "analyzing your answers" screens:
 
 - **`variant: "radial"`** draws a ring instead of a bar; `thickness` is its stroke width
   (default 8). `color` is the arc and the first `fill` colour layer is the track.
