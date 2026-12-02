@@ -732,13 +732,13 @@ looks at an image at all.** Read the drawn box off the screenshot, choose `hug` 
 
 **A screen with price variables is judged and handed over at real price length.** The render has
 no store, so a price comes out as `$0.00` and some values as their `{{…}}` token
-([preview.md](references/preview.md#what-a-render-cannot-show-you)). Give each value the screen
-shows a sample as long as the real one in the config's own `previewValues`, one payment mode per
-product at most ([flow-schema.md](references/flow-schema.md#preview-values-previewvalues)), judge
-that render and hand it over, saying the prices in it are samples. The texts keep the variables.
-**The samples are for your renders only:** delete the keys you added before the phase-5 diff, so
-the flow you save or hand over keeps none of them; saved, they would stand in for the store prices
-on the Flow Builder canvas. The user's own entries stay as read.
+([preview.md](references/preview.md#what-a-render-cannot-show-you)). Write a sample as long as the
+real one for each value the screen shows into a samples file, keyed like the config's
+`previewValues` with one payment mode per product at most
+([flow-schema.md](references/flow-schema.md#preview-values-previewvalues)), and render with it:
+`SAMPLES=samples.json references/shoot.sh draft.json scr_paywall`. Judge that render and hand it
+over, saying the prices in it are samples. **The samples reach only the render:** the config keeps
+its variables and no sample, so the Flow Builder keeps showing the store's prices.
 
 **A reference image was given?** Run the fidelity pass before anything is written: [preview.md → The fidelity pass](references/preview.md#the-fidelity-pass-when-a-reference-image-was-given).
 

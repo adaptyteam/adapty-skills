@@ -10,7 +10,8 @@ Chromium-based browser are installed (skipped otherwise).
     locale      --locale makes that language the default and only one; a value it lacks falls
                 back to the old default's (the empty-image report); unknown code and a
                 non-catalog config fail with exit 2 and say why; --no-previews strips them;
-                --save-config keeps the input's shape (envelope or bare)
+                --save-config keeps the input's shape (envelope or bare); --preview-values lays
+                samples over the config's own map in the copy only and refuses a non-scalar one
     shoot.sh    an output folder whose path has spaces still gets its strip
     shoot.sh    a browser that exits without a file is reported with what it said, at once and
                 without the 60 s retry; every screen prints progress; TIME_LIMIT stops the run and
@@ -155,6 +156,28 @@ try:
         r, got = save(env, '--locale', 'en', name='env.json')
         check('--save-config keeps an envelope an envelope',
               r.returncode == 0 and isinstance(got.get('config'), dict) and got.get('id') == 'x', r.stderr)
+        # --preview-values: samples laid over the config's own map, in the copy only.
+        own = dict(flow_of(multi), previewValues={'name.value': 'Ann', 'sdk.version': '4.2'})
+        samples_path = os.path.join(tmp, 'samples.json')
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'sdk.version': '4.5', 'p1.prod_price': '$59.99', 'p1.is_free_trial': True}, fh)
+        r, got = save(own, '--preview-values', samples_path, name='own.json')
+        pv = (got or {}).get('previewValues') or {}
+        check('--preview-values lays samples over the own map: a sample wins, other own keys stay',
+              r.returncode == 0 and pv == {'name.value': 'Ann', 'sdk.version': '4.5', 'p1.prod_price': '$59.99',
+                                           'p1.is_free_trial': True} and 'sample value' in r.stderr, r.stderr)
+        check('--preview-values leaves the config file as it was',
+              json.load(open(os.path.join(tmp, 'own.json'), encoding='utf-8')).get('previewValues')
+              == {'name.value': 'Ann', 'sdk.version': '4.2'})
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'p1.prod_price': {'amount': 59.99}}, fh)
+        r, _ = save(own, '--preview-values', samples_path, name='own2.json')
+        check('--preview-values refuses a sample that is not a string, number or boolean: exit 2, names it',
+              r.returncode == 2 and 'p1.prod_price' in r.stderr, r.stderr)
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump(['$59.99'], fh)
+        r, _ = save(own, '--preview-values', samples_path, name='own3.json')
+        check('--preview-values refuses a file that is not one object: exit 2', r.returncode == 2, r.stderr)
         r = run([node, PW, '--config', os.path.join(tmp, 'env.json'), '--screen', 'a', '--screen', 'b',
                  '--out', os.path.join(tmp, 'x.png')])
         check('several screens without {screen} in --out: exit 2 before any browser',

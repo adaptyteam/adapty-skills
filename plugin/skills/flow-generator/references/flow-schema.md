@@ -62,7 +62,8 @@ and `caption`, `interactions`, `propsByState` optionally. `props` content varies
 An optional top-level map from a variable id to the value a preview shows for it, for the values
 only a device has: a price, an offer, what the user types, the SDK version. It is saved with the
 flow, the Flow Builder canvas and `flows config preview` draw it, and the transform service never
-reads it: a phone always shows the store's price and the user's own text.
+reads it: a phone always shows the store's price and the user's own text. A samples file for
+`shoot.sh` (`SAMPLES=`) takes the same keys and values and reaches only the render.
 
 ```json
 "previewValues": {
@@ -104,9 +105,9 @@ reads it: a phone always shows the store's price and the user's own text.
   builder's Variables panel, or when the key is deleted.
 - **Neither a selection nor a `variables[]` entry is here.** Which plan, option or toggle starts
   picked is the group's `default`; a variable you declared previews from its own entry there.
-- **The user's entries are theirs.** Carry the map through a rewrite as read, and add a key only
-  where the user has none. Renaming an input's `customId` leaves its value under the old id,
-  unused: move the key with it.
+- **The user's entries are theirs.** Carry the map through a rewrite as read. A sample only your
+  own render needs goes to the render (`SAMPLES=`, `SKILL.md` phase 4), never into this map.
+  Renaming an input's `customId` leaves its value under the old id, unused: move the key with it.
 
 ## Localization: the catalog
 
@@ -2171,7 +2172,7 @@ the builder emits.
 
 The way to actually confirm a reference resolves is to observe the **flip** — the element appearing
 or disappearing as the field is filled. `flows config preview` renders one static state, so fill
-the field there with a value in [`previewValues`](#preview-values-previewvalues) and render again:
+the field there with a sample ([Preview values](#preview-values-previewvalues), `SAMPLES=`) and render again:
 the value counts only for an input that exists, so the element flips only when the condition reads
 a real field.
 
@@ -2183,7 +2184,7 @@ locally. A `states[].condition` is **not** evaluated; see
 [SKILL.md phase 4](../SKILL.md).
 
 The filled state, and with it whether a variable reference resolves, is checked locally only
-through a value in [`previewValues`](#preview-values-previewvalues), per the failure modes above.
+through a sample value ([Preview values](#preview-values-previewvalues)), per the failure modes above.
 
 **The schema cannot check a condition at all.** Every condition, and a `conditional` action's
 payload, is typed as an unconstrained value, so a well-formed expression and a broken one both
@@ -2194,8 +2195,8 @@ pass. Never reshape a condition to satisfy the schema; it has no opinion here.
 naming no group, or a variable the flow does not declare comes back as an `Unsupported flow input`
 error ([validate.md](validate.md)). It
 still says nothing about whether the condition expresses what you meant. So the gates on a
-condition's *logic* are: the preview render (visibility only; the filled state only through
-`previewValues`), device preview, and a human.
+condition's *logic* are: the preview render (visibility only; the filled state only through a
+sample), device preview, and a human.
 
 ### The transform service compiles conditions to TypeScript
 
@@ -2253,7 +2254,7 @@ newer SDK has a fallback on app versions that ship an older one:
 - **Pair the two:** the new element under `sdk_version_at_least`, its fallback under
   `sdk_version_below` with the same threshold, so every app version shows exactly one. A screen
   is gated like a platform-only screen below: a conditional action on the button before it.
-- **The builder preview counts as the newest SDK,** unless `previewValues` sets `sdk.version`
+- **The builder preview counts as the newest SDK,** unless it gets an `sdk.version` sample
   ([Preview values](#preview-values-previewvalues)): `"4.2"` draws the fallback. Still check the
   fallback on a device with an older app build.
 - A `variables[]` entry with the id `sdk.version` is an ordinary custom variable — never

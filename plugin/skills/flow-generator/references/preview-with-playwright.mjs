@@ -29,6 +29,8 @@
  *   --locale <code>     render that language: a copy where it is the default and only language;
  *                       a value it lacks (usually an image) shows the default language's value
  *   --no-previews       drop every image `previewValue` (shoot.sh uses it to shorten a URL)
+ *   --preview-values <p> render with the sample values in this JSON object, laid over the config's
+ *                       own `previewValues`; the config file itself is never changed
  *   --save-config <p>   write the config as it would be rendered and stop; needs no browser
  *   --time-limit <s>    start no new screen after this many seconds; the rest are listed
  *   --review-screenshot an App Store review screenshot instead: iPhone 14 portrait at 3x, a
@@ -67,7 +69,8 @@ const REVIEW = {device: 'iphone-14', height: 2532, orientation: 'portrait', scal
 const USAGE =
   'Usage: node preview-with-playwright.mjs --config <flow.json> [--screen <id> ...]\n' +
   '         [--out shot.png | --out <dir>/shot-{screen}.png] [--device iphone-14] [--orientation portrait]\n' +
-  '         [--locale <code>] [--no-previews] [--save-config <path>] [--time-limit <s>] [--app-url <url>]\n' +
+  '         [--locale <code>] [--no-previews] [--preview-values <samples.json>] [--save-config <path>]\n' +
+  '         [--time-limit <s>] [--app-url <url>]\n' +
   '         [--review-screenshot]  (iPhone 14 portrait at 3x, JPEG; --out defaults to review.jpg)'
 
 class UsageError extends Error {}
@@ -157,6 +160,19 @@ export function localeCopy(flow, code) {
   if ('locales' in flow) out.locales = [entry]
   if ('defaultLocale' in flow) out.defaultLocale = entry.id
   return {flow: out, fellBack, code: entry.code ?? entry.id, from}
+}
+
+/**
+ * The config with `samples` laid over its own `previewValues`, for the render only: a sample a phone
+ * would never show must not reach the file the user saves. A sample is a string, a number or a
+ * boolean, keyed by variable id, as in the config's own map.
+ */
+export function withSamples(flow, samples) {
+  if (!isRecord(samples)) throw new UsageError('The samples file must hold one JSON object: {"<variable id>": <value>, ...}.')
+  const bad = Object.entries(samples).filter(([, v]) => !['string', 'number', 'boolean'].includes(typeof v)).map(([k]) => k)
+  if (bad.length) throw new UsageError(`A sample is a string, a number or a boolean; not for: ${bad.join(', ')}.`)
+  const own = isRecord(flow?.previewValues) ? flow.previewValues : {}
+  return {...flow, previewValues: {...own, ...samples}}
 }
 
 /** Every bound image carries a base64 `previewValue`; the render downloads the full file anyway. */
@@ -463,6 +479,7 @@ async function main() {
         'no-previews': {type: 'boolean'},
         orientation: {default: 'portrait', type: 'string'},
         out: {type: 'string'},
+        'preview-values': {type: 'string'},
         'review-screenshot': {type: 'boolean'},
         'save-config': {type: 'string'},
         screen: {multiple: true, type: 'string'},
@@ -499,6 +516,17 @@ async function main() {
     } catch (error) {
       if (error instanceof UsageError) fail(error.message)
       throw error
+    }
+  }
+
+  if (args['preview-values']) {
+    try {
+      const samples = JSON.parse(readFileSync(resolve(args['preview-values']), 'utf8'))
+      payload = {...payload, flow: withSamples(payload.flow, samples)}
+      console.error(`rendering with ${Object.keys(samples).length} sample value(s); the config file is unchanged`)
+    } catch (error) {
+      if (error instanceof UsageError) fail(error.message)
+      fail(`Could not read ${args['preview-values']}: ${error.message}`)
     }
   }
 

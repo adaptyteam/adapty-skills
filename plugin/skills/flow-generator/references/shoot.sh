@@ -8,6 +8,7 @@
 #   DEVICE=google-pixel-9 shoot.sh draft.json scr_a      # a tall phone (412x924)
 #   DEVICE=iphone-duo ORIENTATION=landscape shoot.sh draft.json scr_a   # turned (default portrait)
 #   LOCALE=de shoot.sh draft.json scr_a                  # another language (the page draws one)
+#   SAMPLES=samples.json shoot.sh draft.json scr_a       # sample prices and inputs, render only
 #   APP=<app uuid> shoot.sh draft.json scr_a             # draw fonts the publish has not copied in yet
 #   CHROME=/path/to/browser shoot.sh draft.json scr_a    # any Chromium-based browser
 #   TIME_LIMIT=900 shoot.sh draft.json scr_a ...         # seconds before it stops (default 300)
@@ -59,6 +60,13 @@ DEVFLAG="${DEVICE:+--device $DEVICE}"; DEVTAG="${DEVICE:+-$DEVICE}"
 ORIFLAG=""; ORITAG=""
 [ "$ORIENTATION" = landscape ] && { ORIFLAG="--orientation landscape"; ORITAG="-landscape"; }
 LOCALE="${LOCALE:-}"; LOCTAG="${LOCALE:+-$LOCALE}"
+# SAMPLES: a JSON object of sample values (`previewValues` keys), laid over the config's own map in
+# the render only, so the file the user saves never holds a price a phone would not show.
+SAMPLES="${SAMPLES:-}"
+if [ -n "$SAMPLES" ]; then
+  [ -f "$SAMPLES" ] || { echo "shoot: SAMPLES=$SAMPLES is not a file" >&2; exit 2; }
+  SAMPLES="$(cd "$(dirname "$SAMPLES")" && pwd)/$(basename "$SAMPLES")"
+fi
 [ -f "$CFG" ] || { echo "shoot: no such file: $CFG" >&2; exit 2; }
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
@@ -67,13 +75,14 @@ ABS_CFG="$(cd "$(dirname "$CFG")" && pwd)/$(basename "$CFG")"
 # Every output is named after a signature of the CONFIG'S CONTENT, not just the screen id: two
 # configs of the same screen cannot overwrite each other, and a render of superseded bytes -- an
 # orphaned browser from a killed run can still write one -- carries the old signature, so it can
-# never be mistaken for the current one. `cksum` is the fallback so this never fails the run.
+# never be mistaken for the current one. SAMPLES are part of what is drawn, so they are signed too.
+# `cksum` is the fallback so this never fails the run.
 if command -v shasum >/dev/null 2>&1; then
-  CFGSIG=$(shasum -a 256 "$CFG" | cut -c1-8)
+  CFGSIG=$(cat "$CFG" ${SAMPLES:+"$SAMPLES"} | shasum -a 256 | cut -c1-8)
 elif command -v sha256sum >/dev/null 2>&1; then
-  CFGSIG=$(sha256sum "$CFG" | cut -c1-8)
+  CFGSIG=$(cat "$CFG" ${SAMPLES:+"$SAMPLES"} | sha256sum | cut -c1-8)
 else
-  CFGSIG=$(cksum "$CFG" | awk '{print $1}')
+  CFGSIG=$(cat "$CFG" ${SAMPLES:+"$SAMPLES"} | cksum | awk '{print $1}')
 fi
 
 # Python 3 by RUNNING each candidate, never by name: on Windows `python3` is usually the Microsoft
@@ -174,6 +183,7 @@ if [ "${PLAYWRIGHT:-1}" != 0 ] && command -v node >/dev/null 2>&1; then
     args=(--config "$ABS_CFG" --time-limit "$TIME_LIMIT")
     [ -n "$DEVICE" ] && args+=(--device "$DEVICE")
     [ -n "$LOCALE" ] && args+=(--locale "$LOCALE")
+    [ -n "$SAMPLES" ] && args+=(--preview-values "$SAMPLES")
     [ "$ORIENTATION" = landscape ] && args+=(--orientation landscape)
     if [ "$SCREENS" = "__default__" ]; then
       args+=(--out "$(png_for __default__)")
@@ -188,7 +198,7 @@ if [ "${PLAYWRIGHT:-1}" != 0 ] && command -v node >/dev/null 2>&1; then
     CHILD=""
     collect_pw
     rm -f "$PWLIST"; PWLIST=""
-    [ "$rc" = 2 ] && exit 2                       # a bad LOCALE or config; the script said why
+    [ "$rc" = 2 ] && exit 2                       # a bad LOCALE, SAMPLES or config; the script said why
     if [ "$n" -gt 0 ]; then
       printf '%s\n' "${shots#"$NL"}" | while IFS= read -r s; do echo "   rendered -> $s"; done
       [ "$rc" = 0 ] && finish 0
@@ -279,9 +289,9 @@ copy_config() {  # $1 = source, $2 = dest, rest = options
   node "$HERE/preview-with-playwright.mjs" --config "$src" "$@" --save-config "$dst" >/dev/null
 }
 RCFG="$ABS_CFG"
-if [ -n "$LOCALE" ]; then
-  RCFG="$OUT/locale-$CFGSIG$LOCTAG.json"
-  copy_config "$ABS_CFG" "$RCFG" --locale "$LOCALE" || exit 2
+if [ -n "$LOCALE$SAMPLES" ]; then
+  RCFG="$OUT/render-$CFGSIG$LOCTAG.json"
+  copy_config "$ABS_CFG" "$RCFG" ${LOCALE:+--locale "$LOCALE"} ${SAMPLES:+--preview-values "$SAMPLES"} || exit 2
 fi
 
 # An uploaded font draws only from its `_meta.fonts` entry, which the publish fills. Before that the

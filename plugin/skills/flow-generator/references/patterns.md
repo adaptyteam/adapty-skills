@@ -1335,8 +1335,8 @@ Skip the declaration and the variable is what breaks: device preview returns 422
 *Unknown Product Id*.
 
 **The preview has no store price** ([preview.md](preview.md#what-a-render-cannot-show-you)).
-Judge the layout with sample prices in the config's `previewValues` (`SKILL.md` phase 4), and never
-write a sample price into the copy itself.
+Judge the layout with sample prices passed to the render (`SKILL.md` phase 4), and never write a
+sample price into the copy itself.
 
 **Bind a price variable; never write the price as plain text for the user to swap later.** A
 literal ships a fabricated price, which is worse than any layout defect because the user cannot see

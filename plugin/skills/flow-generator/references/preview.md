@@ -140,8 +140,8 @@ one it shows that is not there:
 
 - **A stranded variable, until you give it a value.** The render prints an input's value as its
   literal token, so a screen reading `{{name.value}}` looks *pixel-identical* whether its producer
-  still exists or was deleted three screens ago — the two renders have the same MD5. A value for
-  `name.value` in [`previewValues`](flow-schema.md#preview-values-previewvalues) tells them apart:
+  still exists or was deleted three screens ago — the two renders have the same MD5. A sample for
+  `name.value` (`SAMPLES=`, [SKILL.md phase 4](../SKILL.md#4-preview-and-iterate-until-it-looks-right)) tells them apart:
   it draws only while an input with that `customId` exists on some screen, and a stranded consumer
   keeps its token. That covers the screens you render; the whole flow is still invariant 12 in
   Verify.
@@ -157,7 +157,7 @@ one it shows that is not there:
   What the render still cannot tell you about a `visibility` condition: **an unresolvable variable
   is silently treated as empty**, so `empty` over a typo'd id renders exactly like `empty` over a
   real empty field. Only the *flip* — filling the field and watching the element appear — proves a
-  reference resolves: fill it with a value in `previewValues` and render again. A wrong *operator*
+  reference resolves: fill it with a sample (`SAMPLES=`) and render again. A wrong *operator*
   name, by contrast, fails closed and the element just vanishes.
 - **It can draw something the device will not — the blindnesses are not all one-directional.**
   `old-price` renders a struck-through price in this preview and renders **nothing** in the Adapty
@@ -221,11 +221,10 @@ one it shows that is not there:
   (`<uuid>@monthly.prod_price`), a text input's value, and a price of a product no screen declares
   (that one is a defect: [products.md](products.md)). A token wraps and can push text under a
   docked CTA, so **never restyle a layout to fix crowding you only see around a token or a
-  `$0.00`.** Put a sample for each value the screen shows into
-  [`previewValues`](flow-schema.md#preview-values-previewvalues) of the config itself, as long as
-  the real one and in the payment mode you need to see, then render again and judge that; no copy
-  of the config, and none of your samples left in what you save
-  ([SKILL.md phase 4](../SKILL.md#4-preview-and-iterate-until-it-looks-right)). Broken asset URLs are usually the preview lacking data too. And when an element
+  `$0.00`.** Put a sample for each value the screen shows into a samples file (the keys of
+  [`previewValues`](flow-schema.md#preview-values-previewvalues)), as long as the real one and in
+  the payment mode you need to see, render with `SAMPLES=` ([SKILL.md phase 4](../SKILL.md#4-preview-and-iterate-until-it-looks-right)) and judge
+  that; no copy of the config, and the config never holds a sample. Broken asset URLs are usually the preview lacking data too. And when an element
   is missing rather than merely crowded, render the *source* config too and compare before
   blaming your own edit.
 
@@ -339,7 +338,7 @@ one it shows that is not there:
   gap that is hard to trace. Deliberate gaps are separate Text and Spacing
   elements, never blank lines inside a rich-text value.
 - **Prices are stubs or samples, everywhere short of a real app.** This page draws `$0.00` or
-  the samples in `previewValues`, and the Adapty preview app's prices are mocks too
+  the samples you pass it, and the Adapty preview app's prices are mocks too
   — so no preview surface proves a price, an offer, or trial eligibility; only the
   client's own app does. An offer configured as a free trial resolves to 0 where it resolves at
   all.
