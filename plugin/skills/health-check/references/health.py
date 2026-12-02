@@ -5,7 +5,8 @@
 
 It reads the last 12 weeks by day and compares the recent days with the app's own normal level: the
 last day against its usual range and its weekday, the last 7 days against the 3 weeks before, a 28-day
-trend, each store, refund days and installs. It prints the week and the 28 days as a table, then the
+trend, each store (its last 7 days, and its last 4 weeks against the 8 before while the rest of the app
+held), refund days and installs. It prints the week and the 28 days as a table, then the
 signals, the costliest first, or NONE.
 
 Reads run side by side inside the CLI's limits: each analytics route takes 25 calls per 10 seconds per app,
@@ -351,7 +352,9 @@ def health(a):
         if k == 'total' or len(sv) < 56:
             continue
         w, usual = sum(sv[-7:]), sum(sv[-28:-7]) / 3
-        print(f'   revenue, {str(k):15} {num(w):>10} {num(usual):>11} {(w / usual - 1 if usual else 0):+7.0%}')
+        m, before = sum(sv[-28:]), sum(sv[-56:-28])
+        print(f'   revenue, {str(k):15} {num(w):>10} {num(usual):>11} {(w / usual - 1 if usual else 0):+7.0%} {"":5}  '
+              f'{num(m):>10} {num(before):>10} {(m / before - 1 if before else 0):+7.0%}')
 
     found = []
     # 1. the last day against its normal level and its weekday
@@ -392,6 +395,30 @@ def health(a):
             found.append(((s21 - s7) * 7, f'STORE DOWN: {k} revenue averaged ${num(s7)} a day over the last 7 days, '
                                           f'against ${num(s21)} before ({1 - s7 / s21:.0%} below), while the app as a '
                                           'whole held'))
+    # 4b. one store down over the last 4 weeks against its own 8 weeks before, while the app as a whole held: a
+    # shift older than a week is already inside check 4's 3-week base, and a store that falls alone can sit under
+    # the app-wide threshold. Weekly sums cancel the weekday pattern; the store's own week-to-week spread is the noise.
+    fired = {line.split(':')[1].split()[0] for _, line in found if line.startswith('STORE DOWN:')}
+    t28, p28 = sum(vals[-28:]), sum(vals[-56:-28])
+    for k, (sd, sv) in (data.get('revenue') or {}).items():
+        if k == 'total' or str(k) in fired or len(sv) < 84:
+            continue
+        wk = lambda xs: [sum(xs[len(xs) - 7 * (i + 1):len(xs) - 7 * i]) for i in range(12)][::-1]
+        weeks = wk(sv)
+        rest = wk([t - x for t, x in zip(vals, sv)])   # the other stores: a store that falls alone, not with the app
+        base, last = weeks[:8], weeks[8:]
+        mb = _median(base)
+        spread = max(MAD_K * _mad(base), .02 * mb)
+        ml = sum(last) / 4
+        drop, rb = 1 - ml / mb if mb else 0, _median(rest[:8])
+        if (mb >= 350 and drop >= .10 and mb - ml >= 3 * spread / 2
+                and sum(w < mb - spread for w in last) >= 3 and (mb - ml) / 7 >= gap / 8
+                and rb > 0 and sum(rest[8:]) / 4 / rb >= 1 - drop / 2
+                and (not p28 or t28 / p28 >= 1 - thr)):
+            found.append(((mb - ml) * 4, f'STORE DOWN 28 DAYS: {k} revenue averaged ${num(ml / 7)} a day over the last 4 weeks, '
+                                         f'against ${num(mb / 7)} in the 8 weeks before ({1 - ml / mb:.0%} below), about '
+                                         f'${num((mb - ml) * 4)} in 28 days, while the app as a whole held; '
+                                         f'its weekly revenue, oldest first: {", ".join(num(w) for w in weeks)}'))
     # 5. a refund day far above the usual, unless refunds only follow more purchases
     ref = (data.get('refunds') or {}).get('total')
     if ref:
