@@ -187,7 +187,8 @@ app's US numbers) when you compare, and call the target "the market median", nev
 - **The Why of a trial hypothesis names that length's row** (`market.md`, Trial or direct), in its
   words. A row under 1 on the length the trial goes on is the risk, said in the Why: there, direct
   buyers were worth more after a year.
-- A trial that exists is changed (its length) or moved (to another length). Removing a trial
+- A trial that exists is changed (its length) or moved (to another length): a push only adds an
+  offer, so the change is a new product or, on Google Play, a new offer ID. Removing a trial
   outright is a test only where trial-to-paid is very low; see `evidence.md`.
 - **Before suggesting a trial's removal, list what on the screen is about the trial,** from the
   render or screenshot: a timeline of the trial days, "how your free trial works", a reminder
@@ -367,7 +368,7 @@ Adapty](https://adapty.io/docs/create-offer.md).
 | Change | App Store | Google Play |
 |---|---|---|
 | Add a plan length | A new subscription in the existing group, created and pushed from Adapty (`pricing.md`, "Adding a plan length"); a lifetime plan is a non-consumable in-app purchase | A new base plan on the existing subscription, pushed from Adapty; a lifetime plan is a one-time product |
-| Add, change or remove a trial | An introductory offer on the product, pushed from Adapty. It reaches every eligible buyer of that product, so a test needs a second product with or without it | An offer on the product's base plan with a free phase (at least 3 days), pushed from Adapty; the test is a paywall that sells the product with the offer against one without |
+| Add, change or remove a trial | An introductory offer on the product, pushed from Adapty (a push adds one, never changes or removes one). It reaches every eligible buyer of that product, so a test needs a second product with or without it | An offer on the product's base plan with a free phase (at least 3 days), pushed from Adapty; the test is a paywall that sells the product with the offer against one without |
 | A discount for former subscribers | A win-back offer on the existing product, pushed from Adapty and picked on the paywall. Only churned users are eligible; no new product | An offer on the base plan with `developer_determined` eligibility, pushed from Adapty, shown only to the win-back audience |
 | A discount for anyone (a follow-up offer) | A promotional offer on the existing product, pushed from Adapty, or a second product | An offer on the base plan, pushed from Adapty |
 
@@ -385,8 +386,9 @@ Adapty](https://adapty.io/docs/create-offer.md).
 `product-offers push` creates an offer in the user's store account and adds it to the product in
 Adapty, in one command: an App Store promotional or win-back offer, or a Google Play offer on the
 product's base plan (a Google Play trial is one, with a free phase), or an App Store introductory
-offer (`introductory`: a free trial or an intro price). One push is one store; an offer
-for both stores is two pushes, the second with the `offer_id` of the Adapty offer the first wrote.
+offer (`introductory`: a free trial or an intro price). One push is one store; a promotional
+offer for both stores is two pushes, the second with the `offer_id` of the Adapty offer the first
+wrote. A win-back offer takes no Google Play side, and an introductory one takes no `offer_id`.
 A push needs the store connection, on the App Store the App Store Connect API key (`pricing.md`,
 "Reading the app's prices").
 
@@ -409,13 +411,14 @@ applies on its own.
    `offer_id` for the second store) and `$ADAPTY product-prices list --product <PRODUCT_ID> --app
    <APP_ID> --json` for the regions the product sells in, with each currency and price.
 2. **Plan it with the user:** the store offer ID and, on the App Store, the reference name (you
-   propose both; the user approves them: the store offer ID cannot change later; an introductory
-   offer has neither), the title in Adapty, the
+   propose both; the user approves them: the store offer ID cannot change later; a Google Play
+   one is lowercase letters, digits and hyphens; an introductory offer has neither), the title in
+   Adapty, the
    terms, the regions and the price in each. The discount and the prices are the user's: never name
    one. Nothing is converted or rounded: an App Store price must be one of Apple's price points
    in that region, and below the subscription price for the periods it pays for; a Google Play
-   offer takes a share off the base plan price (`relative_discount`, 0.5 is 50% off) or a price
-   in the base plan's currency of each region.
+   offer takes a share off the base plan price or a price in the base plan's currency of each
+   region.
 3. **Write the request** in the temporary directory. Its shape (the form, not values to copy):
 
    ```json
@@ -428,13 +431,16 @@ applies on its own.
    `offer_mode` is `free_trial`, `pay_as_you_go` or `pay_up_front`; `duration` is one period
    (`three_days` to `one_year`), the whole offer for `pay_up_front`. A win-back offer adds
    `app_store.win_back` with `paid_subscription_duration_in_months`,
-   `time_since_last_subscribed_in_months` (`minimum` and `maximum`), `priority` (`high` or
-   `normal`), `start_date` and an optional `end_date`, the first day on which the offer is no
-   longer available. A Google Play request has no `reference_name` and no `app_store`; it has
+   `time_since_last_subscribed_in_months` (`minimum` and `maximum`), an optional
+   `wait_between_offers_in_months`, `priority` (`high` or `normal`), `start_date` and an optional
+   `end_date` (`YYYY-MM-DD`), the first day on which the offer is no longer available. A Google
+   Play request is `offer_type` `promotional`, with no `reference_name` and no `app_store`; it has
    `play_store` with `phases` (each `type` `free`, `price` or `relative_discount`, an ISO
-   `duration` such as `P1M`, and `recurrence_count`) and `eligibility` (`new_customer`, `upgrade`
-   or `developer_determined`). A free offer's rows carry no price; each row is a region the offer
-   is in. An introductory request has only `offer_type` `introductory`, `title`, `app_store`
+   `duration` such as `P1M`, and `recurrence_count`; a `relative_discount` phase also has
+   `relative_discount`, 0.5 is 50% off), `eligibility` (`new_customer`, `upgrade` or
+   `developer_determined`) and optional `tags` (a list of offer tags). A `price` phase takes the
+   `play_store_currency` and `play_store_price` of each row. A free offer's rows carry no price;
+   each row is a region the offer is in. An introductory request has only `offer_type` `introductory`, `title`, `app_store`
    (`offer_mode`, `duration`, `number_of_periods`, no `win_back`) and `rows`: no store offer ID,
    no reference name, no `offer_id`. A free trial with no `rows` goes to every territory where the
    subscription has a price; a paid one needs a priced row for each region. It starts on the day
@@ -449,8 +455,9 @@ applies on its own.
    the request's keys as parameters. Errors push nothing (exit 4); each names its region and code,
    such as `price_is_not_a_price_point`: fix the rows with the user and preview again, never work
    around an error. A store offer listed with `same_terms` yes is skipped by the push. On the
-   App Store a territory keeps one introductory offer at a time: another one there that has not
-   ended is `introductory_offer_overlap`; the user ends it in App Store Connect or leaves that
+   App Store a territory keeps one introductory offer at a time: any other one there that has not
+   ended (only one with the same terms and no end date is equal, and skipped) is
+   `introductory_offer_overlap`; the user ends it in App Store Connect or leaves that
    region out.
 5. **Ask,** with the previewed prices (the shape, not words to copy):
 
@@ -469,7 +476,9 @@ applies on its own.
    region and code: report each. `offer` null means the store took nothing and Adapty has no
    offer. When the failures include `deadline_exceeded` or `store_timeout` (an introductory push
    ran out of time), run the same push again on the same yes: it creates only the territories that
-   are not in the store yet and skips the rest. Repeat on no other failure. Then
+   are not in the store yet and skips the rest. After a failed Google Play push, preview again: an
+   offer listed with `same_terms` yes and `state` `DRAFT` was created but not activated, and the
+   same push on the same yes activates it. Repeat on no other failure. Then
    `product-offers list` shows the offer on the product.
 
 A promotional, win-back or Google Play offer reaches buyers only once a paywall or flow picks it for that product: a flow copy

@@ -247,7 +247,8 @@ user's yes.
      it the CLI stops with exit 6 and pushes nothing.
    - **The copy has no trial or offer:** the push sets none. When the original has one, the copy
      gets the same one after the push, from you (`levers.md`, "Pushing an offer to the store"), or
-     the test changes two things at once.
+     the test changes two things at once. A win-back offer waits until the copy is approved: the
+     App Store takes one only on an approved subscription.
    - **App Store:** a new subscription in the original's group, from `$ADAPTY product-groups
      list --app <APP_ID> --store app_store --page-size 100` (ask which when there are several). Every App Store
      push carries a review screenshot (below).
