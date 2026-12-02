@@ -1958,7 +1958,7 @@ element, it does not qualify as evidence — a device does.
 
 ### What the schema settles
 
-- **33 element types**, not the handful these exports use: `bottom-sheet`, `carousel`,
+- **34 element types**, not the handful these exports use: `bottom-sheet`, `carousel`,
   `date-picker`, `date-time-picker`, `divider`, `email-input`, `footer` (**pinned** — see
   [patterns.md](patterns.md); its props are the plain container set, so the schema cannot tell you
   it behaves differently from a `stack`), `header` ⚠, `icon`, `image`,
@@ -1966,7 +1966,7 @@ element, it does not qualify as evidence — a device does.
   `progress-bar-loader`, `progress-bar-segment`, `selectable`, `sliding-sheet` (a screen-root
   panel that rides up over a fixed hero — see [patterns.md](patterns.md)), `spinner`, `stack`, `tab-bar`,
   `tab-content`, `tab-content-wrapper`, `tab-item`, `tabs`, `text`, `text-input`, `time-picker`,
-  `timer`, `video`.
+  `timer`, `video`, `wheel-range-picker`.
   **⚠ = in the schema, never seen on a device** — read
   [Being in the schema is not reaching a device](#being-in-the-schema-is-not-reaching-a-device)
   before authoring one. Being listed here means the builder can save it, never that users see it.
@@ -2327,6 +2327,33 @@ the schema was right about the *vocabulary* and wrong about the *behaviour*, and
 settled it. When a condition silently routes everyone to `default`, suspect the operator before the
 wiring.
 
+## A number wheel: `wheel-range-picker`
+
+The Flow Builder's **Number Picker**: a wheel of rows `min`, `min + step`, … `max`, for weight,
+height or age. iOS draws its system wheel, Android five 40 pt rows (SDK 4.0.0+). Build it with
+`flowkit.number_picker()`.
+
+- **Props.** `customId` (the publish refuses a wheel without one: `missing_input_custom_id`),
+  `min`, `max`, `step`, `defaultValue`, `unit`, `font`, `color`, and the box props `width`
+  (default `fill`), `height` (default `hug`), `padding`, `fill`, `border`, `borderRadius`.
+  `unit` is a localizable plain string, stored like a placeholder: "70 kg" gets a space,
+  "45%" and "20°C" sit flush. `font` and `color` style every row: there is no selected-row style.
+- **Size.** The wheel itself is always 200 pt, five rows. `height` sizes the box around it: `hug`
+  fits it, a taller box centres it, and a fixed height under 200 or a `fill` cuts the outer rows
+  evenly, with the selected row kept in the middle. A `fill` wheel in a parent shorter than 200
+  keeps 200 on iOS and shrinks on Android.
+- **Range.** The device shows the Flow Builder's range (quarter steps, at most 1000 rows);
+  `number_picker()` raises and `verify-config.py` warns (`wheel_range_adjusted`) on any other,
+  naming the numbers it shows.
+- **The answer** is `<customId>.value`, a number that starts at `defaultValue`; there is no
+  `.isValid`. Show it with a rich-text `variable` node. Compare it through a formula
+  (`{{weight.value}}`): [conditions cannot compare numbers](#conditions-cannot-compare-numbers--enumerate-equality-instead).
+  Its Change trigger does not run yet (`deferred_input_interaction_trigger`), so turning it does
+  nothing by itself.
+- **Analytics.** `flow_user_input` with `element_type: wheel_range_picker`, the default included,
+  once per value: when the screen is left, or before a Close, purchase or custom action on its
+  screen. A wheel hidden at that moment, by its own or a parent's `visibility`, sends nothing.
+
 ## Vocabulary
 
 The union observed across the three exports, with provenance so a later reader can tell an
@@ -2389,6 +2416,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a progress bar, step dots | A `components` entry (`progress-bar` → `progress-bar-segment` → `progress-bar-loader`), referenced from a screen's `hierarchy` as `{"id": "pb_…", "type": "global"}`, and switched on per screen via `props.progressBar: {enabled, segment}`. **Never** fake it with a static `stack` bar or a row of decorative step/segment `stack`s — a lookalike neither advances nor tracks the flow (trap 5), the same mistake as the fake carousel/footer. |
 | a divider, a rule | A `divider` element exists. Both real exports instead use a `stack` with `height: {type: "fixed", value: 1}` and a `fill` — either is valid; prefer whichever the input already uses. |
 | a calculated number or date — a BMI, a score, a price per day, "8 weeks from today", the trial's end, an age threshold | A `formula` variable shown through a rich-text `variable` node, and compared in conditions with `<` / `>`: trap 27. `flowkit.formula()` |
+| a weight, height or age question, a number wheel, "pick a number" | A `wheel-range-picker` (`flowkit.number_picker()`): [A number wheel](#a-number-wheel-wheel-range-picker). |
 | a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |

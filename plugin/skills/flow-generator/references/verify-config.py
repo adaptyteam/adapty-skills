@@ -78,6 +78,11 @@ try:
 except Exception:                                        # noqa: BLE001 - any import failure degrades
     _sdk_version = None
 try:
+    # The Number Picker's range rule, shared with flowkit. Optional like `formulas`.
+    import wheel_range as _wheel_range
+except Exception:                                        # noqa: BLE001 - any import failure degrades
+    _wheel_range = None
+try:
     # The catalog reader. Not optional like `icons`: without it every localizable value is an
     # opaque `{_lid}` and half the checks below would pass by seeing nothing.
     import localization as _loc
@@ -89,7 +94,7 @@ finally:
 # `single_choice`; there is no `tabs` group type. See flow-schema.md, Vocabulary.
 GROUP_TYPES = {'single_choice', 'multi_choice', 'product', 'toggle'}
 
-# The seven element types the transform service reports through `flow_user_input`, taken from
+# The eight element types the transform service reports through `flow_user_input`, taken from
 # its own input-type map (read from the transformer's source).
 # `password-input` is deliberately NOT here: the transformer omits it and the docs say a
 # password field sends no event.
@@ -97,7 +102,7 @@ GROUP_TYPES = {'single_choice', 'multi_choice', 'product', 'toggle'}
 CUSTOM_TYPE = re.compile(r'^[a-z0-9_]+$')
 
 REPORTING_INPUT_TYPES = {'text-input', 'email-input', 'number-input', 'phone-input',
-                         'date-picker', 'time-picker', 'date-time-picker'}
+                         'date-picker', 'time-picker', 'date-time-picker', 'wheel-range-picker'}
 
 # Element types the transform service has no mapper for AND that no real export uses. The SDK
 # payload never carries them even though the schema, `flows config validate` and `config
@@ -2360,7 +2365,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # input and the consumers survive on screens you never opened, and the publish refuses
     # every one of them with `unknown_variable_ref`.
     INPUT_TYPES = {'text-input', 'email-input', 'password-input', 'number-input',
-                   'phone-input', 'date-picker', 'time-picker', 'date-time-picker'}
+                   'phone-input', 'date-picker', 'time-picker', 'date-time-picker',
+                   'wheel-range-picker'}
     produced = {(e.get('props') or {}).get('customId')
                 for _, e in els() if e['type'] in INPUT_TYPES}
     group_ids = {g['id'] for s_ in d.get('screens', [])
@@ -4091,7 +4097,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
 
     # An input reports under its own customId, so without one it is untracked; the same string
     # is the producer for `<customId>.value`, so no condition can read it either. Scoped to the
-    # seven types the transformer's input-type map actually reports: `password-input` is
+    # eight types the transformer's input-type map actually reports: `password-input` is
     # deliberately absent there ("Password fields send no event"), so it is excluded here too
     # rather than warned about on a claim that would be false.
     for s in d.get('screens', []):
@@ -4103,6 +4109,21 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     f"{s['id']}/{eid} is a `{e['type']}` and the input has no customId — the "
                     f"transform service does not track it, so what the user types never "
                     f"reaches your app, and no condition can read `<customId>.value` for it")
+
+    # The Number Picker's range: the transform service shows the range the Flow Builder's rule
+    # gives (`wheel_range.explain`) and warns `wheel_range_adjusted` for each written number it
+    # moved. The Flow Builder stores only such ranges, so a moved number is ours: write the shown one.
+    if _wheel_range is not None:
+        for where, eid, e in iter_elements(d):
+            if e.get('type') != 'wheel-range-picker':
+                continue
+            shown, moved = _wheel_range.explain(e.get('props'))
+            if moved:
+                warn.append(f"{where}/{eid}: the Number Picker shows a range other than the one "
+                            f"written (wheel_range_adjusted): "
+                            f"{'; '.join(_wheel_range.describe(c) for c in moved)}. Write "
+                            f"min {shown['min']}, max {shown['max']}, step {shown['step']}, "
+                            f"defaultValue {shown['defaultValue']}")
 
     # ---- sliding sheet: the "Overlay" hero. The transform service looks for one among the root
     # children ONLY and turns the rest of the root into the cover band above it, so placement is
@@ -4622,7 +4643,7 @@ STYLE_LAYER_TYPES = {'color', 'gradient', 'image', 'video'}
 IMAGE_LAYER_KEYS = {'type', 'image', 'customMediaID'}
 INPUT_ELEMENT_TYPES = {'text-input', 'email-input', 'password-input', 'number-input',
                        'phone-input', 'date-picker', 'time-picker', 'date-time-picker'}
-TEXT_COLOR_TYPES = {'text', 'timer', 'old-price'} | INPUT_ELEMENT_TYPES
+TEXT_COLOR_TYPES = {'text', 'timer', 'old-price', 'wheel-range-picker'} | INPUT_ELEMENT_TYPES
 
 
 def _hex_warnings(layer):
