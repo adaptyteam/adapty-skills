@@ -451,8 +451,16 @@ applies on its own.
    each row is a region the offer is in. An introductory request has only `offer_type` `introductory`, `title`, `app_store`
    (`offer_mode`, `duration`, `number_of_periods`, no `win_back`) and `rows`: no store offer ID,
    no reference name, no `offer_id`. A free trial with no `rows` goes to every territory where the
-   subscription has a price; a paid one needs a priced row for each region. It starts on the day
-   of the push, with no end date.
+   subscription has a price on the offer's billing plan; a paid one needs a priced row for each
+   region. It starts on the day of the push, with no end date.
+
+   An App Store offer of any type is for one billing plan, fixed when the store creates it. With
+   no `app_store.billing_plan_type` (or `null`, the default) it is for the plan paid up front;
+   `"billing_plan_type": "monthly"` makes it an offer of the yearly subscription's monthly plan
+   with a 12-month commitment. Any other value (such as `upfront` or `MONTHLY`) is a request
+   validation error. The user sets the monthly plan up in App Store Connect first; the push does
+   not. Apple never sells it in the United States or Singapore, and a row in a region where the
+   monthly plan is not sold is `billing_plan_not_available`: leave that region out.
 4. **Preview it:**
 
    ```bash
@@ -493,7 +501,8 @@ applies on its own.
    `product-offers list` shows the offer on the product.
 
 A promotional, win-back or Google Play offer reaches buyers only once a paywall or flow picks it for that product: a flow copy
-through `flow-generator`, a paywall copy in the dashboard. An App Store trial is never picked:
+through `flow-generator`, a paywall copy in the dashboard. An offer of the monthly plan applies only
+where the paywall or flow puts it on the product's monthly plan row, never on the upfront one. An App Store trial is never picked:
 with no promotional offer on the card, iPhone buyers get the product's introductory offer, and a
 Google Play trial on the same card does not take it away.
 
