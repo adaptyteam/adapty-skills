@@ -335,7 +335,10 @@ though it were the user's own.
 When the user asked for a file rather than a write, there is no approval gate — the contract lives
 in phase 2, **at the moment the file is written**, and your closing report repeats which
 `status`/`id` shape you chose. A file handed over without that sentence is undelivered. Weigh the
-file too, and put the weight slot's findings and fixes in the same report.
+file too, and put the weight slot's findings and fixes in the same report. A file that carries
+your sample prices in `previewValues` says so in one line of it, in the shape of the approval ask's
+line (`SKILL.md` phase 5): saved with the flow, shown in the Flow Builder until emptied in its
+Variables panel, never on phones.
 
 **A shape-invalid config can open EMPTY in the builder, and the next save writes that emptiness
 over the real flow.** The import is not a write you can diff: the screens are not rejected with an
