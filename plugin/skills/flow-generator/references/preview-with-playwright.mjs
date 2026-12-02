@@ -76,7 +76,8 @@ const USAGE =
 class UsageError extends Error {}
 
 // ---------------------------------------------------------------------------------------------
-// The config: read, normalise, and the two copies (--locale, --no-previews). No browser needed.
+// The config: read, normalise, and the copies (--locale, --no-previews, --preview-values). No
+// browser needed.
 
 /**
  * The render page insists on `{flow, remoteConfigs}`, which is neither of the two shapes you
@@ -168,9 +169,22 @@ export function localeCopy(flow, code) {
  * boolean, keyed by variable id, as in the config's own map.
  */
 export function withSamples(flow, samples) {
+  // The config's own shape, `{"previewValues": {...}}`, is the map it wraps.
+  if (isRecord(samples) && Object.keys(samples).length === 1 && isRecord(samples.previewValues)) samples = samples.previewValues
   if (!isRecord(samples)) throw new UsageError('The samples file must hold one JSON object: {"<variable id>": <value>, ...}.')
   const bad = Object.entries(samples).filter(([, v]) => !['string', 'number', 'boolean'].includes(typeof v)).map(([k]) => k)
   if (bad.length) throw new UsageError(`A sample is a string, a number or a boolean; not for: ${bad.join(', ')}.`)
+  // A device has one payment mode per offer; two `true` flags would preview a state no user sees.
+  const modes = {}
+  for (const [k, v] of Object.entries(samples)) {
+    const m = /^(.*)\.(is_free_trial|is_pay_up_front|is_pay_as_you_go)$/.exec(k)
+    if (m && v === true) (modes[m[1]] ??= []).push(m[2])
+  }
+  const two = Object.entries(modes).filter(([, f]) => f.length > 1)
+  if (two.length) {
+    throw new UsageError(`One payment mode per product: ${two.map(([p, f]) => `${p} has ${f.join(' and ')}`).join('; ')}. ` +
+      'Set one of them true and the other two false.')
+  }
   const own = isRecord(flow?.previewValues) ? flow.previewValues : {}
   return {...flow, previewValues: {...own, ...samples}}
 }
@@ -523,7 +537,7 @@ async function main() {
     try {
       const samples = JSON.parse(readFileSync(resolve(args['preview-values']), 'utf8'))
       payload = {...payload, flow: withSamples(payload.flow, samples)}
-      console.error(`rendering with ${Object.keys(samples).length} sample value(s); the config file is unchanged`)
+      console.error('rendering with the sample values over the config\'s own; the config file is unchanged')
     } catch (error) {
       if (error instanceof UsageError) fail(error.message)
       fail(`Could not read ${args['preview-values']}: ${error.message}`)

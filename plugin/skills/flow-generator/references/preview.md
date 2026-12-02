@@ -141,7 +141,8 @@ one it shows that is not there:
 - **A stranded variable, until you give it a value.** The render prints an input's value as its
   literal token, so a screen reading `{{name.value}}` looks *pixel-identical* whether its producer
   still exists or was deleted three screens ago — the two renders have the same MD5. A sample for
-  `name.value` (`SAMPLES=`, [SKILL.md phase 4](../SKILL.md#4-preview-and-iterate-until-it-looks-right)) tells them apart:
+  `name.value` (`SAMPLES=`,
+  [SKILL.md phase 4](../SKILL.md#4-preview-and-iterate-until-it-looks-right)) tells them apart:
   it draws only while an input with that `customId` exists on some screen, and a stranded consumer
   keeps its token. That covers the screens you render; the whole flow is still invariant 12 in
   Verify.
@@ -221,12 +222,11 @@ one it shows that is not there:
   (`<uuid>@monthly.prod_price`), a text input's value, and a price of a product no screen declares
   (that one is a defect: [products.md](products.md)). A token wraps and can push text under a
   docked CTA, so **never restyle a layout to fix crowding you only see around a token or a
-  `$0.00`.** Put a sample for each value the screen shows into a samples file (the keys of
-  [`previewValues`](flow-schema.md#preview-values-previewvalues)), as long as the real one and in
-  the payment mode you need to see, render with `SAMPLES=` ([SKILL.md phase 4](../SKILL.md#4-preview-and-iterate-until-it-looks-right)) and judge
-  that; no copy of the config, and the config never holds a sample. Broken asset URLs are usually the preview lacking data too. And when an element
-  is missing rather than merely crowded, render the *source* config too and compare before
-  blaming your own edit.
+  `$0.00`.** Render with sample values passed to `SAMPLES=`, in the payment mode you need to see,
+  and judge that ([SKILL.md phase 4](../SKILL.md#4-preview-and-iterate-until-it-looks-right)); the
+  config never holds a sample of yours. Broken asset URLs are usually the preview lacking data
+  too. And when an element is missing rather than merely crowded, render the *source* config too
+  and compare before blaming your own edit.
 
 - **Navigation, so the flow cannot be walked.** The page renders the screen named by `--screen`
   and stops there: a button carrying a `navigate` action leaves the
@@ -337,8 +337,9 @@ one it shows that is not there:
   the preview does not show and the device does — one stray Enter produces a device-only vertical
   gap that is hard to trace. Deliberate gaps are separate Text and Spacing
   elements, never blank lines inside a rich-text value.
-- **Prices are stubs or samples, everywhere short of a real app.** This page draws `$0.00` or
-  the samples you pass it, and the Adapty preview app's prices are mocks too
+- **Prices are stubs or samples, everywhere short of a real app.** This page draws `$0.00`, the
+  config's own `previewValues` or the samples you pass it, and the Adapty preview app's prices are
+  mocks too
   — so no preview surface proves a price, an offer, or trial eligibility; only the
   client's own app does. An offer configured as a free trial resolves to 0 where it resolves at
   all.

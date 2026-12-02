@@ -19,7 +19,7 @@
 #
 # Prints the path of the strip to open. That is the only thing you need from it -- read the path
 # it prints rather than guessing the name: every output carries an 8-char signature of the
-# CONFIG'S CONTENT (shot-<sig>-<screen>.png), so re-rendering after an edit writes a new file
+# CONFIG'S CONTENT and of SAMPLES (shot-<sig>-<screen>.png), so re-rendering after an edit writes a new file
 # instead of overwriting the old one, and a render of superseded bytes is identifiable on sight.
 #
 # Two routes, the first that works:
@@ -281,16 +281,20 @@ if [ -z "$ADAPTY_BIN" ]; then
 fi
 
 # A copy made by preview-with-playwright.mjs, which owns the config copies (it needs no browser
-# for this). LOCALE renders that language; the long-URL fallback below drops previews and every
-# language but the one drawn.
+# for this). LOCALE renders that language, SAMPLES lays sample values over the config's own; the
+# long-URL fallback below drops previews and every language but the one drawn. A copy that holds
+# SAMPLES goes to a temporary folder deleted on exit, never next to the user's config: imported by
+# mistake, it would put sample prices on the Flow Builder canvas.
 copy_config() {  # $1 = source, $2 = dest, rest = options
   local src="$1" dst="$2"; shift 2
   command -v node >/dev/null 2>&1 || { echo "shoot: making a config copy needs node, which runs the Adapty CLI" >&2; return 1; }
   node "$HERE/preview-with-playwright.mjs" --config "$src" "$@" --save-config "$dst" >/dev/null
 }
+COPYDIR="$OUT"
+[ -n "$SAMPLES" ] && COPYDIR="$(mktemp -d "${TMPDIR:-/tmp}/adapty-shoot-samples.XXXXXX")"
 RCFG="$ABS_CFG"
 if [ -n "$LOCALE$SAMPLES" ]; then
-  RCFG="$OUT/render-$CFGSIG$LOCTAG.json"
+  RCFG="$COPYDIR/render-$CFGSIG$LOCTAG.json"
   copy_config "$ABS_CFG" "$RCFG" ${LOCALE:+--locale "$LOCALE"} ${SAMPLES:+--preview-values "$SAMPLES"} || exit 2
 fi
 
@@ -302,8 +306,8 @@ if [ -n "${FONTREFS// /}" ]; then
   if [ -n "${APP:-}" ]; then
     FONTS_JSON="$OUT/fonts-$CFGSIG.json"
     if $ADAPTY_BIN fonts list --app "$APP" --json > "$FONTS_JSON" 2>/dev/null \
-       && $PY "$HERE/render-fonts.py" "$RCFG" "$FONTS_JSON" "$OUT/fonts-$CFGSIG$LOCTAG.render.json"; then
-      RCFG="$OUT/fonts-$CFGSIG$LOCTAG.render.json"
+       && $PY "$HERE/render-fonts.py" "$RCFG" "$FONTS_JSON" "$COPYDIR/fonts-$CFGSIG$LOCTAG.render.json"; then
+      RCFG="$COPYDIR/fonts-$CFGSIG$LOCTAG.render.json"
     else
       echo "shoot: could not read the app's fonts; font(s) ${FONTREFS% } render in a fallback face" >&2
     fi
@@ -319,7 +323,7 @@ fi
 # the watchdog stays generous. Polling for the file is what makes that free: you only wait the
 # full time when nothing lands at all. Sets SHOT_END to done, exited or timeout.
 CHROME_LOG="$(mktemp "${TMPDIR:-/tmp}/adapty-shoot-log.XXXXXX")"
-trap 'rm -f "$CHROME_LOG"' EXIT
+trap 'rm -f "$CHROME_LOG"; [ "$COPYDIR" = "$OUT" ] || rm -rf "$COPYDIR"' EXIT
 shoot_one() {  # $1 = url, $2 = out png, $3 = budget ms, $4 = watchdog s
   # The browser writes to a per-run temp name and the result is MOVED into place only once it is
   # complete, so an orphan from a killed run can never write the real name, and the real name never
@@ -414,7 +418,7 @@ for s in $SCREENS; do
     # the full image anyway) and languages the page does not draw. A copy without both draws the
     # same screen; the one layout it can change is a sliding-sheet cover image with a hug height,
     # whose crop is decided from the preview (media.md).
-    lean="$OUT/lean-$CFGSIG$LOCTAG.json"
+    lean="$COPYDIR/lean-$CFGSIG$LOCTAG.json"
     if [ -s "$lean" ] || {
          dflt=$($PY -c 'import json,sys
 d=json.load(open(sys.argv[1],encoding="utf-8")); c=d["config"] if isinstance(d.get("config"),dict) else d

@@ -732,13 +732,15 @@ looks at an image at all.** Read the drawn box off the screenshot, choose `hug` 
 
 **A screen with price variables is judged and handed over at real price length.** The render has
 no store, so a price comes out as `$0.00` and some values as their `{{…}}` token
-([preview.md](references/preview.md#what-a-render-cannot-show-you)). Write a sample as long as the
-real one for each value the screen shows into a samples file, keyed like the config's
-`previewValues` with one payment mode per product at most
-([flow-schema.md](references/flow-schema.md#preview-values-previewvalues)), and render with it:
-`SAMPLES=samples.json references/shoot.sh draft.json scr_paywall`. Judge that render and hand it
-over, saying the prices in it are samples. **The samples reach only the render:** the config keeps
-its variables and no sample, so the Flow Builder keeps showing the store's prices.
+([preview.md](references/preview.md#what-a-render-cannot-show-you)). Write a sample for each value
+the screen shows into a samples file, keyed like the config's `previewValues`, one payment mode per
+product at most ([flow-schema.md](references/flow-schema.md#preview-values-previewvalues)). Write
+each price in the longest format the app's markets use (`R$ 1.199,90`; `$119.99` when you do not
+know them), and render with it: `SAMPLES=samples.json references/shoot.sh draft.json scr_paywall`.
+A `LOCALE=` render takes `SAMPLES=` too, in that market's format. Judge that render and hand it
+over, saying the prices in it are samples. **The samples reach only the render:** the config gets
+none of yours and keeps its own `previewValues` as read, so the Flow Builder shows what it showed
+before, not your samples.
 
 **A reference image was given?** Run the fidelity pass before anything is written: [preview.md → The fidelity pass](references/preview.md#the-fidelity-pass-when-a-reference-image-was-given).
 

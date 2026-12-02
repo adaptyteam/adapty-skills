@@ -80,7 +80,7 @@ reads it: a phone always shows the store's price and the user's own text. A samp
 
 | Key | Previews |
 | :--- | :--- |
-| `<productUUID>.<field>` | a field of a product the flow declares in `_meta.screens`, from the closed set in [trap 4](#4-built-in-variables-are-referenced-but-never-declared): a price, an offer value, an `is_*` flag |
+| `<productUUID>.<field>` | a field of a product the flow declares in `_meta.screens`, from the closed set in [trap 4](#4-built-in-variables-are-referenced-but-never-declared): a price, an offer value, an `is_*` flag. A group's `selectedProduct.<field>` reads it while that product is selected |
 | `<productUUID>@monthly.<field>` | the same field of that product's [monthly plan](products.md#a-yearly-product-can-be-sold-under-its-monthly-plan) binding |
 | `<customId>.value` | what the user types into the input with that `customId`, on any screen; on the render page the input itself still draws its placeholder |
 | `sdk.version` | the installed SDK version, `"major.minor"` or `"major.minor.patch"` |
@@ -92,11 +92,11 @@ reads it: a phone always shows the store's price and the user's own text. A samp
   `validate-with-schema.mjs` refuses only a value that is none of the three.
 - **Each field is its own key.** A sample `prod_price` leaves `prod_price_per_week` at what the
   preview works out, so give every field the screen shows its own sample.
-- **One map for every language.** A value is not localized: it shows in each language the flow
-  has, so a sample in one currency format stands for all of them.
+- **One map for every language.** A saved value is not localized: it shows in each language the
+  flow has. A samples file is per render, so a `LOCALE=` render can take that market's format.
 - **One payment mode per product, at most.** `is_free_trial`, `is_pay_up_front` and
-  `is_pay_as_you_go` are one choice on a device, and nothing checks them here: with two of them
-  `true`, every condition reads both as written. Write all three or none: one `true` and two
+  `is_pay_as_you_go` are one choice on a device. `shoot.sh` refuses a samples file with two of
+  them `true`; nothing checks a saved map, where every condition reads both as written. Write all three or none: one `true` and two
   `false`, or all three `false` for no offer. A flag does not change `offer_price` or the
   periods, so set those beside it.
 - **It wins over what the preview works out,** in texts and in conditions alike, and on the Flow
@@ -2172,7 +2172,8 @@ the builder emits.
 
 The way to actually confirm a reference resolves is to observe the **flip** — the element appearing
 or disappearing as the field is filled. `flows config preview` renders one static state, so fill
-the field there with a sample ([Preview values](#preview-values-previewvalues), `SAMPLES=`) and render again:
+the field there with a sample ([Preview values](#preview-values-previewvalues), `SAMPLES=`) and
+render again:
 the value counts only for an input that exists, so the element flips only when the condition reads
 a real field.
 
