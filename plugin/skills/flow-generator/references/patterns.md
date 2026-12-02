@@ -408,7 +408,7 @@ for one of these.
 | `breathe` | It fades by `fadeAmount` % and back | `fadeAmount` (0-100) | any element |
 | `color-shift` | Its fill turns into `shiftColor` and back | `shiftColor` | one solid colour fill, or none |
 | `border-flash` | A `flashWidth` pt border in `flashColor` lights up and fades | `flashColor`, `flashWidth` | any element |
-| `shimmer` | A band of `shimmerColor` sweeps across at `shimmerAngle` (a gradient's angle) | `shimmerColor`, `shimmerSize` (0-100 %), `shimmerAngle` | one solid colour fill: a hex, or a theme colour whose dark value equals its light one |
+| `shimmer` | A band of `shimmerColor` sweeps across at `shimmerAngle` (a gradient's angle) | `shimmerColor`, `shimmerSize` (0-100 %), `shimmerAngle` | one solid colour fill: a hex, or a theme colour that is one solid colour, the same in light and dark; the same for a theme-colour `shimmerColor` |
 
 - **Every kind also takes `duration` (one burst), `delayBetweenLoops` and `showAfterDelay`, in ms,
   and `easing`:** `linear`, `ease-in`, `ease-out`, `ease-in-out`, `ease-out-elastic` (overshoots
