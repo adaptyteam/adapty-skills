@@ -47,6 +47,11 @@ headless run passes `--yes` only once the user has said yes in the conversation;
 exits **1** (`Cancelled, nothing was sent.`); and a flow with no config exits **1**
 with `Flow has no current version.`
 
+**After a publish, `flows config get` into `flow.working.json` before the next `config update`.**
+A publish whose flow uses custom fonts first saves the config with the app's current fonts
+(`Fonts refreshed: …`, a line `--json` does not print), which leaves the lock token stale, and the
+next write comes back `409`.
+
 **A successful publish tells you what to run next, and you run it.** In human mode it prints three
 lines: that publication is asynchronous and the flow is *not* published yet, the `flows get` poll to
 run until the status reads `published` or `publication_failed`, and the `flows config get` that
