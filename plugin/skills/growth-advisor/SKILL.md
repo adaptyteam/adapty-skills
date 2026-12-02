@@ -2,16 +2,16 @@
 name: growth-advisor
 description: >-
   Use when someone wants to grow a subscription app's revenue with Adapty — "audit my app", "what
-  should I test next", "I don't know what to test", "should I add a monthly plan or a trial",
-  "why did revenue or renewals drop", "my A/B test ended, what now", "do I need more placements
-  or a discount offer", "which of my ideas should I test first", "we don't have much traffic",
-  "we did it, what's next", "what's in my backlog", "only use our own data", "we launch soon, no data yet", "how do we
-  win back users who cancelled", "how much did Refund Saver save".
-  Also use when a user asks for a growth plan, a monetization audit, hypotheses or test ideas without naming
-  one screen, or asks any question about their app's subscription or coin numbers.
-  Also use with no Adapty data, from a store link, the app's code, or onboarding plus paywall
-  screens: "here's our app, how do we make more money", "where are we losing money". Paywall or
-  onboarding screens alone, with no data, go to the teardown skills.
+  should I test next", "I don't know what to test", "should I add a monthly plan or a trial", "why
+  did revenue or renewals drop", "is my app healthy overall", "my A/B test ended, what now", "do I
+  need a discount offer", "which of my ideas first", "we don't have much traffic", "we did it,
+  what's next", "what's in my backlog", "only use our own data", "we launch soon, no data yet",
+  "win back users who cancelled", "how much did Refund Saver save". Also for a growth plan or
+  test ideas without naming one screen, and for questions about the app's subscription or coin
+  numbers: a metric, a breakdown, why it moved. Also with no Adapty data, from a store link, the
+  app's code, or onboarding plus paywall screens: "how do we make more money", "where are we
+  losing money". Not for recent days against the app's normal ("how is my app doing", "anything
+  wrong?": health-check), or screens alone with no data (teardown skills).
 ---
 
 # Growth advisor
@@ -91,9 +91,12 @@ Over MCP each step is its tool: `flows_metrics_get`, `paywalls_list` with `kind`
 
 ## How the app is doing
 
-"How is my app doing", "how was this week", "anything wrong?", "check my app every week" ask how
-the last days went against the app's own normal level, which is not the audit: invoke
-`health-check`, which also runs that check on a schedule.
+How the last days went against the app's own normal level goes to `health-check`, which also
+runs that check on a schedule: "how is my app doing" (with or without a time frame), "how was
+this week", "anything wrong?", "check my app every week". This skill keeps every other question
+about the numbers: one metric or a breakdown ("revenue by country last month"), why something
+moved, the business overall or against the market ("is my app healthy overall"), and what to
+test.
 
 ## Recurring checks
 

@@ -64,7 +64,8 @@ of placements <PLACEMENT_IDS> for anything due (its "What's in my backlog?"), re
 Report in the health check's shape: the bold verdict, the table, each other signal in one
 sentence. Add "Due in your backlog:" with one line per due item, if any. End with Next steps:
 each thing I can do for the user as a question they can answer yes to ("Find why Google Play
-revenue fell?"), each thing only they can do starting "You:".
+revenue fell?"), one of them growth ideas from the app's own numbers ("Suggest what to test next
+to grow revenue?"), each thing only they can do starting "You:".
 <DESTINATION>
 
 Until the user answers, run only reads. When they answer, act on it as the skill that owns it does

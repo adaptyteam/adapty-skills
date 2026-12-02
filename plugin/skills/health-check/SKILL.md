@@ -1,13 +1,14 @@
 ---
 name: health-check
 description: >-
-  Use when someone asks how their Adapty app has been doing lately, or wants that checked on a
-  schedule — "how is my app doing", "how was this week", "how was last month", "anything wrong?",
-  "check on my app", "is revenue normal", "check my app every week", "send me a weekly report",
-  "post a Monday report to Slack". Also use when a scheduled task's prompt names this skill, or
-  asks growth-advisor's "Recurring checks" for a health check. Not for why a number moved or what
-  to test next (growth-advisor), A/B test checks (growth-advisor, ab-tests) or ad campaigns
-  (adapty-attribution).
+  Use when someone asks how their Adapty app's last days or weeks went against its own normal
+  level, or wants that checked on a schedule — "how is my app doing", "how was this week", "how
+  was last month", "anything wrong?", "anything unusual?", "is revenue normal", "check on my app",
+  "check my app every week", "send me a weekly report", "post a Monday report to Slack". Also use
+  when a scheduled task's prompt names this skill, or asks growth-advisor's "Recurring checks" for
+  a health check. Not for one metric or a breakdown ("revenue by country last month"), why a
+  number moved, the business overall or against the market, or what to test next (all
+  growth-advisor); A/B test checks (growth-advisor, ab-tests); ad campaigns (adapty-attribution).
 ---
 
 # Health check
@@ -20,9 +21,11 @@ scheduled task, in the user's own scheduler, on their yes.
 
 It does not own:
 
-- **Why a number moved, and what to test next:** the audit, the hypotheses, the backlog, any
-  other question about the numbers → `growth-advisor`. A health check judges the recent days
-  against the app's own normal; the audit judges the whole business against the market.
+- **Every other question about the numbers** → `growth-advisor`, invoked instead of a check:
+  one metric or a breakdown ("revenue by country last month"), why a number moved, the business
+  overall or against the market ("is my app healthy overall"), what to test next, the backlog. A
+  health check judges the recent days against the app's own normal; "how is my app doing" with no
+  time frame is a health check of the last 7 days.
 - **Stopping, starting or reading the leader of an A/B test** → `ab-tests`; a check of an A/B
   test on a schedule → `growth-advisor`.
 - **Ad campaigns, spend and ROAS** → `adapty-attribution`.
@@ -176,9 +179,11 @@ command you show the user.
      columns, or the 28-day ones when the user asks about a month; bold the cell that moved;
    - each other signal in one sentence: a spike or a climb is good news, fewer installs is an
      early sign rather than money lost, fewer new buyers is money the weeks ahead will miss;
-   - **Next steps,** at most three: for a signal, at most one "You:" question about that day (a
-     release, a campaign, a price change), then "Me:" find why. For a normal week, "Me:" suggest
-     what to test next. The last item offers a scheduled check ("Scheduled checks").
+   - **Next steps,** at most three, one of them always a "Me:" offer of growth ideas made from
+     the app's own numbers: for a signal, at most one "You:" question about that day (a release, a
+     campaign, a price change), then "Me:" find why and suggest what to test against it. For a
+     normal week, "Me:" suggest what to test next to grow revenue, from their own numbers. The last
+     item offers a scheduled check ("Scheduled checks").
 
    No market medians and no hypotheses: `growth-advisor` owns those, and on the user's yes to a
    "Me:" item you invoke it ("why did revenue drop", or the audit for what to test). Call a fall
@@ -202,7 +207,7 @@ Shape (the form, not words to copy):
 >
 > **Next steps**
 > 1. You: did anything ship on Google Play around March 3?
-> 2. Me: find why Google Play revenue fell. Want me to?
+> 2. Me: find why Google Play revenue fell and suggest what to test against it. Want me to?
 > 3. Me: run this check every Monday morning and send you the result. Want me to?
 
 ## Scheduled checks
