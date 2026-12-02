@@ -730,11 +730,15 @@ looks at an image at all.** Read the drawn box off the screenshot, choose `hug` 
 `fit` or `cover`, and re-render after each change
 ([media.md → Geometry](references/media.md#geometry-what-changes-when-the-asset-lands)).
 
-**A screen with price variables is judged and handed over at real price length.** Each unbound
-price renders as its full `{{…prod_price}}` token, which wraps and pushes text under a pinned
-button. Render a throwaway copy with a plausible price in place of each token, fix the layout
-against that, and hand that render over, saying the prices in it are samples; the config keeps
-the variables ([preview.md](references/preview.md#what-a-render-cannot-show-you)).
+**A screen with price variables is judged and handed over at real price length.** The render has
+no store: a price draws as `$0.00`, an offer value as a short example, and a monthly-plan price or
+an input's value as its `{{…}}` token, which wraps and pushes text under a pinned button
+([preview.md](references/preview.md#what-a-render-cannot-show-you)). Put samples as long as real
+values into the config's own `previewValues`, with at most one payment mode per product
+([flow-schema.md](references/flow-schema.md#preview-values-previewvalues)); fix the layout against
+that render and hand it over, saying the prices in it are samples. The texts keep the variables.
+The samples are saved with the flow, and the Flow Builder canvas shows them too, phones never: say
+so in one line of the approval ask, or of the report on a new flow.
 
 **A reference image was given?** Run the fidelity pass before anything is written: [preview.md → The fidelity pass](references/preview.md#the-fidelity-pass-when-a-reference-image-was-given).
 
