@@ -130,7 +130,8 @@ template, not the rule.
 
 - **Invoke `superpowers:writing-skills` first.** It owns frontmatter, structure and the Iron Law.
 - **Behaviour changes need test rounds, shown in the PR body:** what ran, how many runs, against
-  what, and the two consecutive clean rounds; a PR whose rounds are pending stays a draft. A change
+  what, and the two consecutive clean rounds; a PR whose rounds are pending stays a draft and is never
+  marked ready or merged. A change
   a round could not justify is trimmed or reverted. Design a round against
   [`docs/green-round-gate.md`](docs/green-round-gate.md) before dispatching agents. Arms overlay
   only what ships: never put `CLAUDE.md` or `tests/` in one arm only.
@@ -249,7 +250,9 @@ Standing rules only. The evidence for each is in `docs/maintainers/<skill>.md`.
 - **Never renumber a trap** in `flow-schema.md`; a new one takes the next number after the router's last row, with its router row in the same change.
 - **`SKILL.md` links into its references by exact heading;** grep the links before renaming one.
 - **Don't split `flow-schema.md` or `patterns.md`** (tried and reverted). Keep `patterns.md`'s skeleton order, `footer` first.
-- **When guidance prescribes a shape, make `flowkit.py` emit and guard it;** agents build what the helper exposes. Keep design opinions out of `flowkit.py`.
+- **When guidance prescribes a shape, make `flowkit.py` emit and guard it;** agents build what the helper exposes.
+  A new builder element, variant or prop ships with its helper and its `## Vocabulary` row in the same change,
+  and its round builds it from words alone, with no reference. Keep design opinions out of `flowkit.py`.
 - **`component-catalog.json` templates carry no sample prices, trials, bound ids or baked selected looks;** keep `tests/test-catalog-premades.py` green.
 - **Calibrate every checker change:** silent on every real export in `tests/fixtures*`, firing on injected defects, each mechanism negative-tested. Never edit a fixture to quiet a check.
 - **Trust order: `flows config validate`, then a real export, then the schema.** A shape no export shows needs a device check.

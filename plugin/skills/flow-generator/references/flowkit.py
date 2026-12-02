@@ -1487,6 +1487,98 @@ def spinner(icon_name, *, size_pt=32, color_id=None, hexval=None, duration_ms=10
     return _node('spinner', props, **kw)
 
 
+LOADER_VARIANTS = ('linear', 'radial')
+LOADER_EASINGS = ('linear', 'ease-in', 'ease-out', 'ease-in-out')
+
+
+def loader(variant, *, duration_ms=3000, easing='ease-in-out', color_id=None, hexval=None,
+           track_color_id=None, track_hexval=None, size_pt=96, thickness=8, height_pt=8,
+           show_percentage=False, percentage_preset=None, percentage_color_id=None,
+           custom_id=None, autostart=True, on_finished=None, show_after_delay_ms=None,
+           position=None, visibility=None, **kw):
+    """A `loader`: fills from 0 to 100% over `duration_ms` each time its screen appears.
+
+    `variant` has no default ON PURPOSE: `'radial'` is a ring (`size_pt` square, `thickness` its
+    stroke), `'linear'` a full-width bar (`height_pt` tall, rounded ends). Pick the one the
+    request names: a ring, a circle, a round progress or a percentage in a circle is `'radial'`.
+
+    `color_id`/`hexval` is the arc or the filled part; `track_*` is the empty track (the first
+    `fill` layer). `show_percentage=True` writes the live percentage inside it, in
+    `percentage_preset` and `percentage_color_id`. For the percentage in a separate `text`, give
+    `custom_id` and put a `Var('<custom_id>.progress')` in that text, followed by a literal `%`.
+
+    `on_finished` is a list of actions run once at 100% (the builder's On Load Complete): a
+    `navigate()` that moves the flow on when it is full, with no 5 s cap, or `start_loader()` for
+    the next of several loaders that fill in turn (those take `autostart=False`).
+    `show_after_delay_ms` keeps it invisible that long, and it starts filling then.
+
+    The preview draws it full and still; the fill, the count and `on_finished` are a device check.
+    """
+    if variant not in LOADER_VARIANTS:
+        raise ValueError(f'loader(variant={variant!r}): one of {LOADER_VARIANTS}. A ring, a circle '
+                         f'or a round progress is radial; a bar is linear.')
+    if easing not in LOADER_EASINGS:
+        raise ValueError(f'loader(easing={easing!r}): one of {LOADER_EASINGS}')
+    if not (isinstance(duration_ms, (int, float)) and duration_ms > 0):
+        raise ValueError(f'loader(duration_ms={duration_ms!r}): a positive number of ms')
+    if color_id is not None and hexval is not None:
+        raise TypeError('loader(): pass color_id or hexval, not both')
+    if track_color_id is not None and track_hexval is not None:
+        raise TypeError('loader(): pass track_color_id or track_hexval, not both')
+    if (percentage_preset is not None or percentage_color_id is not None) and not show_percentage:
+        raise ValueError('loader(): percentage_preset and percentage_color_id style the '
+                         'percentage that show_percentage=True draws; pass that too')
+    props = {'position': position or relative(), 'variant': variant,
+             'duration': duration_ms, 'easing': easing,
+             'progress': {'type': 'const', 'value': 100}}
+    if variant == 'radial':
+        props['width'] = size('fixed', size_pt)
+        props['height'] = size('fixed', size_pt)
+        props['thickness'] = thickness
+    else:
+        props['width'] = size('fill')
+        props['height'] = size('fixed', height_pt)
+        props['borderRadius'] = radius(tl=9999, tr=9999, bl=9999, br=9999)
+    if color_id is not None:
+        props['color'] = color(color_id)
+    elif hexval is not None:
+        props['color'] = hex_color(hexval)
+    if track_color_id is not None:
+        props['fill'] = fill(track_color_id)
+    elif track_hexval is not None:
+        props['fill'] = fill(hexval=track_hexval)
+    if show_percentage:
+        props['showPercentage'] = True
+        if percentage_preset is not None:
+            props['percentageFont'] = {'preset': percentage_preset}
+        if percentage_color_id is not None:
+            props['percentageColor'] = color(percentage_color_id)
+    if custom_id is not None:
+        props['customId'] = custom_id
+    if not autostart:
+        props['autostart'] = False
+    if show_after_delay_ms is not None:
+        props['showAfterDelay'] = show_after_delay_ms
+    if visibility is not None:
+        props['visibility'] = _check_visibility(visibility, 'loader')
+    node = _node('loader', props, **kw)
+    if on_finished:
+        node.setdefault('interactions', []).append(
+            {'id': 'inf' + node['id'][2:], 'trigger': 'progress-finished',
+             'actions': list(on_finished)})
+    return node
+
+
+def start_loader(loader_ids, action_id='act_start_loader'):
+    """`startLoader`: start loaders that wait at 0 (`loader(..., autostart=False)`).
+
+    Put it in the previous loader's `on_finished` to make loaders fill in turn. It reaches
+    loaders on the same screen only, and `config()` refuses any other target.
+    """
+    return {'id': action_id, 'type': 'startLoader',
+            'payload': {'elements': _element_targets(loader_ids, 'start_loader')}}
+
+
 #: The deliberate "no asset exists" content for `image()`. Spelled as a constant so an empty
 #: values map is something you *asked* for and a reader can grep, never something you forgot.
 PLACEHOLDER = object()
@@ -4412,6 +4504,17 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
             'action target(s) name no element in this document: '
             + ', '.join(f'{t!r} (from {o})' for o, t in dangling)
             + '. Pass the node itself, show_elements([sheet]), or the id it was built with.')
+    # A startLoader reaches loaders on its own screen only; any other target never starts.
+    for m in _element_maps(screens, components):
+        for owner, e in m.items():
+            for a in _walk_dicts(e.get('interactions') or []):
+                if a.get('type') != 'startLoader':
+                    continue
+                for t in (a.get('payload') or {}).get('elements') or []:
+                    if (m.get(t) or {}).get('type') != 'loader':
+                        raise ValueError(
+                            f'start_loader({t!r}) from {owner}: the target must be a loader '
+                            f'on the same screen; startLoader starts nothing else.')
 
     meta_icons = _resolve_icons(screens, components, icons)
     theme_colors = [_theme_color(c) for c in colors]
