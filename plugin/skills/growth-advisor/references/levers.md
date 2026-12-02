@@ -20,7 +20,7 @@ of them for you; a hypothesis outside the table fills them itself.
 | Judged on | The one metric that decides the winner. |
 | Rules out | What a win and what a loss take off the table (see "After a test"). |
 | Expected | A range from `evidence.md`, or "untested". |
-| How to run it | "I can build it" (a flow, A/B tested or shown on a placement; a new plan length, created and pushed to the stores, `pricing.md`, "Adding a plan length"), "I can set it up" (a segment, new or existing, and its audience on a placement, through `audiences`; the A/B test, through `ab-tests`, once `SKILL.md`, "From hypothesis to A/B test" finds everything it needs), or "you do it in the store or the dashboard", with the steps. |
+| How to run it | "I can build it" (a flow, A/B tested or shown on a placement; a new plan length, created and pushed to the stores, `pricing.md`, "Adding a plan length"; a trial or an offer, pushed to the store, "Pushing an offer to the store"), "I can set it up" (a segment, new or existing, and its audience on a placement, through `audiences`; the A/B test, through `ab-tests`, once `SKILL.md`, "From hypothesis to A/B test" finds everything it needs), or "you do it in the store or the dashboard", with the steps, only for what the CLI does not reach (ending an App Store introductory offer, a grace period). |
 
 ## Known hypothesis types
 
@@ -390,11 +390,16 @@ offer (`introductory`: a free trial or an intro price). One push is one store; a
 offer for both stores is two pushes, the second with the `offer_id` of the Adapty offer the first
 wrote. A win-back offer takes no Google Play side, and an introductory one takes no `offer_id`.
 A push needs the store connection, on the App Store the App Store Connect API key (`pricing.md`,
-"Reading the app's prices").
+"Reading the app's prices"). A preview refused with `missing_store_credentials` or
+`app_store_connect_unauthorized` means that connection is missing or its key is wrong: the user
+sets it up ([App Store](https://adapty.io/docs/app-store-connection-configuration.md),
+[Google Play](https://adapty.io/docs/google-play-store-connection-configuration.md)) and you
+preview again, or the user creates the offer in the store and you add it as below.
 
 When `$ADAPTY product-offers push --help` reports no such command, try
-`npx --yes adapty@beta product-offers push --help` once. With neither, the user creates the offer
-in the store, and you add it on their yes once they give its store offer ID:
+`npx --yes adapty@beta product-offers push --help` once, and use that form for the preview and the
+push if it works. With neither, the user creates the offer in the store, and you add it on their
+yes once they give its store offer ID:
 
 ```bash
 $ADAPTY product-offers create --app <APP_ID> --product <PRODUCT_ID> --title "<OFFER_TITLE>" \
@@ -425,7 +430,7 @@ applies on its own.
    {"offer_type": "promotional", "store_offer_id": "<STORE_OFFER_ID>", "title": "<OFFER_TITLE>",
     "reference_name": "<APP_STORE_REFERENCE_NAME>",
     "app_store": {"offer_mode": "pay_as_you_go", "duration": "one_month", "number_of_periods": 3},
-    "rows": [{"region_code": "US", "app_store_currency": "USD", "app_store_price": 4.99}]}
+    "rows": [{"region_code": "US", "app_store_currency": "USD", "app_store_price": <PRICE>}]}
    ```
 
    `offer_mode` is `free_trial`, `pay_as_you_go` or `pay_up_front`; `duration` is one period
@@ -462,7 +467,7 @@ applies on its own.
 5. **Ask,** with the previewed prices (the shape, not words to copy):
 
    > I'll create the promotional offer **Spring** (`spring_promo`) on **Annual** in the App Store,
-   > in 175 regions: $4.99 a month for 3 months in the US, €4.99 in Germany, … Buyers can get it
+   > in 175 regions: <PRICE> a month for 3 months in the US, <PRICE> in Germany, … Buyers can get it
    > once a paywall or flow shows it. Shall I go ahead?
 
    A Google Play offer is active as soon as it is created, and an active one cannot be deleted,
