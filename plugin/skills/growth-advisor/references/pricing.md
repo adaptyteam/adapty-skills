@@ -134,7 +134,9 @@ price per country, and this list is how the user learns they can. One row per co
 
 1. **Which countries:** every country other than the main market with at least 1% of the
    window's revenue (the audit's revenue by country) whose index grep returns a row. The rest
-   are one line: "Adapty's index has no data for Poland and Sweden."
+   are one line, "Adapty's index has no data for Poland and Sweden, so I make no call on them",
+   and any verdict on the list covers only the countries it judged: "none of the seven countries
+   with index data needs a cut" (the form, not words to copy).
 2. **Which plan:** the plan with the most new subscriptions in that country (the top-countries
    block, else the app's), at its `*_synced_price`.
 3. **Which way:** the app's ratio to the main market for that plan against the market's ("Placing
