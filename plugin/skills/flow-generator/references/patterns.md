@@ -318,8 +318,11 @@ Then, per screen: reference it in `hierarchy` as `{"id": "pb_…", "type": "glob
   the loader.
 - **More segments do not make it advance.** One segment per screen, each screen pointing at its
   own, never moved on a device; nor did `multiple-segments` with `oneSegmentPerScreen`.
-- **The preview cannot show the fill.** It draws the track only, so whether the bar advances is a
-  device check.
+- **It counts the screen list, not the user's path.** A screen's fill is its place among all the
+  screens with the bar on, in the flow's screen order, over their total; the preview draws that fill
+  too. In a flow that branches, a user on a later branch starts part-way and the bar can end short
+  of full. Keep the bar on the screens every user sees, switch it off on branch screens, and tell
+  the user why before you build.
 
 ### On Appear: a screen that moves on by itself, an element that appears later
 
