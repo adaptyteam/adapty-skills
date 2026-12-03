@@ -1334,9 +1334,9 @@ matters most: never do it when rewriting a flow, where the live declaration is c
 Skip the declaration and the variable is what breaks: device preview returns 422, publish reports
 *Unknown Product Id*.
 
-**The preview renders the token, not a price**, at ~45 characters — long enough to wrap and shove
-copy under a docked CTA. Judge the layout on a throwaway copy with plausible prices substituted
-(`SKILL.md` phase 4), and never let those substituted numbers reach the config you write.
+**The preview has no store price** ([preview.md](preview.md#what-a-render-cannot-show-you)).
+Judge the layout with sample prices passed to the render (`SKILL.md` phase 4), and never write a
+sample price into the copy itself.
 
 **Bind a price variable; never write the price as plain text for the user to swap later.** A
 literal ships a fabricated price, which is worse than any layout defect because the user cannot see

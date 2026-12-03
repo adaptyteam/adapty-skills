@@ -29,6 +29,9 @@
  *   --locale <code>     render that language: a copy where it is the default and only language;
  *                       a value it lacks (usually an image) shows the default language's value
  *   --no-previews       drop every image `previewValue` (shoot.sh uses it to shorten a URL)
+ *   --preview-values <p> render with the sample values in this JSON object, laid over the config's
+ *                       own `previewValues`; `system.region` and `system.language` replace that
+ *                       operand in every condition; the config file itself is never changed
  *   --save-config <p>   write the config as it would be rendered and stop; needs no browser
  *   --time-limit <s>    start no new screen after this many seconds; the rest are listed
  *   --review-screenshot an App Store review screenshot instead: iPhone 14 portrait at 3x, a
@@ -67,13 +70,15 @@ const REVIEW = {device: 'iphone-14', height: 2532, orientation: 'portrait', scal
 const USAGE =
   'Usage: node preview-with-playwright.mjs --config <flow.json> [--screen <id> ...]\n' +
   '         [--out shot.png | --out <dir>/shot-{screen}.png] [--device iphone-14] [--orientation portrait]\n' +
-  '         [--locale <code>] [--no-previews] [--save-config <path>] [--time-limit <s>] [--app-url <url>]\n' +
+  '         [--locale <code>] [--no-previews] [--preview-values <samples.json>] [--save-config <path>]\n' +
+  '         [--time-limit <s>] [--app-url <url>]\n' +
   '         [--review-screenshot]  (iPhone 14 portrait at 3x, JPEG; --out defaults to review.jpg)'
 
 class UsageError extends Error {}
 
 // ---------------------------------------------------------------------------------------------
-// The config: read, normalise, and the two copies (--locale, --no-previews). No browser needed.
+// The config: read, normalise, and the copies (--locale, --no-previews, --preview-values). No
+// browser needed.
 
 /**
  * The render page insists on `{flow, remoteConfigs}`, which is neither of the two shapes you
@@ -157,6 +162,63 @@ export function localeCopy(flow, code) {
   if ('locales' in flow) out.locales = [entry]
   if ('defaultLocale' in flow) out.defaultLocale = entry.id
   return {flow: out, fellBack, code: entry.code ?? entry.id, from}
+}
+
+/**
+ * The config with `samples` laid over its own `previewValues`, for the render only: a sample a phone
+ * would never show must not reach the file the user saves. A sample is a string, a number or a
+ * boolean, keyed by variable id, as in the config's own map.
+ */
+export function withSamples(flow, samples) {
+  // The config's own shape, `{"previewValues": {...}}`, is the map it wraps.
+  if (isRecord(samples) && Object.keys(samples).length === 1 && isRecord(samples.previewValues)) samples = samples.previewValues
+  if (!isRecord(samples)) throw new UsageError('The samples file must hold one JSON object: {"<variable id>": <value>, ...}.')
+  // The device locale: the page always reads region "US" and language "en" and takes no value for
+  // them, so these two samples become constants in place of the operand. `null` is a device with none.
+  const locale = {}
+  for (const [id, [shape, says]] of Object.entries(LOCALE_SAMPLES)) {
+    if (!(id in samples)) continue
+    const v = samples[id]
+    if (v !== null && !(typeof v === 'string' && shape.test(v) && !LEGACY_LANGUAGE[v])) {
+      const legacy = id === 'system.language' && LEGACY_LANGUAGE[v] ? ` (a device reports ${JSON.stringify(LEGACY_LANGUAGE[v])})` : ''
+      throw new UsageError(`${id} takes ${says}, or null for a device with none; not ${JSON.stringify(v)}${legacy}.`)
+    }
+    locale[id] = v
+  }
+  samples = Object.fromEntries(Object.entries(samples).filter(([k]) => !(k in LOCALE_SAMPLES)))
+  const bad = Object.entries(samples).filter(([, v]) => !['string', 'number', 'boolean'].includes(typeof v)).map(([k]) => k)
+  if (bad.length) throw new UsageError(`A sample is a string, a number or a boolean; not for: ${bad.join(', ')}.`)
+  // A device has one payment mode per offer; two `true` flags would preview a state no user sees.
+  const modes = {}
+  for (const [k, v] of Object.entries(samples)) {
+    const m = /^(.*)\.(is_free_trial|is_pay_up_front|is_pay_as_you_go)$/.exec(k)
+    if (m && v === true) (modes[m[1]] ??= []).push(m[2])
+  }
+  const two = Object.entries(modes).filter(([, f]) => f.length > 1)
+  if (two.length) {
+    throw new UsageError(`One payment mode per product: ${two.map(([p, f]) => `${p} has ${f.join(' and ')}`).join('; ')}. ` +
+      'Set one of them true and the other two false.')
+  }
+  const own = isRecord(flow?.previewValues) ? flow.previewValues : {}
+  // A declared variable with the same id is the app's own, not the device's: leave it.
+  const declared = new Set((Array.isArray(flow?.variables) ? flow.variables : []).map((v) => v?.id))
+  const swap = Object.fromEntries(Object.entries(locale).filter(([id]) => !declared.has(id)))
+  const swapped = Object.keys(swap).length ? withLocaleConstants(flow, swap) : flow
+  return {...swapped, previewValues: {...own, ...samples}}
+}
+
+const LOCALE_SAMPLES = {
+  'system.region': [/^[A-Z]{2}$/, 'two upper-case letters, like "DE"'],
+  'system.language': [/^[a-z]{2,3}$/, 'two or three lower-case letters, like "de"'],
+}
+const LEGACY_LANGUAGE = {iw: 'he', in: 'id', ji: 'yi'}
+
+/** Every `{"type": "var", "variableId": <id in swap>}` operand replaced by its constant. */
+function withLocaleConstants(node, swap) {
+  if (Array.isArray(node)) return node.map((n) => withLocaleConstants(n, swap))
+  if (!isRecord(node)) return node
+  if (node.type === 'var' && Object.hasOwn(swap, node.variableId)) return {type: 'const', value: swap[node.variableId]}
+  return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, withLocaleConstants(v, swap)]))
 }
 
 /** Every bound image carries a base64 `previewValue`; the render downloads the full file anyway. */
@@ -463,6 +525,7 @@ async function main() {
         'no-previews': {type: 'boolean'},
         orientation: {default: 'portrait', type: 'string'},
         out: {type: 'string'},
+        'preview-values': {type: 'string'},
         'review-screenshot': {type: 'boolean'},
         'save-config': {type: 'string'},
         screen: {multiple: true, type: 'string'},
@@ -499,6 +562,17 @@ async function main() {
     } catch (error) {
       if (error instanceof UsageError) fail(error.message)
       throw error
+    }
+  }
+
+  if (args['preview-values']) {
+    try {
+      const samples = JSON.parse(readFileSync(resolve(args['preview-values']), 'utf8'))
+      payload = {...payload, flow: withSamples(payload.flow, samples)}
+      console.error('rendering with the sample values over the config\'s own; the config file is unchanged')
+    } catch (error) {
+      if (error instanceof UsageError) fail(error.message)
+      fail(`Could not read ${args['preview-values']}: ${error.message}`)
     }
   }
 

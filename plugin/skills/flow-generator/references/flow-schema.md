@@ -23,8 +23,8 @@ in the localization catalog, [below](#localization-the-catalog).
 
 ## The envelope
 
-Nine top-level keys. All nine are present in all three exports, and no tenth key was
-observed.
+Nine top-level keys. All nine are present in all three exports. A tenth, `previewValues`, is
+optional and absent from the three: [Preview values](#preview-values-previewvalues), below.
 
 | Key | Shape | Notes |
 | :--- | :--- | :--- |
@@ -56,6 +56,62 @@ render.
 An element inside `elements.map` has at most seven keys: `id`, `type`, `props` always;
 `states` on every screen element in all three exports and on no element inside `components`;
 and `caption`, `interactions`, `propsByState` optionally. `props` content varies by `type`.
+
+### Preview values: `previewValues`
+
+An optional top-level map from a variable id to the value a preview shows for it, for the values
+only a device has: a price, an offer, what the user types, the SDK version. It is saved with the
+flow, the Flow Builder canvas and `flows config preview` draw it, and the transform service never
+reads it: a phone always shows the store's price and the user's own text. A samples file for
+`shoot.sh` (`SAMPLES=`) takes the same keys and values and reaches only the render.
+
+```json
+"previewValues": {
+  "<productUUID>.prod_price": "$119.99",
+  "<productUUID>.is_free_trial": true,
+  "<productUUID>.is_pay_up_front": false,
+  "<productUUID>.is_pay_as_you_go": false,
+  "<productUUID>.offer_full_duration": "1 week",
+  "<productUUID>@monthly.prod_billing_price": "$9.99",
+  "name.value": "Alexandra",
+  "sdk.version": "4.2"
+}
+```
+
+| Key | Previews |
+| :--- | :--- |
+| `<productUUID>.<field>` | a field of a product the flow declares in `_meta.screens`, from the closed set in [trap 4](#4-built-in-variables-are-referenced-but-never-declared): a price, an offer value, an `is_*` flag. A group's `selectedProduct.<field>` reads it while that product is selected |
+| `<productUUID>@monthly.<field>` | the same field of that product's [monthly plan](products.md#a-yearly-product-can-be-sold-under-its-monthly-plan) binding |
+| `<customId>.value` | what the user types into the input with that `customId`, on any screen; on the render page the input itself still draws its placeholder |
+| `sdk.version` | the installed SDK version, `"major.minor"` or `"major.minor.patch"` |
+| `system.region`, `system.language` | **a samples file only.** The render always reads region `"US"` and language `"en"`, so a sample (`"DE"`, `"de"`, or `null` for a phone with none) replaces that operand in every condition of the rendered copy. The builder takes both from its Preview settings, never from this map; the platform follows `DEVICE=` |
+
+- **A value is a string, a number or a boolean, of the variable's own type:** a price, a period, a
+  title or a name is a string, an `is_*` flag a boolean, a number wheel's value a number. A value
+  of another type, and a key no variable has (a product the flow does not declare, an input that
+  is gone, a typo), is ignored without a word: the render keeps its own value or the token.
+  `validate-with-schema.mjs` refuses only a value that is none of the three.
+- **Each field is its own key.** A sample `prod_price` leaves `prod_price_per_week` at what the
+  preview works out, so give every field the screen shows its own sample.
+- **One map for every language.** A saved value is not localized: it shows in each language the
+  flow has. A samples file is per render, so a `LOCALE=` render can take that market's format.
+- **One payment mode per product, at most.** `is_free_trial`, `is_pay_up_front` and
+  `is_pay_as_you_go` are one choice on a device. `shoot.sh` refuses a samples file with two of
+  them `true`; nothing checks a saved map, where every condition reads both as written. Write all three or none: one `true` and two
+  `false`, or all three `false` for no offer. A flag does not change `offer_price` or the
+  periods, so set those beside it.
+- **It wins over what the preview works out,** in texts and in conditions alike, and on the Flow
+  Builder canvas too: a sample price stands in for the price the builder takes from the app's
+  products, with nothing to mark it as a sample. It goes away when someone empties its field in the
+  builder's Variables panel, or when the key is deleted.
+- **Neither a selection nor a `variables[]` entry is here.** Which plan, option or toggle starts
+  picked is the group's `default`; a variable you declared previews from its own entry there.
+- **The user's entries are theirs.** Carry the map through a rewrite as read. A sample only your
+  own render needs goes to the render (`SAMPLES=`, `SKILL.md` phase 4), never into this map.
+  Write the map only when the user asks what the builder preview should show, with
+  `flowkit.set_preview_values(doc, {...})`: it merges, `None` removes a key, and it refuses what
+  `verify-config.py` warns on. Say it shows on the canvas unmarked and never on a phone.
+  Renaming an input's `customId` leaves its value under the old id, unused: move the key with it.
 
 ## Localization: the catalog
 
@@ -2119,8 +2175,11 @@ field is empty, and there is no evidence it ever resolves. Use `<customId>.value
 the builder emits.
 
 The way to actually confirm a reference resolves is to observe the **flip** — the element appearing
-or disappearing as the field is filled — which needs the Adapty app or the builder's own preview,
-because `flows config preview` renders one static state.
+or disappearing as the field is filled. `flows config preview` renders one static state, so fill
+the field there with a sample ([Preview values](#preview-values-previewvalues), `SAMPLES=`) and
+render again:
+the value counts only for an input that exists, so the element flips only when the condition reads
+a real field.
 
 ### What `flows config preview` can and cannot check here
 
@@ -2129,8 +2188,8 @@ condition it honours, and the empty-field state of a conditional button is genui
 locally. A `states[].condition` is **not** evaluated; see
 [SKILL.md phase 4](../SKILL.md).
 
-Two things still cannot be checked locally, per the failure modes above: whether a variable
-reference resolves, and anything about the filled state.
+The filled state, and with it whether a variable reference resolves, is checked locally only
+through a sample value ([Preview values](#preview-values-previewvalues)), per the failure modes above.
 
 **The schema cannot check a condition at all.** Every condition, and a `conditional` action's
 payload, is typed as an unconstrained value, so a well-formed expression and a broken one both
@@ -2141,8 +2200,8 @@ pass. Never reshape a condition to satisfy the schema; it has no opinion here.
 naming no group, or a variable the flow does not declare comes back as an `Unsupported flow input`
 error ([validate.md](validate.md)). It
 still says nothing about whether the condition expresses what you meant. So the gates on a
-condition's *logic* are: the preview render (visibility only, empty state only), device preview,
-and a human.
+condition's *logic* are: the preview render (visibility only; the filled state only through a
+sample), device preview, and a human.
 
 ### The transform service compiles conditions to TypeScript
 
@@ -2200,8 +2259,9 @@ newer SDK has a fallback on app versions that ship an older one:
 - **Pair the two:** the new element under `sdk_version_at_least`, its fallback under
   `sdk_version_below` with the same threshold, so every app version shows exactly one. A screen
   is gated like a platform-only screen below: a conditional action on the button before it.
-- **The builder preview counts as the newest SDK.** Check the fallback on a device with an
-  older app build.
+- **The builder preview counts as the newest SDK,** unless it gets an `sdk.version` sample
+  ([Preview values](#preview-values-previewvalues)): `"4.2"` draws the fallback. Still check the
+  fallback on a device with an older app build.
 - A `variables[]` entry with the id `sdk.version` is an ordinary custom variable — never
   declare one.
 
@@ -2261,6 +2321,9 @@ conditions for **Disabled** and custom states.
   as `unsupported_system_variable_use`, a write as `write_to_reserved_locale`, and a bad
   comparison as `invalid_locale_condition`. No flag suppresses locale errors. An existing
   `variables[]` declaration with the same id takes precedence and uses custom-variable rules.
+- **Preview.** A render reads region `"US"` and language `"en"`. Render another branch with a
+  sample: `SAMPLES=de.json shoot.sh draft.json <screen>` with `{"system.region": "DE"}`, or
+  `null` for a phone with no region ([Preview values](#preview-values-previewvalues)).
 
 Units by region, as conditional visibility on two texts (`flowkit.region_is`):
 
@@ -2432,6 +2495,7 @@ style error: you will search for an element type that does not exist, or invent 
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | A **custom tag**: a `variables[]` entry with `external: true` whose `name` the app's code passes, shown by a rich-text `variable` node. Text only, and it needs app code — [trap 25](#25-a-value-only-the-app-knows-is-a-custom-tag--shown-in-text-never-read-by-logic). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |
+| set what the Flow Builder preview shows ("show $9.99 in the builder", "preview the yearly plan with its trial", "preview as Anna", "preview an older SDK") | `previewValues`, only on the user's word: `flowkit.set_preview_values(doc, {...})`, keys from [Preview values](#preview-values-previewvalues), all three payment flags for a product. Say it shows on the builder canvas unmarked and never on a phone. Region, language and platform follow the builder's Preview settings. |
 | show, hide or route by the phone's region or language ("miles in the US", "German speakers see the German offer") | A condition on `system.region` or `system.language`: `flowkit.when(flowkit.region_is([...]))` or `language_is(...)`, the fallback on the negated or default branch: [Device region and language](#device-region-and-language-systemregion-systemlanguage). It reads the phone's settings, not the store country or where the user is; for those, the row below. |
 | show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | **Not buildable from a custom tag** — logic sees only its fallback. A separate flow per segment behind the placement's audiences, or a `custom` action the app handles. Say so rather than wiring a condition that never fires. |
 | ask for a permission: push notifications, location, camera, tracking (a screen with an "Enable" or "Continue" button) | A `requestPermission` action on the button (`fk.request_permission(permission=...)`), and the app answers it: [trap 28](#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it). A screen per answer goes in `granted` and `denied`, with `response` as the way on for every other answer. |

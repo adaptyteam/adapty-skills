@@ -8,6 +8,7 @@
 #   DEVICE=google-pixel-9 shoot.sh draft.json scr_a      # a tall phone (412x924)
 #   DEVICE=iphone-duo ORIENTATION=landscape shoot.sh draft.json scr_a   # turned (default portrait)
 #   LOCALE=de shoot.sh draft.json scr_a                  # another language (the page draws one)
+#   SAMPLES=samples.json shoot.sh draft.json scr_a       # sample prices, inputs, region, language; render only
 #   APP=<app uuid> shoot.sh draft.json scr_a             # draw fonts the publish has not copied in yet
 #   CHROME=/path/to/browser shoot.sh draft.json scr_a    # any Chromium-based browser
 #   TIME_LIMIT=900 shoot.sh draft.json scr_a ...         # seconds before it stops (default 300)
@@ -18,7 +19,7 @@
 #
 # Prints the path of the strip to open. That is the only thing you need from it -- read the path
 # it prints rather than guessing the name: every output carries an 8-char signature of the
-# CONFIG'S CONTENT (shot-<sig>-<screen>.png), so re-rendering after an edit writes a new file
+# CONFIG'S CONTENT and of SAMPLES (shot-<sig>-<screen>.png), so re-rendering after an edit writes a new file
 # instead of overwriting the old one, and a render of superseded bytes is identifiable on sight.
 #
 # Two routes, the first that works:
@@ -59,6 +60,13 @@ DEVFLAG="${DEVICE:+--device $DEVICE}"; DEVTAG="${DEVICE:+-$DEVICE}"
 ORIFLAG=""; ORITAG=""
 [ "$ORIENTATION" = landscape ] && { ORIFLAG="--orientation landscape"; ORITAG="-landscape"; }
 LOCALE="${LOCALE:-}"; LOCTAG="${LOCALE:+-$LOCALE}"
+# SAMPLES: a JSON object of sample values (`previewValues` keys), laid over the config's own map in
+# the render only, so the file the user saves never holds a price a phone would not show.
+SAMPLES="${SAMPLES:-}"
+if [ -n "$SAMPLES" ]; then
+  [ -f "$SAMPLES" ] || { echo "shoot: SAMPLES=$SAMPLES is not a file" >&2; exit 2; }
+  SAMPLES="$(cd "$(dirname "$SAMPLES")" && pwd)/$(basename "$SAMPLES")"
+fi
 [ -f "$CFG" ] || { echo "shoot: no such file: $CFG" >&2; exit 2; }
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
@@ -67,13 +75,14 @@ ABS_CFG="$(cd "$(dirname "$CFG")" && pwd)/$(basename "$CFG")"
 # Every output is named after a signature of the CONFIG'S CONTENT, not just the screen id: two
 # configs of the same screen cannot overwrite each other, and a render of superseded bytes -- an
 # orphaned browser from a killed run can still write one -- carries the old signature, so it can
-# never be mistaken for the current one. `cksum` is the fallback so this never fails the run.
+# never be mistaken for the current one. SAMPLES are part of what is drawn, so they are signed too.
+# `cksum` is the fallback so this never fails the run.
 if command -v shasum >/dev/null 2>&1; then
-  CFGSIG=$(shasum -a 256 "$CFG" | cut -c1-8)
+  CFGSIG=$(cat "$CFG" ${SAMPLES:+"$SAMPLES"} | shasum -a 256 | cut -c1-8)
 elif command -v sha256sum >/dev/null 2>&1; then
-  CFGSIG=$(sha256sum "$CFG" | cut -c1-8)
+  CFGSIG=$(cat "$CFG" ${SAMPLES:+"$SAMPLES"} | sha256sum | cut -c1-8)
 else
-  CFGSIG=$(cksum "$CFG" | awk '{print $1}')
+  CFGSIG=$(cat "$CFG" ${SAMPLES:+"$SAMPLES"} | cksum | awk '{print $1}')
 fi
 
 # Python 3 by RUNNING each candidate, never by name: on Windows `python3` is usually the Microsoft
@@ -174,6 +183,7 @@ if [ "${PLAYWRIGHT:-1}" != 0 ] && command -v node >/dev/null 2>&1; then
     args=(--config "$ABS_CFG" --time-limit "$TIME_LIMIT")
     [ -n "$DEVICE" ] && args+=(--device "$DEVICE")
     [ -n "$LOCALE" ] && args+=(--locale "$LOCALE")
+    [ -n "$SAMPLES" ] && args+=(--preview-values "$SAMPLES")
     [ "$ORIENTATION" = landscape ] && args+=(--orientation landscape)
     if [ "$SCREENS" = "__default__" ]; then
       args+=(--out "$(png_for __default__)")
@@ -188,7 +198,7 @@ if [ "${PLAYWRIGHT:-1}" != 0 ] && command -v node >/dev/null 2>&1; then
     CHILD=""
     collect_pw
     rm -f "$PWLIST"; PWLIST=""
-    [ "$rc" = 2 ] && exit 2                       # a bad LOCALE or config; the script said why
+    [ "$rc" = 2 ] && exit 2                       # a bad LOCALE, SAMPLES or config; the script said why
     if [ "$n" -gt 0 ]; then
       printf '%s\n' "${shots#"$NL"}" | while IFS= read -r s; do echo "   rendered -> $s"; done
       [ "$rc" = 0 ] && finish 0
@@ -271,17 +281,21 @@ if [ -z "$ADAPTY_BIN" ]; then
 fi
 
 # A copy made by preview-with-playwright.mjs, which owns the config copies (it needs no browser
-# for this). LOCALE renders that language; the long-URL fallback below drops previews and every
-# language but the one drawn.
+# for this). LOCALE renders that language, SAMPLES lays sample values over the config's own; the
+# long-URL fallback below drops previews and every language but the one drawn. A copy that holds
+# SAMPLES goes to a temporary folder deleted on exit, never next to the user's config: imported by
+# mistake, it would put sample prices on the Flow Builder canvas.
 copy_config() {  # $1 = source, $2 = dest, rest = options
   local src="$1" dst="$2"; shift 2
   command -v node >/dev/null 2>&1 || { echo "shoot: making a config copy needs node, which runs the Adapty CLI" >&2; return 1; }
   node "$HERE/preview-with-playwright.mjs" --config "$src" "$@" --save-config "$dst" >/dev/null
 }
+COPYDIR="$OUT"
+[ -n "$SAMPLES" ] && COPYDIR="$(mktemp -d "${TMPDIR:-/tmp}/adapty-shoot-samples.XXXXXX")"
 RCFG="$ABS_CFG"
-if [ -n "$LOCALE" ]; then
-  RCFG="$OUT/locale-$CFGSIG$LOCTAG.json"
-  copy_config "$ABS_CFG" "$RCFG" --locale "$LOCALE" || exit 2
+if [ -n "$LOCALE$SAMPLES" ]; then
+  RCFG="$COPYDIR/render-$CFGSIG$LOCTAG.json"
+  copy_config "$ABS_CFG" "$RCFG" ${LOCALE:+--locale "$LOCALE"} ${SAMPLES:+--preview-values "$SAMPLES"} || exit 2
 fi
 
 # An uploaded font draws only from its `_meta.fonts` entry, which the publish fills. Before that the
@@ -292,8 +306,8 @@ if [ -n "${FONTREFS// /}" ]; then
   if [ -n "${APP:-}" ]; then
     FONTS_JSON="$OUT/fonts-$CFGSIG.json"
     if $ADAPTY_BIN fonts list --app "$APP" --json > "$FONTS_JSON" 2>/dev/null \
-       && $PY "$HERE/render-fonts.py" "$RCFG" "$FONTS_JSON" "$OUT/fonts-$CFGSIG$LOCTAG.render.json"; then
-      RCFG="$OUT/fonts-$CFGSIG$LOCTAG.render.json"
+       && $PY "$HERE/render-fonts.py" "$RCFG" "$FONTS_JSON" "$COPYDIR/fonts-$CFGSIG$LOCTAG.render.json"; then
+      RCFG="$COPYDIR/fonts-$CFGSIG$LOCTAG.render.json"
     else
       echo "shoot: could not read the app's fonts; font(s) ${FONTREFS% } render in a fallback face" >&2
     fi
@@ -309,7 +323,7 @@ fi
 # the watchdog stays generous. Polling for the file is what makes that free: you only wait the
 # full time when nothing lands at all. Sets SHOT_END to done, exited or timeout.
 CHROME_LOG="$(mktemp "${TMPDIR:-/tmp}/adapty-shoot-log.XXXXXX")"
-trap 'rm -f "$CHROME_LOG"' EXIT
+trap 'rm -f "$CHROME_LOG"; [ "$COPYDIR" = "$OUT" ] || rm -rf "$COPYDIR"' EXIT
 shoot_one() {  # $1 = url, $2 = out png, $3 = budget ms, $4 = watchdog s
   # The browser writes to a per-run temp name and the result is MOVED into place only once it is
   # complete, so an orphan from a killed run can never write the real name, and the real name never
@@ -404,7 +418,7 @@ for s in $SCREENS; do
     # the full image anyway) and languages the page does not draw. A copy without both draws the
     # same screen; the one layout it can change is a sliding-sheet cover image with a hug height,
     # whose crop is decided from the preview (media.md).
-    lean="$OUT/lean-$CFGSIG$LOCTAG.json"
+    lean="$COPYDIR/lean-$CFGSIG$LOCTAG.json"
     if [ -s "$lean" ] || {
          dflt=$($PY -c 'import json,sys
 d=json.load(open(sys.argv[1],encoding="utf-8")); c=d["config"] if isinstance(d.get("config"),dict) else d

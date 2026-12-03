@@ -39,7 +39,8 @@ When you do author, [`references/flowkit.py`](references/flowkit.py) owns the me
 the `hierarchy`/`map` split above all — and [patterns.md](references/patterns.md) owns the shapes.
 
 It also covers conditions (`when`/`ref`/`all_`/`not_empty`, and `platform_is` for one flow
-across iOS and Android, `region_is`/`language_is` for the device locale), all seventeen action
+across iOS and Android, `region_is`/`language_is` for the device locale), `set_preview_values` for
+what the builder preview shows, all seventeen action
 types, the eight inputs, the Number Picker (`number_picker`) and the tabs composite — each raising on the shape the transform service refuses,
 `interactions=` included (the error says what to pass).
 
@@ -730,11 +731,17 @@ looks at an image at all.** Read the drawn box off the screenshot, choose `hug` 
 `fit` or `cover`, and re-render after each change
 ([media.md → Geometry](references/media.md#geometry-what-changes-when-the-asset-lands)).
 
-**A screen with price variables is judged and handed over at real price length.** Each unbound
-price renders as its full `{{…prod_price}}` token, which wraps and pushes text under a pinned
-button. Render a throwaway copy with a plausible price in place of each token, fix the layout
-against that, and hand that render over, saying the prices in it are samples; the config keeps
-the variables ([preview.md](references/preview.md#what-a-render-cannot-show-you)).
+**A screen with price variables is judged and handed over at real price length.** The render has
+no store, so a price comes out as `$0.00` and some values as their `{{…}}` token
+([preview.md](references/preview.md#what-a-render-cannot-show-you)). Write a sample for each value
+the screen shows into a samples file, keyed like the config's `previewValues`, one payment mode per
+product at most ([flow-schema.md](references/flow-schema.md#preview-values-previewvalues)). Write
+each price in the longest format the app's markets use (`R$ 1.199,90`; `$119.99` when you do not
+know them), and render with it: `SAMPLES=samples.json references/shoot.sh draft.json scr_paywall`.
+A `LOCALE=` render takes `SAMPLES=` too, in that market's format. Judge that render and hand it
+over, saying the prices in it are samples. **The samples reach only the render:** the config gets
+none of yours and keeps its own `previewValues` as read, so the Flow Builder shows what it showed
+before, not your samples.
 
 **A reference image was given?** Run the fidelity pass before anything is written: [preview.md → The fidelity pass](references/preview.md#the-fidelity-pass-when-a-reference-image-was-given).
 

@@ -10,7 +10,11 @@ Chromium-based browser are installed (skipped otherwise).
     locale      --locale makes that language the default and only one; a value it lacks falls
                 back to the old default's (the empty-image report); unknown code and a
                 non-catalog config fail with exit 2 and say why; --no-previews strips them;
-                --save-config keeps the input's shape (envelope or bare)
+                --save-config keeps the input's shape (envelope or bare); --preview-values lays
+                samples over the config's own map in the copy only, takes the config's own wrapper,
+                and refuses a non-scalar sample or two payment modes on one product
+    SAMPLES     shoot.sh passes them to both routes, signs the outputs with them, leaves no copy
+                holding them beside the outputs, and refuses a path that is not a file
     shoot.sh    an output folder whose path has spaces still gets its strip
     shoot.sh    a browser that exits without a file is reported with what it said, at once and
                 without the 60 s retry; every screen prints progress; TIME_LIMIT stops the run and
@@ -155,6 +159,69 @@ try:
         r, got = save(env, '--locale', 'en', name='env.json')
         check('--save-config keeps an envelope an envelope',
               r.returncode == 0 and isinstance(got.get('config'), dict) and got.get('id') == 'x', r.stderr)
+        # --preview-values: samples laid over the config's own map, in the copy only.
+        own = dict(flow_of(multi), previewValues={'name.value': 'Ann', 'sdk.version': '4.2'})
+        samples_path = os.path.join(tmp, 'samples.json')
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'sdk.version': '4.5', 'p1.prod_price': '$59.99', 'p1.is_free_trial': True}, fh)
+        r, got = save(own, '--preview-values', samples_path, name='own.json')
+        pv = (got or {}).get('previewValues') or {}
+        check('--preview-values lays samples over the own map: a sample wins, other own keys stay',
+              r.returncode == 0 and pv == {'name.value': 'Ann', 'sdk.version': '4.5', 'p1.prod_price': '$59.99',
+                                           'p1.is_free_trial': True} and 'sample value' in r.stderr, r.stderr)
+        check('--preview-values leaves the config file as it was',
+              json.load(open(os.path.join(tmp, 'own.json'), encoding='utf-8')).get('previewValues')
+              == {'name.value': 'Ann', 'sdk.version': '4.2'})
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'p1.prod_price': {'amount': 59.99}}, fh)
+        r, _ = save(own, '--preview-values', samples_path, name='own2.json')
+        check('--preview-values refuses a sample that is not a string, number or boolean: exit 2, names it',
+              r.returncode == 2 and 'p1.prod_price' in r.stderr, r.stderr)
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump(['$59.99'], fh)
+        r, _ = save(own, '--preview-values', samples_path, name='own3.json')
+        check('--preview-values refuses a file that is not one object: exit 2', r.returncode == 2, r.stderr)
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'p1.is_free_trial': True, 'p1.is_pay_up_front': True, 'p2.is_free_trial': True}, fh)
+        r, _ = save(own, '--preview-values', samples_path, name='own4.json')
+        check('--preview-values refuses two payment modes on one product: exit 2, names the product',
+              r.returncode == 2 and 'p1 has is_free_trial and is_pay_up_front' in r.stderr and 'p2' not in r.stderr,
+              r.stderr)
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'previewValues': {'p1.prod_price': '$9.99'}}, fh)
+        r, got = save(own, '--preview-values', samples_path, name='own5.json')
+        check('--preview-values takes the config\'s own wrapper {"previewValues": {...}} as the map',
+              r.returncode == 0 and (got or {}).get('previewValues', {}).get('p1.prod_price') == '$9.99', r.stderr)
+        # system.region / system.language: constants in place of the operand, never in the map.
+        loc = dict(flow_of(multi), screens=[{'id': 's', 'cond': {'type': '==', 'left': {'type': 'var',
+                   'variableId': 'system.region'}, 'right': {'type': 'const', 'value': 'US'}},
+                   'lang': {'type': 'var', 'variableId': 'system.language'}}])
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'system.region': 'DE', 'system.language': None, 'p1.prod_price': '$9.99'}, fh)
+        r, got = save(loc, '--preview-values', samples_path, name='loc.json')
+        scr = ((got or {}).get('screens') or [{}])[0]
+        check('--preview-values: a region sample replaces the operand, null previews a phone with none, '
+              'neither enters previewValues',
+              r.returncode == 0 and scr.get('cond', {}).get('left') == {'type': 'const', 'value': 'DE'}
+              and scr.get('lang') == {'type': 'const', 'value': None}
+              and 'system.region' not in (got.get('previewValues') or {})
+              and got['previewValues'].get('p1.prod_price') == '$9.99', r.stderr)
+        declared = dict(loc, variables=list(loc.get('variables') or []) + [{'id': 'system.region', 'type': 'string'}])
+        r, got = save(declared, '--preview-values', samples_path, name='loc2.json')
+        check('--preview-values: a declared variable with the region id keeps its operand',
+              r.returncode == 0 and ((got or {}).get('screens') or [{}])[0].get('cond', {}).get('left', {}).get('type') == 'var',
+              r.stderr)
+        for bad, why in (('us', 'lower case'), ('USA', 'three letters')):
+            with open(samples_path, 'w', encoding='utf-8') as fh:
+                json.dump({'system.region': bad}, fh)
+            r, _ = save(loc, '--preview-values', samples_path, name='loc3.json')
+            check(f'--preview-values refuses a region sample in {why}: exit 2, names the shape',
+                  r.returncode == 2 and 'two upper-case letters' in r.stderr, r.stderr)
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'system.language': 'iw'}, fh)
+        r, _ = save(loc, '--preview-values', samples_path, name='loc4.json')
+        check('--preview-values refuses a legacy language code and names the current one',
+              r.returncode == 2 and '"he"' in r.stderr, r.stderr)
         r = run([node, PW, '--config', os.path.join(tmp, 'env.json'), '--screen', 'a', '--screen', 'b',
                  '--out', os.path.join(tmp, 'x.png')])
         check('several screens without {screen} in --out: exit 2 before any browser',
@@ -266,6 +333,51 @@ try:
     kept = [f for f in os.listdir(out) if f.startswith('shot-') and f.endswith('-scr_a.png')]
     check('a stopped run keeps and names what it finished, and what it did not',
           p.returncode == 143 and 'Not rendered: scr_b scr_c' in text and 'LOOK AT:' in text and kept, text)
+
+    # SAMPLES: the URL route hands the CLI a copy with the samples laid over, from a temporary
+    # folder; no copy holding samples is left beside the outputs, and the samples sign the outputs.
+    seen_cfg = os.path.join(tmp, 'seen-config.json')
+    keeper = os.path.join(bin_dir, 'adapty-keep')
+    with open(keeper, 'w') as fh:
+        fh.write('#!/bin/bash\nscreen=default\nfor a in "$@"; do case "$a" in *.json) cp "$a" '
+                 f'"{seen_cfg}";; esac; done\n'
+                 'while [ $# -gt 0 ]; do [ "$1" = --screen ] && screen=$2; shift; done\n'
+                 f'echo "http://127.0.0.1:{port}/flow-preview?screen=$screen#config=x"\n')
+    os.chmod(keeper, 0o755)
+    samples_file = os.path.join(tmp, 'shoot-samples.json')
+    with open(samples_file, 'w', encoding='utf-8') as fh:
+        json.dump({'name.value': 'Ann'}, fh)
+    out_plain, p = shoot(ok_browser, ['scr_a'], {'ADAPTY': keeper})
+    p.communicate(timeout=120)
+    out_s, p = shoot(ok_browser, ['scr_a'], {'ADAPTY': keeper, 'SAMPLES': samples_file})
+    text = p.communicate(timeout=120)[0]
+    seen = json.load(open(seen_cfg, encoding='utf-8')) if os.path.exists(seen_cfg) else {}
+    left = [f for f in os.listdir(out_s) if f.endswith('.json')]
+    sig = lambda d: {f.split('-')[1] for f in os.listdir(d) if f.startswith('shot-')}
+    check('SAMPLES: the URL route renders a copy with the samples, the config file keeps none',
+          p.returncode == 0 and flow_of(seen).get('previewValues') == {'name.value': 'Ann'}
+          and 'previewValues' not in json.load(open(cfg, encoding='utf-8')), text)
+    check('SAMPLES: no copy holding samples is left beside the outputs', left == [], left)
+    check('SAMPLES: the samples are part of the output signature', sig(out_s) and sig(out_s) != sig(out_plain),
+          f'{sig(out_s)} vs {sig(out_plain)}')
+    _, p = shoot(ok_browser, ['scr_a'], {'SAMPLES': os.path.join(tmp, 'no-such-samples.json')})
+    text = p.communicate(timeout=60)[0]
+    check('SAMPLES that is not a file: exit 2 and says so', p.returncode == 2 and 'is not a file' in text, text)
+    # The file-input route gets the samples too: a stand-in node records its arguments, then says
+    # there is no browser, so the run goes on to the URL route.
+    args_log = os.path.join(tmp, 'pw-args.txt')
+    rec_dir = os.path.join(tmp, 'recording-node')
+    os.makedirs(rec_dir)
+    with open(os.path.join(rec_dir, 'node'), 'w') as fh:
+        fh.write(f'#!/bin/bash\ncase " $* " in *" --save-config "*) exec {shutil.which("node") or "node"} "$@";; esac\n'
+                 f'echo "$@" >> "{args_log}"; exit 3\n')
+    os.chmod(os.path.join(rec_dir, 'node'), 0o755)
+    _, p = shoot(ok_browser, ['scr_a'], {'PLAYWRIGHT': '1', 'PW_DIR': fake_pw, 'SAMPLES': samples_file,
+                                         'PATH': rec_dir + os.pathsep + os.environ['PATH']})
+    text = p.communicate(timeout=120)[0]
+    logged = open(args_log).read() if os.path.exists(args_log) else ''
+    check('SAMPLES: the file-input route gets --preview-values with the samples path',
+          f'--preview-values {samples_file}' in logged, logged + text)
     server.shutdown()
 
     # ---------------------------------------------------------------- in-page helpers

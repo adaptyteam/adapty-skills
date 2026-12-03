@@ -138,10 +138,14 @@ comparing pixel positions rather than eyeballing.
 What to know before a screenshot becomes an overclaim — mostly things it cannot show you, and
 one it shows that is not there:
 
-- **A stranded variable.** The render prints an unresolved reference as its literal token, so a
-  screen reading `{{name.value}}` looks *pixel-identical* whether its producer still exists or was
-  deleted three screens ago — the two renders have the same MD5. Whether a consumer still
-  has a producer is a Verify question (invariant 12) and preview will never answer it.
+- **A stranded variable, until you give it a value.** The render prints an input's value as its
+  literal token, so a screen reading `{{name.value}}` looks *pixel-identical* whether its producer
+  still exists or was deleted three screens ago — the two renders have the same MD5. A sample for
+  `name.value` (`SAMPLES=`,
+  [SKILL.md phase 4](../SKILL.md#4-preview-and-iterate-until-it-looks-right)) tells them apart:
+  it draws only while an input with that `customId` exists on some screen, and a stranded consumer
+  keeps its token. That covers the screens you render; the whole flow is still invariant 12 in
+  Verify.
 - **A `states[].condition` — but *not* a `visibility` one.** The two behave oppositely and the
   difference is easy to get backwards. A **`visibility: {"type": "conditional", …}`** condition
   **is** evaluated: a conditionally-shown button correctly appears or hides in the render, which
@@ -154,8 +158,8 @@ one it shows that is not there:
   What the render still cannot tell you about a `visibility` condition: **an unresolvable variable
   is silently treated as empty**, so `empty` over a typo'd id renders exactly like `empty` over a
   real empty field. Only the *flip* — filling the field and watching the element appear — proves a
-  reference resolves, and that needs the Adapty app. A wrong *operator* name, by contrast, fails
-  closed and the element just vanishes.
+  reference resolves: fill it with a sample (`SAMPLES=`) and render again. A wrong *operator*
+  name, by contrast, fails closed and the element just vanishes.
 - **It can draw something the device will not — the blindnesses are not all one-directional.**
   `old-price` renders a struck-through price in this preview and renders **nothing** in the Adapty
   app (same config). Every other item in this list is preview showing you *less* than
@@ -209,16 +213,20 @@ one it shows that is not there:
   that copy draws such an image as an empty placeholder. Translated text is routinely
   longer than its source, so render the new language on the screens with the most text and look
   for overflow; the device still owns the glyph metrics (below).
-- **Anything resolving at runtime.** Real prices, store currency, user input. Placeholder `$0.00`
-  prices and broken asset URLs are usually the preview lacking data, not a defect you introduced —
-  and a price variable in particular renders as the full literal `{{<uuid>.prod_price}}`, which is
-  *far longer than any price*; an `offer_*` field and a `<uuid>@monthly.<field>` binding print their
-  raw tokens the same way. It wraps to extra lines and can push text under a docked CTA, so the
-  screenshot shows an overlap that will not exist once the price resolves. **Never restyle a layout
-  to fix crowding you only see around a token.** Substitute a plausible price into a throwaway copy
-  of the config, render that, and judge the layout at production text length. And when an element
-  is missing rather than merely crowded, render the *source* config too and compare before blaming
-  your own edit.
+- **Anything resolving at runtime.** Real prices, store currency, user input. The render has no
+  store: a declared product's prices draw as `$0.00` and its `offer_*` fields as short examples
+  (`$0.00`, `1 month`, `3 months`), and its payment mode is no offer, or pay as you go when the
+  binding names an offer. A real price is as long or longer (`$119.99`, `R$ 1.199,90`), so a line
+  that fits here can still wrap on a phone. Three things still print their raw `{{…}}` token,
+  usually far longer than the value: a monthly-plan binding's prices
+  (`<uuid>@monthly.prod_price`), a text input's value, and a price of a product no screen declares
+  (that one is a defect: [products.md](products.md)). A token wraps and can push text under a
+  docked CTA, so **never restyle a layout to fix crowding you only see around a token or a
+  `$0.00`.** Render with sample values passed to `SAMPLES=`, in the payment mode you need to see,
+  and judge that ([SKILL.md phase 4](../SKILL.md#4-preview-and-iterate-until-it-looks-right)); the
+  config never holds a sample of yours. Broken asset URLs are usually the preview lacking data
+  too. And when an element is missing rather than merely crowded, render the *source* config too
+  and compare before blaming your own edit.
 
 - **Navigation, so the flow cannot be walked.** The page renders the screen named by `--screen`
   and stops there: a button carrying a `navigate` action leaves the
@@ -329,8 +337,9 @@ one it shows that is not there:
   the preview does not show and the device does — one stray Enter produces a device-only vertical
   gap that is hard to trace. Deliberate gaps are separate Text and Spacing
   elements, never blank lines inside a rich-text value.
-- **Prices are hardcoded stubs, everywhere short of a real app.** The builder preview's "3.99" is
-  a literal number in the page's code, and the Adapty preview app's prices are mocks too
+- **Prices are stubs or samples, everywhere short of a real app.** This page draws `$0.00`, the
+  config's own `previewValues` or the samples you pass it, and the Adapty preview app's prices are
+  mocks too
   — so no preview surface proves a price, an offer, or trial eligibility; only the
   client's own app does. An offer configured as a free trial resolves to 0 where it resolves at
   all.
