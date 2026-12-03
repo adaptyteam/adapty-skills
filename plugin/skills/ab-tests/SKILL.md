@@ -358,16 +358,19 @@ too, skip this section in silence.
    `{"product_id": "<id>", "duration_type": "<its period>"}`, with `trial_duration` in days only when
    the user gave it. Anything else stays `adapty:flow_design` on the `flow` subject: the same
    products, two screens that differ, several of these changes at once, screen ids that differ
-   between the arms, or a changed product or offer the user did not explain. Expected `metric`:
-   `arpu` for a price or a removed length, `cr_to_trial` for a trial, `cr_to_purchase` otherwise,
-   unless the test's goal names another.
+   between the arms, or a changed product or offer the user did not explain. `expected` carries
+   a `metric` only with the user's range, as `metric`, `low_pct` and `high_pct` together (the
+   server refuses one without the others), in percent: "+5–10%" is 5 and 10, and one number goes
+   in both. The metric is the one the user or the test's goal names, else `arpu` for a price or a
+   removed length, `cr_to_trial` for a trial, `cr_to_purchase` otherwise. No range:
+   `evidence_text` alone.
 3. **Create it** from a file holding one body (a design change; step 2 gives the other types):
 
    ```json
    {"hypothesis_id": "<a new UUID, lowercase>", "placement_id": "<placement>",
     "subject": {"type": "flow", "flow_id": "<arm A flow>"}, "type": "adapty:flow_design",
     "title": "<the change, at most 80 characters>", "rationale": "<why, in the user's words>",
-    "expected": {"metric": "<arpu|cr_to_purchase|cr_to_trial>", "evidence_text": "<what the user expects>"}}
+    "expected": {"evidence_text": "<what the user expects>"}}
    ```
 
    `hypotheses create --file <file> --force` (another idea about the same flow may be open; this
