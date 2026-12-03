@@ -25,7 +25,7 @@ $ADAPTY products get <PRODUCT_UUID> --app <UUID> --json
 `--app` is required on everything except `apps list`. Never invent a product UUID and never
 carry one over from another user's export — read it from `products list`, or ask. **The product
 and offer ids in a template, a reference flow or another app's export are placeholders:** replace
-every one with this app's before a save. A `flows duplicate --to-app` copy has none: it removes them,
+every one with this app's before a save or a file handed over: the publish refuses an id the app does not have. A `flows duplicate --to-app` copy has none: it removes them,
 and you bind this app's products
 ([history.md → Copy a flow to another app](history.md#copy-a-flow-to-another-app)).
 
