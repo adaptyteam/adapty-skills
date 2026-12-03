@@ -83,6 +83,11 @@ try:
 except Exception:                                        # noqa: BLE001 - any import failure degrades
     _wheel_range = None
 try:
+    # The saved `previewValues` rules, shared with flowkit. Optional like `formulas`.
+    import preview_values as _preview_values
+except Exception:                                        # noqa: BLE001 - any import failure degrades
+    _preview_values = None
+try:
     # The catalog reader. Not optional like `icons`: without it every localizable value is an
     # opaque `{_lid}` and half the checks below would pass by seeing nothing.
     import localization as _loc
@@ -4167,6 +4172,12 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                             f"{'; '.join(_wheel_range.describe(c) for c in moved)}. Write "
                             f"min {shown['min']}, max {shown['max']}, step {shown['step']}, "
                             f"defaultValue {shown['defaultValue']}")
+
+    # A saved `previewValues` shows on the Flow Builder canvas with nothing to mark it; the builder
+    # keeps one payment mode per product, so a map that breaks that came from a hand edit.
+    if _preview_values is not None and 'previewValues' in d:
+        warn.extend(f'{p} (the Flow Builder canvas shows it as written)'
+                    for p in _preview_values.issues(d['previewValues']))
 
     # ---- sliding sheet: the "Overlay" hero. The transform service looks for one among the root
     # children ONLY and turns the rest of the root into the cover band above it, so placement is

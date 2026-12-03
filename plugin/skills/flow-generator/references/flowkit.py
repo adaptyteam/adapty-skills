@@ -66,6 +66,7 @@ try:
     import formulas
     import device_locale
     import wheel_range
+    import preview_values
 finally:
     sys.dont_write_bytecode = _bytecode
 
@@ -653,6 +654,29 @@ def language_is(codes, *, negate=False):
     """The device language (its primary code: `es-MX` is `es`) is `codes` or one of them;
     `negate=True` gives `!=` / `notIn`. A device with no language matches only the negated form."""
     return _locale_is('system.language', codes, negate, 'language_is')
+
+
+def set_preview_values(doc, values):
+    """Set what the Flow Builder canvas and `flows config preview` show for device-only values,
+    on the user's word: `{"<productUUID>.prod_price": "$9.99", "name.value": "Anna", ...}`
+    (keys: flow-schema.md, Preview values). Merges into `previewValues`; `None` removes a key.
+    Raises on a map no device can show: two payment modes on one product, a product with only
+    some of the three flags, a non-scalar value, or the device region, language or platform."""
+    target = doc['config'] if isinstance(doc.get('config'), dict) else doc
+    merged = dict(target.get('previewValues') or {})
+    for key, value in values.items():
+        if value is None:
+            merged.pop(key, None)
+        else:
+            merged[key] = value
+    problems = preview_values.issues(merged, all_flags=True)
+    if problems:
+        raise ValueError('set_preview_values(): ' + '; '.join(problems))
+    if merged:
+        target['previewValues'] = merged
+    else:
+        target.pop('previewValues', None)
+    return doc
 
 
 def lit(value):

@@ -8,7 +8,7 @@
 #   DEVICE=google-pixel-9 shoot.sh draft.json scr_a      # a tall phone (412x924)
 #   DEVICE=iphone-duo ORIENTATION=landscape shoot.sh draft.json scr_a   # turned (default portrait)
 #   LOCALE=de shoot.sh draft.json scr_a                  # another language (the page draws one)
-#   SAMPLES=samples.json shoot.sh draft.json scr_a       # sample prices and inputs, render only
+#   SAMPLES=samples.json shoot.sh draft.json scr_a       # sample prices, inputs, region, language; render only
 #   APP=<app uuid> shoot.sh draft.json scr_a             # draw fonts the publish has not copied in yet
 #   CHROME=/path/to/browser shoot.sh draft.json scr_a    # any Chromium-based browser
 #   TIME_LIMIT=900 shoot.sh draft.json scr_a ...         # seconds before it stops (default 300)

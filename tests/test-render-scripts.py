@@ -192,6 +192,36 @@ try:
         r, got = save(own, '--preview-values', samples_path, name='own5.json')
         check('--preview-values takes the config\'s own wrapper {"previewValues": {...}} as the map',
               r.returncode == 0 and (got or {}).get('previewValues', {}).get('p1.prod_price') == '$9.99', r.stderr)
+        # system.region / system.language: constants in place of the operand, never in the map.
+        loc = dict(flow_of(multi), screens=[{'id': 's', 'cond': {'type': '==', 'left': {'type': 'var',
+                   'variableId': 'system.region'}, 'right': {'type': 'const', 'value': 'US'}},
+                   'lang': {'type': 'var', 'variableId': 'system.language'}}])
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'system.region': 'DE', 'system.language': None, 'p1.prod_price': '$9.99'}, fh)
+        r, got = save(loc, '--preview-values', samples_path, name='loc.json')
+        scr = ((got or {}).get('screens') or [{}])[0]
+        check('--preview-values: a region sample replaces the operand, null previews a phone with none, '
+              'neither enters previewValues',
+              r.returncode == 0 and scr.get('cond', {}).get('left') == {'type': 'const', 'value': 'DE'}
+              and scr.get('lang') == {'type': 'const', 'value': None}
+              and 'system.region' not in (got.get('previewValues') or {})
+              and got['previewValues'].get('p1.prod_price') == '$9.99', r.stderr)
+        declared = dict(loc, variables=list(loc.get('variables') or []) + [{'id': 'system.region', 'type': 'string'}])
+        r, got = save(declared, '--preview-values', samples_path, name='loc2.json')
+        check('--preview-values: a declared variable with the region id keeps its operand',
+              r.returncode == 0 and ((got or {}).get('screens') or [{}])[0].get('cond', {}).get('left', {}).get('type') == 'var',
+              r.stderr)
+        for bad, why in (('us', 'lower case'), ('USA', 'three letters')):
+            with open(samples_path, 'w', encoding='utf-8') as fh:
+                json.dump({'system.region': bad}, fh)
+            r, _ = save(loc, '--preview-values', samples_path, name='loc3.json')
+            check(f'--preview-values refuses a region sample in {why}: exit 2, names the shape',
+                  r.returncode == 2 and 'two upper-case letters' in r.stderr, r.stderr)
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'system.language': 'iw'}, fh)
+        r, _ = save(loc, '--preview-values', samples_path, name='loc4.json')
+        check('--preview-values refuses a legacy language code and names the current one',
+              r.returncode == 2 and '"he"' in r.stderr, r.stderr)
         r = run([node, PW, '--config', os.path.join(tmp, 'env.json'), '--screen', 'a', '--screen', 'b',
                  '--out', os.path.join(tmp, 'x.png')])
         check('several screens without {screen} in --out: exit 2 before any browser',

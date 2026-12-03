@@ -30,7 +30,8 @@
  *                       a value it lacks (usually an image) shows the default language's value
  *   --no-previews       drop every image `previewValue` (shoot.sh uses it to shorten a URL)
  *   --preview-values <p> render with the sample values in this JSON object, laid over the config's
- *                       own `previewValues`; the config file itself is never changed
+ *                       own `previewValues`; `system.region` and `system.language` replace that
+ *                       operand in every condition; the config file itself is never changed
  *   --save-config <p>   write the config as it would be rendered and stop; needs no browser
  *   --time-limit <s>    start no new screen after this many seconds; the rest are listed
  *   --review-screenshot an App Store review screenshot instead: iPhone 14 portrait at 3x, a
@@ -172,6 +173,19 @@ export function withSamples(flow, samples) {
   // The config's own shape, `{"previewValues": {...}}`, is the map it wraps.
   if (isRecord(samples) && Object.keys(samples).length === 1 && isRecord(samples.previewValues)) samples = samples.previewValues
   if (!isRecord(samples)) throw new UsageError('The samples file must hold one JSON object: {"<variable id>": <value>, ...}.')
+  // The device locale: the page always reads region "US" and language "en" and takes no value for
+  // them, so these two samples become constants in place of the operand. `null` is a device with none.
+  const locale = {}
+  for (const [id, [shape, says]] of Object.entries(LOCALE_SAMPLES)) {
+    if (!(id in samples)) continue
+    const v = samples[id]
+    if (v !== null && !(typeof v === 'string' && shape.test(v) && !LEGACY_LANGUAGE[v])) {
+      const legacy = id === 'system.language' && LEGACY_LANGUAGE[v] ? ` (a device reports ${JSON.stringify(LEGACY_LANGUAGE[v])})` : ''
+      throw new UsageError(`${id} takes ${says}, or null for a device with none; not ${JSON.stringify(v)}${legacy}.`)
+    }
+    locale[id] = v
+  }
+  samples = Object.fromEntries(Object.entries(samples).filter(([k]) => !(k in LOCALE_SAMPLES)))
   const bad = Object.entries(samples).filter(([, v]) => !['string', 'number', 'boolean'].includes(typeof v)).map(([k]) => k)
   if (bad.length) throw new UsageError(`A sample is a string, a number or a boolean; not for: ${bad.join(', ')}.`)
   // A device has one payment mode per offer; two `true` flags would preview a state no user sees.
@@ -186,7 +200,25 @@ export function withSamples(flow, samples) {
       'Set one of them true and the other two false.')
   }
   const own = isRecord(flow?.previewValues) ? flow.previewValues : {}
-  return {...flow, previewValues: {...own, ...samples}}
+  // A declared variable with the same id is the app's own, not the device's: leave it.
+  const declared = new Set((Array.isArray(flow?.variables) ? flow.variables : []).map((v) => v?.id))
+  const swap = Object.fromEntries(Object.entries(locale).filter(([id]) => !declared.has(id)))
+  const swapped = Object.keys(swap).length ? withLocaleConstants(flow, swap) : flow
+  return {...swapped, previewValues: {...own, ...samples}}
+}
+
+const LOCALE_SAMPLES = {
+  'system.region': [/^[A-Z]{2}$/, 'two upper-case letters, like "DE"'],
+  'system.language': [/^[a-z]{2,3}$/, 'two or three lower-case letters, like "de"'],
+}
+const LEGACY_LANGUAGE = {iw: 'he', in: 'id', ji: 'yi'}
+
+/** Every `{"type": "var", "variableId": <id in swap>}` operand replaced by its constant. */
+function withLocaleConstants(node, swap) {
+  if (Array.isArray(node)) return node.map((n) => withLocaleConstants(n, swap))
+  if (!isRecord(node)) return node
+  if (node.type === 'var' && Object.hasOwn(swap, node.variableId)) return {type: 'const', value: swap[node.variableId]}
+  return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, withLocaleConstants(v, swap)]))
 }
 
 /** Every bound image carries a base64 `previewValue`; the render downloads the full file anyway. */

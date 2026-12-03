@@ -39,7 +39,8 @@ When you do author, [`references/flowkit.py`](references/flowkit.py) owns the me
 the `hierarchy`/`map` split above all — and [patterns.md](references/patterns.md) owns the shapes.
 
 It also covers conditions (`when`/`ref`/`all_`/`not_empty`, and `platform_is` for one flow
-across iOS and Android, `region_is`/`language_is` for the device locale), all seventeen action
+across iOS and Android, `region_is`/`language_is` for the device locale), `set_preview_values` for
+what the builder preview shows, all seventeen action
 types, the eight inputs, the Number Picker (`number_picker`) and the tabs composite — each raising on the shape the transform service refuses,
 `interactions=` included (the error says what to pass).
 

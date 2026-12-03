@@ -110,6 +110,7 @@ python3 tests/test-video-element.py                                      # the u
 python3 tests/test-custom-tags.py                                        # custom tags: names, duplicates, logic and script-context use
 python3 tests/test-system-variables.py                                   # system.platform: values, text and setVariable use
 python3 tests/test-device-locale.py                                      # system.region / system.language: shape, operators, legacy codes, writes, custom shadowing
+python3 tests/test-preview-values.py                                     # saved previewValues: set_preview_values merges and refuses, verify-config warns, silent on real exports
 python3 tests/test-wheel-picker.py                                       # Number Picker: the Builder's range rule, flowkit.number_picker, wheel_range_adjusted, the unit's catalog entry
 python3 tests/test-formulas.py                                           # formula and date variables: formulas.py, verify-config, flowkit
 python3 tests/test-sliding-sheet.py                                      # the sheet's root/singleton placement, startPosition, footer placement, taps in the cover band

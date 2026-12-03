@@ -84,6 +84,7 @@ reads it: a phone always shows the store's price and the user's own text. A samp
 | `<productUUID>@monthly.<field>` | the same field of that product's [monthly plan](products.md#a-yearly-product-can-be-sold-under-its-monthly-plan) binding |
 | `<customId>.value` | what the user types into the input with that `customId`, on any screen; on the render page the input itself still draws its placeholder |
 | `sdk.version` | the installed SDK version, `"major.minor"` or `"major.minor.patch"` |
+| `system.region`, `system.language` | **a samples file only.** The render always reads region `"US"` and language `"en"`, so a sample (`"DE"`, `"de"`, or `null` for a phone with none) replaces that operand in every condition of the rendered copy. The builder takes both from its Preview settings, never from this map; the platform follows `DEVICE=` |
 
 - **A value is a string, a number or a boolean, of the variable's own type:** a price, a period, a
   title or a name is a string, an `is_*` flag a boolean, a number wheel's value a number. A value
@@ -107,6 +108,9 @@ reads it: a phone always shows the store's price and the user's own text. A samp
   picked is the group's `default`; a variable you declared previews from its own entry there.
 - **The user's entries are theirs.** Carry the map through a rewrite as read. A sample only your
   own render needs goes to the render (`SAMPLES=`, `SKILL.md` phase 4), never into this map.
+  Write the map only when the user asks what the builder preview should show, with
+  `flowkit.set_preview_values(doc, {...})`: it merges, `None` removes a key, and it refuses what
+  `verify-config.py` warns on. Say it shows on the canvas unmarked and never on a phone.
   Renaming an input's `customId` leaves its value under the old id, unused: move the key with it.
 
 ## Localization: the catalog
@@ -2317,6 +2321,9 @@ conditions for **Disabled** and custom states.
   as `unsupported_system_variable_use`, a write as `write_to_reserved_locale`, and a bad
   comparison as `invalid_locale_condition`. No flag suppresses locale errors. An existing
   `variables[]` declaration with the same id takes precedence and uses custom-variable rules.
+- **Preview.** A render reads region `"US"` and language `"en"`. Render another branch with a
+  sample: `SAMPLES=de.json shoot.sh draft.json <screen>` with `{"system.region": "DE"}`, or
+  `null` for a phone with no region ([Preview values](#preview-values-previewvalues)).
 
 Units by region, as conditional visibility on two texts (`flowkit.region_is`):
 
@@ -2488,6 +2495,7 @@ style error: you will search for an element type that does not exist, or invent 
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | A **custom tag**: a `variables[]` entry with `external: true` whose `name` the app's code passes, shown by a rich-text `variable` node. Text only, and it needs app code — [trap 25](#25-a-value-only-the-app-knows-is-a-custom-tag--shown-in-text-never-read-by-logic). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |
+| set what the Flow Builder preview shows ("show $9.99 in the builder", "preview the yearly plan with its trial", "preview as Anna", "preview an older SDK") | `previewValues`, only on the user's word: `flowkit.set_preview_values(doc, {...})`, keys from [Preview values](#preview-values-previewvalues), all three payment flags for a product. Say it shows on the builder canvas unmarked and never on a phone. Region, language and platform follow the builder's Preview settings. |
 | show, hide or route by the phone's region or language ("miles in the US", "German speakers see the German offer") | A condition on `system.region` or `system.language`: `flowkit.when(flowkit.region_is([...]))` or `language_is(...)`, the fallback on the negated or default branch: [Device region and language](#device-region-and-language-systemregion-systemlanguage). It reads the phone's settings, not the store country or where the user is; for those, the row below. |
 | show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | **Not buildable from a custom tag** — logic sees only its fallback. A separate flow per segment behind the placement's audiences, or a `custom` action the app handles. Say so rather than wiring a condition that never fires. |
 | ask for a permission: push notifications, location, camera, tracking (a screen with an "Enable" or "Continue" button) | A `requestPermission` action on the button (`fk.request_permission(permission=...)`), and the app answers it: [trap 28](#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it). A screen per answer goes in `granted` and `denied`, with `response` as the way on for every other answer. |
