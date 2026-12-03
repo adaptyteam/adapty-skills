@@ -1341,8 +1341,24 @@ def main():
     check('config() refuses a conditional-text switch naming nothing (hard 422 otherwise)',
           raises(_doc(fk.switch_rich(
               [(fk.eq(fk.ref('nosuch.selectedOptionId'), 'a'), 'A')], default='B'))))
-    check('...and still leaves a plain variable SPAN alone — this check reads only the switch',
+    check('...and still leaves a dotted variable SPAN alone — the publish owns those',
           _doc(fk.rich('Hi ', fk.Var('nosuch.value')))() is not None)
+
+    # A dotless span id is a declared variable, a bare product field or a timer part; any other
+    # is refused at publish ("Text variable ... is not declared in the flow"). The common case is
+    # a formula shown in text and left out of variables=(...).
+    def _span_doc(var_id, variables=()):
+        t = fk.text(fk.rich('Save ', fk.Var(var_id)), preset='body', color_id='ink')
+        s = fk.screen('scr_a', [t], fill_=fk.fill('bg'))
+        return lambda: fk.config(screens=[s], colors=_COLORS_MIN, typography=_TYPO_MIN,
+                                 variables=variables)
+    save = fk.formula('save_pct', '40')
+    check('config() refuses a text span of a formula left out of variables=(...)',
+          raises(_span_doc(save['id'])))
+    check('...and accepts it once the formula is declared',
+          _span_doc(save['id'], variables=[save])() is not None)
+    check('...and accepts a bare product field and a timer part',
+          _span_doc('prod_price')() is not None and _span_doc('timer_minutes')() is not None)
 
     # --- a timer that fires must have a child. Device-measured 2026-09-01 over three trips:
     # the childless form does NOT advance, and every other gate is blind (validate passes both,

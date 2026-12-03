@@ -837,7 +837,8 @@ the shape, it is the vocabulary:
 | `distribution` | `{"type": "gap", "gap": N}` **or** `{"type": "space-between"}` / `"space-around"` / `"space-evenly"` — the spread forms carry **no** `gap` key |
 | `alignH` / `alignV` | `start`, `center`, `end` |
 | `direction` | `vertical`, `horizontal`, **`free`** |
-| `clipContent`, `rtl` | booleans, optional |
+| `clipContent` | boolean, optional |
+| `rtl` | ignored: the publish warns `unsupported_layout_setting` and drops it. Right-to-left is per language: the publish marks the `ar`, `he`, `fa`, `ur`, `ps`, `yi`, `sd`, `ku`, `prs`, `dv`, `ckb` and `ug` locales right-to-left, and the device mirrors the whole flow in that language. The direction is set at publish: a published flow keeps it until it is published again |
 
 **A spread distribution with a plain `fill` child** (no `min`/`max`, always visible) hands that
 child all the free space, as the builder canvas does: publishing drops the spacers. A fill child
@@ -2365,15 +2366,19 @@ on one side compare numbers (trap 27). Declare `{"valueType": "formula", "expres
 non-numeric field compares false. The publish accepts it; it has not yet been seen on a device, so
 say so when you use it. Everything below is about comparing an answer **directly**.
 
-**`ExpressionType` lists `<` and `>`. On an answer itself they do not work.** A gate written as
+**`ExpressionType` lists `<` and `>`. On a typed answer itself they do not work,** because a
+`text-input` or `number-input` answer is text: an empty string until the user types, digits as
+characters after. A gate written as
 
 ```json
 {"left": {"type":"var","variableId":"age.value"}, "type": "<", "right": {"type":"const","value":18}}
 ```
 
-passes the official schema, saves, and renders — and the runtime does not honour it. There is no
-numeric comparison available to a condition, so any threshold has to be spelled out as equality
-cases:
+passes the official schema and saves, and `flows config validate` refuses it as a comparison of a
+string with a number (`script_type_violation`). With the threshold as a string (`"18"`) it
+publishes and compares as text, so `"5" < "18"` is false and a user aged 5 goes the adult way.
+There is no numeric comparison of a typed answer available to a condition, so with no formula any
+threshold has to be spelled out as equality cases:
 
 ```json
 "cases": [
@@ -2404,10 +2409,7 @@ Three things that follow:
   a five-option list where a keypad belongs reads as clunky. Offer the trade rather than assuming
   the cheaper condition wins — a real user rejected bands for exactly this reason.
 
-This is the clearest instance of the trust order in this file: the schema said the operator existed,
-the schema was right about the *vocabulary* and wrong about the *behaviour*, and only the runtime
-settled it. When a condition silently routes everyone to `default`, suspect the operator before the
-wiring.
+When a condition routes users to the wrong branch, suspect a text comparison before the wiring.
 
 ## A number wheel: `wheel-range-picker`
 

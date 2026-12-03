@@ -183,6 +183,17 @@ silent('a 23-bar audio waveform — many heights, so magnitude not position',
 silent('an 8-bar equalizer — the same shape, fewer bars',
        fake([dot(i, w=4, h=h, r=2) for i, h in enumerate((4, 9, 13, 6, 11, 3, 8, 14))]))
 
+# An equalizer drawn as columns of EQUAL blocks: each column is a vertical stack of identical
+# rounded leaves, so the heights guard above never sees more than one height. An indicator row
+# runs across; a column of blocks is a level, not a page.
+def column(blocks):
+    d = fake([dot(i, w=12, h=6, r=2) for i in range(blocks)])
+    m = d['screens'][0]['elements']['map']
+    m['el_dotrow']['props']['layout']['direction'] = 'vertical'
+    return d
+silent('an equalizer bar drawn as a column of five equal blocks', column(5))
+silent('a column of two equal blocks', column(2))
+
 # The boundary is deliberately two, so an active dot MAY be a different height from the
 # inactive ones without the row becoming artwork.
 fires('an active dot taller than the others — two heights is still an indicator row',
