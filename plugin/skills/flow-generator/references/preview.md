@@ -242,12 +242,10 @@ one it shows that is not there:
 - **Text metrics that are not the device's — and a colour emoji is where it shows.** An emoji in a
   **hug**-width text box renders correctly here and is **clipped on iOS**, with a clean preview. The glyph's ink is wider than the advance width the
   layout engine measures, and a hug box leaves no slack. Give an emoji a **fixed box** — a fixed
-  `width` and `height`, with `align: center` for the horizontal — and the same rule applies to any
-  glyph you are hugging tightly. **Do not reach for `verticalAlign` here**: it is schema-legal on
-  text and the transform service reports it `unsupported_text_typography_setting … will be
-  ignored`, so it buys a warning per element and no centring
-  ([flow-schema.md](flow-schema.md#verticalalign-precisely)). Vertical placement comes from the
-  parent's `layout.alignV`.
+  `width` and `height`, with `align: center` for the horizontal and **`"verticalAlign":
+  "middle"`** for the vertical — and the same rule applies to any glyph you are hugging tightly.
+  Without it a device puts the glyph at the top of the box
+  ([flow-schema.md](flow-schema.md#verticalalign-precisely)).
   The transformer measures a size-24 emoji as 17px, and a fixed width of 28 holds it. This is the one blindness on the
   list with **no** preview-side symptom at all, so it cannot be found by iterating here: it is
   found on a device, or by a user.
