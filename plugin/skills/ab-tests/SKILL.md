@@ -360,8 +360,9 @@ too, skip this section in silence.
    products, two screens that differ, several of these changes at once, screen ids that differ
    between the arms, or a changed product or offer the user did not explain. `expected` carries
    a `metric` only with the user's range, as `metric`, `low_pct` and `high_pct` together (the
-   server refuses one without the others): `arpu` for a price or a removed length, `cr_to_trial`
-   for a trial, `cr_to_purchase` otherwise, unless the test's goal names another. No range:
+   server refuses one without the others), in percent: "+5–10%" is 5 and 10, and one number goes
+   in both. The metric is the one the user or the test's goal names, else `arpu` for a price or a
+   removed length, `cr_to_trial` for a trial, `cr_to_purchase` otherwise. No range:
    `evidence_text` alone.
 3. **Create it** from a file holding one body (a design change; step 2 gives the other types):
 
