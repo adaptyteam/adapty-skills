@@ -17,16 +17,17 @@ IDs whose `arguments` the app reads. On a yes:
    flows yet: that is SDK integration, so offer `adapty-integration` instead of building it here.
 3. **Find where the app already holds each value** — the user model, the wallet, the store. Ask
    when you cannot find one; never pass a sample value, a placeholder or the fallback itself.
-4. **Look up the exact call** for the platform in [flow-schema.md → trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only)
-   — its docs page, or the SDK source at the app's release tag when the page does not show it.
-   For a custom tag (no `appSet`), pass the values at the tag resolver: keys exactly the tag
-   names, values strings formatted for display, read right before the view is created. For an
-   app-set value, send `{"type": "set_variables", "values": {...}}` through the flow view's
-   send-app-message call (SDK 4.4+; search the source for `sendAppMessage`), keys exactly the
-   variable names and values of the variable's type, when the app has the value — at creation,
-   or when the answer comes, such as the end of a registration. A phrase the app passes needs a
-   version in every locale the flow ships; where one is missing, pass nothing — the fallback —
-   never another language's words.
+4. **Use the call for the app's platform and SDK release.** For a resolver-only tag, use the
+   [resolver table in trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only).
+   Pass strings formatted for display under their exact tag names when creating the view. For an
+   app-set value, find **Send values from your app to a flow** through the `adapty-docs` skill.
+   Read the platform's minimum SDK version, send example and custom action callback. Check the
+   SDK source at the app's release tag when the page does not show the exact call.
+   Send `{"type": "set_variables", "values": {...}}` after the Flow shows, using each variable's
+   exact name and type. On Android, wait until the embedded view has been returned or until the
+   app has presented the Flow. An earlier send can be dropped. Send later values while the Flow
+   shows, for example when registration finishes. A phrase the app passes needs a version in
+   every locale the Flow ships. Where one is missing, let the Flow use its fallback.
 5. **Build if the project lets you,** and show the diff in one line per file.
 
 Keep the change to that call site and what it needs — a helper beside it, the strings it reads.

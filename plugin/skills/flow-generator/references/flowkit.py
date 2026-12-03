@@ -915,7 +915,7 @@ def switch_rich(cases, default, *, locale='en'):
 # user sees until the app supplies one; the builder preview draws it too.
 #
 # With `appSet: true` (the builder's "Set by the app", a String, Number or Boolean) the app sends
-# the value while the flow is open, with `set_variables` on SDK 4.4+, and the flow treats it as any
+# the value while the flow is open, with `set_variables`, and the flow treats it as any
 # variable: text, visibility, conditions and Set Variable read it, and an On app value interaction
 # (`on_app_value()`) runs when it arrives. An app-set String also carries `external: true`, so the
 # SDK tag resolver can fill it in text too; a Number or Boolean never carries `external`.
@@ -941,6 +941,7 @@ RESERVED_TAG_NAMES = frozenset({
 })
 RESERVED_TAG_PREFIX = 'TIMER_'
 _TAG_NAME = re.compile(r'[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*')
+_VARIABLE_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.]*')
 _TAG_VALUE_TYPES = {'string': (str,)}
 _APP_SET_VALUE_TYPES = {'string': (str,), 'number': (int, float), 'boolean': (bool,)}
 
@@ -974,22 +975,26 @@ def app_value(name, *, fallback, value_type='string', app_set=True, variable_id=
     app supplies the value, so in text it must read as finished copy inside the sentence around it
     ("Hi, there!" rather than "Hi, !"). Its type must match `value_type`.
 
-    `name` is what the app's code passes, character for character — letters, digits, `_`, `-`,
-    and dots between parts. A name the SDK already resolves (`PRICE`, `TITLE`, `TIMER_*`, ...)
-    is refused, because publishing it would rewrite the SDK's own tag in every fallback.
+    `name` is what the app's code passes, character for character. For a Number or Boolean it
+    follows the Builder's variable name rule. A String built here also works as a custom tag,
+    so it follows the resolver's name rule and cannot use an SDK-reserved name such as `PRICE`.
     """
-    issue = tag_name_issue(name)
-    if issue:
-        raise ValueError(
-            f'app_value() name {name!r} is {issue}: use letters, digits, `_`, `-` and dots '
-            f'between parts, and not a name the SDK resolves itself '
-            f'({", ".join(sorted(RESERVED_TAG_NAMES)[:4])}, ..., {RESERVED_TAG_PREFIX}*).')
     types = _APP_SET_VALUE_TYPES if app_set else _TAG_VALUE_TYPES
     if value_type not in types:
         raise ValueError(f'app_value() value_type must be one of {sorted(types)}, got '
                          f'{value_type!r}' + ('' if app_set else ' — a resolver-only custom tag '
                                               'is a string; app_set=True takes a number or a '
                                               'boolean'))
+    if value_type == 'string':
+        issue = tag_name_issue(name)
+        if issue:
+            raise ValueError(
+                f'app_value() name {name!r} is {issue}: use letters, digits, `_`, `-` and dots '
+                f'between parts, and not a name the SDK resolves itself '
+                f'({", ".join(sorted(RESERVED_TAG_NAMES)[:4])}, ..., {RESERVED_TAG_PREFIX}*).')
+    elif not (isinstance(name, str) and _VARIABLE_NAME.fullmatch(name) and not name.endswith('.')):
+        raise ValueError(f'app_value() name {name!r} must start with a letter or underscore, '
+                         f'use letters, digits, underscores or dots, and not end with a dot')
     ok = types[value_type]
     if not isinstance(fallback, ok) or (value_type == 'number' and isinstance(fallback, bool)):
         raise TypeError(f'app_value() fallback {fallback!r} is not a {value_type}; it is shown '
@@ -1022,9 +1027,11 @@ def on_app_value(variable, *actions):
             (fk.eq(fk.ref(status['id']), 'failed'), [fk.navigate('scr_error')])]))
 
     It runs each time the app sends `variable` while the screen shows, also with an equal value;
-    branch on the value with a `conditional_action()`, as the builder does. A value that arrives
-    during a transition is checked once when the next screen shows. A Set Variable in the flow
-    does not fire it. Screens only: the publish refuses a route in a reusable component.
+    branch on the value with a `conditional_action()`. The first matching route runs. A route
+    with only conditional actions and no matching case or fallback lets later routes run.
+    A value that arrives during a transition is checked once when the next screen shows. A Set
+    Variable in the flow does not fire it. Screens only: the publish refuses a route in a reusable
+    component.
     """
     vid = variable.get('id') if isinstance(variable, dict) else variable
     if not (isinstance(vid, str) and vid):
@@ -1035,7 +1042,15 @@ def on_app_value(variable, *actions):
                          f'variable')
     if not actions:
         raise ValueError('on_app_value() needs at least one action')
-    return {'trigger': APP_VALUE_TRIGGER, 'variableId': vid, 'actions': list(actions)}
+    route_actions = []
+    for action in actions:
+        if isinstance(action, dict) and action.get('type') == 'conditional':
+            payload = action.get('payload')
+            # The default branch emitted by conditional_action() must not make a route match.
+            if isinstance(payload, dict) and payload.get('default') == lit([{'id': '', 'type': 'nothing'}]):
+                action = {**action, 'payload': {k: v for k, v in payload.items() if k != 'default'}}
+        route_actions.append(action)
+    return {'trigger': APP_VALUE_TRIGGER, 'variableId': vid, 'actions': route_actions}
 
 
 def argument_key_issue(key):
@@ -3176,8 +3191,8 @@ def set_variable(assignments, action_id='act_set'):
 def custom_action(custom_id, action_id='act_custom', *, arguments=None):
     """`custom`. The service requires `payload.id` — the handle your app code switches on.
 
-    `arguments` are the values the app gets with the id (SDK 4.4+; an older SDK gets the id only):
-    a dict or a list of `(key, value)` pairs. A value is a variable (an `app_value()` entry, a
+    `arguments` are the values a supported SDK gives the app with the id. Older SDKs give the id
+    only. Pass a dict or a list of `(key, value)` pairs. A value is a variable (an `app_value()` entry, a
     `ref()`, or a `ref('<inputCustomId>.value')` for what the user typed) or a String, Number or
     Boolean constant. A variable with no value reaches the app as null. A key is sent as written:
     an empty key, a key with leading or trailing spaces and a repeated key are refused here and at
@@ -4584,7 +4599,7 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
             raise ValueError(f'variable {v.get("name")!r} carries {APP_SET_KEY}: true but its '
                              f'valueType is {v.get("valueType")!r}; the app sets only a string, '
                              f'a number or a boolean. Build it with app_value().')
-        if v.get('external') is not True and v.get('id') not in app_set:
+        if v.get('external') is not True:
             continue
         if v.get('external') is True and v.get('valueType') in ('number', 'boolean'):
             raise ValueError(f'variable {v.get("name")!r} is a {v.get("valueType")} with '
@@ -4599,18 +4614,22 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
         if issue:
             raise ValueError(f'custom tag name {v.get("name")!r} is {issue} '
                              f'(custom_tag_invalid_name). Build it with app_value().')
-    tags = {**external, **app_set}
-    if tags:
+    if external or app_set:
         names = [v.get('name') for v in variables if isinstance(v, dict)]
-        shared = sorted({n for n in tags.values() if names.count(n) > 1})
+        shared = sorted({n for n in external.values() if names.count(n) > 1})
         if shared:
             raise ValueError(
                 f'custom tag name(s) {shared} are also used by another variable '
                 f'(custom_tag_duplicate_name): both would publish as the same SDK tag, so the '
                 f'app value would land in the other variable\'s text too.')
+        shared = sorted({n for n in app_set.values() if names.count(n) > 1})
+        if shared:
+            raise ValueError(f'app-set variable name(s) {shared} are also used by another '
+                             f'variable. Give each app-set variable a unique message name.')
     resolver_only = {i: n for i, n in external.items() if i not in app_set}
     strings = {v['id']: v.get('name') for v in variables
-               if isinstance(v, dict) and v.get('id') in tags and v.get('valueType') == 'string'}
+               if isinstance(v, dict) and v.get('valueType') == 'string'
+               and (v.get('id') in external or v.get('id') in app_set)}
     in_logic, in_script = set(), set()
     for where, m in ([(f'screen {s_.get("id")!r}', (s_.get('elements') or {}).get('map') or {})
                       for s_ in screens]

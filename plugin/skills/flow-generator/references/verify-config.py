@@ -2426,18 +2426,23 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                    'phone-input', 'date-picker', 'time-picker', 'date-time-picker',
                    'wheel-range-picker'}
     produced = {(e.get('props') or {}).get('customId')
-                for _, e in els() if e['type'] in INPUT_TYPES}
+                for _, _, e in iter_elements(d) if e['type'] in INPUT_TYPES}
     group_ids = {g['id'] for s_ in d.get('screens', [])
                  for g in (s_.get('selectableGroups') or [])}
-    for v in sorted(set(vids)):
-        parts = v.split('.')
+    def missing_input_id(variable_id):
+        parts = variable_id.split('.')
         if len(parts) != 2 or parts[1] != 'value':
-            continue
-        if parts[0] in group_ids or parts[0] in allprod or parts[0] in bound_products:
-            continue                      # a group/product variable, not an input
-        if parts[0] not in produced:
+            return None
+        head = parts[0]
+        if head in group_ids or head in allprod or head in bound_products or head in produced:
+            return None
+        return head
+
+    for v in sorted(set(vids)):
+        missing = missing_input_id(v)
+        if missing is not None:
             warn.append(f'variable {v} has no producer: no input element carries '
-                        f'customId {parts[0]!r} (invariant 12 — the publish refuses it as '
+                        f'customId {missing!r} (invariant 12 — the publish refuses it as '
                         f'unknown_variable_ref, and the consumers are often on screens you '
                         f'never opened)')
 
@@ -3585,19 +3590,20 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             _switches(e.get('props'), 'props')
 
     # The publish refuses an unresolved id (`unknown_variable_ref`, with the path of the node).
-    # The same id in rich text is refused too; this check reads only conditions, and the rich-text
-    # case stays the warning above.
+    # The same id in rich text is refused too; the rich-text case stays the warning above.
     all_custom_ids = {(e.get('props') or {}).get('customId')
-                      for _, e in els() if (e.get('props') or {}).get('customId')}
+                      for _, _, e in iter_elements(d) if (e.get('props') or {}).get('customId')}
     system_ids = set(SYSTEM_VARIABLES) - custom_vars
+    def variable_resolves(variable_id):
+        head = variable_id.split('.')[0]
+        product_id = _strip_monthly(head)
+        return (variable_id in system_ids or variable_id in locale_ids or variable_id in custom_vars
+                or variable_id == 'sdk.version' or head in all_custom_ids or head in group_ids
+                or product_id in allprod or product_id in bound_products or head in product_groups)
+
     for v in sorted(cond_var_ids):
-        head = v.split('.')[0]
-        if (v in system_ids or v in locale_ids or v in custom_vars
-                or head in all_custom_ids or head in group_ids
-                or head in allprod or head in bound_products or head in product_groups):
+        if variable_resolves(v):
             continue
-        if v == 'sdk.version':
-            continue  # the system SDK version; its uses are checked below
         bad.append(f'condition variable {v!r} resolves to nothing: no input customId, '
                    f'selectableGroup, bound product or variables[] entry produces it. The '
                    f'publish refuses it (unknown_variable_ref, "Variable ... is not declared in '
@@ -3861,6 +3867,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                                f'{{"type": "var", "variableId": ...}} or {{"type": "const", '
                                f'"value": <string, number or boolean>}} (invalid_action_payload at '
                                f'.payload.arguments[{j}].value)')
+                elif val['type'] == 'var':
+                    ref = val['variableId']
+                    missing_input = ref not in custom_vars and missing_input_id(ref) is not None
+                    if missing_input or not variable_resolves(ref):
+                        bad.append(f'{at}: argument {key!r} reads variable {ref!r}, which has no '
+                                   f'producer (unknown_variable_ref at '
+                                   f'.payload.arguments[{j}].value.variableId)')
 
     # ---- action payloads. One code, sixteen required-field checks in the service; these are
     # the ones a config can be read for. The schema is looser than the service on every row.

@@ -7,12 +7,10 @@ is particular to coins (any virtual currency: gems, credits, energy).
 current while the flow is open, a button that spends coins on something with a spinner and a
 result, and a top-up flow that sells coin packs when the balance is too low.
 
-**First ask whether the balance changes while the screen is open:** a spend on that screen, or a
-purchase after which the flow stays open. When it never does (the screen only shows the balance,
-and a spend or a purchase closes the flow), the balance is a custom tag the app passes when it
-opens the flow (`build.md`, "Something only the app knows: a custom tag"), with no app view to
-write and no app release. Only a balance that changes on the open screen needs the
-`currency_balance` box below.
+**First ask what the balance should do.** For ordinary text or visibility, use an
+[app-set Number](../flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only).
+The app can send it again when the balance changes. Use the `currency_balance` box below when
+the app must draw a native wallet widget or handle an in-view spend or top-up control.
 
 ## The usual shape: two flows
 

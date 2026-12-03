@@ -27,7 +27,7 @@ alone) keeps every rule above.
     FIRES   -- a route on a missing, undeclared or not app-set variable, a route inside a
                reusable component; a custom action argument key that is empty, has leading or
                trailing spaces or repeats; an argument value that is not a variable or a
-               string, number or boolean constant
+               string, number or boolean constant, or refers to an undeclared variable
     SILENT  -- an app-set variable in a condition and in Set Variable, a route that branches with
                a conditional action, custom action arguments of each value kind
 
@@ -115,7 +115,7 @@ def build(parts, variables, extra=()):
 def app_set_cases():
     status = fk.app_value('registration_status', fallback='pending')
     vip = fk.app_value('is_vip', value_type='boolean', fallback=False)
-    tries = fk.app_value('retries', value_type='number', fallback=0)
+    tries = fk.app_value('PRICE', value_type='number', fallback=0)
     plain = fk.app_value('user_name', fallback='there', app_set=False)
 
     # --- flowkit ------------------------------------------------------------------------------
@@ -123,14 +123,21 @@ def app_set_cases():
           status == {'id': 'var_registration_status', 'name': 'registration_status',
                      'valueType': 'string', 'value': 'pending', 'external': True,
                      'appSet': True})
-    check('a boolean and a number are app-set with no external flag',
+    check('an app-set number can use an SDK tag name without becoming an external tag',
           vip == {'id': 'var_is_vip', 'name': 'is_vip', 'valueType': 'boolean', 'value': False,
-                  'appSet': True} and tries['valueType'] == 'number' and 'external' not in tries)
+                  'appSet': True}
+          and tries == {'id': 'var_PRICE', 'name': 'PRICE', 'valueType': 'number',
+                        'value': 0, 'appSet': True})
     raises('a boolean fallback for a number is refused',
            lambda: fk.app_value('n', value_type='number', fallback=True), 'not a number')
     raises('a route on a resolver-only tag is refused',
            lambda: fk.on_app_value(plain, fk.navigate_next()), 'not app-set')
     raises('a route needs an action', lambda: fk.on_app_value(status), 'at least one action')
+    with_fallback = fk.conditional_action(
+        [(fk.eq(fk.ref(status['id']), 'created'), [fk.navigate('scr_done')])],
+        default=[fk.navigate('scr_error')])
+    check('an explicit fallback stays on an On app value route',
+          fk.on_app_value(status, with_fallback)['actions'] == [with_fallback])
 
     def screens(route_var=status, extra=(), nodes_extra=()):
         done = fk.screen('scr_done', [fk.text(fk.rich('Done'), color_id='ink')],
@@ -147,7 +154,8 @@ def app_set_cases():
     send = fk.stack([], actions=[fk.custom_action('register', arguments={
         'email': fk.ref('email.value'), 'status': status, 'tries': 3, 'vip': True,
         'source': 'onboarding'})])
-    good = fk.config(screens=screens(nodes_extra=[gated, send]), colors=COLORS,
+    email = fk.email_input('email', placeholder='Email')
+    good = fk.config(screens=screens(nodes_extra=[gated, email, send]), colors=COLORS,
                      typography=TYPO, variables=[status, vip, tries])
     host = good['screens'][0]['elements']['map'][
         good['screens'][0]['elements']['hierarchy']['children'][0]['id']]
@@ -156,6 +164,8 @@ def app_set_cases():
           set(route) == {'id', 'trigger', 'variableId', 'actions'}
           and route['variableId'] == 'var_registration_status'
           and route['actions'][0]['type'] == 'conditional')
+    check('a case-only route has no default to intercept a later matching route',
+          'default' not in route['actions'][0]['payload'])
     act = send['interactions'][0]['actions'][0]
     check('custom_action writes the argument rows in order, each value kind',
           act['payload']['arguments'] == [
@@ -241,6 +251,10 @@ def app_set_cases():
     fires('an argument value that is no variable or constant',
           mutate(lambda c: args_of(c)[0].update(value={'type': 'const', 'value': None})),
           'has the value')
+    for ref in ('emial.value', 'var_deleted'):
+        fires(f'an argument with no producer for {ref!r}',
+              mutate(lambda c: args_of(c)[0]['value'].update(variableId=ref)),
+              f'reads variable {ref!r}, which has no producer (unknown_variable_ref')
     fires('a number marked external is ignored',
           mutate(lambda c: c['variables'][2].update(external=True)), 'no external')
     fires('a resolver-only tag in a route branch is still read by logic',
