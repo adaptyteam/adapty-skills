@@ -3421,6 +3421,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # free space, as on the builder canvas. A capped fill or a conditionally visible one keeps the
     # spacers, and on iOS such a fill child is then exactly as flexible as each spacer, so it gets
     # only an equal share of the free space and its text truncates. `gap` gives it the rest.
+    # space-between puts spacers only BETWEEN in-flow children, so a lone one has none.
     for s in d.get('screens', []):
         m = s['elements']['map']
 
@@ -3442,7 +3443,11 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     cond = _obj(pr.get('visibility')).get('type') == 'conditional'
                     return 'kept' if capped or cond else 'plain'
                 fills = [_fill(c) for c in kids]
-                if 'kept' in fills and 'plain' not in fills:
+                in_flow = [c for c in kids if _obj(_obj(_obj(m.get(c.get('id'))).get('props'))
+                                                   .get('position')).get('type')
+                           not in ('absolute', 'fixed')]
+                lone = kind == 'space-between' and len(in_flow) == 1
+                if 'kept' in fills and 'plain' not in fills and not lone:
                     warn.append(
                         f'screen {s["id"]}: {n["id"]} is a {kind} stack whose fill-{axis} '
                         f'child is capped (min/max) or conditionally visible, so the spacers '

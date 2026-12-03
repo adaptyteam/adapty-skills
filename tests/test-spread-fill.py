@@ -12,7 +12,10 @@ truncates. The builder gives it the rest.
     SILENT  -- the same row with one plain fill child, or every child a plain fill
             -- a capped fill beside a plain one
             -- a gap distribution
-            -- all real exports
+            -- a space-between row whose capped fill is its one in-flow child (no spacer goes
+               between one child), also beside an absolute sibling
+    FIRES   -- the same lone capped fill in a space-around row (its spacers sit on both sides)
+    SILENT  -- all real exports
 
 Usage: python3 tests/test-spread-fill.py    # 0 all pass, 1 a case regressed
 """
@@ -97,6 +100,25 @@ gap = copy.deepcopy(one)
 m, _ = row(gap)
 m[ROW]['props']['layout']['distribution'] = {'type': 'gap', 'gap': 8}
 check('SILENT with a gap distribution', not hits(gap))
+
+lone = copy.deepcopy(one)
+m, n = row(lone)
+n['children'] = [n['children'][1]]
+check('SILENT on a lone capped fill child in space-between (no spacer between one child)',
+      not hits(lone))
+
+lone_abs = copy.deepcopy(one)
+m, n = row(lone_abs)
+n['children'] = n['children'][:2]
+m[n['children'][0]['id']]['props']['position'] = {'type': 'absolute', 'top': 0, 'left': 0}
+check('SILENT on a lone in-flow capped fill beside an absolute sibling', not hits(lone_abs))
+
+around = copy.deepcopy(lone)
+m, _ = row(around)
+m[ROW]['props']['layout']['distribution'] = {'type': 'space-around'}
+got = hits(around)
+check('FIRES on a lone capped fill child in space-around (spacers on both sides)',
+      len(got) == 1 and ROW in got[0], got)
 
 corpus = sorted(glob.glob(os.path.join(ROOT, 'tests', 'fixtures*', '*.json')))
 noisy = [os.path.basename(p) for p in corpus if hits(json.load(open(p)))]
