@@ -781,7 +781,8 @@ the shape, it is the vocabulary:
 | `distribution` | `{"type": "gap", "gap": N}` **or** `{"type": "space-between"}` / `"space-around"` / `"space-evenly"` — the spread forms carry **no** `gap` key |
 | `alignH` / `alignV` | `start`, `center`, `end` |
 | `direction` | `vertical`, `horizontal`, **`free`** |
-| `clipContent`, `rtl` | booleans, optional |
+| `clipContent` | boolean, optional |
+| `rtl` | ignored: the publish warns `unsupported_layout_setting` and drops it. Right-to-left is per language: the publish marks the `ar`, `he`, `fa`, `ur`, `ps`, `yi`, `sd`, `ku`, `prs` and `ml` locales right-to-left, and the device mirrors the whole flow in that language. Malayalam reads left to right, so an `ml` flow comes out mirrored: tell the user |
 
 **A spread distribution with a plain `fill` child** (no `min`/`max`, always visible) hands that
 child all the free space, as the builder canvas does: publishing drops the spacers. A fill child
