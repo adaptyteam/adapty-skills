@@ -456,10 +456,15 @@ RESERVED_TAG_NAMES = frozenset({
 TAG_NAME_RE = re.compile(r'[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*')
 TAG_VALUE_TYPES = ('string',)
 # App-set variables ("Set by the app"): the marker, the types it takes and the On app value
-# trigger. Kept identical to flowkit's -- a test ties them.
+# trigger. Kept identical to flowkit's.
 APP_SET_KEY = 'appSet'
 APP_SET_VALUE_TYPES = ('string', 'number', 'boolean')
 APP_VALUE_TRIGGER = 'app-value'
+
+
+# The same whitespace as JavaScript String.trim() in the publish rule.
+_JS_TRIM_WHITESPACE = ('\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005'
+                       '\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff')
 
 
 def is_app_set(v):
@@ -3692,7 +3697,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         bad.append(f'custom tag name {n!r} is also used by another variable '
                    f'(custom_tag_duplicate_name): both publish as the same SDK tag, so the app '
                    f'value overrides the other one wherever it is used')
-    # A text that shows a variable which is not external, has no value and nothing assigns:
+    # A text variable with no external resolver, app messages, Initial value or assignment:
     # it publishes as a script variable and is blank for every user. Almost always a custom
     # tag missing `external: true`; the service publishes it without a word.
     text_var_ids, assigned = set(), set()
@@ -3710,7 +3715,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                 _walk_vars(x)
     _walk_vars(d)
     for v in d.get('variables') or []:
-        if (isinstance(v, dict) and v.get('external') is not True
+        if (isinstance(v, dict) and v.get('external') is not True and not is_app_set(v)
                 and v.get('valueType') != 'formula'      # calculated: it never has a value
                 and v.get('value') in ('', None) and v.get('id') in text_var_ids
                 and v.get('id') not in assigned):
@@ -3846,8 +3851,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     issue = 'not a string'
                 elif not key:
                     issue = 'empty'
-                elif key != key.strip():
-                    issue = 'has leading or trailing spaces'
+                elif key != key.strip(_JS_TRIM_WHITESPACE):
+                    issue = 'padded with spaces'
                 elif key in seen:
                     issue = 'repeated'
                 else:
@@ -3857,16 +3862,19 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     bad.append(f'{at}: argument key {key!r} is {issue} (invalid_action_payload at '
                                f'.payload.arguments[{j}].key). The app reads the key exactly as '
                                f'written, so it would miss the one it expects')
+                constant = val.get('value') if isinstance(val, dict) else None
+                scalar = isinstance(constant, (str, bool)) or (
+                    isinstance(constant, (int, float)) and abs(constant) <= sys.float_info.max
+                )
                 ok_val = isinstance(val, dict) and (
                     (val.get('type') == 'var' and isinstance(val.get('variableId'), str)
                      and val['variableId'])
-                    or (val.get('type') == 'const' and 'value' in val
-                        and isinstance(val['value'], (str, int, float))))
+                    or (val.get('type') == 'const' and scalar))
                 if not ok_val:
                     bad.append(f'{at}: argument {key!r} has the value {val!r}; it must be '
                                f'{{"type": "var", "variableId": ...}} or {{"type": "const", '
-                               f'"value": <string, number or boolean>}} (invalid_action_payload at '
-                               f'.payload.arguments[{j}].value)')
+                               f'"value": <string, finite number or boolean>}} '
+                               f'(invalid_action_payload at .payload.arguments[{j}].value)')
                 elif val['type'] == 'var':
                     ref = val['variableId']
                     missing_input = ref not in custom_vars and missing_input_id(ref) is not None

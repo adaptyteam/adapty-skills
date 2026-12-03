@@ -1053,14 +1053,19 @@ def on_app_value(variable, *actions):
     return {'trigger': APP_VALUE_TRIGGER, 'variableId': vid, 'actions': route_actions}
 
 
+# The same whitespace as JavaScript String.trim() in the publish rule.
+_JS_TRIM_WHITESPACE = ('\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005'
+                       '\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff')
+
+
 def argument_key_issue(key):
     """Why `key` cannot be a custom action argument key, or None. Keys are never trimmed."""
     if not isinstance(key, str):
         return 'not a string'
     if not key:
         return 'empty'
-    if key != key.strip():
-        return 'has leading or trailing spaces'
+    if key != key.strip(_JS_TRIM_WHITESPACE):
+        return 'padded with spaces'
     return None
 
 
@@ -3192,11 +3197,11 @@ def custom_action(custom_id, action_id='act_custom', *, arguments=None):
     """`custom`. The service requires `payload.id` — the handle your app code switches on.
 
     `arguments` are the values a supported SDK gives the app with the id. Older SDKs give the id
-    only. Pass a dict or a list of `(key, value)` pairs. A value is a variable (an `app_value()` entry, a
-    `ref()`, or a `ref('<inputCustomId>.value')` for what the user typed) or a String, Number or
-    Boolean constant. A variable with no value reaches the app as null. A key is sent as written:
-    an empty key, a key with leading or trailing spaces and a repeated key are refused here and at
-    publish (invalid_action_payload).
+    only. Pass a dict or a list of `(key, value)` pairs. A value is a variable (an `app_value()`
+    entry, a `ref()`, or `ref('<inputCustomId>.value')` for what the user typed) or a String,
+    finite Number or Boolean constant. A variable with no value reaches the app as null. Keys
+    are sent as written. Empty, padded and repeated keys are refused here and at publish
+    (invalid_action_payload).
     """
     if not (isinstance(custom_id, str) and custom_id):
         raise ValueError(f'custom_action() needs a non-empty payload id, got {custom_id!r} '
@@ -3220,12 +3225,14 @@ def custom_action(custom_id, action_id='act_custom', *, arguments=None):
                 val = {'type': 'var', 'variableId': value.get('variableId')}
             elif isinstance(value, dict) and isinstance(value.get('id'), str) and value.get('valueType'):
                 val = {'type': 'var', 'variableId': value['id']}
-            elif isinstance(value, (str, int, float)):
+            elif isinstance(value, (str, bool)) or (
+                isinstance(value, (int, float)) and abs(value) <= sys.float_info.max
+            ):
                 val = {'type': 'const', 'value': value}
             else:
                 raise TypeError(f'custom_action() argument {key!r}: the value is a variable '
-                                f'(app_value() entry or ref()) or a String, Number or Boolean '
-                                f'constant, got {value!r}')
+                                f'(app_value() entry or ref()) or a String, finite Number or '
+                                f'Boolean constant, got {value!r}')
             if val['type'] == 'var' and not (isinstance(val['variableId'], str) and val['variableId']):
                 raise ValueError(f'custom_action() argument {key!r} names no variable')
             rows.append({'key': key, 'value': val})

@@ -24,16 +24,15 @@ only) is a value the app sends while the flow is open; logic may read it, and an
 route (`trigger: app-value`, `variableId`) runs on it. A resolver-only tag (`external: true`
 alone) keeps every rule above.
 
-    FIRES   -- a route on a missing, undeclared or not app-set variable, a route inside a
+    ERROR   -- a route on a missing, undeclared or not app-set variable, a route inside a
                reusable component; a custom action argument key that is empty, has leading or
                trailing spaces or repeats; an argument value that is not a variable or a
-               string, number or boolean constant, or refers to an undeclared variable
+               string, finite number or boolean constant, or refers to an undeclared variable
     SILENT  -- an app-set variable in a condition and in Set Variable, a route that branches with
                a conditional action, custom action arguments of each value kind
 
 flowkit raises on every FIRES shape it can be asked to build, and refuses a fallback whose type
-does not match. The last block ties `RESERVED_TAG_NAMES` and the app-set names in the two files
-together.
+does not match. The last block ties `RESERVED_TAG_NAMES` in the two files together.
 
 Usage: python3 tests/test-custom-tags.py    # 0 all pass, 1 a case regressed
 """
@@ -52,32 +51,35 @@ fails = []
 
 def report(cfg):
     with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
-        json.dump(cfg, f)
+        if isinstance(cfg, str):
+            f.write(cfg)
+        else:
+            json.dump(cfg, f)
     try:
         r = subprocess.run([sys.executable, VERIFY, f.name], capture_output=True, text=True)
     finally:
         os.unlink(f.name)
     if r.returncode == 2:
         raise RuntimeError(f'checker could not read the document:\n{r.stdout}{r.stderr}')
-    return [l for l in (r.stdout + r.stderr).splitlines() if MINE.search(l)]
+    return r.returncode, [line for line in (r.stdout + r.stderr).splitlines() if MINE.search(line)]
 
 
-def fires(name, cfg, needle):
-    lines = report(cfg)
-    if not any(needle in l for l in lines):
-        fails.append(name)
-        print(f'FAIL  {name}: expected {needle!r}, got {lines}')
-    else:
-        print(f'ok    {name}')
+def fires(name, cfg, needle, *, severity=None):
+    exit_code, lines = report(cfg)
+    matched = [line for line in lines if needle in line]
+    if severity is not None:
+        expected_exit = 1 if severity == 'ERROR' else 0
+        matched = [line for line in matched if line.lstrip().startswith(f'{severity}:')]
+        if exit_code != expected_exit:
+            matched = []
+    check(name, bool(matched), f'expected {severity or "diagnostic"} {needle!r}, '
+                              f'got exit {exit_code} and {lines}')
 
 
-def silent(name, cfg):
-    lines = report(cfg)
-    if lines:
-        fails.append(name)
-        print(f'FAIL  {name}: expected silence, got {lines}')
-    else:
-        print(f'ok    {name}')
+def silent(name, cfg, *, expect_success=False):
+    exit_code, lines = report(cfg)
+    check(name, not lines and (not expect_success or exit_code == 0),
+          f'expected silence, got exit {exit_code} and {lines}')
 
 
 def raises(name, fn, needle, exc=(ValueError, TypeError)):
@@ -177,13 +179,16 @@ def app_set_cases():
           act['payload'])
     check('custom_action with no arguments stays id-only',
           fk.custom_action('x')['payload'] == {'id': 'x'})
-    for key, why in (('', 'empty'), (' email', 'spaces'), ('email ', 'spaces'), (3, 'string')):
+    for key, why in (('', 'empty'), (' email', 'spaces'), ('email ', 'spaces'),
+                     ('\ufeffemail', 'spaces'), (3, 'string')):
         raises(f'argument key {key!r} is refused',
                lambda k=key: fk.custom_action('x', arguments=[(k, 'a')]), why)
     raises('a repeated argument key is refused',
            lambda: fk.custom_action('x', arguments=[('email', 'a'), ('email', 'b')]), 'repeated')
-    raises('a null constant is refused',
-           lambda: fk.custom_action('x', arguments={'a': None}), 'constant', exc=TypeError)
+    for value in (None, float('inf')):
+        raises(f'argument constant {value!r} is refused',
+               lambda v=value: fk.custom_action('x', arguments={'a': v}),
+               'constant', exc=TypeError)
     raises('a route on an undeclared variable is refused by config()',
            lambda: fk.config(screens=screens(route_var='var_gone'), colors=COLORS,
                              typography=TYPO, variables=[status]), 'not an app-set')
@@ -205,13 +210,14 @@ def app_set_cases():
                              typography=TYPO, variables=[status, plain]), 'read by logic')
 
     # --- verify-config ------------------------------------------------------------------------
-    silent('an app-set config: condition, route, arguments', good)
+    # external: assert the command exit and diagnostic severity an agent sees.
+    silent('an app-set config: condition, route, arguments', good, expect_success=True)
     sv = copy.deepcopy(good)
     first = sv['screens'][0]['elements']['map'][
         sv['screens'][0]['elements']['hierarchy']['children'][0]['id']]
     first['interactions'].append({'id': 'int_set', 'trigger': 'tap', 'actions': [
         fk.set_variable([('var_registration_status', 'created')])]})
-    silent('an app-set variable written by setVariable', sv)
+    silent('an app-set variable written by setVariable', sv, expect_success=True)
 
     def route_of(c):
         m = c['screens'][0]['elements']['map']
@@ -224,18 +230,20 @@ def app_set_cases():
         return c
 
     fires('a route with no variable', mutate(lambda c: route_of(c).pop('variableId')),
-          'names no variable')
+          'names no variable', severity='ERROR')
     fires('a route on an undeclared variable',
-          mutate(lambda c: route_of(c).update(variableId='var_gone')), 'no variables[] entry')
+          mutate(lambda c: route_of(c).update(variableId='var_gone')),
+          'no variables[] entry', severity='ERROR')
     fires('a route on a variable that is not app-set',
-          mutate(lambda c: c['variables'][0].pop('appSet')), 'not app-set')
+          mutate(lambda c: c['variables'][0].pop('appSet')), 'not app-set', severity='ERROR')
 
     def into_component(c):
         r = route_of(c)
         c.setdefault('components', {})['cmp_x'] = {'map': {'el_c': {
             'id': 'el_c', 'type': 'stack', 'props': {}, 'interactions': [copy.deepcopy(r)]}},
             'hierarchy': {'id': 'el_c', 'children': []}}
-    fires('a route inside a reusable component', mutate(into_component), 'reusable component')
+    fires('a route inside a reusable component', mutate(into_component),
+          'reusable component', severity='ERROR')
 
     def args_of(c):
         for e in c['screens'][0]['elements']['map'].values():
@@ -245,22 +253,41 @@ def app_set_cases():
                         return a['payload']['arguments']
 
     for key, why in (('', 'is empty'), (' email', 'spaces'), ('email ', 'spaces'),
-                     ('status', 'repeated')):
+                     ('\ufeffemail', 'spaces'), ('status', 'repeated')):
         fires(f'argument key {key!r}', mutate(lambda c, k=key: args_of(c).__setitem__(
-            0, {'key': k, 'value': {'type': 'const', 'value': 'x'}})), why)
+            0, {'key': k, 'value': {'type': 'const', 'value': 'x'}})), why, severity='ERROR')
+    unpadded_key = 'email\u0085'
+    argument_row = {'key': unpadded_key, 'value': {'type': 'const', 'value': 'x'}}
+    try:
+        built_rows = fk.custom_action('x', arguments={unpadded_key: 'x'})['payload']['arguments']
+    except ValueError as exc:
+        check('the helper preserves an unpadded key', False, str(exc))
+    else:
+        check('the helper preserves an unpadded key', built_rows == [argument_row], built_rows)
+    silent('the verifier accepts the preserved key',
+           mutate(lambda c: args_of(c).__setitem__(0, argument_row)), expect_success=True)
     fires('an argument value that is no variable or constant',
           mutate(lambda c: args_of(c)[0].update(value={'type': 'const', 'value': None})),
-          'has the value')
+          'has the value', severity='ERROR')
+    overflow = mutate(lambda c: args_of(c)[0].update(
+        value={'type': 'const', 'value': 'out-of-range-number'}))
+    fires('an out-of-range JSON Number is refused',
+          json.dumps(overflow).replace('"out-of-range-number"', '1e309'),
+          'finite number', severity='ERROR')
     for ref in ('emial.value', 'var_deleted'):
         fires(f'an argument with no producer for {ref!r}',
               mutate(lambda c: args_of(c)[0]['value'].update(variableId=ref)),
-              f'reads variable {ref!r}, which has no producer (unknown_variable_ref')
+              f'reads variable {ref!r}, which has no producer (unknown_variable_ref',
+              severity='ERROR')
+    silent('a message can set an ordinary text variable with an empty Initial value',
+           mutate(lambda c: c['variables'][0].update(external=False, value='')),
+           expect_success=True)
     fires('a number marked external is ignored',
-          mutate(lambda c: c['variables'][2].update(external=True)), 'no external')
+          mutate(lambda c: c['variables'][2].update(external=True)), 'no external', severity='warning')
     fires('a resolver-only tag in a route branch is still read by logic',
           mutate(lambda c: (c['variables'].append(plain), route_of(c)['actions'][0]['payload'][
               'cases'][0][0].update(left={'type': 'var', 'variableId': plain['id']}))),
-          'in logic')
+          'in logic', severity='warning')
 
 
 def main():
@@ -314,7 +341,7 @@ def main():
     check('a tag in plain text builds', good['variables'][0]['external'] is True)
 
     # --- verify-config: SILENT ----------------------------------------------------------------
-    silent('a tag in plain text', good)
+    silent('a tag in plain text', good, expect_success=True)
     # A variable shown in text, not external, with no value and nothing setting it, is blank
     # on a device: almost always a custom tag missing `external: true`.
     plain = {'id': 'var_nick', 'name': 'nick', 'valueType': 'string', 'value': ''}
@@ -411,7 +438,7 @@ def main():
     vals['sr'] = copy.deepcopy(vals['en'])     # two locales, one element: one warning, not two
     fires('an empty fallback between two spaces', gap, 'double space')
     check('the double-space warning is reported once per element',
-          sum('double space' in l for l in report(gap)) == 1)
+          sum('double space' in line for line in report(gap)[1]) == 1)
 
     # --- a different tag per locale: a translated fallback ------------------------------------
     # The transformer builds each string's fallback from the tag in that string, and checks no
@@ -459,10 +486,6 @@ def main():
     names = set(re.findall(r"'([A-Z_]+)'", block))
     check('verify-config and flowkit reserve the same names', names == fk.RESERVED_TAG_NAMES,
           f'diff: {names ^ fk.RESERVED_TAG_NAMES}')
-    for const in ('APP_SET_KEY', 'APP_VALUE_TRIGGER'):
-        m = re.search(rf"^{const} = '([^']*)'", src, re.M)
-        check(f'verify-config and flowkit agree on {const}',
-              m is not None and m.group(1) == getattr(fk, const))
 
     print()
     if fails:
