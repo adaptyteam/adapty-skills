@@ -310,7 +310,7 @@ row here is unreachable, because the number is the only address anyone cites.
 | 16 | A purchase or restore leads on only through `onResult` — a `navigate` beside it leaves at the tap |
 | 17 | A state override replaces each prop it names whole — nothing is inherited from the base |
 | 17b | A custom state has a name, a condition, and a short list of element types that show it |
-| 18 | `props.verticalAlign` on text is emitted by the builder and ignored by the SDK |
+| 18 | `props.verticalAlign` on text works only in a fixed or fill height |
 | 19 | A theme colour must be exactly `#RRGGBB` — and only a theme colour |
 | 20 | A screen background is bound to a token in every real export — never a literal hex |
 | 21 | `theme.colors` and `theme.typography` share ONE id namespace |
@@ -1565,14 +1565,23 @@ trap 17 holds for its overrides. Rules the builder keeps, so keep them too:
   A row with a value or `empty` but no variable stops publication.
   See [trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
 
-### 18. `props.verticalAlign` on text is emitted by the builder and ignored by the SDK
+### 18. `props.verticalAlign` on text works only in a fixed or fill height
 
-Real exports carry `"verticalAlign": "top"` on text elements, so copying it looks correct — and it
-is inert twice over: the transform service reports
-`unsupported_text_typography_setting … will be ignored`, and removing it from 93 text elements
-produces a **byte-identical render**. Authoring it buys one warning per text element and nothing
-else, so **do not add it to text you create**. Leave it where you found it — stripping a key you
-did not add is an unrequested edit — but there is no reason to write a new one.
+Real exports carry `"verticalAlign": "top"` on text elements. What it does depends on the text's
+own `height`:
+
+- **`hug`, which `flowkit.text()` builds:** inert. The box is as tall as its lines, so nothing
+  moves; publish reports `unsupported_text_typography_setting … will be ignored`, and removing it
+  from 93 hug texts gives a **byte-identical render**. Do not add it.
+- **`fixed` or `fill`:** it places the lines inside the box — `top`, `middle` or `bottom` — in the
+  Flow Builder canvas and on the device. With none on the text or its typography preset the lines
+  sit at the **top**. A preset's `verticalAlign` wins over the text's own. The preview render
+  ignores it and places the text by its parent's alignment, so a render cannot check it.
+
+So a text that must sit centred in a box taller than its lines (an emoji or a glyph in a fixed
+square, a label in a fixed-height chip) takes `"verticalAlign": "middle"`; without it the lines
+sit at the top. Leave a value you found where it is: stripping a key you did not add is an
+unrequested edit.
 
 ### 19. A theme colour must be exactly `#RRGGBB` — and only a theme colour
 
@@ -2071,9 +2080,10 @@ new screen still takes the `scr_` form and a new element an `el_`-prefixed one.
 ### `verticalAlign`, precisely
 
 Schema-legal on text props (`enum: ["top","middle","bottom"]`) and emitted by the builder — so
-the schema cannot tell you not to write it. **[Trap 18](#18-propsverticalalign-on-text-is-emitted-by-the-builder-and-ignored-by-the-sdk)
-owns the evidence and the rule**; the short version is legal, inert, one warning per element,
-do not author it. This section exists because the *schema* is what sends you here.
+the schema cannot tell you when it works. **[Trap 18](#18-propsverticalalign-on-text-works-only-in-a-fixed-or-fill-height)
+owns the rule**; the short version: on a `fixed` or `fill` height text it places the lines
+(default `top`), on a `hug` text it is inert and warns. This section exists because the *schema*
+is what sends you here.
 
 ## Making a field mandatory: show the button conditionally
 
