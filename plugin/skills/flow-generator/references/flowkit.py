@@ -3587,6 +3587,10 @@ PRODUCT_VAR_NAMES = (
     'offer_price_per_day', 'offer_price_per_week', 'offer_price_per_month', 'offer_price_per_year',
     'intro_price', 'intro_billing_period', 'intro_full_duration', 'has_intro_price')
 
+#: The timer parts a text can show by bare id (`timer.days` and the like are dotted).
+TIMER_TEXT_VARS = ('timer_days', 'timer_hours', 'timer_total_hours', 'timer_minutes',
+                   'timer_seconds')
+
 _SELECTED_PRODUCT = 'selectedProduct'
 
 
@@ -4306,8 +4310,8 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
     # node). It is checked here rather than in `when()` because only the whole document knows
     # what produces what.
     #
-    # A `variable` span in RICH TEXT is refused the same way, but this check does not cover
-    # spans.
+    # A `variable` span in RICH TEXT is refused the same way; the span check after this one
+    # covers a span whose id has no dot.
     INPUT_TYPES = ('text-input', 'email-input', 'password-input', 'number-input',
                    'phone-input', 'date-picker', 'time-picker', 'date-time-picker',
                    'wheel-range-picker')
@@ -4415,6 +4419,20 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
             f'the flow"). Produce it — an input '
             f'element with that customId, a selectableGroup with that id, a bound product — or '
             f'declare it in variables=(...).')
+    # A `variable` span whose id has no dot is a variable of `variables=(...)`, a bare product
+    # field or a timer part. Any other one is refused at publish (unknown_variable_ref, "Text
+    # variable ... is not declared in the flow"): a formula used in text and not declared.
+    # A dotted id (`<customId>.value`, a product's field) is left to the publish.
+    span_ok = custom_vars | set(PRODUCT_VAR_NAMES) | set(TIMER_TEXT_VARS)
+    for o in _walk_dicts([screens, components or {}]):
+        attrs = o.get('attrs') if o.get('type') == 'variable' else None
+        vid = attrs.get('variableId') if isinstance(attrs, dict) else None
+        if (isinstance(vid, str) and vid and '.' not in vid and 'productRef' not in attrs
+                and vid not in span_ok):
+            raise ValueError(
+                f'text variable {vid!r} is not declared in variables=(...). The publish refuses '
+                f'it (unknown_variable_ref, "Text variable ... is not declared in the flow"). '
+                f'Pass the variable you built, a formula() result included, in variables=(...).')
 
     # Custom tags (`app_value()`). Each rule is one the transform service also enforces or
     # warns on; here they raise, because a document you are writing now has no excuse.
