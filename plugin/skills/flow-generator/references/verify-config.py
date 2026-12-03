@@ -455,6 +455,16 @@ RESERVED_TAG_NAMES = frozenset({
 })
 TAG_NAME_RE = re.compile(r'[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*')
 TAG_VALUE_TYPES = ('string',)
+# App-set variables ("Set by the app"): the marker, the types it takes and the On app value
+# trigger. Kept identical to flowkit's -- a test ties them.
+APP_SET_KEY = 'appSet'
+APP_SET_VALUE_TYPES = ('string', 'number', 'boolean')
+APP_VALUE_TRIGGER = 'app-value'
+
+
+def is_app_set(v):
+    return (isinstance(v, dict) and v.get(APP_SET_KEY) is True
+            and v.get('valueType') in APP_SET_VALUE_TYPES)
 
 
 def tag_name_issue(name):
@@ -3643,20 +3653,28 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         for code, where, message in _formulas.issues(d):
             bad.append(f'{message} ({code} at {where})')
 
-    # ---- custom tags: `variables[]` entries with `external: true`, whose value the app supplies.
-    # The name is the contract with the app's code and publishes as an SDK tag, so the two
+    # ---- values the app supplies: `variables[]` entries with `external: true` (a custom tag in
+    # text) or `appSet: true` (app-set: the app sends it while the flow is open, and logic reads
+    # it). The name is the contract with the app's code and publishes as an SDK tag, so the two
     # errors mirror the transform service's own (`custom_tag_invalid_name`,
     # `custom_tag_duplicate_name`). The two warnings mirror its `external_variable_in_logic` and
     # `custom_tag_in_script_context`: both publish, and both are wrong for every user on a device.
     tag_vars = [v for v in (d.get('variables') or [])
                 if isinstance(v, dict) and v.get('external') is True]
+    app_set_ids = {v.get('id') for v in (d.get('variables') or []) if is_app_set(v)}
     tag_name = {v.get('id'): v.get('name') for v in tag_vars
                 if v.get('valueType') in TAG_VALUE_TYPES}
+    for v in (d.get('variables') or []):
+        if isinstance(v, dict) and v.get(APP_SET_KEY) is True and not is_app_set(v):
+            warn.append(f'variable {v.get("name")!r} carries {APP_SET_KEY}: true but is a '
+                        f'{v.get("valueType")!r}; the app sets only a string, a number or a '
+                        f'boolean, so the marker is ignored')
     for v in tag_vars:
-        if v.get('valueType') not in TAG_VALUE_TYPES:
+        if v.get('id') not in tag_name:
             warn.append(f'variable {v.get("name")!r} carries external: true but is a '
-                        f'{v.get("valueType")!r}; only a string variable can come from the app, so the '
-                        f'flag is ignored and the app cannot set it (custom_tag_non_string)')
+                        f'{v.get("valueType")!r}; only a string is a custom tag, so the flag is '
+                        f'ignored (custom_tag_non_string). A number or a boolean the app sets '
+                        f'carries {APP_SET_KEY}: true and no external')
             continue
         issue = tag_name_issue(v.get('name'))
         if issue:
@@ -3757,20 +3775,92 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             for para in _paragraphs(e.get('props') or {}):
                 _gap(para, eid, where)
     if tag_name:
+        resolver_only = tag_name.keys() - app_set_ids
+        string_tags = {v.get('id') for v in tag_vars if v.get('valueType') == 'string'}
         for where, eid, e in iter_elements(d):
-            logic = expr_var_ids(e, set()) & tag_name.keys()
-            script = rich_var_ids(e.get('interactions') or [], set()) & tag_name.keys()
+            logic = expr_var_ids(e, set()) & resolver_only
+            script = rich_var_ids(e.get('interactions') or [], set()) & string_tags
             if logic:
                 warn.append(f'{where}: {eid} reads custom tag(s) '
                             f'{sorted(tag_name[i] for i in logic)} in logic (a condition, '
                             f'conditional text or setVariable). Logic sees only the Initial value, '
                             f'never the app value, so on a device it goes the same way for every '
-                            f'user. A custom tag can only be shown in text')
+                            f'user. A custom tag can only be shown in text; to read it in logic, '
+                            f'make it app-set ({APP_SET_KEY}: true)')
             if script:
                 warn.append(f'{where}: {eid} puts custom tag(s) '
                             f'{sorted(tag_name[i] for i in script)} inside an interaction (an '
                             f'alert, a URL), where the app value is unavailable and the SDK '
                             f'writes an empty string')
+
+    # ---- On app value routes and custom action arguments. Each is a publish refusal.
+    var_by_id = {v.get('id'): v for v in (d.get('variables') or []) if isinstance(v, dict)}
+    for where, eid, e in iter_elements(d):
+        for i, it in enumerate(e.get('interactions') or []):
+            if not (isinstance(it, dict) and it.get('trigger') == APP_VALUE_TRIGGER):
+                continue
+            at = f'{where}: {eid} interactions[{i}] (On app value)'
+            target = it.get('variableId')
+            if where.startswith('component '):
+                bad.append(f'{at} is inside a reusable component. The publish refuses an On app '
+                           f'value route there: put it on an element of a screen')
+            elif not (isinstance(target, str) and target):
+                bad.append(f'{at} names no variable at .variableId. The publish refuses it')
+            elif target not in var_by_id:
+                bad.append(f'{at} names {target!r}, which is no variables[] entry. The publish '
+                           f'refuses it')
+            elif not is_app_set(var_by_id[target]):
+                bad.append(f'{at} names {var_by_id[target].get("name")!r}, which is not app-set '
+                           f'({APP_SET_KEY}: true on a string, number or boolean). The publish '
+                           f'refuses it, and the app could never fire it')
+
+    def _custom_actions(o):
+        if isinstance(o, dict):
+            if (o.get('type') == 'custom' and isinstance(o.get('payload'), dict)
+                    and 'arguments' in o['payload']):
+                yield o
+            for x in o.values():
+                yield from _custom_actions(x)
+        elif isinstance(o, list):
+            for x in o:
+                yield from _custom_actions(x)
+    for where, eid, e in iter_elements(d):
+        for a in _custom_actions(e.get('interactions') or []):
+            at = f'{where}: {eid} custom action {a.get("id")!r}'
+            rows = a['payload']['arguments']
+            if not isinstance(rows, list):
+                bad.append(f'{at}: .payload.arguments must be a list of {{key, value}} rows '
+                           f'(invalid_action_payload)')
+                continue
+            seen = set()
+            for j, row in enumerate(rows):
+                key = row.get('key') if isinstance(row, dict) else None
+                val = row.get('value') if isinstance(row, dict) else None
+                if not isinstance(key, str):
+                    issue = 'not a string'
+                elif not key:
+                    issue = 'empty'
+                elif key != key.strip():
+                    issue = 'has leading or trailing spaces'
+                elif key in seen:
+                    issue = 'repeated'
+                else:
+                    issue = None
+                    seen.add(key)
+                if issue:
+                    bad.append(f'{at}: argument key {key!r} is {issue} (invalid_action_payload at '
+                               f'.payload.arguments[{j}].key). The app reads the key exactly as '
+                               f'written, so it would miss the one it expects')
+                ok_val = isinstance(val, dict) and (
+                    (val.get('type') == 'var' and isinstance(val.get('variableId'), str)
+                     and val['variableId'])
+                    or (val.get('type') == 'const' and 'value' in val
+                        and isinstance(val['value'], (str, int, float))))
+                if not ok_val:
+                    bad.append(f'{at}: argument {key!r} has the value {val!r}; it must be '
+                               f'{{"type": "var", "variableId": ...}} or {{"type": "const", '
+                               f'"value": <string, number or boolean>}} (invalid_action_payload at '
+                               f'.payload.arguments[{j}].value)')
 
     # ---- action payloads. One code, sixteen required-field checks in the service; these are
     # the ones a config can be read for. The schema is looser than the service on every row.

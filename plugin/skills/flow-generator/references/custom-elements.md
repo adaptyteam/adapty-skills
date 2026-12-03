@@ -26,9 +26,9 @@ first row that fits wins.
 | any other view the app already has or can build: a 3D model, a native wheel, a game, a widget preview | a custom element with the generic shape below; no template |
 | something a button **does**: sign in, create an account, open the app's own screen | a custom action, not a custom element (a system permission: a `requestPermission` action). The element cannot run an action (below) |
 | a coin balance that changes while the flow is open, a button that spends coins with a spinner, a top-up flow | a custom element: [coins.md](custom-elements/coins.md) |
-| a value the app knows, shown as text: a name, a streak number, a balance | a custom tag (flow-schema.md trap 25), not a custom element |
+| a value the app knows, shown as text: a name, a streak number, a balance | an app-set variable (flow-schema.md trap 25), not a custom element |
 
-A custom element and the other routes combine: the streak number as a custom tag in the title,
+A custom element and the other routes combine: the streak number as an app value in the title,
 and the plant that grows to it as a custom element below.
 
 ## What it can and cannot do
@@ -147,7 +147,7 @@ in this shape. The shape to follow, not words to copy:
 
 ## On a yes: the app's view
 
-The app side is this skill's, like a custom tag's: `adapty-integration` gets the SDK into an
+The app side is this skill's, like an app value's: `adapty-integration` gets the SDK into an
 app, and a custom element comes later in the app's life. Read the Type and ID list off the bytes
 you wrote, never from memory:
 

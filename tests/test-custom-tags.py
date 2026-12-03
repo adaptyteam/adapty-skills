@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Calibration for custom tags — `flowkit.app_value()` and the custom-tag checks in
+"""Calibration for custom tags and app-set variables — `flowkit.app_value()`,
+`on_app_value()`, `custom_action(arguments=...)` and their checks in
 `references/verify-config.py`.
 
 Repo-only. Runs the shipped checker as a subprocess, so nothing writes a `__pycache__` into
@@ -18,8 +19,21 @@ on (the two warnings) — the names in parentheses are its issue codes:
     SILENT  -- all real exports; a tag in plain text; a dotted and a hyphenated name; two
                regular variables sharing a name (out of scope, as in the service)
 
+An app-set variable (`appSet: true`, a string, number or boolean; `external: true` on a string
+only) is a value the app sends while the flow is open; logic may read it, and an On app value
+route (`trigger: app-value`, `variableId`) runs on it. A resolver-only tag (`external: true`
+alone) keeps every rule above.
+
+    FIRES   -- a route on a missing, undeclared or not app-set variable, a route inside a
+               reusable component; a custom action argument key that is empty, has leading or
+               trailing spaces or repeats; an argument value that is not a variable or a
+               string, number or boolean constant
+    SILENT  -- an app-set variable in a condition and in Set Variable, a route that branches with
+               a conditional action, custom action arguments of each value kind
+
 flowkit raises on every FIRES shape it can be asked to build, and refuses a fallback whose type
-does not match. The last block ties `RESERVED_TAG_NAMES` in the two files together.
+does not match. The last block ties `RESERVED_TAG_NAMES` and the app-set names in the two files
+together.
 
 Usage: python3 tests/test-custom-tags.py    # 0 all pass, 1 a case regressed
 """
@@ -32,7 +46,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, REFS)
 import flowkit as fk  # noqa: E402
 
-MINE = re.compile(r'custom tag|external: true')
+MINE = re.compile(r'custom tag|external: true|appSet|On app value|argument')
 fails = []
 
 
@@ -98,9 +112,147 @@ def build(parts, variables, extra=()):
                      typography=TYPO, variables=variables)
 
 
+def app_set_cases():
+    status = fk.app_value('registration_status', fallback='pending')
+    vip = fk.app_value('is_vip', value_type='boolean', fallback=False)
+    tries = fk.app_value('retries', value_type='number', fallback=0)
+    plain = fk.app_value('user_name', fallback='there', app_set=False)
+
+    # --- flowkit ------------------------------------------------------------------------------
+    check('app_value is app-set by default',
+          status == {'id': 'var_registration_status', 'name': 'registration_status',
+                     'valueType': 'string', 'value': 'pending', 'external': True,
+                     'appSet': True})
+    check('a boolean and a number are app-set with no external flag',
+          vip == {'id': 'var_is_vip', 'name': 'is_vip', 'valueType': 'boolean', 'value': False,
+                  'appSet': True} and tries['valueType'] == 'number' and 'external' not in tries)
+    raises('a boolean fallback for a number is refused',
+           lambda: fk.app_value('n', value_type='number', fallback=True), 'not a number')
+    raises('a route on a resolver-only tag is refused',
+           lambda: fk.on_app_value(plain, fk.navigate_next()), 'not app-set')
+    raises('a route needs an action', lambda: fk.on_app_value(status), 'at least one action')
+
+    def screens(route_var=status, extra=(), nodes_extra=()):
+        done = fk.screen('scr_done', [fk.text(fk.rich('Done'), color_id='ink')],
+                         fill_=fk.fill('bg'))
+        route = fk.on_app_value(route_var, fk.conditional_action(
+            [(fk.eq(fk.ref(status['id']), 'created'), [fk.navigate('scr_done')])]))
+        wait = fk.screen('scr_wait', [fk.text(fk.rich('Status: ', fk.Var(status)),
+                                              color_id='ink')] + list(nodes_extra),
+                         fill_=fk.fill('bg'), on_app_value=[route, *extra])
+        return [wait, done]
+
+    gated = fk.text(fk.rich('VIP'), color_id='ink')
+    gated['props']['visibility'] = fk.when(fk.eq(fk.ref(vip['id']), True))
+    send = fk.stack([], actions=[fk.custom_action('register', arguments={
+        'email': fk.ref('email.value'), 'status': status, 'tries': 3, 'vip': True,
+        'source': 'onboarding'})])
+    good = fk.config(screens=screens(nodes_extra=[gated, send]), colors=COLORS,
+                     typography=TYPO, variables=[status, vip, tries])
+    host = good['screens'][0]['elements']['map'][
+        good['screens'][0]['elements']['hierarchy']['children'][0]['id']]
+    route = next(i for i in host['interactions'] if i['trigger'] == 'app-value')
+    check('the route keeps its variable and actions',
+          set(route) == {'id', 'trigger', 'variableId', 'actions'}
+          and route['variableId'] == 'var_registration_status'
+          and route['actions'][0]['type'] == 'conditional')
+    act = send['interactions'][0]['actions'][0]
+    check('custom_action writes the argument rows in order, each value kind',
+          act['payload']['arguments'] == [
+              {'key': 'email', 'value': {'type': 'var', 'variableId': 'email.value'}},
+              {'key': 'status', 'value': {'type': 'var', 'variableId': 'var_registration_status'}},
+              {'key': 'tries', 'value': {'type': 'const', 'value': 3}},
+              {'key': 'vip', 'value': {'type': 'const', 'value': True}},
+              {'key': 'source', 'value': {'type': 'const', 'value': 'onboarding'}}],
+          act['payload'])
+    check('custom_action with no arguments stays id-only',
+          fk.custom_action('x')['payload'] == {'id': 'x'})
+    for key, why in (('', 'empty'), (' email', 'spaces'), ('email ', 'spaces'), (3, 'string')):
+        raises(f'argument key {key!r} is refused',
+               lambda k=key: fk.custom_action('x', arguments=[(k, 'a')]), why)
+    raises('a repeated argument key is refused',
+           lambda: fk.custom_action('x', arguments=[('email', 'a'), ('email', 'b')]), 'repeated')
+    raises('a null constant is refused',
+           lambda: fk.custom_action('x', arguments={'a': None}), 'constant', exc=TypeError)
+    raises('a route on an undeclared variable is refused by config()',
+           lambda: fk.config(screens=screens(route_var='var_gone'), colors=COLORS,
+                             typography=TYPO, variables=[status]), 'not an app-set')
+    comp_route = {'id': 'int_c', **fk.on_app_value(status, fk.navigate_next())}
+    raises('a route in a reusable component is refused by config()',
+           lambda: fk.config(screens=screens(), colors=COLORS, typography=TYPO,
+                             variables=[status],
+                             components={'cmp_x': {'map': {'el_c': {
+                                 'id': 'el_c', 'type': 'stack', 'props': {},
+                                 'interactions': [comp_route]}}}}),
+           'reusable component')
+    tag_gated = fk.text(fk.rich('Max'), color_id='ink')
+    tag_gated['props']['visibility'] = fk.when(fk.eq(fk.ref(plain['id']), 'Max'))
+    raises('external on an app-set number is refused',
+           lambda: fk.config(screens=screens(), colors=COLORS, typography=TYPO,
+                             variables=[status, dict(tries, external=True)]), 'no external')
+    raises('a resolver-only tag in a condition is still refused',
+           lambda: fk.config(screens=screens(nodes_extra=[tag_gated]), colors=COLORS,
+                             typography=TYPO, variables=[status, plain]), 'read by logic')
+
+    # --- verify-config ------------------------------------------------------------------------
+    silent('an app-set config: condition, route, arguments', good)
+    sv = copy.deepcopy(good)
+    first = sv['screens'][0]['elements']['map'][
+        sv['screens'][0]['elements']['hierarchy']['children'][0]['id']]
+    first['interactions'].append({'id': 'int_set', 'trigger': 'tap', 'actions': [
+        fk.set_variable([('var_registration_status', 'created')])]})
+    silent('an app-set variable written by setVariable', sv)
+
+    def route_of(c):
+        m = c['screens'][0]['elements']['map']
+        h = c['screens'][0]['elements']['hierarchy']['children'][0]['id']
+        return next(i for i in m[h]['interactions'] if i['trigger'] == 'app-value')
+
+    def mutate(fn):
+        c = copy.deepcopy(good)
+        fn(c)
+        return c
+
+    fires('a route with no variable', mutate(lambda c: route_of(c).pop('variableId')),
+          'names no variable')
+    fires('a route on an undeclared variable',
+          mutate(lambda c: route_of(c).update(variableId='var_gone')), 'no variables[] entry')
+    fires('a route on a variable that is not app-set',
+          mutate(lambda c: c['variables'][0].pop('appSet')), 'not app-set')
+
+    def into_component(c):
+        r = route_of(c)
+        c.setdefault('components', {})['cmp_x'] = {'map': {'el_c': {
+            'id': 'el_c', 'type': 'stack', 'props': {}, 'interactions': [copy.deepcopy(r)]}},
+            'hierarchy': {'id': 'el_c', 'children': []}}
+    fires('a route inside a reusable component', mutate(into_component), 'reusable component')
+
+    def args_of(c):
+        for e in c['screens'][0]['elements']['map'].values():
+            for it in e.get('interactions') or []:
+                for a in it['actions']:
+                    if a['type'] == 'custom':
+                        return a['payload']['arguments']
+
+    for key, why in (('', 'is empty'), (' email', 'spaces'), ('email ', 'spaces'),
+                     ('status', 'repeated')):
+        fires(f'argument key {key!r}', mutate(lambda c, k=key: args_of(c).__setitem__(
+            0, {'key': k, 'value': {'type': 'const', 'value': 'x'}})), why)
+    fires('an argument value that is no variable or constant',
+          mutate(lambda c: args_of(c)[0].update(value={'type': 'const', 'value': None})),
+          'has the value')
+    fires('a number marked external is ignored',
+          mutate(lambda c: c['variables'][2].update(external=True)), 'no external')
+    fires('a resolver-only tag in a route branch is still read by logic',
+          mutate(lambda c: (c['variables'].append(plain), route_of(c)['actions'][0]['payload'][
+              'cases'][0][0].update(left={'type': 'var', 'variableId': plain['id']}))),
+          'in logic')
+
+
 def main():
-    name = fk.app_value('user_name', fallback='there')
-    coins = fk.app_value('app.coins-balance', fallback='0')
+    # Resolver-only tags, the shape older flows carry: every rule of a custom tag holds.
+    name = fk.app_value('user_name', fallback='there', app_set=False)
+    coins = fk.app_value('app.coins-balance', fallback='0', app_set=False)
     good = build(['Hi, ', fk.Var(name), '! You have ', fk.Var(coins), ' coins'], [name, coins])
 
     # --- flowkit ------------------------------------------------------------------------------
@@ -122,8 +274,9 @@ def main():
            'value_type')
     raises('a number fallback for a string tag is refused',
            lambda: fk.app_value('x', fallback=3), 'not a string')
-    raises('a number tag is refused (only a string can be a custom tag)',
-           lambda: fk.app_value('x', value_type='number', fallback=0), 'value_type')
+    raises('a resolver-only number tag is refused (only a string can be a custom tag)',
+           lambda: fk.app_value('x', value_type='number', fallback=0, app_set=False),
+           'value_type')
     raises('fallback is required', lambda: fk.app_value('x'), 'fallback', exc=TypeError)
     gated = fk.text(fk.rich('y'), color_id='ink')
     gated['props']['visibility'] = fk.when(fk.eq(fk.ref(name['id']), 'Max'))
@@ -284,12 +437,18 @@ def main():
     check('a locale whose price differs is still an error',
           any('variable nodes differ' in l for l in all_lines(price)))
 
+    app_set_cases()
+
     # --- the two reserved lists are one list ----------------------------------------------------
     src = open(VERIFY).read()
     block = re.search(r'RESERVED_TAG_NAMES = frozenset\(\{(.*?)\}\)', src, re.S).group(1)
     names = set(re.findall(r"'([A-Z_]+)'", block))
     check('verify-config and flowkit reserve the same names', names == fk.RESERVED_TAG_NAMES,
           f'diff: {names ^ fk.RESERVED_TAG_NAMES}')
+    for const in ('APP_SET_KEY', 'APP_VALUE_TRIGGER'):
+        m = re.search(rf"^{const} = '([^']*)'", src, re.M)
+        check(f'verify-config and flowkit agree on {const}',
+              m is not None and m.group(1) == getattr(fk, const))
 
     print()
     if fails:
