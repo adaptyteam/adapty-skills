@@ -467,6 +467,42 @@ def is_text_tag(v):
     return is_app_set(v) and v.get('valueType') == 'string'
 
 
+LEAVING_ACTIONS = ('navigate', 'navigateNext', 'navigateBack', 'closeFlow')
+
+
+def _holds_leaving_action(o):
+    """True when an action list or interaction holds a leaving action at any depth."""
+    if isinstance(o, dict):
+        return (o.get('type') in LEAVING_ACTIONS
+                or any(_holds_leaving_action(v) for v in o.values()))
+    if isinstance(o, list):
+        return any(_holds_leaving_action(v) for v in o)
+    return False
+
+
+def app_value_only_way_on(screen, components):
+    """True when a screen's On app value routes lead on and nothing else on it does.
+
+    Elements of a reusable component the screen's hierarchy uses count as the screen's own.
+    Kept identical to flowkit's."""
+    maps = [((screen.get('elements') or {}).get('map') or {})]
+    stack = [(screen.get('elements') or {}).get('hierarchy') or {}]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        if node.get('id') in components:
+            maps.append(((components[node['id']] or {}).get('map') or {}))
+        stack.extend(node.get('children') or [])
+    routes, others = [], []
+    for m in maps:
+        for e in m.values():
+            for it in (e.get('interactions') or []) if isinstance(e, dict) else []:
+                if isinstance(it, dict):
+                    (routes if it.get('trigger') == APP_VALUE_TRIGGER else others).append(it)
+    return _holds_leaving_action(routes) and not _holds_leaving_action(others)
+
+
 def tag_name_issue(name):
     if not name:
         return 'empty'
@@ -3801,6 +3837,14 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                 bad.append(f'{at} names {var_by_id[target].get("name")!r}, which is not app-set '
                            f'({APP_SET_KEY}: true on a string, number or boolean). The publish '
                            f'refuses it, and the app could never fire it')
+
+    for s in d.get('screens') or []:
+        stuck = app_value_only_way_on(s, d.get('components') or {})
+        if stuck:
+            warn.append(f'screen {s.get("id")}: it moves on only when the app answers (On app '
+                        f'value). With an SDK that has no app messages, or an app that never '
+                        f'sends, the user stays on it. Give it a way on that does not wait for '
+                        f'the app: a button, a timer or an On Appear delay')
 
     def _custom_actions(o):
         if isinstance(o, dict):

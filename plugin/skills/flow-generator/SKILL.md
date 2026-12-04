@@ -1022,7 +1022,9 @@ the rest stays.
 >
 > `<only if the flow has app-set values:>`
 > It uses `<n>` values only your app knows — `<name>`, `<name>` — and everyone sees the fallback
-> until your app passes them. Want me to update your app code to pass them now?
+> until your app passes them. `<only with an On app value route:>` `<screen>` waits for
+> `<name>`; until your app sends it, users move on only with `<the button or timer>`.
+> Want me to update your app code to pass them now?
 >
 > `<only if the flow has custom elements:>`
 > `<n>` boxes are drawn by your app — `<Type>`/`<ID>`, … — and everyone sees their fallback until
