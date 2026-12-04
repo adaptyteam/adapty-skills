@@ -1593,8 +1593,10 @@ Each of these parses and does not turn the way it reads:
   minus the stack's padding on that axis, `S` as the children's sizes plus margins along it, and
   `n` as the number of children. Then `space-evenly` is gap `(H − S) / (n + 1)` with the children
   centred on that axis (`alignV: center` in a vertical stack), `space-around` is `(H − S) / n`,
-  also centred, and `space-between` is `(H − S) / (n − 1)`. Read hug sizes off a render. Render
-  the phone before and after and compare: the user asked for a wide-screen change, so a phone
+  also centred, and `space-between` is `(H − S) / (n − 1)`. Read hug sizes off a render, never
+  from line heights. Render with [`shoot.sh`](shoot.sh): it draws a local file with no sign-in,
+  while `adapty flows config preview` needs one. Render the phone before and after and compare,
+  then the edit with `DEVICE=ipad-air-11`: the user asked for a wide-screen change, so a phone
   that moves means the edit is not done yet.
 - **A `max` bound for "narrow".** Bounds are inclusive; the base direction is the narrow layout.
 
