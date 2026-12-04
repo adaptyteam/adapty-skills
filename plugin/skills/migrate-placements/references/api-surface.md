@@ -209,7 +209,7 @@ in production, then with `flow-generator`'s `verify-config.py`:
 | `{}` | `Invalid flow input` | — |
 | one **empty** screen, no theme | `Generated JSON failed schema validation` | — |
 | one **empty** screen, **full** theme | same | — |
-| one `text`, **no theme** (903 B) | **`valid: true`** | **ERROR** `font.preset not in theme.typography: ['body']` |
+| one `text`, **no theme** (903 B) | **`valid: true`** | **OK** |
 | one `text` + `bg`/`ink` + `body` preset (1,160 B) | **`valid: true`** | **OK** |
 
 Two findings.
@@ -219,10 +219,9 @@ screen fails no matter how much theme it carries, and a themed screen with one `
 message for the empty case is the location-free `Generated JSON failed schema validation`, which
 names no field — so an agent authoring its own stub rediscovers this floor by bisection, every run.
 
-**The themeless variant passes the service and fails our own checker**, on a `body` preset the theme
-does not declare. That is the documented trust order doing its job rather than a contradiction: a
-clean `validate` is a floor, not a proof. The shipped `references/stub-flow.json` is the last row —
-the artifact that clears **both** gates. **Its size depends on how you serialize it:** `wc -c` on the
+**The themeless variant passes both gates:** a flow with no `theme.typography` key gets the
+builder's default text styles it links, so its `body` preset resolves. The shipped
+`references/stub-flow.json` is the last row, which also names its own colours. **Its size depends on how you serialize it:** `wc -c` on the
 shipped file reads **1,160** bytes (compact separators, as written), and the same document
 re-serialized with `json.dumps`' default spacing reads 1,290 — which is the figure the original
 measurement notes carry. Same config either way; quote the one whose measurement you mean.
