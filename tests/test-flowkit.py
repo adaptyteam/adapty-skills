@@ -130,6 +130,9 @@ def main():
     check('no id appears twice in the tree', len(seen) == len(set(seen)))
     check('no leftover _children in the map',
           not any('_children' in n for n in node_map.values()))
+    leaf = fk.icon('Check', size_pt=15)
+    check('a leaf element is map-ready: no _children key to strip before it goes into a map',
+          '_children' not in leaf, sorted(leaf))
 
     # duplicate ids must raise, not silently drop an element
     try:

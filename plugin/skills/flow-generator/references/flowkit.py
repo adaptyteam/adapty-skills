@@ -1122,7 +1122,8 @@ def _node(kind, props, *, children=None, caption=None, states=None,
     if actions:
         node['interactions'] = [{'id': 'int' + node['id'][2:], 'trigger': 'tap',
                                  'actions': actions}]
-    node['_children'] = children or []
+    if children:                       # a leaf carries no `_children`, so it goes into a map as is
+        node['_children'] = list(children)
     return node
 
 
