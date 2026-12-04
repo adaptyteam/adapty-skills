@@ -319,6 +319,8 @@ ask for — propose that in the answer instead.
   govern a `bulk-create` structure, whose review is the preview instead
 - A `bulk-create --from-file` submitted without reading the preview, or an `--org-id` filled with an
   `internal_id` UUID instead of the numeric `org_id`
+- `--origin keyword_suggester` on a call holding a term no `keywords recommend` row printed, or
+  terms from `keywords recommend` loaded without it — split the set into two calls
 - A write whose target you picked by your own definition of "best", "losing" or "terrible"
 - `--order-by-day` with no matching `--by-days` window in the same call
 - An `--app` on `asa segments` copied from `asa apps list` — that is the Apple-side app, not the
@@ -363,7 +365,9 @@ verify the structure, then enable it with workflow 6 — nothing spends until yo
 No keyword list from the user? Read suggestions first with
 `keywords recommend --adam-id <adam-id> --country <country-code> [--type <brand|generic|competitor>]` — the same
 `--adam-id` and the campaign's country — and show the user the terms you would add. Suggestions carry no bids and no match types, so both stay
-the user's call. → `references/asa-management.md`, `## Keywords` and `## Writes and idempotency`.
+the user's call. Load the picked terms with `--origin keyword_suggester` (second `keywords add` line
+below), so they count as the Keyword Suggester's; a term the user or you wrote, or changed, goes in a
+call without it. → `references/asa-management.md`, `## Keywords` and `## Writes and idempotency`.
 
 ```
 $ADAPTY asa campaigns create --org <id> --adam-id <adam-id> --name <name> --country <country-code> --daily-budget <amount> --status PAUSED --idempotency-key <run>-camp
@@ -371,6 +375,7 @@ $ADAPTY asa ad-groups create --campaign <id> --name <name> --default-bid <amount
 $ADAPTY asa creatives list --app <app-uuid>   # → --creative-id; no creatives create exists
 $ADAPTY asa ads create --ad-group <id> --creative-id <id> --name <name> --idempotency-key <run>-ad
 $ADAPTY asa keywords add --ad-group <id> --text <keyword> --match-type <EXACT|BROAD> --idempotency-key <run>-kw-1   # ≤15 per call, fresh key per batch
+$ADAPTY asa keywords add --ad-group <id> --text <term-as-a-recommend-row-printed-it> --match-type <EXACT|BROAD> --origin keyword_suggester --idempotency-key <run>-kw-s1   # every term from keywords recommend
 ```
 
 Two things in `orgs list` change the campaign create before you run it. A `payment_model` of `LOC`
@@ -445,7 +450,9 @@ $ADAPTY asa campaigns bulk-status <operation-id>
 --org` takes — the one command in the surface that wants Apple's number. The command polls to
 `success`, `partial` or `failed`; a `partial` leaves the objects that succeeded in place and names the
 rest with Apple's reason. `--timeout` ends the polling, never the operation, so read it with
-`bulk-status` rather than resubmitting. → `references/asa-management.md`, `### Bulk operations`.
+`bulk-status` rather than resubmitting. A structure whose keywords all came from `keywords recommend`
+takes `--origin keyword_suggester`; mixed keywords are two structures. →
+`references/asa-management.md`, `### Bulk operations`.
 
 **12. Who changed it.** "Who paused this", "why did the bid move", "what changed last week" — read the
 change history before guessing at automations or Apple. One organization and at most 14 days per call;
