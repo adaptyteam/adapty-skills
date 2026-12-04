@@ -796,7 +796,7 @@ def _condition_var_ids(o, out):
 class Var:
     """A variable span: renders the variable's value; the publish refuses an undeclared id.
 
-    Takes a variable id, or the entry `app_value()` returned — so a custom tag is bound by the
+    Takes a variable id, or the entry `app_value()` returned — so an app-set value is bound by the
     object you declared rather than by an id you retyped. `strikethrough=True` (or `bold`,
     `italic`, `underline`) marks the variable itself: `Var(vid, strikethrough=True)` is a struck
     price. A mark on the `Span` beside it does not reach the variable.
@@ -908,21 +908,20 @@ def switch_rich(cases, default, *, locale='en'):
         '_localizable': True}
 
 
-# --- values only the app knows (app-set variables and custom tags) ---------------------------
+# --- values only the app knows (app-set variables) -------------------------------------------
 #
 # A value only the app knows is a `variables[]` entry whose `name` is the contract with the app's
 # code -- case-sensitive, character for character -- and whose `value` is the Initial value every
 # user sees until the app supplies one; the builder preview draws it too.
 #
-# With `appSet: true` (the builder's "Set by the app", a String, Number or Boolean) the app sends
-# the value while the flow is open, with `set_variables`, and the flow treats it as any
-# variable: text, visibility, conditions and Set Variable read it, and an On app value interaction
-# (`on_app_value()`) runs when it arrives. An app-set String also carries `external: true`, so the
-# SDK tag resolver can fill it in text too; a Number or Boolean never carries `external`.
+# It carries `appSet: true` (the builder's "Set by the app"), on a String, Number or Boolean. The
+# app sends the value while the flow is open, with `set_variables` (SDK 4.4+), and the flow treats
+# it as any variable: text, visibility, conditions and Set Variable read it, and an On app value
+# interaction (`on_app_value()`) runs when it arrives. An app-set String is also a custom tag in
+# text: the SDK tag resolver can fill it by name on any SDK, and its answer comes first.
 #
-# An external String with no marker is a resolver-only custom tag: text only. A condition, a
-# `setVariable`, an alert or a URL sees the Initial value and never the app's, so a branch keyed
-# on one goes the same way for every user on a device.
+# `external: true` is the legacy field of a custom tag. A String that carries it is app-set too,
+# exactly like `appSet: true`; keep it as read in a fetched config and never write it.
 
 #: The marker of an app-set variable and the On app value trigger.
 APP_SET_KEY = 'appSet'
@@ -958,33 +957,28 @@ def tag_name_issue(name):
     return None
 
 
-def app_value(name, *, fallback, value_type='string', app_set=True, variable_id=None,
-              description=None):
+def app_value(name, *, fallback, value_type='string', variable_id=None, description=None):
     """A value only the app knows: the user's name, a coin balance, a registration status.
 
         status = fk.app_value('registration_status', fallback='pending')
         fk.text(fk.rich('Status: ', fk.Var(status)))
         fk.config(screens=[...], variables=[status])
 
-    By default it is app-set (`appSet: true`): a String, Number or Boolean that the app can send
-    while the flow is open, which conditions, Set Variable and `on_app_value()` may read.
-    `app_set=False` builds a resolver-only custom tag (a String, text only), the shape older
-    flows carry.
+    It is app-set (`appSet: true`, never the legacy `external`): a String, Number or Boolean that
+    the app can send while the flow is open, which text, conditions, Set Variable and
+    `on_app_value()` may read.
 
     `fallback` has no default on purpose: it is the Initial value, what every user sees until the
     app supplies the value, so in text it must read as finished copy inside the sentence around it
     ("Hi, there!" rather than "Hi, !"). Its type must match `value_type`.
 
     `name` is what the app's code passes, character for character. For a Number or Boolean it
-    follows the Builder's variable name rule. A String built here also works as a custom tag,
-    so it follows the resolver's name rule and cannot use an SDK-reserved name such as `PRICE`.
+    follows the Builder's variable name rule. A String is also a custom tag in text, so it
+    follows the tag name rule and cannot use an SDK-reserved name such as `PRICE`.
     """
-    types = _APP_SET_VALUE_TYPES if app_set else _TAG_VALUE_TYPES
-    if value_type not in types:
-        raise ValueError(f'app_value() value_type must be one of {sorted(types)}, got '
-                         f'{value_type!r}' + ('' if app_set else ' — a resolver-only custom tag '
-                                              'is a string; app_set=True takes a number or a '
-                                              'boolean'))
+    if value_type not in _APP_SET_VALUE_TYPES:
+        raise ValueError(f'app_value() value_type must be one of {sorted(_APP_SET_VALUE_TYPES)}, '
+                         f'got {value_type!r}')
     if value_type == 'string':
         issue = tag_name_issue(name)
         if issue:
@@ -995,7 +989,7 @@ def app_value(name, *, fallback, value_type='string', app_set=True, variable_id=
     elif not (isinstance(name, str) and _VARIABLE_NAME.fullmatch(name) and not name.endswith('.')):
         raise ValueError(f'app_value() name {name!r} must start with a letter or underscore, '
                          f'use letters, digits, underscores or dots, and not end with a dot')
-    ok = types[value_type]
+    ok = _APP_SET_VALUE_TYPES[value_type]
     if not isinstance(fallback, ok) or (value_type == 'number' and isinstance(fallback, bool)):
         raise TypeError(f'app_value() fallback {fallback!r} is not a {value_type}; it is shown '
                         f'in place of the app value, so it must be the same type')
@@ -1003,20 +997,21 @@ def app_value(name, *, fallback, value_type='string', app_set=True, variable_id=
     if not _IDENT.fullmatch(vid):
         raise ValueError(f'app_value() variable_id {vid!r} must be [A-Za-z0-9_] — it is emitted '
                          f'as an identifier in the generated script.')
-    entry = {'id': vid, 'name': name, 'valueType': value_type, 'value': fallback}
-    if value_type == 'string':
-        entry['external'] = True
-    if app_set:
-        entry[APP_SET_KEY] = True
+    entry = {'id': vid, 'name': name, 'valueType': value_type, 'value': fallback,
+             APP_SET_KEY: True}
     if description:
         entry['description'] = description
     return entry
 
 
 def is_app_set(variable):
-    """True for an app-set variable: a String, Number or Boolean with `appSet: true`."""
-    return (isinstance(variable, dict) and variable.get(APP_SET_KEY) is True
-            and variable.get('valueType') in _APP_SET_VALUE_TYPES)
+    """True for an app-set variable: a String, Number or Boolean with `appSet: true`, or a String
+    with the legacy custom tag field `external: true`."""
+    if not isinstance(variable, dict):
+        return False
+    if variable.get(APP_SET_KEY) is True:
+        return variable.get('valueType') in _APP_SET_VALUE_TYPES
+    return variable.get('external') is True and variable.get('valueType') == 'string'
 
 
 def on_app_value(variable, *actions):
@@ -1148,33 +1143,6 @@ def fx(source):
 def _external_ids(variables):
     return {v['id']: v.get('name') for v in variables
             if isinstance(v, dict) and v.get('external') is True and v.get('id')}
-
-
-def _expr_var_ids(o, out):
-    """Every `{"type": "var"}` operand in a subtree — logic, never rich text."""
-    if isinstance(o, dict):
-        if o.get('type') == 'var' and isinstance(o.get('variableId'), str):
-            out.add(o['variableId'])
-        for v in o.values():
-            _expr_var_ids(v, out)
-    elif isinstance(o, list):
-        for v in o:
-            _expr_var_ids(v, out)
-    return out
-
-
-def _rich_var_ids(o, out):
-    """Every rich-text `variable` node in a subtree."""
-    if isinstance(o, dict):
-        if o.get('type') == 'variable' and isinstance(o.get('attrs'), dict) \
-                and isinstance(o['attrs'].get('variableId'), str):
-            out.add(o['attrs']['variableId'])
-        for v in o.values():
-            _rich_var_ids(v, out)
-    elif isinstance(o, list):
-        for v in o:
-            _rich_var_ids(v, out)
-    return out
 
 
 # --- nodes -------------------------------------------------------------------------------
@@ -4608,20 +4576,16 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                              f'a number or a boolean. Build it with app_value().')
         if v.get('external') is not True:
             continue
-        if v.get('external') is True and v.get('valueType') in ('number', 'boolean'):
+        if v.get('valueType') not in _TAG_VALUE_TYPES:
             raise ValueError(f'variable {v.get("name")!r} is a {v.get("valueType")} with '
-                             f'external: true; only a string is a custom tag. A number or a '
-                             f'boolean the app sets carries {APP_SET_KEY}: true and no external. '
-                             f'Build it with app_value().')
-        if v.get('valueType') not in _TAG_VALUE_TYPES and v.get('id') not in app_set:
-            raise ValueError(f'variable {v.get("name")!r} is external but its valueType is '
-                             f'{v.get("valueType")!r} with no {APP_SET_KEY}: true, so the app '
-                             f'cannot set it. Build it with app_value().')
+                             f'external: true, the legacy custom tag field, which only a string '
+                             f'carries. A value the app sets carries {APP_SET_KEY}: true and no '
+                             f'external. Build it with app_value().')
         issue = tag_name_issue(v.get('name'))
         if issue:
             raise ValueError(f'custom tag name {v.get("name")!r} is {issue} '
                              f'(custom_tag_invalid_name). Build it with app_value().')
-    if external or app_set:
+    if app_set:
         names = [v.get('name') for v in variables if isinstance(v, dict)]
         shared = sorted({n for n in external.values() if names.count(n) > 1})
         if shared:
@@ -4633,18 +4597,11 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
         if shared:
             raise ValueError(f'app-set variable name(s) {shared} are also used by another '
                              f'variable. Give each app-set variable a unique message name.')
-    resolver_only = {i: n for i, n in external.items() if i not in app_set}
-    strings = {v['id']: v.get('name') for v in variables
-               if isinstance(v, dict) and v.get('valueType') == 'string'
-               and (v.get('id') in external or v.get('id') in app_set)}
-    in_logic, in_script = set(), set()
     for where, m in ([(f'screen {s_.get("id")!r}', (s_.get('elements') or {}).get('map') or {})
                       for s_ in screens]
                      + [(f'component {cid!r}', (c or {}).get('map') or {})
                         for cid, c in (components or {}).items()]):
         for e in m.values():
-            in_logic |= _expr_var_ids(e, set()) & resolver_only.keys()
-            in_script |= _rich_var_ids(e.get('interactions') or [], set()) & strings.keys()
             for it in e.get('interactions') or []:
                 if not (isinstance(it, dict) and it.get('trigger') == APP_VALUE_TRIGGER):
                     continue
@@ -4658,17 +4615,6 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                         f'{it.get("variableId")!r}, which is not an app-set variable of '
                         f'variables=(...). The publish refuses it; build the variable with '
                         f'app_value().')
-    if in_logic:
-        raise ValueError(
-            f'custom tag(s) {sorted(resolver_only[i] for i in in_logic)} are read by logic — a '
-            f'condition, conditional text or setVariable — with no {APP_SET_KEY}: true. Logic '
-            f'sees only the fallback, never the app\'s value. Build it with app_value(), which '
-            f'makes it app-set.')
-    if in_script:
-        raise ValueError(
-            f'custom tag(s) {sorted(strings[i] for i in in_script)} are inside an '
-            f'interaction (an alert, a URL). The app value is not available there and the '
-            f'SDK writes an empty string — put the value in a text element instead.')
 
     color_ids = [c[0] for c in colors]
     typo_ids = [t[0] for t in typography]

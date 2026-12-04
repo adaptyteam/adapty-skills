@@ -78,7 +78,7 @@ The missing-assets block, when it goes out and its slots: [build.md → The miss
 flow does not perform (creating an account, a location or camera prompt, a blur), say what the screen really
 does ("sends `create_account` to your app; the flow creates no account") and the routes that fit — a
 custom action your app answers with its own screen or with an app value the flow moves on by
-([trap 25](references/flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only)), a second flow on its own placement if the
+([trap 25](references/flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable)), a second flow on its own placement if the
 onboarding continues after it, or an image or a video of an effect — and
 call it "not in the builder yet", never impossible.
 When any route is a custom action, list the action IDs and offer to write their handlers in the
@@ -1020,7 +1020,7 @@ the rest stays.
 > `<one line, only if the phase-2 missing-assets list still has open items:>`
 > `<n>` assets are still placeholders — see the list above.
 >
-> `<only if the flow has app values or custom tags:>`
+> `<only if the flow has app-set values:>`
 > It uses `<n>` values only your app knows — `<name>`, `<name>` — and everyone sees the fallback
 > until your app passes them. Want me to update your app code to pass them now?
 >

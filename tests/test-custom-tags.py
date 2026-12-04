@@ -1,37 +1,33 @@
 #!/usr/bin/env python3
-"""Calibration for custom tags and app-set variables — `flowkit.app_value()`,
+"""Calibration for app-set variables and custom tags — `flowkit.app_value()`,
 `on_app_value()`, `custom_action(arguments=...)` and their checks in
 `references/verify-config.py`.
 
 Repo-only. Runs the shipped checker as a subprocess, so nothing writes a `__pycache__` into
 `references/`; imports flowkit with bytecode writing off, as `test-flowkit.py` does.
 
-A custom tag is a `variables[]` entry with `external: true`. The app supplies its value at
-runtime by the variable's `name`; the variable's `value` is the fallback the SDK shows when the
-app does not. Every rule below is one the transform service enforces (the two errors) or warns
-on (the two warnings) — the names in parentheses are its issue codes:
+An app-set variable is a `variables[]` entry with `appSet: true` (a string, number or boolean),
+or a string with the legacy custom tag field `external: true`, which counts as app-set too. The
+app sends its value by the variable's `name` while the flow is open; logic may read it, and an On
+app value route (`trigger: app-value`, `variableId`) runs on it. An app-set string is also a
+custom tag in text, and the variable's `value` is the fallback the SDK shows when the app gives
+none. The names in parentheses are the transform service's issue codes:
 
-    FIRES   -- an invalid name, a reserved name (`PRICE`, `price`, `TIMER_x`) and an empty one
-               (custom_tag_invalid_name); a tag name shared with another variable
-               (custom_tag_duplicate_name); a tag read by a visibility condition, by conditional
-               text, or by setVariable (external_variable_in_logic); a tag inside an alert
-               (custom_tag_in_script_context); `external` on an array (ignored, warned)
-    SILENT  -- all real exports; a tag in plain text; a dotted and a hyphenated name; two
-               regular variables sharing a name (out of scope, as in the service)
+    ERROR   -- an `external` name that is invalid, reserved (`PRICE`, `price`, `TIMER_x`) or empty
+               (custom_tag_invalid_name); an `external` name shared with another variable
+               (custom_tag_duplicate_name); a route on a missing, undeclared or not app-set
+               variable, a route inside a reusable component; a custom action argument key that
+               is empty, has leading or trailing spaces or repeats; an argument value that is not
+               a variable or a string, finite number or boolean constant, or refers to an
+               undeclared variable
+    WARNING -- `external` on a non-string (ignored); a word fallback of a text tag on a
+               multi-locale flow; an empty fallback between two spaces
+    SILENT  -- all real exports; a tag in plain text; a dotted and a hyphenated name; two regular
+               variables sharing a name (out of scope, as in the service); an app-set variable or
+               a legacy custom tag in a condition, conditional text, Set Variable, an alert or an
+               On app value route; custom action arguments of each value kind
 
-An app-set variable (`appSet: true`, a string, number or boolean; `external: true` on a string
-only) is a value the app sends while the flow is open; logic may read it, and an On app value
-route (`trigger: app-value`, `variableId`) runs on it. A resolver-only tag (`external: true`
-alone) keeps every rule above.
-
-    ERROR   -- a route on a missing, undeclared or not app-set variable, a route inside a
-               reusable component; a custom action argument key that is empty, has leading or
-               trailing spaces or repeats; an argument value that is not a variable or a
-               string, finite number or boolean constant, or refers to an undeclared variable
-    SILENT  -- an app-set variable in a condition and in Set Variable, a route that branches with
-               a conditional action, custom action arguments of each value kind
-
-flowkit raises on every FIRES shape it can be asked to build, and refuses a fallback whose type
+flowkit raises on every ERROR shape it can be asked to build, and refuses a fallback whose type
 does not match. The last block ties `RESERVED_TAG_NAMES` in the two files together.
 
 Usage: python3 tests/test-custom-tags.py    # 0 all pass, 1 a case regressed
@@ -118,13 +114,14 @@ def app_set_cases():
     status = fk.app_value('registration_status', fallback='pending')
     vip = fk.app_value('is_vip', value_type='boolean', fallback=False)
     tries = fk.app_value('PRICE', value_type='number', fallback=0)
-    plain = fk.app_value('user_name', fallback='there', app_set=False)
+    legacy = {'id': 'var_user_name', 'name': 'user_name', 'valueType': 'string',
+              'value': 'there', 'external': True}
+    ordinary = {'id': 'var_nick', 'name': 'nick', 'valueType': 'string', 'value': 'x'}
 
     # --- flowkit ------------------------------------------------------------------------------
-    check('app_value is app-set by default',
+    check('app_value writes appSet and never the legacy external field',
           status == {'id': 'var_registration_status', 'name': 'registration_status',
-                     'valueType': 'string', 'value': 'pending', 'external': True,
-                     'appSet': True})
+                     'valueType': 'string', 'value': 'pending', 'appSet': True})
     check('an app-set number can use an SDK tag name without becoming an external tag',
           vip == {'id': 'var_is_vip', 'name': 'is_vip', 'valueType': 'boolean', 'value': False,
                   'appSet': True}
@@ -132,8 +129,10 @@ def app_set_cases():
                         'value': 0, 'appSet': True})
     raises('a boolean fallback for a number is refused',
            lambda: fk.app_value('n', value_type='number', fallback=True), 'not a number')
-    raises('a route on a resolver-only tag is refused',
-           lambda: fk.on_app_value(plain, fk.navigate_next()), 'not app-set')
+    raises('a route on an ordinary variable is refused',
+           lambda: fk.on_app_value(ordinary, fk.navigate_next()), 'not app-set')
+    check('a route on a legacy custom tag builds',
+          fk.on_app_value(legacy, fk.navigate_next())['variableId'] == 'var_user_name')
     raises('a route needs an action', lambda: fk.on_app_value(status), 'at least one action')
     with_fallback = fk.conditional_action(
         [(fk.eq(fk.ref(status['id']), 'created'), [fk.navigate('scr_done')])],
@@ -201,13 +200,14 @@ def app_set_cases():
                                  'interactions': [comp_route]}}}}),
            'reusable component')
     tag_gated = fk.text(fk.rich('Max'), color_id='ink')
-    tag_gated['props']['visibility'] = fk.when(fk.eq(fk.ref(plain['id']), 'Max'))
+    tag_gated['props']['visibility'] = fk.when(fk.eq(fk.ref(legacy['id']), 'Max'))
     raises('external on an app-set number is refused',
            lambda: fk.config(screens=screens(), colors=COLORS, typography=TYPO,
                              variables=[status, dict(tries, external=True)]), 'no external')
-    raises('a resolver-only tag in a condition is still refused',
-           lambda: fk.config(screens=screens(nodes_extra=[tag_gated]), colors=COLORS,
-                             typography=TYPO, variables=[status, plain]), 'read by logic')
+    legacy_route = fk.on_app_value(legacy, fk.navigate('scr_done'))
+    check('a legacy custom tag in a condition and as a route variable builds',
+          bool(fk.config(screens=screens(extra=[legacy_route], nodes_extra=[tag_gated]),
+                         colors=COLORS, typography=TYPO, variables=[status, legacy])))
 
     # --- verify-config ------------------------------------------------------------------------
     # external: assert the command exit and diagnostic severity an agent sees.
@@ -279,29 +279,38 @@ def app_set_cases():
               mutate(lambda c: args_of(c)[0]['value'].update(variableId=ref)),
               f'reads variable {ref!r}, which has no producer (unknown_variable_ref',
               severity='ERROR')
-    silent('a message can set an ordinary text variable with an empty Initial value',
-           mutate(lambda c: c['variables'][0].update(external=False, value='')),
+    silent('a message can set an app-set text variable with an empty Initial value',
+           mutate(lambda c: c['variables'][0].update(value='')),
            expect_success=True)
     fires('a number marked external is ignored',
           mutate(lambda c: c['variables'][2].update(external=True)), 'no external', severity='warning')
-    fires('a resolver-only tag in a route branch is still read by logic',
-          mutate(lambda c: (c['variables'].append(plain), route_of(c)['actions'][0]['payload'][
-              'cases'][0][0].update(left={'type': 'var', 'variableId': plain['id']}))),
-          'in logic', severity='warning')
+    silent('a legacy custom tag in a route branch and as the route variable',
+           mutate(lambda c: (c['variables'].append(copy.deepcopy(legacy)),
+                             route_of(c)['actions'][0]['payload']['cases'][0][0].update(
+                                 left={'type': 'var', 'variableId': legacy['id']}),
+                             route_of(c).update(variableId=legacy['id']))),
+           expect_success=True)
+    both = mutate(lambda c: c['variables'][0].update(external=True))
+    silent('a string with both appSet and external is one app-set value', both,
+           expect_success=True)
 
 
 def main():
-    # Resolver-only tags, the shape older flows carry: every rule of a custom tag holds.
-    name = fk.app_value('user_name', fallback='there', app_set=False)
-    coins = fk.app_value('app.coins-balance', fallback='0', app_set=False)
+    # Legacy custom tags (`external: true`), the shape a fetched flow carries: app-set, and the
+    # service still checks their names.
+    name = {'id': 'var_user_name', 'name': 'user_name', 'valueType': 'string', 'value': 'there',
+            'external': True}
+    coins = {'id': 'var_app_coins_balance', 'name': 'app.coins-balance', 'valueType': 'string',
+             'value': '0', 'external': True}
     good = build(['Hi, ', fk.Var(name), '! You have ', fk.Var(coins), ' coins'], [name, coins])
 
     # --- flowkit ------------------------------------------------------------------------------
-    check('app_value builds an external variable with the fallback as its value',
-          name == {'id': 'var_user_name', 'name': 'user_name', 'valueType': 'string',
-                   'value': 'there', 'external': True})
+    check('app_value builds an app-set variable with the fallback as its value',
+          fk.app_value('user_name', fallback='there') == {
+              'id': 'var_user_name', 'name': 'user_name', 'valueType': 'string',
+              'value': 'there', 'appSet': True})
     check('a dotted/hyphenated name gets an identifier-safe id',
-          coins['id'] == 'var_app_coins_balance')
+          fk.app_value('app.coins-balance', fallback='0')['id'] == 'var_app_coins_balance')
     check('Var() takes the app_value entry itself',
           fk._span(fk.Var(name)) == {'type': 'variable', 'attrs': {'variableId': 'var_user_name'}})
     raises('a reserved name is refused', lambda: fk.app_value('PRICE', fallback=''), 'reserved')
@@ -315,24 +324,20 @@ def main():
            'value_type')
     raises('a number fallback for a string tag is refused',
            lambda: fk.app_value('x', fallback=3), 'not a string')
-    raises('a resolver-only number tag is refused (only a string can be a custom tag)',
-           lambda: fk.app_value('x', value_type='number', fallback=0, app_set=False),
-           'value_type')
     raises('fallback is required', lambda: fk.app_value('x'), 'fallback', exc=TypeError)
     gated = fk.text(fk.rich('y'), color_id='ink')
     gated['props']['visibility'] = fk.when(fk.eq(fk.ref(name['id']), 'Max'))
-    raises('a tag in a visibility condition is refused',
-           lambda: build(['x'], [name], [gated]), 'read by logic')
-    raises('a tag in conditional text is refused',
-           lambda: fk.config(screens=[fk.screen('scr_main', [fk.text(fk.switch_rich(
-               [(fk.eq(fk.ref(name['id']), 'Max'), ['Hey Max'])], default=['Hi']),
-               color_id='ink')], fill_=fk.fill('bg'))], colors=COLORS, typography=TYPO,
-               variables=[name]),
-           'read by logic')
-    raises('a tag in an alert is refused',
-           lambda: build(['x'], [name], [fk.stack([], actions=[
-               fk.alert(title=fk.rich('Hi ', fk.Var(name)))])]),
-           'inside an')
+    check('a legacy tag in a visibility condition builds', bool(build(['x'], [name], [gated])))
+    check('a legacy tag in conditional text builds',
+          bool(fk.config(screens=[fk.screen('scr_main', [fk.text(fk.switch_rich(
+              [(fk.eq(fk.ref(name['id']), 'Max'), ['Hey Max'])], default=['Hi']),
+              color_id='ink')], fill_=fk.fill('bg'))], colors=COLORS, typography=TYPO,
+              variables=[name])))
+    check('a legacy tag in an alert builds: the alert reads its current value',
+          bool(build(['x'], [name], [fk.stack([], actions=[
+              fk.alert(title=fk.rich('Hi ', fk.Var(name)))])])))
+    raises('a legacy tag with a reserved name is refused',
+           lambda: build(['x'], [dict(name, name='PRICE')]), 'custom_tag_invalid_name')
     other = {'id': 'var_other', 'name': 'user_name', 'valueType': 'string', 'value': ''}
     raises('a tag name shared with another variable is refused',
            lambda: build(['x'], [name, other]), 'duplicate')
@@ -345,8 +350,8 @@ def main():
     # A variable shown in text, not external, with no value and nothing setting it, is blank
     # on a device: almost always a custom tag missing `external: true`.
     plain = {'id': 'var_nick', 'name': 'nick', 'valueType': 'string', 'value': ''}
-    fires('a text variable with no value and no external flag warns',
-          build(['Hi, ', fk.Var(plain)], [plain]), 'mark it external: true')
+    fires('a text variable with no value and no app marker warns',
+          build(['Hi, ', fk.Var(plain)], [plain]), 'make it app-set')
     valued = dict(plain, value='friend')
     silent('a text variable with a value of its own', build(['Hi, ', fk.Var(valued)], [valued]))
     assigned = build(['Hi, ', fk.Var(plain)], [plain], [fk.stack([], actions=[
@@ -400,7 +405,7 @@ def main():
         'type': 'conditional',
         'condition': {'type': '==', 'left': {'type': 'var', 'variableId': 'var_user_name'},
                       'right': {'type': 'const', 'value': 'Max'}}}
-    fires('a tag in a visibility condition', vis, 'in logic')
+    silent('a legacy tag in a visibility condition', vis, expect_success=True)
 
     sw = copy.deepcopy(good)
     first_text(sw)['props']['content'] = {
@@ -411,22 +416,30 @@ def main():
                        {'type': 'text', 'text': 'Rich!', 'attrs': {}}]}])]],
         'default': add_entry(sw, [{'type': 'paragraph', 'content': [
             {'type': 'text', 'text': 'Hi', 'attrs': {}}]}])}
-    fires('a tag in conditional text', sw, 'in logic')
+    silent('a legacy tag in conditional text', sw, expect_success=True)
 
     sv = copy.deepcopy(good)
     first_text(sv)['interactions'] = [{'id': 'i1', 'trigger': 'tap', 'actions': [
         fk.set_variable([('var_user_name', 'Max')])]}]
-    fires('a tag written by setVariable', sv, 'in logic')
+    silent('a legacy tag written by setVariable', sv, expect_success=True)
 
     al = copy.deepcopy(good)
     first_text(al)['interactions'] = [{'id': 'i1', 'trigger': 'tap', 'actions': [
         fk.alert(title=fk.rich('Hi ', fk.Var('var_user_name')))]}]
-    fires('a tag inside an alert', al, 'inside an interaction')
+    silent('a legacy tag inside an alert', al)   # the inline alert title is another check's
 
     # --- fallbacks a multi-locale flow cannot show ---------------------------------------------
     multi = copy.deepcopy(good)
     multi['localization']['locales'].append({'id': 'sr', 'code': 'sr', 'name': 'Serbian'})
     fires('a word fallback on a multi-locale flow', multi, 'untranslated')
+    app_text = copy.deepcopy(multi)
+    app_text['variables'][0] = dict(app_text['variables'][0], appSet=True)
+    del app_text['variables'][0]['external']
+    fires('...also for an app-set string shown in text', app_text, 'untranslated')
+    logic_only = copy.deepcopy(multi)
+    logic_only['variables'].append(fk.app_value('registration_status', fallback='pending'))
+    check('...and not for an app-set string that no text shows',
+          not any('registration_status' in line for line in report(logic_only)[1]))
     neutral = copy.deepcopy(multi)
     neutral['variables'][0]['value'] = ''
     silent('an empty or numeric fallback on a multi-locale flow', neutral)

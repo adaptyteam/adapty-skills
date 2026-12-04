@@ -137,11 +137,13 @@ already have one) and the **fallback** — the Initial value every user sees unt
 one. With nobody to ask, choose both and say so. A screen that waits for the app (an account
 being created) moves on with `on_app_value()` routes, and a button hands the user's input to the
 app with `custom_action(..., arguments=...)`
-([flow-schema.md → trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only)).
-An SDK without app messages keeps the Initial value, so a waiting screen also needs a way on. A
-custom tag a fetched flow already carries (`external: true`, no `appSet`) stays text only; leave it
-unless the user asks for logic on it. Use an app-set Number for balance text or visibility that
-updates after a spend or purchase. Use the [coins custom element](custom-elements/coins.md) for a
+([flow-schema.md → trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable)).
+A String's name is also its tag name, so the builder refuses one the SDK resolves itself (`PRICE`,
+`TITLE`, `TIMER_*`, ...). App messages need SDK 4.4+: an older SDK keeps the Initial value (a
+String can still get text from the tag resolver), so a waiting screen also needs a way on. A
+custom tag a fetched flow already carries (`external: true`) is app-set too: logic and On app
+value can read it; keep its fields as read. Use an app-set Number for balance text or visibility
+that updates after a spend or purchase. Use the [coins custom element](custom-elements/coins.md) for a
 native spend button, spinner or other wallet control.
 
 ## Assets: upload the file, then build with its URL

@@ -34,7 +34,7 @@ optional and absent from the three: [Preview values](#preview-values-previewvalu
 | `components` | `{}` or `{"pb_XXXXXXXX": {map, hierarchy}}` | Reusable blocks with the same `{map, hierarchy}` shape as a screen's `elements`. Referenced from a screen hierarchy as `{"id": "pb_XXXXXXXX", "type": "global"}` — a hierarchy node with no entry in that screen's `map`. Empty object in `comparison`. May be present and referenced by nobody. |
 | `screens` | `[{id, props, caption, elements: {map, hierarchy}, selectableGroups, products}]` | Array order is flow order; `screens[0]` is the entry screen. `selectableGroups` is `[]` on screens with no groups, never omitted. `hierarchy` is a single rooted node — see below. **`products` is the screen's Product + Offer registry, and it is what `_meta.screens[].products[]` is derived from** — [`products.md`](products.md) owns the rules, including the one that matters most here: absent and `[]` mean opposite things, so omit the key rather than emptying it. The three exports in this corpus are v9 and carry the other five keys only; a screen you did not export yourself has six. |
 | `localization` | `{locales, defaultLocale, content}` | `locales`: `[{id, code, name}]`, e.g. `{"id": "en", "code": "en", "name": "English"}`. `defaultLocale`: a locale **id**, and it must name an entry in `locales`. `content`: the catalog, one entry per localizable value. There is no top-level `locales` or `defaultLocale` to write: `localization.py catalog` drops a legacy pair, and the server echoes it back on save, which the catalog outranks. [Localization: the catalog](#localization-the-catalog) owns the rules. |
-| `variables` | `[{id, name, valueType}]` | **The variables the author created** — `{"id": "var_ddvg4jeg", "name": "app.permission.location.allowed", "valueType": "boolean"}`: flow-owned ones, values the app sets and custom tags (trap 25), and calculated `formula` and `date` variables (trap 27). Built-ins are never declared here. `[]` in `timer` and `comparison`. |
+| `variables` | `[{id, name, valueType}]` | **The variables the author created** — `{"id": "var_ddvg4jeg", "name": "app.permission.location.allowed", "valueType": "boolean"}`: flow-owned ones, values the app sets (trap 25), and calculated `formula` and `date` variables (trap 27). Built-ins are never declared here. `[]` in `timer` and `comparison`. |
 | `theme` | `{typography: [{id, name, settings}], colors: [{id, name, light, dark?}]}` | Per-project design system. **Not a fixed vocabulary** — see [Shape traps](#shape-traps). `colors[].dark` is present only where dark mode was configured (`quiz` only). |
 | `_meta` | `{icons, fonts, screens}` | `icons`: `[{name, weight, raw}]`, `raw` being literal SVG markup. `fonts`: `[{id, name, url, iosName, androidName, faces}]`, `[]` in `quiz`; `faces` is one entry per uploaded weight and style, `{id, url, iosName, androidName, weight, italic, isDefault}`, and the top-level `url`/`iosName`/`androidName` copy the default face. An older entry has no `faces` and is still accepted. **Carry `fonts` through untouched, `faces` included; never write an entry yourself** — [trap 8](#8-custom-fonts-do-not-ship-with-the-flow). `screens`: an object keyed by screen id, holding that screen's declared products — `{"<screen-id>": {"products": [{"id": "<product-uuid>", "flowProductId": "<flow-product-uuid>"}]}}`. An entry also carries `offerId` when the binding has one, between `id` and `flowProductId`. Screens with no products have no entry at all. **Rewriting a flow: carry `screens[].products[]` through untouched. Authoring one: derive it with `flowkit.predeclare()`.** [`products.md`](products.md) owns the rules and the reasoning. |
 
@@ -84,7 +84,7 @@ A samples file for `shoot.sh` (`SAMPLES=`) takes the same keys and values for on
 | `<productUUID>.<field>` | a field of a product the flow declares in `_meta.screens`, from the closed set in [trap 4](#4-built-in-variables-are-referenced-but-never-declared): a price, an offer value, an `is_*` flag. A group's `selectedProduct.<field>` reads it while that product is selected |
 | `<productUUID>@monthly.<field>` | the same field of that product's [monthly plan](products.md#a-yearly-product-can-be-sold-under-its-monthly-plan) binding |
 | `<customId>.value` | what the user types into the input with that `customId`, on any screen; on the render page the input itself still draws its placeholder |
-| `<variable id>` of an app-set variable | the value the app would send ([trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only)); with no entry the preview uses the Initial value |
+| `<variable id>` of an app-set variable | the value the app would send ([trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable)); with no entry the preview uses the Initial value |
 | `sdk.version` | the installed SDK version, `"major.minor"` or `"major.minor.patch"` |
 | `system.region`, `system.language` | **a samples file only.** The render always reads region `"US"` and language `"en"`, so a sample (`"DE"`, `"de"`, or `null` for a phone with none) replaces that operand in every condition of the rendered copy. The builder takes both from its Preview settings, never from this map; the platform follows `DEVICE=` |
 
@@ -321,7 +321,7 @@ row here is unreachable, because the number is the only address anyone cites.
 | 22 | Which group types a conditional can read — and the one action that does not work |
 | 23 | A `phosphor` icon resolves from the renderer's own bundle, and `raw` does not override it |
 | 24 | A `{_lid}` names an entry of THIS flow's catalog — never copy a ref between flows |
-| 25 | A value only the app knows is an app-set variable — a custom tag is text only |
+| 25 | A value only the app knows is an app-set variable |
 | 26 | A theme colour can be a layer stack — and only a fill reads all of it |
 | 27 | A value the flow works out is a `formula` — calculated, never set |
 | 28 | A permission request leads on through `onResult` — and only the app can answer it |
@@ -461,7 +461,7 @@ or a manual font with no preset.
 ### 4. Built-in variables are referenced but never declared
 
 `variables[]` holds only the variables the author created: flow-owned ones, and values the app
-supplies (`external: true`, [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only)).
+supplies (`appSet: true`, [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable)).
 These four families are used by `variableId` and appear in no declaration anywhere in the file:
 
 | Reference | Produced by |
@@ -520,7 +520,7 @@ file.
 **A `variables[]` entry is referenced by its `id`, never its `name`** — in a rich-text
 `variable` node (`attrs.variableId: "var_user_name"`) and in a condition operand
 (`{"type": "var", "variableId": "var_is_vip"}`) alike. The `name` is what the builder shows and,
-for a custom tag, what the app's code passes; the document never points at it.
+for an app-set variable, what the app's code passes; the document never points at it.
 
 The JSON's names are not the dashboard's names. [Element
 variables](https://adapty.io/docs/onboarding-variables.md) documents the UI as offering
@@ -1058,7 +1058,7 @@ the original's entry until you give it one of its own (`localization.copy_entry(
 either then edits both.
 
 
-### 25. A value only the app knows is an app-set variable — a custom tag is text only
+### 25. A value only the app knows is an app-set variable
 
 **Before reaching for one, check the flow does not already know the value.** A name the user typed
 on an earlier screen is `<inputCustomId>.value`, an answer is `<groupId>.selectedOptionId` (trap 4)
@@ -1069,18 +1069,17 @@ Users rarely say "app value". They say *greet them by name*, *show their coin ba
 notifications screen if permission is already granted*, *move on when the account is created*,
 *the plan they are on*, *the city we detected* — anything the **app** knows and the flow cannot
 work out by itself. That is one construct: a `variables[]` entry with `appSet: true` (the
-builder's "Set by the app"), a String, Number or Boolean. An app-set String can also carry
-`external: true` so the SDK tag resolver can fill its text. When adding the marker to a fetched
-String, keep its existing resolver flag. Text shows the value through an ordinary rich-text `variable` node;
-visibility, conditions, conditional text and `setVariable` read it like any variable; an On app
-value route runs when the app sends it. `flowkit.app_value()` builds it.
+builder's "Set by the app"), a String, Number or Boolean. Text shows it through an ordinary
+rich-text `variable` node; visibility, conditions, conditional text, `setVariable`, URL and alert
+text read it like any variable; an On app value route runs when the app sends it.
+`flowkit.app_value()` builds it.
 
 ```json
 "variables": [
   {"id": "var_user_name", "name": "user_name", "valueType": "string",
-   "value": "there", "external": true, "appSet": true},
+   "value": "there", "appSet": true},
   {"id": "var_registration_status", "name": "registration_status", "valueType": "string",
-   "value": "pending", "external": true, "appSet": true}
+   "value": "pending", "appSet": true}
 ]
 ```
 
@@ -1094,19 +1093,24 @@ value route runs when the app sends it. `flowkit.app_value()` builds it.
 
 | Field | What it is |
 | :--- | :--- |
-| `name` | **The contract with the app's code.** Use the exact, case-sensitive name and keep it unique. Ordinary Builder variable names start with a letter or underscore and can also contain digits and dots, except at the end. An external String follows the tag rule: letters, digits, `_`, `-` and dots between parts (`user.coins`). Only external Strings exclude SDK-reserved names such as `PRICE` and `TIMER_*` (`custom_tag_invalid_name`). |
-| `valueType` | `string`, `number` or `boolean`. Only a String can also be a custom tag. |
-| `value` | **The Initial value, and the fallback.** What every user sees and every condition reads until the app sends a value — an older SDK, a value not sent yet. In text, every string carrying a String variable ships with a copy that has it replaced by this value. It is also what the builder preview draws, unless `previewValues` holds the variable's id |
-| `external` | `true` on a String: the SDK tag resolver can also fill it in text. Never on a Number or Boolean |
-| `appSet` | `true`: the app sends the value while the flow is open. An external String with the marker off is a resolver-only custom tag. Leave a fetched tag as it is unless the user asks for logic on it, then add `appSet: true`. |
+| `name` | **The contract with the app's code.** Use the exact, case-sensitive name and keep it unique across **all** variables. A Number or Boolean follows the Builder variable rule: a letter or underscore first, then letters, digits, `_` and dots, not a dot at the end. A String is also a custom tag, so it follows the tag rule: letters, digits, `_`, `-` and dots between parts (`user.coins`), and no name the SDK resolves itself in any case — `PRICE`, `TITLE`, `PERCENT`, `VALUE`, `TIMER_*` and the rest of the product tags. The builder refuses such a name ("This name is reserved by the SDK"), and the publish refuses it on a legacy `external` String (`custom_tag_invalid_name`) |
+| `valueType` | `string`, `number` or `boolean` |
+| `value` | **The Initial value, and the fallback.** What every user sees and every condition reads until the app gives a value — an older SDK, a value not sent yet. In text, every string carrying an app-set String ships with a copy that has it replaced by this value. It is also what the builder preview draws, unless `previewValues` holds the variable's id |
+| `appSet` | `true`. Write this, never `external` |
+| `external` | **Legacy.** `true` on a String is a custom tag that an older builder saved, and it is app-set exactly like `appSet: true`. Keep it as read; the builder writes `appSet` in its place when the author saves the variable's form. Never on a Number or Boolean (`custom_tag_non_string`) |
 | `description` | Optional, builder-only note for the author |
+
+**An app-set String is also a custom tag in text.** On any SDK the app's tag resolver can fill it
+by its name, and the resolver's answer comes first. With no answer the text shows the value the
+app sent, else the Initial value. A Number or Boolean gets values from app messages only.
 
 **How the app sends it.** One app message, `{"type": "set_variables", "values": {"<name>": <value>}}`,
 through the flow view's [send-app-message call](custom-tags-code.md#writing-the-code-that-passes-an-app-value).
-The flow writes each value whose name
-is an app-set variable and whose type matches; any other name or type changes nothing. A message
-that arrives during a transition waits for the next screen. On an older SDK the flow runs on the
-Initial values. In text the tag resolver, where the app has one, still wins over a sent value.
+The flow writes each value whose name is an app-set variable and whose type matches; any other
+name or type changes nothing. A message that arrives during a transition waits for the next
+screen. **App messages and custom action arguments need SDK 4.4+.** On an older SDK a Number or
+Boolean keeps its Initial value and a custom action reaches the app with its id only; a String
+shows a value only in text, from the tag resolver, and logic reads its Initial value.
 
 **On app value moves the flow when the value arrives.** An interaction `{"trigger": "app-value",
 "variableId": "<app-set id>", "actions": [...]}` on an element of a **screen**
@@ -1122,23 +1126,14 @@ component. The builder preview sends no app message: test the route in the app.
 **The flow hands values to the app with a custom action:** `payload.arguments`, rows of
 `{"key": "email", "value": {"type": "var", "variableId": "email.value"}}` or
 `{"type": "const", "value": <string, number or boolean>}` (`fk.custom_action(id, arguments=...)`).
-The app gets the key exactly as written and a variable with no value as null. An SDK without
-argument support gets the id only. An empty key, a key with leading or trailing spaces and a repeated key are
-refused (`invalid_action_payload`).
+The app gets the key exactly as written and a variable with no value as null. An empty key, a key
+with leading or trailing spaces and a repeated key are refused (`invalid_action_payload`).
 
-Three things that parse and are still wrong:
-
-- **A custom tag (no `appSet`) in logic sees the fallback, never the app's value.** A condition,
-  conditional text, a `setVariable` — any `{"type": "var"}` operand naming one compiles against
-  the Initial value, so on a device the branch goes the same way for every user. The service warns
-  (`external_variable_in_logic`) and publishes. Make it app-set instead.
-- **Inside an interaction a String is empty.** A String app value in an `alert` title or message,
-  or in a URL, is written as an empty string (`custom_tag_in_script_context`). Text elements only.
-- **A fallback that does not read as copy ships as broken copy.** An empty fallback renders
-  "Hi, !" for everyone the app does not cover. Write the fallback inside the sentence around it
-  ("Hi, there!", "You have your coins to spend" is wrong — "You have coins to spend" is right,
-  so restructure the sentence rather than force a noun in). Show the line with the fallback in
-  the preview, because that is exactly what those users will see.
+**A fallback that does not read as copy ships as broken copy.** An empty fallback renders
+"Hi, !" for everyone the app does not cover. Write the fallback inside the sentence around it
+("Hi, there!", "You have your coins to spend" is wrong — "You have coins to spend" is right,
+so restructure the sentence rather than force a noun in). Show the line with the fallback in
+the preview, because that is exactly what those users will see.
 
 **Every locale carries its own `variable` node.** Translating the sentence keeps the node; a
 locale that dropped it shows no value at all there.
@@ -1153,8 +1148,9 @@ the punctuation moves into the value the app passes. `verify-config.py` warns on
 fallback on a multi-locale flow, and an empty fallback between two spaces.
 
 **An empty value does not remove its text.** Both SDKs draw a tag with no value as empty text, so
-a `text` holding only the tag keeps its place and its line's height on a device, and a tag cannot
-drive `visibility`. Keep the tag inside a line that has words of its own.
+a `text` holding only the tag keeps its place and its line's height on a device. Keep the tag
+inside a line that has words of its own, or hide the element with a visibility condition on the
+value, which reads the sent value and never the resolver's.
 
 **A fallback in each locale's own words takes a tag per locale:** `user_name_en` in the English
 text with "there", `user_name_sr` in the Serbian text with its own word. Each string shows its own
@@ -1167,13 +1163,13 @@ the value's own form (a case ending on the city, a plural on the noun), and say 
 lives in the app's code, in every locale, and the builder can no longer edit it.
 
 **The app has to pass the value, and nothing in the config makes it.** Until the app's code
-sends each value by name, every user sees the fallback. An app-set value goes through the flow
-view's send-app-message call, at any time while the flow is open. A custom tag goes through the
-tag resolver below: strings, read once at creation, and one missing tag swaps its whole line for
-the fallback text. So a run that adds an app value ends by offering to write that code, and on a
-yes writes it ([custom-tags-code.md](custom-tags-code.md)). This table is where the tag resolver
-parameter comes from — read the page, then edit the call site; never hand the user a link in place
-of the change.
+gives each value by name, every user sees the fallback. The app sends values through the flow
+view's send-app-message call, at any time while the flow is open (SDK 4.4+). For an app-set
+String it can also answer the tag resolver below, on any SDK: strings by tag name, and null, not
+an empty string, for a tag it does not know, so a sent value can show. So a run that adds an app
+value ends by offering to write that code, and on a yes writes it
+([custom-tags-code.md](custom-tags-code.md)). This table is where the tag resolver parameter comes
+from — read the page, then edit the call site; never hand the user a link in place of the change.
 
 | Platform | Where the values go | Docs | Source |
 | :--- | :--- | :--- | :--- |
@@ -1191,13 +1187,12 @@ tag the app depends on — search it for the parameter name — rather than gues
 Read the list off the config rather than from memory:
 
 ```bash
-jq -r '.variables[]? | select(.external == true or .appSet == true) | "\(.name)\t\(.valueType)\t\(if .appSet then "app-set" else "custom tag" end)\tfallback: \(.value)"' flow.json
+jq -r '.variables[]? | select(.appSet == true or (.external == true and .valueType == "string")) | "\(.name)\t\(.valueType)\tfallback: \(.value)"' flow.json
 ```
 
-`flowkit.app_value()` builds the entry (`app_set=False` for a custom tag) and refuses every shape
-above that it can see; `config()` raises if a custom tag reaches a condition, conditional text or
-`setVariable`, a String app value reaches an interaction, or an On app value route would be
-refused. `verify-config.py` reports the same on a fetched config, and refuses a bad argument.
+`flowkit.app_value()` builds the entry and refuses every shape above that it can see;
+`config()` raises if an On app value route would be refused. `verify-config.py` reports the same
+on a fetched config, and refuses a bad argument.
 
 
 ### 26. A theme colour can be a layer stack — and only a fill reads all of it
@@ -1718,7 +1713,7 @@ with **`unknown_variable_ref`**, at the path of that predicate's `variableId`.
 
 A `single_choice` answer stays readable after its screen: a later screen's condition can branch
 on `<groupId>.selectedOptionId` from an earlier one, as an input's `<customId>.value` can
-([trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only)).
+([trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable)).
 
 **`selectProduct`'s payload takes `{element: <element id>}`, not a product id.** A switch moves
 a product group's selection with a conditional on `<groupId>.isActive` whose branches each run
@@ -2490,9 +2485,9 @@ never treat its absence here as evidence the file is invalid.
 | element `type` (in `components`) | `progress-bar`, `progress-bar-segment`, `progress-bar-loader` | `progress-bar` and `progress-bar-loader` in `quiz` + `timer`; `progress-bar-segment` in `quiz` only. All three observed *only* inside `components`, never directly on a screen |
 | element `type` (**not in these exports**, present in the transformer's front-format fixtures) | `divider`; the tabs family `tabs`, `tab-bar`, `tab-item`, `tab-content-wrapper`, `tab-content`; the input family `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker` | Absence from the three exports is absence of coverage, not evidence a type is invalid. These are real front-format inputs. `tabs` is a **composite**, not one element — see the request map below |
 | action `type` | **17 types.** In these exports: `navigate`, `conditional`, `purchase`, `closeFlow`, `nothing`. Also valid, and none of them appear here: `navigateBack`, `navigateNext`, `restorePurchases`, `setVariable`, `openUrl`, `alert`, `custom`, `showElement`, `hideElement`, `selectProduct`, `requestPermission`, `startLoader` | `closeFlow` in all three; `navigate` in `quiz` + `timer`; `purchase` in `quiz` + `comparison`; `conditional` and `nothing` in `quiz` only. `nothing` appears only as a `conditional` case value, never as a top-level action. The other nine come from the builder transformer's front-format fixtures, and `selectProduct`, `requestPermission` and `startLoader` from the schema — and `navigateBack`/`navigateNext` are the **two most common actions there**, more common than `navigate` itself, so a Next button does not need a named destination. Payload shapes below |
-| action payloads | `navigate` → `{screen, transition?}` ([how the screen arrives](patterns.md#a-screen-transition)) · `restorePurchases` → no payload, or `{onResult}` ([trap 16](#16-a-purchase-or-restore-leads-on-only-through-onresult--a-navigate-beside-it-leaves-at-the-tap)) · `navigateBack` / `navigateNext` / `closeFlow` / `nothing` → **no payload** · `openUrl` → `{url, external?}` · `alert` → `{title, message}` · `custom` → `{id, arguments?}` (the "Action ID" whose absence is a publish blocker; `arguments`: [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only)) · `showElement` / `hideElement` → `{elements: ["<element id>", …]}`, a **list** even for one element (`fk.show_elements()` / `fk.hide_elements()`) · `setVariable` → an array of `{type: "assign", left, right}` · `purchase` → `{product, type?, onResult?}`, see below and trap 16 · `requestPermission` → `{permission, onResult?: {granted?, denied?, response?}}` ([trap 28](#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it)) · `startLoader` → `{elements: [loaderId]}`, loaders on the same screen with `autostart: false` | Observed in the transformer's front fixtures. `purchase` is the one with two product forms — see the next row. The `elements` list is the schema's shape and the builder template's (`component-catalog.json`); `validate` also passes a singular `{element}`, and some builder-saved configs carry it — keep it in a config you read, never author it |
+| action payloads | `navigate` → `{screen, transition?}` ([how the screen arrives](patterns.md#a-screen-transition)) · `restorePurchases` → no payload, or `{onResult}` ([trap 16](#16-a-purchase-or-restore-leads-on-only-through-onresult--a-navigate-beside-it-leaves-at-the-tap)) · `navigateBack` / `navigateNext` / `closeFlow` / `nothing` → **no payload** · `openUrl` → `{url, external?}` · `alert` → `{title, message}` · `custom` → `{id, arguments?}` (the "Action ID" whose absence is a publish blocker; `arguments`: [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable)) · `showElement` / `hideElement` → `{elements: ["<element id>", …]}`, a **list** even for one element (`fk.show_elements()` / `fk.hide_elements()`) · `setVariable` → an array of `{type: "assign", left, right}` · `purchase` → `{product, type?, onResult?}`, see below and trap 16 · `requestPermission` → `{permission, onResult?: {granted?, denied?, response?}}` ([trap 28](#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it)) · `startLoader` → `{elements: [loaderId]}`, loaders on the same screen with `autostart: false` | Observed in the transformer's front fixtures. `purchase` is the one with two product forms — see the next row. The `elements` list is the schema's shape and the builder template's (`component-catalog.json`); `validate` also passes a singular `{element}`, and some builder-saved configs carry it — keep it in a config you read, never author it |
 | `purchase` `payload.product` | `{"type": "var", "variableId": "<groupId>.selectedProduct"}` when the screen has a product group, **or** `{"type": "const", "value": {"id": "<productUUID>", "offerId"?}}` when it does not | The `const` form is what a paywall with a single implied plan uses — one CTA, no product cards; its product still needs a `_meta.screens` entry ([products.md](products.md#a-purchase-can-bind-a-product-with-no-product-element)). Do not add an empty product group to satisfy the `var` form. A `payload.type` of `"native"` also appears alongside `product`; it is optional in practice |
-| interaction `trigger` | `tap` | the only trigger in all three. The schema also has `screen-appear` (On Appear: [patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later)), `change`, `scroll-bottom`, `playback-finished`, `submit`, `timer-end`, `progress-finished` (a `loader` only, the builder's On Load Complete: [patterns.md](patterns.md#a-progress-bar-that-moves-the-flow-on-counts-up-or-plays-in-turn)) and `app-value` (On app value, with `variableId`: [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only)) |
+| interaction `trigger` | `tap` | the only trigger in all three. The schema also has `screen-appear` (On Appear: [patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later)), `change`, `scroll-bottom`, `playback-finished`, `submit`, `timer-end`, `progress-finished` (a `loader` only, the builder's On Load Complete: [patterns.md](patterns.md#a-progress-bar-that-moves-the-flow-on-counts-up-or-plays-in-turn)) and `app-value` (On app value, with `variableId`: [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable)) |
 | `conditional` `payload.type` | `switch` | `quiz` only. `cases` is an array of `[predicate, {type: "const", value: [actions]}]` pairs, plus a `default` in the same value shape. Actions nested inside a case carry `"id": ""`, not an `act_` id — including the `navigate` that a screen deletion has to repair, which is why a dangling target can sit two levels down inside a `default` branch |
 | predicate operators | `&&` (grouping), `==` (comparison) | `quiz` only. These are the two this corpus happens to use, **not** the vocabulary — there are 18 expression types and one of them (`assign`) is refused as a condition. See trap 14b |
 | `width` / `height` `type` | `fill`, `hug`, `fixed`, `auto` | first three in all; `auto` in `timer` only |
@@ -2540,11 +2535,11 @@ style error: you will search for an element type that does not exist, or invent 
 | a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
-| the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | An **app-set variable**: a `variables[]` entry with `appSet: true` whose `name` the app's code sends (`flowkit.app_value()`), shown by a rich-text `variable` node and read by logic like any variable. It needs app code — [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only). |
+| the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | An **app-set variable**: a `variables[]` entry with `appSet: true` whose `name` the app's code sends (`flowkit.app_value()`), shown by a rich-text `variable` node and read by logic like any variable. It needs app code — [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |
 | set what the Flow Builder preview shows ("show $9.99 in the builder", "preview the yearly plan with its trial", "preview as Anna", "preview an older SDK") | `previewValues`, only on the user's word: `flowkit.set_preview_values(doc, {...})`. See [Preview values](#preview-values-previewvalues) for keys and where they apply. |
 | show, hide or route by the phone's region or language ("miles in the US", "German speakers see the German offer") | A condition on `system.region` or `system.language`: `flowkit.when(flowkit.region_is([...]))` or `language_is(...)`, the fallback on the negated or default branch: [Device region and language](#device-region-and-language-systemregion-systemlanguage). It reads the phone's settings, not the store country or where the user is; for those, the row below. |
-| show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | A condition on an **app-set variable** (trap 25). A resolver-only tag supplies text only. An SDK without app messages uses the Initial value. |
+| show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | A condition on an **app-set variable** (trap 25). It reads the value the app sends (SDK 4.4+); an older SDK uses the Initial value. |
 | move on when the app answers: the account is created, the sign-in failed, the server replied | An **On app value** route on the waiting screen: `flowkit.on_app_value(var, conditional_action([...]))` in `screen(..., on_app_value=[...])`, one case per answer (trap 25). Give the screen a timer or button for an app that does not send an answer. |
 | send what the user typed or chose to the app (register with an email, save a goal) | A `custom` action with `arguments`: `fk.custom_action('register', arguments={'email': fk.ref('email.value')})` (trap 25). |
 | ask for a permission: push notifications, location, camera, tracking (a screen with an "Enable" or "Continue" button) | A `requestPermission` action on the button (`fk.request_permission(permission=...)`), and the app answers it: [trap 28](#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it). A screen per answer goes in `granted` and `denied`, with `response` as the way on for every other answer. |

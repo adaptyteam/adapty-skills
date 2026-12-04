@@ -8,7 +8,7 @@ current while the flow is open, a button that spends coins on something with a s
 result, and a top-up flow that sells coin packs when the balance is too low.
 
 **First ask what the balance should do.** For ordinary text or visibility, use an
-[app-set Number](../flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only).
+[app-set Number](../flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable).
 The app can send it again when the balance changes. Use the `currency_balance` box below when
 the app must draw a native wallet widget or handle an in-view spend or top-up control.
 
@@ -17,7 +17,7 @@ the app must draw a native wallet widget or handle an in-view spend or top-up co
 1. **A spend flow** on its own placement (out of energy, unlock a level): the balance box and one
    spend button box per option, plus a Close button outside the boxes.
 2. **A top-up flow** on a second placement: the same balance box, a line "You need
-   `<coins_needed>` more gems" with a custom tag the app fills when it opens the flow (fallback a
+   `<coins_needed>` more gems" with an app-set value the app sends when it opens the flow (fallback a
    dash), the packs in a product group whose cards each start the purchase, the coin subscription
    on a purchase button when there is one, a Close button and the footer links.
 3. **The app** opens the spend flow, spends through its own server, and on a too-low balance closes

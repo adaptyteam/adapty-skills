@@ -6,7 +6,7 @@
 
 **An app value is not done until the app passes it, so offer the code, and on a yes write it.**
 The offer is the callout line above. List the values off the bytes you wrote, never from memory —
-`jq -r '.variables[]? | select(.external == true or .appSet == true)'` — with the custom action
+`jq -r '.variables[]? | select(.appSet == true or .external == true)'` — with the custom action
 IDs whose `arguments` the app reads. On a yes:
 
 1. **Find the app's code.** Usually it is the workspace you are in; if no app project is
@@ -17,17 +17,19 @@ IDs whose `arguments` the app reads. On a yes:
    flows yet: that is SDK integration, so offer `adapty-integration` instead of building it here.
 3. **Find where the app already holds each value** — the user model, the wallet, the store. Ask
    when you cannot find one; never pass a sample value, a placeholder or the fallback itself.
-4. **Use the call for the app's platform and SDK release.** For a resolver-only tag, use the
-   [resolver table in trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable--a-custom-tag-is-text-only).
-   Pass strings formatted for display under their exact tag names when creating the view. For an
-   app-set value, find **Send values from your app to a flow** through the `adapty-docs` skill.
-   Read the platform's minimum SDK version, send example and custom action callback. Check the
-   SDK source at the app's release tag when the page does not show the exact call.
-   Send `{"type": "set_variables", "values": {...}}` after the Flow shows, using each variable's
-   exact name and type. On Android, wait until the embedded view has been returned or until the
-   app has presented the Flow. An earlier send can be dropped. Send later values while the Flow
-   shows, for example when registration finishes. A phrase the app passes needs a version in
-   every locale the Flow ships. Where one is missing, let the Flow use its fallback.
+4. **Use the call for the app's platform and SDK release.** Find **Send values from your app to
+   a flow** through the `adapty-docs` skill. Read the platform's minimum SDK version (4.4+), send
+   example and custom action callback. Check the SDK source at the app's release tag when the page
+   does not show the exact call. Send `{"type": "set_variables", "values": {...}}` after the Flow
+   shows, using each variable's exact name and type. On Android, wait until the embedded view
+   has been returned or until the app has presented the Flow. An earlier send can be dropped.
+   Send later values while the Flow shows, for example when registration finishes. On an older
+   SDK only a String reaches the flow, and only its text, through the tag resolver; there, or
+   where the app already has a resolver, answer it from the
+   [resolver table in trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable):
+   strings formatted for display under their exact names, and null for a tag the app does not
+   know, so a sent value can show. A phrase the app passes needs a version in every locale the
+   Flow ships. Where one is missing, let the Flow use its fallback.
 5. **Build if the project lets you,** and show the diff in one line per file.
 
 Keep the change to that call site and what it needs — a helper beside it, the strings it reads.

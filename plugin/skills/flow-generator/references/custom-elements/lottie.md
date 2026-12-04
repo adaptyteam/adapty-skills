@@ -44,7 +44,7 @@ the mascot in its resting pose), as an `image` with `fit='fit'` at the box's hei
 for that frame with the other asset asks.
 
 **Around the box:** the number the illustration shows (the streak, the level), in text beside it
-as a custom tag. The text also reaches users who see the fallback.
+as an app-set value. The text also reaches users who see the fallback.
 
 ## What the app's view does
 

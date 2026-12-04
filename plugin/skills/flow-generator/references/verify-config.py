@@ -428,21 +428,6 @@ def expr_var_ids(o, out):
     return out
 
 
-def rich_var_ids(o, out):
-    """Every rich-text `variable` node's id in a subtree (not expression `var` operands)."""
-    if isinstance(o, dict):
-        if (o.get('type') == 'variable' and isinstance(o.get('attrs'), dict)
-                and isinstance(o['attrs'].get('variableId'), str)
-                and o['attrs'].get('productRef') is None):
-            out.add(o['attrs']['variableId'])
-        for v in o.values():
-            rich_var_ids(v, out)
-    elif isinstance(o, list):
-        for v in o:
-            rich_var_ids(v, out)
-    return out
-
-
 # Custom tag names. Kept identical to `flowkit.RESERVED_TAG_NAMES` -- a test ties the two.
 RESERVED_TAG_NAMES = frozenset({
     'TITLE', 'DESCRIPTION', 'PRICE', 'PRICE_AMOUNT', 'PRICE_AMOUNT_INTEGER',
@@ -468,8 +453,18 @@ _JS_TRIM_WHITESPACE = ('\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2
 
 
 def is_app_set(v):
-    return (isinstance(v, dict) and v.get(APP_SET_KEY) is True
-            and v.get('valueType') in APP_SET_VALUE_TYPES)
+    """`appSet: true` on a string, number or boolean, or a string with the legacy custom tag
+    field `external: true`: both are app-set."""
+    if not isinstance(v, dict):
+        return False
+    if v.get(APP_SET_KEY) is True:
+        return v.get('valueType') in APP_SET_VALUE_TYPES
+    return v.get('external') is True and v.get('valueType') == 'string'
+
+
+def is_text_tag(v):
+    """An app-set string: a custom tag in text, which the SDK tag resolver can fill by name."""
+    return is_app_set(v) and v.get('valueType') == 'string'
 
 
 def tag_name_issue(name):
@@ -1235,7 +1230,7 @@ def catalog_findings(raw):
     others = [i for i in ids if i != dflt]
     untranslated = {}
     tag_ids = {v['id'] for v in raw.get('variables') or []
-               if isinstance(v, dict) and v.get('external') is True and v.get('id')}
+               if is_text_tag(v) and v.get('id')}
     per_locale_tags = set()
     copies, copied_bytes = {}, 0
     for lid in used:
@@ -3664,23 +3659,23 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         for code, where, message in _formulas.issues(d):
             bad.append(f'{message} ({code} at {where})')
 
-    # ---- values the app supplies: `variables[]` entries with `external: true` (a custom tag in
-    # text) or `appSet: true` (app-set: the app sends it while the flow is open, and logic reads
-    # it). The name is the contract with the app's code and publishes as an SDK tag, so the two
-    # errors mirror the transform service's own (`custom_tag_invalid_name`,
-    # `custom_tag_duplicate_name`). The two warnings mirror its `external_variable_in_logic` and
-    # `custom_tag_in_script_context`: both publish, and both are wrong for every user on a device.
-    tag_vars = [v for v in (d.get('variables') or [])
+    # ---- values the app supplies: `variables[]` entries with `appSet: true` (app-set: the app
+    # sends it while the flow is open, and logic reads it) or, on a string, the legacy custom tag
+    # field `external: true`, which counts as app-set too. An app-set string is a custom tag in
+    # text. The two errors mirror the transform service's own for `external` names
+    # (`custom_tag_invalid_name`, `custom_tag_duplicate_name`).
+    ext_vars = [v for v in (d.get('variables') or [])
                 if isinstance(v, dict) and v.get('external') is True]
-    app_set_ids = {v.get('id') for v in (d.get('variables') or []) if is_app_set(v)}
-    tag_name = {v.get('id'): v.get('name') for v in tag_vars
+    tag_vars = [v for v in (d.get('variables') or []) if is_text_tag(v)]
+    tag_name = {v.get('id'): v.get('name') for v in ext_vars
                 if v.get('valueType') in TAG_VALUE_TYPES}
+    text_tag_name = {v.get('id'): v.get('name') for v in tag_vars}
     for v in (d.get('variables') or []):
         if isinstance(v, dict) and v.get(APP_SET_KEY) is True and not is_app_set(v):
             warn.append(f'variable {v.get("name")!r} carries {APP_SET_KEY}: true but is a '
                         f'{v.get("valueType")!r}; the app sets only a string, a number or a '
                         f'boolean, so the marker is ignored')
-    for v in tag_vars:
+    for v in ext_vars:
         if v.get('id') not in tag_name:
             warn.append(f'variable {v.get("name")!r} carries external: true but is a '
                         f'{v.get("valueType")!r}; only a string is a custom tag, so the flag is '
@@ -3697,9 +3692,9 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         bad.append(f'custom tag name {n!r} is also used by another variable '
                    f'(custom_tag_duplicate_name): both publish as the same SDK tag, so the app '
                    f'value overrides the other one wherever it is used')
-    # A text variable with no external resolver, app messages, Initial value or assignment:
-    # it publishes as a script variable and is blank for every user. Almost always a custom
-    # tag missing `external: true`; the service publishes it without a word.
+    # A text variable that is not app-set and has no Initial value or assignment: it publishes
+    # as a script variable and is blank for every user. Almost always a value the app should
+    # supply, missing `appSet: true`; the service publishes it without a word.
     text_var_ids, assigned = set(), set()
 
     def _walk_vars(o):
@@ -3715,13 +3710,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                 _walk_vars(x)
     _walk_vars(d)
     for v in d.get('variables') or []:
-        if (isinstance(v, dict) and v.get('external') is not True and not is_app_set(v)
+        if (isinstance(v, dict) and not is_app_set(v)
                 and v.get('valueType') != 'formula'      # calculated: it never has a value
                 and v.get('value') in ('', None) and v.get('id') in text_var_ids
                 and v.get('id') not in assigned):
             warn.append(f'variable {v.get("name") or v.get("id")!r} is shown in text, has no value and '
-                        f'nothing sets it, so it is blank on a device. If the app supplies it, mark '
-                        f'it external: true (a custom tag)')
+                        f'nothing sets it, so it is blank on a device. If the app supplies it, make '
+                        f'it app-set ({APP_SET_KEY}: true)')
     locs = [l.get('code') if isinstance(l, dict) else l for l in (d.get('locales') or [])]
     if len(locs) > 1:
         # A tag shown in one locale only (a tag per locale) may hold words in that locale. A locale
@@ -3744,7 +3739,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     _tag_locales(x)
         _tag_locales(d)
         for v in tag_vars:
-            if len(tag_locales.get(v.get('id'), ())) == 1:
+            # Shown in one locale only (a tag per locale), or in no text at all (logic only).
+            if len(tag_locales.get(v.get('id'), ())) <= 1:
                 continue
             if (v.get('valueType') == 'string' and isinstance(v.get('value'), str)
                     and re.search(r'[^\W\d_]', v['value'])):
@@ -3767,7 +3763,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     and isinstance(nxt, dict) and str(nxt.get('text', '')).startswith(' ')):
                 gapped.add((where, eid))
                 warn.append(f'{where}: {eid} puts custom tag '
-                            f'{tag_name.get(node["attrs"]["variableId"])!r}, whose fallback is empty, '
+                            f'{text_tag_name.get(node["attrs"]["variableId"])!r}, whose fallback is empty, '
                             f'between two spaces — without the app value the line shows a double '
                             f'space. Move the tag to the start of the line or after a colon')
                 return
@@ -3785,25 +3781,6 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         for where, eid, e in iter_elements(d):
             for para in _paragraphs(e.get('props') or {}):
                 _gap(para, eid, where)
-    if tag_name:
-        resolver_only = tag_name.keys() - app_set_ids
-        string_tags = {v.get('id') for v in tag_vars if v.get('valueType') == 'string'}
-        for where, eid, e in iter_elements(d):
-            logic = expr_var_ids(e, set()) & resolver_only
-            script = rich_var_ids(e.get('interactions') or [], set()) & string_tags
-            if logic:
-                warn.append(f'{where}: {eid} reads custom tag(s) '
-                            f'{sorted(tag_name[i] for i in logic)} in logic (a condition, '
-                            f'conditional text or setVariable). Logic sees only the Initial value, '
-                            f'never the app value, so on a device it goes the same way for every '
-                            f'user. A custom tag can only be shown in text; to read it in logic, '
-                            f'make it app-set ({APP_SET_KEY}: true)')
-            if script:
-                warn.append(f'{where}: {eid} puts custom tag(s) '
-                            f'{sorted(tag_name[i] for i in script)} inside an interaction (an '
-                            f'alert, a URL), where the app value is unavailable and the SDK '
-                            f'writes an empty string')
-
     # ---- On app value routes and custom action arguments. Each is a publish refusal.
     var_by_id = {v.get('id'): v for v in (d.get('variables') or []) if isinstance(v, dict)}
     for where, eid, e in iter_elements(d):
