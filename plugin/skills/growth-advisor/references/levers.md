@@ -426,7 +426,10 @@ applies on its own.
    in the base plan's currency of each region. Each region's price comes from the user, against
    the product's prices from step 1. When `product-prices list` has no price for a region, ask the
    user for that region's price or leave the region out.
-3. **Write the request** in the temporary directory. Its shape (the form, not values to copy):
+3. **Write the request** in the temporary directory: the file holds only the request body,
+   `offer_type` in it; the app, the product and the store go only in the command's required
+   `--app`, `--product` and `--store`, and there is no `--type`. A key the request does not take,
+   at any depth, is a request validation error. Its shape (the form, not values to copy):
 
    ```json
    {"offer_type": "promotional", "store_offer_id": "<STORE_OFFER_ID>", "title": "<OFFER_TITLE>",
@@ -448,7 +451,10 @@ applies on its own.
    `relative_discount`, 0.5 is 50% off), `eligibility` (`new_customer`, `upgrade` or
    `developer_determined`) and optional `tags` (a list of offer tags). A `price` phase takes the
    `play_store_currency` and `play_store_price` of each row. A free offer's rows carry no price;
-   each row is a region the offer is in. An introductory request has only `offer_type` `introductory`, `title`, `app_store`
+   each row is a region the offer is in. A row holds only the price and currency of the pushed
+   store: a row taken from `product-prices list` or a `product-prices set` preview drops the other
+   store's price and currency first (one given as `null` counts as absent), or the preview
+   refuses it with `terms_of_the_other_store`. An introductory request has only `offer_type` `introductory`, `title`, `app_store`
    (`offer_mode`, `duration`, `number_of_periods`, no `win_back`) and `rows`: no store offer ID,
    no reference name, no `offer_id`. A free trial with no `rows` goes to every territory where the
    subscription has a price on the offer's billing plan; a paid one needs a priced row for each
@@ -472,8 +478,9 @@ applies on its own.
    $ADAPTY product-offers push --app <APP_ID> --product <PRODUCT_ID> --store <app_store|play_store> --file <FILE> --dry-run
    ```
 
-   Over MCP the preview is `product_offers_push_preview` and the push `product_offers_push`, with
-   the request's keys as parameters. Errors push nothing (exit 4); each names its region and code,
+   Over MCP the preview is `product_offers_push` with `dry_run: true`, the request's keys and the
+   app, product and store as parameters; the push in step 6 is the same call with `dry_run: false`,
+   which previews again and stops on any error. Errors push nothing (exit 4); each names its region and code,
    such as `price_is_not_a_price_point`: fix the rows with the user and preview again, never work
    around an error. On `price_is_not_a_price_point`, ask the user for that region's price or leave
    the region out. Never search for a price point with repeated previews: each preview reads
