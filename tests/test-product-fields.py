@@ -127,6 +127,28 @@ for f in ('prod_billing_price', 'prod_billing_period', 'prod_price'):
 fires('a bogus product uuid behind @monthly',
       swapped('00000000-dead-beef-0000-000000000000@monthly.prod_billing_price'), HEAD)
 
+def monthly_condition():
+    doc = copy.deepcopy(SEED_DOC)
+    for s in doc['screens']:
+        for e in s['elements']['map'].values():
+            if e.get('type') == 'text':
+                e.setdefault('props', {})['visibility'] = {'type': 'conditional', 'condition': {
+                    'type': '==', 'right': {'type': 'const', 'value': True},
+                    'left': {'type': 'var', 'variableId': f'{REAL_UUID}@monthly.is_free_trial'}}}
+                return doc
+
+
+with tempfile.TemporaryDirectory() as _tmp:
+    _path = os.path.join(_tmp, 'c.json')
+    json.dump(monthly_condition(), open(_path, 'w'))
+    _out = subprocess.run([sys.executable, VERIFY, _path], capture_output=True, text=True).stdout
+_unresolved = [l.strip() for l in _out.splitlines() if 'resolves to nothing' in l]
+if _unresolved:
+    fails.append(f'a condition on a monthly binding resolves: got {_unresolved!r}')
+    print('  FAIL  a condition on a monthly binding resolves')
+else:
+    print('  ok    a condition on a monthly binding resolves')
+
 print('\nSILENT on the other variable shapes — these are not product variables:')
 for other in ('email.value', 'first_name.value', 'plans.selectedProduct',
               'quiz.selectedOptionId', 'products.selectedProduct'):

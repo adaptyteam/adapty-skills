@@ -79,7 +79,7 @@ The flow form of `--audiences` is the normal path — accepted against productio
 which of them is yours to fix, the `update` variant and the dashboard fallback:
 [placements.md](placements.md).
 
-**Then hand the ID over and stop.** Past the custom-tag call site in phase 5, this skill does not touch app code:
+**Then hand the ID over and stop.** Past the app-value call site in phase 5, this skill does not touch app code:
 
 > **Live at `<developer-id>`.** https://app.adapty.io/placements/flows/`<PLACEMENT_UUID>`
 >

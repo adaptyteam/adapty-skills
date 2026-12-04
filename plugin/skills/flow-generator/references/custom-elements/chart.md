@@ -42,7 +42,7 @@ fk.custom_element('line_chart', 'weight_goal', fixed_h=240,
 ```
 
 **Fallback:** a sample chart of the same kind, as an `image`. The number that matters (the goal
-weight, the date it is reached) goes in text **outside** the box as a custom tag, so it reaches
+weight, the date it is reached) goes in text **outside** the box as an app-set value, so it reaches
 users who see the fallback too.
 
 **Placement:** never inside a `carousel` when the user drags along the chart.

@@ -123,19 +123,30 @@ period switcher needs plans differing only by period, a price variable needs a m
 And picking for them is not a shortcut — it decides what they sell, and it is the one choice on
 the screen a screenshot cannot show.
 
-## Something only the app knows: a custom tag
+## Something only the app knows: an app-set variable
 
-**Something only the app knows is a custom tag, and it costs app code.** The user's name, a
-coin balance, a streak, a level, days left, the plan they are on — anything the flow cannot work
-out by itself. Users ask for what it shows, never for "a custom tag". **First check the flow does
-not already ask for it**: a value the user typed or picked on an earlier screen is an input's
-`<customId>.value` or a group's `selectedOptionId`, and showing that needs no app code at all.
-Otherwise declare it with `flowkit.app_value()`, show it with `Var`, and settle two things here,
-batched with the product questions: the **name** the app's code will pass (theirs, if they
-already have one) and the **fallback** — what every user sees until the app supplies the value.
-With nobody to ask, choose both and say so. Text only — branching on one is not buildable
-([flow-schema.md → trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-a-custom-tag--shown-in-text-never-read-by-logic)). A coin balance that must change while the flow is open, after a spend or a purchase, is a
-custom element instead ([custom-elements/coins.md](custom-elements/coins.md)).
+**Something only the app knows is an app-set variable, and it costs app code.** The user's name,
+a coin balance, a streak, a permission already granted, whether the account was created — anything
+the flow cannot work out by itself. Users ask for what it shows or does, never for "an app-set
+variable". **First check the flow does not already ask for it**: a value the user typed or picked
+on an earlier screen is an input's `<customId>.value` or a group's `selectedOptionId`, and showing
+that needs no app code at all. Otherwise declare it with `flowkit.app_value()` (a String, Number
+or Boolean), show it with `Var` or branch on it like any variable, and settle two things here,
+batched with the product questions: the **name** the app's code will send (theirs, if they
+already have one) and the **fallback** — the Initial value every user sees until the app sends
+one. With nobody to ask, choose both and say so. A screen that waits for the app (an account
+being created) moves on with `on_app_value()` routes, and a button hands the user's input to the
+app with `custom_action(..., arguments=...)`
+([flow-schema.md → trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable)).
+A String's name is also its tag name, so the builder refuses one the SDK resolves itself (`PRICE`,
+`TITLE`, `TIMER_*`, ...). App messages need SDK 4.4+: an older SDK keeps the Initial value (a
+String can still get text from the tag resolver), so a waiting screen also needs a way on. A
+custom tag a fetched flow already carries (`external: true`) is app-set too: logic and On app
+value can read it; keep its fields as read. A value shown only in text is a String the app
+formats, so the tag resolver fills it on any SDK; a Number or Boolean is for a value logic reads.
+A balance that changes on the open screen after a spend or purchase is an app-set Number (SDK
+4.4+). Use the [coins custom element](custom-elements/coins.md) for a
+native spend button, spinner or other wallet control.
 
 ## Assets: upload the file, then build with its URL
 
