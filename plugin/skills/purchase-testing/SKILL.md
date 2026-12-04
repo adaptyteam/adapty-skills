@@ -92,8 +92,9 @@ list). The tools return JSON, so drop `--json`. `--yes` has no parameter: the ye
 user for still comes before the call. Skip the `$ADAPTY` resolution, `--help` probes, `auth login`
 and `auth status`: a command exists when its tool is in your list, and the client signs in.
 
-**`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
-counts as `Feedback sent.`
+**`feedback` is the tool `feedback_send`,** with the same sentiment, message and feature; its
+`context` is the part of `--context` after the colon, with no ids (`create`, not
+`app <app id>, test <test id>: create`). Its `{"status": "sent"}` answer counts as `Feedback sent.`
 
 **A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
