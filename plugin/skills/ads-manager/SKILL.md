@@ -1,6 +1,6 @@
 ---
 name: ads-manager
-description: Use when managing Apple Search Ads through the Adapty CLI — reading campaign, ad group, keyword or ad performance, changing bids or budgets, getting keyword recommendations for an app, adding or pausing keywords, launching or pausing a campaign, creating a whole campaign structure in bulk from JSON or an Apple Ads template, harvesting search terms, setting up rule-based ad automations, finding who changed a campaign, bid or keyword and when, or turning campaigns, ad groups or keywords into Adapty segments so users from one campaign see their own paywall or flow.
+description: Use when managing Apple Search Ads through the Adapty CLI — reading campaign, ad group, keyword or ad performance, changing bids or budgets, getting keyword recommendations for an app, adding or pausing keywords, launching or pausing a campaign, creating a whole campaign structure in bulk from JSON or an Apple Ads template, harvesting search terms, setting up rule-based ad automations, finding who changed a campaign, bid or keyword and when, or turning campaigns, ad groups or keywords into Adapty segments so users from one campaign see their own paywall or flow, or setting up, checking or tuning the Adapty Autopilot (putting keywords or campaigns on autopilot, an autopilot target, Preview or Live mode, what the autopilot decided).
 ---
 
 # Apple Search Ads through the Adapty CLI
@@ -16,6 +16,8 @@ Open the reference a workflow names before running its commands:
   change history.
 - `references/asa-metrics.md` — `metrics`, `metrics overview`, `search-terms list`,
   `competitors summary`.
+- `references/autopilot-readiness.md` — the Adapty Autopilot: every autopilot request starts here
+  (workflow 14); it links the launch, new-campaigns, review and tuning references.
 
 ## How you sound
 
@@ -495,6 +497,12 @@ placement rather than stopping at the segment. → `references/asa-management.md
 A `405` on create means the server has not opened segment writes yet — hand the user
 https://adapty.io/docs/ads-manager-create-segments (the same segment, from the dashboard), then
 continue from step 6 with the id they get there.
+
+**14. Adapty Autopilot.** Any request to set up, check, tune or read the autopilot, put keywords or
+campaigns on it, set its target, switch Preview or Live, or explain what it decided: open
+`references/autopilot-readiness.md` before any autopilot read or change, and follow its handover to
+`references/autopilot-launch.md`, `references/autopilot-review.md` or `references/autopilot-tuning.md`.
+Preview is the default; never switch to Live without the user's yes.
 
 ## Anything not covered here
 
