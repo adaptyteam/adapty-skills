@@ -233,6 +233,30 @@ not checked here: `flows config validate` reports it.
 | Treating a missing download as a clean font | A silent skip reads as "fonts checked". The unread faces become one question naming them, with the Font Book step. |
 | Sending the fix to a flow edit | `_meta.fonts` is overwritten by the app's font record on the next Builder save or `flows publish`, so an edited name would revert. |
 
+## Layout
+
+An adaptive container (`props.layout.adaptive` on a stack) turns between a column and a row on a
+wide window, and the app's Adapty SDK draws it. The published flow schema owns the SDK numbers,
+in the description of `$defs.LayoutAdaptive`; `ADAPTIVE_AS_DESIGNED`, `ADAPTIVE_TURNS` and
+`ADAPTIVE_ANDROID_LAYER` copy them, and `tests/test-audit-flow.py` compares the copy with the
+published text. Below them publishing, `flows config validate` and the device all stay quiet.
+
+| Check | Severity | Why | Calibration |
+| :--- | :--- | :--- | :--- |
+| `adaptive-needs-newer-sdk` — `--sdk` names a version below `ADAPTIVE_AS_DESIGNED` for a platform; below `ADAPTIVE_TURNS` (or, on Android, `ADAPTIVE_ANDROID_LAYER` for a block under a `fixed` or `absolute` position) the message says phone layout, between the two "may lay it out differently". One finding per platform; skipped for a platform `--stores` leaves out | risk | either way the screen works, only the wide layout is off until the app updates; never a blocker or a question, so it does not move the verdict | **silent** on every tracked fixture at SDK 1.0.0 (none has an adaptive container), at iOS 4.6.0 / Android 4.5.0 and above, and on an adaptive in a state override only (ignored on publish). **fires** on containers injected into `onboarding-permission-primer.json` (one in the content, one in the footer): phone layout for both at iOS 4.3.2 and Android 4.0.5; "may differ" for both at iOS 4.4.0 and 4.5.9 and at Android 4.2.1 and 4.4.9; at Android 4.2.1 phone layout for an `absolute` one or one under a `fixed` ancestor, "may differ" again at 4.3.0; iOS has no layer rule |
+
+Without `--sdk`, a flow with an adaptive container gets one check-it-yourself line with the
+versions for each platform it ships on, from the same constants, and no finding.
+
+### Traps — Layout
+
+| Trap | What would have shipped |
+| :--- | :--- |
+| A `question` when the version is unknown | Every adaptive flow would read "Almost ready" though nothing in it is wrong; the version is the app's business, so it is a reminder, not a pending item. |
+| Firing only below the "turns" minimum | The builder tells the author which SDK lays the block out as designed; an app between the two minimums would pass the audit while laying the block out differently from the preview. |
+| Guessing which footers the Android 4.3.0 rule hits | The schema names a hug footer of a flat or hero screen; the config does not say how the transform service lays out a screen. A footer block between `ADAPTIVE_TURNS` and `ADAPTIVE_AS_DESIGNED` on Android is reported as "may lay it out differently", which is true whether it keeps the phone layout or not; only `fixed` and `absolute` positions, which the config shows, are reported as the phone layout. |
+| Asking for the "turns" minimum | The fix would leave the block laid out differently; it names the "as designed" version. |
+
 ## Delegated, not reimplemented
 
 These already live in `skills/flow-generator/references/verify-config.py`. `flow-audit`

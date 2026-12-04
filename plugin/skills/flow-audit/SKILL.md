@@ -322,7 +322,7 @@ admit that.
 `verify-config.py` is `flow-generator`'s structural checker (shapes, invariants,
 referential integrity) — run it and report its output, never reimplement any check it
 already owns. `audit-flow.py` is this skill's own script: the completeness families
-(triggers, products, variables, localization, placeholders, navigation, fonts). Both are
+(triggers, products, variables, localization, placeholders, navigation, fonts, layout). Both are
 stdlib-only and take the bare config, never the envelope. Both read the flow's text through its
 localization catalog (`references/localization.py`, shipped beside `audit-flow.py`), so an
 untranslated field is reported as showing the default language, which is what users see.
@@ -334,6 +334,13 @@ read-only and has no MCP tool: run it only when `$ADAPTY fonts list --help` desc
 otherwise drop `--fonts`; the script then reads the names saved with the flow, which can be
 older, and its findings say so. Never publish to refresh that copy: the audit runs before a
 release.
+
+A block that turns between a column and a row on a wide screen (an adaptive container) is laid
+out by the app's Adapty SDK, and an older one lays it out differently or shows the phone layout,
+with nothing warning. If the user has said which SDK version the app ships, add
+`--sdk ios=<version>,android=<version>` (either half alone is fine): a version too old for the
+flow becomes a `risk`. Don't ask for it just for this; without `--sdk` the report puts the
+versions in its check-it-yourself list.
 
 **The store rules come from the `paywall-compliance` skill.** `audit-flow.py` runs its
 `store-check.py` from the sibling skill directory, with the same `--catalog`, `--stores` and

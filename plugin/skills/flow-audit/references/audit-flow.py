@@ -22,6 +22,7 @@ Usage:
                 [--placements <placements.json>] [--ab-tests <ab-tests.json>]
                 [--custom-actions id=kind,...] [--offers <offers.json>]
                 [--fonts <fonts.json>] [--countries <countries.json>]
+                [--sdk ios=<version>,android=<version>]
   audit-flow.py <config.json> --list-offer-products
   audit-flow.py <config.json> --copy-table
 Exit: 0 no blockers, 1 at least one blocker, 2 usage or unreadable input.
@@ -38,7 +39,9 @@ offer, one per line, which is the list Phase 3 reads offers for. `--fonts` is th
 `fonts list --json`: the fonts family then checks the app's current font names, which publishing
 uses, instead of the copy saved with the flow. `--countries` is the `analytics chart --chart
 revenue --group-by country` answer, for `missing-top-country-language`. `--copy-table` prints every
-visible text side by side in each language, for the copy review the agent reads.
+visible text side by side in each language, for the copy review the agent reads. `--sdk` is
+the Adapty SDK version the app ships per platform, when the user has said it; it decides how
+the app lays out the flow's adaptive containers.
 """
 import ast, json, os, re, struct, subprocess, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -57,7 +60,7 @@ finally:
 
 SEVERITIES = ('blocker', 'risk', 'question')
 FAMILIES = ('triggers', 'compliance', 'products', 'variables', 'localization',
-            'placeholders', 'placement', 'navigation', 'fonts')
+            'placeholders', 'placement', 'navigation', 'fonts', 'layout')
 
 
 def finding(severity, family, check, message, fix, screen=None, element=None):
@@ -2602,6 +2605,151 @@ def check_fonts(config, fetch=read_font, stores=None, app_fonts=None):
     return out
 
 
+# --- ADAPTIVE LAYOUT AND THE APP'S SDK. An adaptive container (`layout.adaptive`, a stack that
+# turns between a column and a row on a wide window) is drawn by the app's Adapty SDK, and an
+# older one draws it differently or keeps the phone layout: publishing, `flows config validate`
+# and the device all stay quiet, which is why the audit says it. The published flow schema owns
+# these numbers, in the description of `$defs.LayoutAdaptive`; change them there first.
+# `tests/test-audit-flow.py` compares them with the published description.
+# Lays out as designed from these versions on.
+ADAPTIVE_AS_DESIGNED = {'ios': (4, 6, 0), 'android': (4, 5, 0)}
+# Below these the container keeps the base direction, the phone layout.
+ADAPTIVE_TURNS = {'ios': (4, 4, 0), 'android': (4, 1, 0)}
+# Android below this also keeps the phone layout for a container in a screen `fixed` layer or
+# an element `absolute` layer. (The schema names a hug footer of a flat or hero screen too; the
+# config does not say which screens the transform service lays out flat or hero, so a footer
+# block between 4.1.0 and 4.5.0 is reported as "may lay it out differently", which is true
+# either way.)
+ADAPTIVE_ANDROID_LAYER = (4, 3, 0)
+PLATFORM_LABELS = {'ios': 'iOS', 'android': 'Android'}
+
+
+def _version_text(v):
+    return '.'.join(str(x) for x in v)
+
+
+def parse_sdk(value):
+    """`ios=4.3.2,android=4.2.1` -> {'ios': (4, 3, 2), ...}. A suffix such as `-beta.1` is
+    dropped; a missing `=`, an unknown platform or a version with no number raises
+    ValueError naming the item."""
+    out = {}
+    for item in value.split(','):
+        if not item.strip():
+            continue
+        plat, sep, ver = item.partition('=')
+        plat, ver = plat.strip().lower(), ver.strip()
+        m = re.match(r'(\d+)(?:\.(\d+))?(?:\.(\d+))?', ver)
+        if not sep or plat not in PLATFORM_LABELS or not m:
+            raise ValueError(f'--sdk: "{item.strip()}" is not platform=version, where '
+                             f'platform is ios or android (ios=4.6.0)')
+        out[plat] = tuple(int(x or 0) for x in m.groups())
+    return out
+
+
+def adaptive_containers(config):
+    """[(screen id, element id, in_layer)] for every element with `layout.adaptive` in its base
+    props (a state's copy is ignored on publish). `in_layer` is True when the element or an
+    ancestor is positioned `fixed` or `absolute`: a screen fixed layer or an element absolute
+    layer."""
+    out = []
+    for s in config.get('screens') or []:
+        m = (s.get('elements') or {}).get('map') or {}
+        pm = _parent_map((s.get('elements') or {}).get('hierarchy'))
+        for eid, e in m.items():
+            lay = (e.get('props') or {}).get('layout')   # a string on some element types
+            if not (isinstance(lay, dict) and isinstance(lay.get('adaptive'), dict)):
+                continue
+            in_layer, cur, seen = False, eid, set()
+            while cur is not None and cur not in seen:
+                seen.add(cur)
+                pos = ((m.get(cur) or {}).get('props') or {}).get('position')
+                if isinstance(pos, dict) and pos.get('type') in ('fixed', 'absolute'):
+                    in_layer = True
+                cur = pm.get(cur)
+            out.append((s.get('id'), eid, in_layer))
+    return out
+
+
+def _adaptive_where(config, sites):
+    sids = list(dict.fromkeys(sid for sid, _, _ in sites))
+    names = [f'"{screen_name(config, sid)}"' for sid in sids[:3]]
+    more = len(sids) - len(names)
+    where = _join_and(names + ([f'{more} more'] if more else []))
+    return sids, f'on {"screen" if len(sids) == 1 else "screens"} {where}'
+
+
+def check_adaptive_sdk(config, sdk=None, stores=None):
+    """A `risk` per platform whose stated SDK (`--sdk`) lays the flow's adaptive containers out
+    other than designed: below `ADAPTIVE_TURNS` (or `ADAPTIVE_ANDROID_LAYER` in a layer) it keeps
+    the phone layout, below `ADAPTIVE_AS_DESIGNED` it may lay them out differently. Never a
+    blocker: either way the screen works. With no version stated there is no finding;
+    `render()` adds a check-it-yourself line instead."""
+    sites = adaptive_containers(config)
+    out = []
+    for plat, have in sorted((sdk or {}).items()):
+        if not sites or (stores is not None and plat not in stores):
+            continue
+        phone = [x for x in sites if have < ADAPTIVE_TURNS[plat]
+                 or (plat == 'android' and x[2] and have < ADAPTIVE_ANDROID_LAYER)]
+        differ = [x for x in sites if x not in phone and have < ADAPTIVE_AS_DESIGNED[plat]]
+        if not phone and not differ:
+            continue
+        hit = phone + differ
+        sids, where = _adaptive_where(config, hit)
+        k = len(hit)
+        blocks = f'{k} block{"s" if k != 1 else ""}'
+        it = 'it' if k == 1 else 'them'
+        if not differ:
+            does = f'which shows {it} as on a phone'
+        elif not phone:
+            does = (f'which turns {it} but may lay {it} out differently from the Flow Builder '
+                    f'preview')
+        else:
+            does = (f'which shows {len(phone)} of them as on a phone and may lay out the '
+                    f'other{"s" if len(differ) != 1 else ""} differently from the Flow Builder '
+                    f'preview')
+        layer = (' On Android, a block in a pinned or attached layer needs '
+                 f'{_version_text(ADAPTIVE_ANDROID_LAYER)} to turn at all.'
+                 if plat == 'android' and any(x[2] for x in phone)
+                 and have >= ADAPTIVE_TURNS[plat] else '')
+        label = PLATFORM_LABELS[plat]
+        need = ADAPTIVE_AS_DESIGNED[plat]
+        out.append(_tag(finding(
+            'risk', 'layout', 'adaptive-needs-newer-sdk',
+            f'{blocks} {where} turn{"s" if k == 1 else ""} between a column and a row on wide '
+            f'screens (an iPad, a tablet, a turned phone), but your {label} app uses Adapty SDK '
+            f'{_version_text(have)}, {does}.{layer}',
+            f'Update the Adapty SDK in your {label} app to {_version_text(need)} or later, then '
+            f'check the wide layout on a tablet. Until people install that build, the screen '
+            f'still works.',
+            screen=sids[0] if len(sids) == 1 else None),
+            platform=plat, need=need, phone=len(phone), differ=len(differ)))
+    return out
+
+
+def adaptive_sdk_reminder(config, sdk=None, stores=None):
+    """The check-it-yourself line for adaptive containers on a platform whose SDK version
+    was not stated, or None."""
+    sites = adaptive_containers(config)
+    plats = [p for p in ('ios', 'android')
+             if p not in (sdk or {}) and (stores is None or p in stores)]
+    if not sites or not plats:
+        return None
+    _, where = _adaptive_where(config, sites)
+    designed = _join_and(f'{PLATFORM_LABELS[p]} {_version_text(ADAPTIVE_AS_DESIGNED[p])}'
+                         for p in plats)
+    older = _join_and(f'{PLATFORM_LABELS[p]} below {_version_text(ADAPTIVE_TURNS[p])}'
+                      for p in plats)
+    layer = (f' (Android below {_version_text(ADAPTIVE_ANDROID_LAYER)} for a block in a pinned '
+             f'or attached layer)' if 'android' in plats and any(x[2] for x in sites) else '')
+    return (f'Your app\'s Adapty SDK lays out the blocks {where} that turn between a column and '
+            f'a row on wide screens: as designed from {designed} on. Older versions may lay '
+            f'them out differently, and {older}{layer} show the phone layout, which still '
+            f'works. The version is in your app\'s dependencies; on Flutter, React Native, '
+            f'Unity and the other cross-platform SDKs it is the iOS and Android SDK that '
+            f'release uses.')
+
+
 # --- STORE RULES. Every store check -- the mechanisms App Store 3.1.1 and 3.1.2 require and
 # the advisory store-review shapes -- belongs to the `paywall-compliance` skill, whose
 # `store-check.py` this script runs from the sibling skill directory. Both skills ship in one
@@ -2764,6 +2912,7 @@ CHECK_LABELS = {
     'store-operation-in-outcome': 'second purchase started by a result',
     'android-font-name': 'wrong Android font names',
     'ios-font-name': 'wrong iOS font names',
+    'adaptive-needs-newer-sdk': 'layout that needs a newer SDK',
 }
 
 
@@ -3192,6 +3341,8 @@ CHECK_TO_GROUP = {
     'variable-font': GROUP_DASHBOARD,
     'duplicate-ios-font-name': GROUP_DASHBOARD,
     'font-file-unread': GROUP_DASHBOARD,
+    # Only a newer SDK in the app changes it; the flow is already right.
+    'adaptive-needs-newer-sdk': GROUP_APP,
 }
 
 # Checks whose severity for THIS instance is a question that an answer could turn
@@ -3600,6 +3751,9 @@ def render(findings, config, meta=None, stores=None, answers=None):
         checks.append(f'Your app keeps the flow open when a purchase finishes. If it closes '
                       f'the flow then, nobody sees {names}. In your app\'s purchase handler, '
                       f'do nothing and close the flow on its close action instead.')
+    adaptive = None if blockers else adaptive_sdk_reminder(config, meta.get('sdk'), stores)
+    if adaptive:
+        checks.append(adaptive)
     if checks:
         lines += ['', '**Check these yourself, I cannot see them from here**', '']
         lines += [f'- {c}' for c in checks]
@@ -3637,7 +3791,7 @@ def _voice(line):
 
 VALUE_FLAGS = ('--catalog', '--stores', '--name', '--flow-id', '--status',
                '--placements', '--ab-tests', '--sibling-locales', '--custom-actions',
-               '--offers', '--fonts', '--countries')
+               '--offers', '--fonts', '--countries', '--sdk')
 
 # What the user said each custom action ID does. A flow cannot request a permission,
 # show the rating sheet or sign anyone in: each of those is a `custom` action whose
@@ -3743,6 +3897,7 @@ def main(argv):
     try:
         answers = (parse_custom_actions(flags['--custom-actions'])
                    if isinstance(flags.get('--custom-actions'), str) else None)
+        sdk = parse_sdk(flags['--sdk']) if isinstance(flags.get('--sdk'), str) else None
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
@@ -3750,7 +3905,9 @@ def main(argv):
     store = run_store_check(args[0], flags.get('--catalog'), flags.get('--stores'),
                             flags.get('--custom-actions'))
     findings = audit(config, catalog, stores, answers, offers, store, app_fonts)
-    meta = {'name': flags.get('--name') if isinstance(flags.get('--name'), str) else None,
+    findings += check_adaptive_sdk(config, sdk, stores)
+    meta = {'sdk': sdk,
+            'name': flags.get('--name') if isinstance(flags.get('--name'), str) else None,
             'flow_id': flags.get('--flow-id') if isinstance(flags.get('--flow-id'), str)
             else None,
             'status': flags.get('--status') if isinstance(flags.get('--status'), str)
