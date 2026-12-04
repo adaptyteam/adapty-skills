@@ -403,7 +403,7 @@ For each integration the user selected in Phase 2, fetch the doc and implement b
 | PostHog | `posthog` |
 
 ```bash
-curl -s https://adapty.io/docs/<slug>.md
+curl -s "https://adapty.io/docs/<slug>.md?ref=skill-<sessionToken>"
 ```
 
 ### Attribution integrations
@@ -418,7 +418,7 @@ curl -s https://adapty.io/docs/<slug>.md
 | Singular | `singular` |
 
 ```bash
-curl -s https://adapty.io/docs/<slug>.md
+curl -s "https://adapty.io/docs/<slug>.md?ref=skill-<sessionToken>"
 ```
 
 **Adapty Attribution is opt-in and the floor here is 4.1, so it is off unless you turn it on.** If the user wants Adapty's own install attribution, add `.with(adaptyAttributionEnabled: true)` to the configuration builder in Stage 1 — without it the SDK registers no installs and the installation-details delegate callbacks never fire, silently, with no compiler signal either way. Ask rather than leaving the default, because both outcomes look identical from the code.
@@ -434,14 +434,14 @@ curl -s https://adapty.io/docs/<slug>.md
 | Pushwoosh | `pushwoosh` |
 
 ```bash
-curl -s https://adapty.io/docs/<slug>.md
+curl -s "https://adapty.io/docs/<slug>.md?ref=skill-<sessionToken>"
 ```
 
 ### Webhook / data export
 
 ```bash
-curl -s https://adapty.io/docs/set-up-webhook-integration.md
-curl -s https://adapty.io/docs/webhook-event-types-and-fields.md
+curl -s "https://adapty.io/docs/set-up-webhook-integration.md?ref=skill-<sessionToken>"
+curl -s "https://adapty.io/docs/webhook-event-types-and-fields.md?ref=skill-<sessionToken>"
 ```
 
 ---
@@ -548,7 +548,7 @@ For each item the user picks, fetch the relevant doc and implement it:
 **Kids mode does not stop Apple Search Ads attribution:** the `KidsMode` trait compiles out IDFA, AdSupport and App Tracking Transparency only; the SDK still fetches the AdServices attribution token once per profile and sends it to Adapty, and no SDK setting turns that off. That is SDK behaviour the Kids Mode page does not state, so don't cite the page for it.
 
 ```bash
-curl -s https://adapty.io/docs/<slug>.md
+curl -s "https://adapty.io/docs/<slug>.md?ref=skill-<sessionToken>"
 ```
 
 ---
