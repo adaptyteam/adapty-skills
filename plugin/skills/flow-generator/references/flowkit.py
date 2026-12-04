@@ -1230,7 +1230,8 @@ def adaptive_issues(element_id, element):
                    f'than `layout.direction` ({lay.get("direction")!r})')
     if (lay.get('distribution') or {}).get('type') != 'gap':
         out.append(f'{element_id}: `layout.adaptive` needs the gap distribution; the SDK turns '
-                   f'only a gap stack, and the builder switches to it when the box is ticked')
+                   f'only a gap stack, and the builder switches to it when the box is ticked; '
+                   f'trap 29 gives the gap that keeps a fixed-size stack where it was')
     return out
 
 
@@ -1260,7 +1261,8 @@ def stack(children=(), *, width=None, height='hug', fixed_w=None, fixed_h=None,
                              f'about one with fewer)')
         if distribution is not None:
             raise ValueError(f'stack(adaptive=True, distribution={distribution!r}): the SDK '
-                             f'turns only a gap stack. Leave distribution unset and pass gap=')
+                             f'turns only a gap stack. Leave distribution unset and pass gap=; '
+                             f'trap 29 gives the gap that keeps a fixed-size stack where it was')
         props['layout']['adaptive'] = adaptive_rule(direction)
     _check_stretch(props)
     if fill_ is not None:     props['fill'] = _check_fill(fill_, 'stack')

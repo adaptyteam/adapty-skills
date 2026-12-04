@@ -1588,7 +1588,14 @@ Each of these parses and does not turn the way it reads:
   turns with the base rule. A state that changes the gap leaves `adaptive` out of its `layout`;
   that is not a dropped key (trap 17), and `verify-config.py` does not report it.
 - **On a spread distribution or a free container.** The SDK turns only a gap stack; the builder
-  switches the distribution to gap when the box is ticked.
+  switches the distribution to gap when the box is ticked. A spread in a stack with a fixed size
+  along its `direction` becomes a gap that keeps the phone layout exactly. Take `H` as that size
+  minus the stack's padding on that axis, `S` as the children's sizes plus margins along it, and
+  `n` as the number of children. Then `space-evenly` is gap `(H − S) / (n + 1)` with the children
+  centred on that axis (`alignV: center` in a vertical stack), `space-around` is `(H − S) / n`,
+  also centred, and `space-between` is `(H − S) / (n − 1)`. Read hug sizes off a render. Render
+  the phone before and after and compare: the user asked for a wide-screen change, so a phone
+  that moves means the edit is not done yet.
 - **A `max` bound for "narrow".** Bounds are inclusive; the base direction is the narrow layout.
 
 `flowkit.stack()` and `flowkit.config()` refuse all three. Where it belongs, and which Adapty SDK
