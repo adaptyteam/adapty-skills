@@ -282,7 +282,7 @@ invariants above, and is still wrong. This table is the index into them.
 
 The numbers are this file's addressing scheme: other files, and two checker messages in
 `verify-config.py` and `render-check.py`, cite them as **trap N**. They are therefore stable — a
-trap is never renumbered, a new one takes the next free number (**29**), and a new trap with no
+trap is never renumbered, a new one takes the next free number (**30**), and a new trap with no
 row here is unreachable, because the number is the only address anyone cites.
 
 | trap | the thing that parses and is still wrong |
@@ -321,6 +321,7 @@ row here is unreachable, because the number is the only address anyone cites.
 | 26 | A theme colour can be a layer stack — and only a fill reads all of it |
 | 27 | A value the flow works out is a `formula` — calculated, never set |
 | 28 | A permission request leads on through `onResult` — and only the app can answer it |
+| 29 | `layout.adaptive` turns a gap stack from its base props only, and as designed only on a new enough SDK |
 
 ### 1. A localizable field is a ref, and its entry's `kind` decides the value shape
 
@@ -1566,6 +1567,43 @@ trap 17 holds for its overrides. Rules the builder keeps, so keep them too:
   A row with a value or `empty` but no variable stops publication.
   See [trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
 
+### 29. `layout.adaptive` turns a gap stack from its base props only, and as designed only on a new enough SDK
+
+`layout.adaptive` turns a vertical or horizontal stack into the other direction on a wide window
+(an iPad, an opened foldable, a turned phone), and `layout.direction` stays the phone layout. It
+is the builder's **Adaptive direction** checkbox on a Vertical or Horizontal Container, which
+writes one shape; `flowkit.stack(..., adaptive=True)` emits the same:
+
+```json
+"layout": {"direction": "vertical", "alignH": "start", "alignV": "start",
+           "distribution": {"type": "gap", "gap": 12},
+           "adaptive": {"condition": [{"metric": "available_width", "min": 600}],
+                        "direction": "horizontal"}}
+```
+
+Each of these parses and does not turn the way it reads:
+
+- **In a state.** It is read from the base props only. A copy in `propsByState.<state>.layout`
+  is ignored on publish (`adaptive_in_state_ignored` in `flows config validate`), and every state
+  turns with the base rule. A state that changes the gap leaves `adaptive` out of its `layout`;
+  that is not a dropped key (trap 17), and `verify-config.py` does not report it.
+- **On a spread distribution or a free container.** The SDK turns only a gap stack; the builder
+  switches the distribution to gap when the box is ticked.
+- **A `max` bound for "narrow".** Bounds are inclusive; the base direction is the narrow layout.
+
+`flowkit.stack()` and `flowkit.config()` refuse all three. Where it belongs, and which Adapty SDK
+lays it out as designed, are in the schema's own description, which owns the version numbers:
+read them there (`jq -r '.["$defs"].LayoutAdaptive.description' "$SCHEMA"`), never from
+memory. An older SDK lays it out differently or keeps the phone layout, and validate, publish
+and the device all stay quiet, so you are the only one who can say it:
+
+- **When you add one, tell the user in one line** that wide screens get the layout as designed
+  only in app builds with that SDK or newer. If they have said which SDK the app ships and it is
+  older, say so; keep the adaptive unless they ask to drop it, since older builds still show a
+  working layout.
+- **Never ask for the SDK version just for this,** and never add a second layout for older SDKs
+  under `sdk.version`: the base direction already is the fallback.
+
 ### 18. `props.verticalAlign` on text works only in a fixed or fill height
 
 Real exports carry `"verticalAlign": "top"` on text elements. What it does depends on the text's
@@ -2473,6 +2511,7 @@ never treat its absence here as evidence the file is invalid.
 | `icon.weight` | `regular`, `fill` | `regular` in all; `fill` in `quiz` + `comparison` |
 | typography `weight` | `regular`, `medium`, `semibold`, `bold` | `medium` in `comparison` only |
 | `text.props.layout` | `auto-height` | the only value observed |
+| `layout.adaptive` (a `stack`) | `{condition: [{metric: "available_width", min: 600}], direction}`, `direction` the other one than `layout.direction` | not in the tracked exports: the shape the builder's Adaptive direction checkbox writes, read from the builder's source and the published schema's `$defs.LayoutAdaptive`. `flowkit.stack(..., adaptive=True)`; [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk) |
 | `timer.props.behavior` | `start_at_every_appear` | `timer` only. The schema also has `start_at_first_appear`, `start_at_first_appear_persisted`, `until_date` (counts down to `props.endDate` `{date, time, timeZone}` and ignores `duration`: [patterns.md](patterns.md#a-countdown)) and `developer_defined` (Flow Builder's "Developer defined": the app sets the end date through the SDK, keyed by the Timer ID, which is the timer's `customId`; `duration` is ignored. The publish refuses it with an empty Timer ID, `missing_timer_id`, or one with a line break, an internal timer prefix or another timer's element id, `invalid_timer_id`) |
 | locale `id` | `en` | the only locale in all three; `localization.locales[].id`, and the key of every catalog `values` map. For how locales are added in the builder, see [Add locale](https://adapty.io/docs/add-paywall-locale-in-adapty-paywall-builder.md) |
 
@@ -2493,6 +2532,7 @@ style error: you will search for an element type that does not exist, or invent 
 | one plan shown as plain copy — a name, a price, a period, a trial line, no card | **Still a product.** One `product` element wrapping that text block, `default: true`, in a one-member `product` group, with no `propsByState.selected`. Never an empty or hidden `product` beside loose copy: the builder draws it as a 1x1 box that breaks the layout. See [`patterns.md`](patterns.md), "A single-plan screen". |
 | radio buttons, a selected state | Not an element. `states: [{"id": "selected", "type": "system"}]` plus a `propsByState.selected` block. Style the same element twice; do not add a second one to hide. |
 | tabs, a segmented control, a segment bar of plans or periods (`Monthly \| Yearly`) | **Always this composite, even when every segment is a plan** — never `product` elements styled as segments, which works on a device and so is never flagged. Each plan goes inside its own panel: [`patterns.md`](patterns.md), "Tabs that switch plans". A **five-element composite**: `tabs` → `tab-bar` → `tab-item`(s), and `tabs` → `tab-content-wrapper` → `tab-content`(s). Each `tab-item` carries `groupId` + `default`, and the group is `type` **`single_choice`** — there is no `tabs` group type, and authoring one yields a config the builder cannot open (trap 10). |
+| cards or columns side by side on an iPad or a tablet, a different layout on a wide screen or a turned phone | `flowkit.stack(..., adaptive=True)` on the one stack whose children should stand side by side, with `direction` as the phone layout: [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk). It lays out as designed only on a new enough SDK, which the trap says how to find. |
 | a countdown | A `timer` element with `duration`/`behavior`, plus rich-text `token` nodes (`timer_minutes`, `timer_seconds`) in a child `text`. A countdown of a day or more as `72:00:00`: `timer_total_hours` in place of `timer_days` + `timer_hours`. |
 | a countdown to a date — a sale that ends on a set day, "ends Sunday at midnight" | The same `timer` with `behavior: "until_date"` and `endDate: {date: "YYYY-MM-DD", time: "HH:mm", timeZone}`; `timeZone` is an IANA name, `UTC`, or `"local"` for each device's own clock. Build it with `flowkit.timer(end_date=flowkit.timer_end_date(...))`: [patterns.md](patterns.md#a-countdown). |
 | a loading screen, a spinner | Fill the **`loader-spinner-label` catalog component** — it is the canonical source and its wiring is already correct. The primitives are `spinner` (a rotating icon; `props.icon.type` must be `"custom"`, or the publish gate 422s), `loader` (fills to 100%: the next row), and the screen's On Appear `navigate` with a transition `delay` that moves the flow on ([patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later)). The `spinner` is **preview-blind in some layouts** — never hand-roll it from a static `icon` to satisfy a screenshot; keep the real element and verify on device ([`patterns.md`](patterns.md)). |

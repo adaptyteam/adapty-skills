@@ -1189,19 +1189,79 @@ def _check_visibility(value, where):
     return value
 
 
+#: The window width at which an adaptive container turns: the builder's breakpoint, which the
+#: published schema's `$defs.LayoutAdaptive` description also names.
+ADAPTIVE_WIDE_WIDTH = 600
+
+
+def adaptive_rule(direction):
+    """The `layout.adaptive` the builder's "Adaptive direction" checkbox writes on a stack whose
+    `layout.direction` is `direction`: the other direction on a window `ADAPTIVE_WIDE_WIDTH` pt
+    wide and up. Never a `max` bound (bounds are inclusive) and no `gap` (the turned stack keeps
+    its own)."""
+    if direction not in ('vertical', 'horizontal'):
+        raise ValueError(f'an adaptive container turns a vertical or horizontal stack, not '
+                         f'{direction!r}: a free container cannot turn')
+    return {'condition': [{'metric': 'available_width', 'min': ADAPTIVE_WIDE_WIDTH}],
+            'direction': 'horizontal' if direction == 'vertical' else 'vertical'}
+
+
+def adaptive_issues(element_id, element):
+    """Why this element's `layout.adaptive` does not turn the way it reads, as sentences.
+    Shared by `stack()` and `config()`: `layout.adaptive` is read from the base props only (a
+    state's copy is ignored on publish), on a vertical or horizontal stack with the gap
+    distribution."""
+    out = []
+    for state, over in ((element.get('propsByState') or {}).items()):
+        lay = (over or {}).get('layout') if isinstance(over, dict) else None
+        if isinstance(lay, dict) and 'adaptive' in lay:
+            out.append(f'{element_id}: `propsByState.{state}.layout` carries `adaptive`, which '
+                       f'the publish ignores (adaptive_in_state_ignored): every state turns with '
+                       f'the base rule. Drop it from the state')
+    lay = (element.get('props') or {}).get('layout')
+    ad = lay.get('adaptive') if isinstance(lay, dict) else None
+    if ad is None:
+        return out
+    if lay.get('direction') not in ('vertical', 'horizontal'):
+        out.append(f'{element_id}: `layout.adaptive` on a {lay.get("direction")!r} container; '
+                   f'only a vertical or horizontal stack turns')
+    elif not isinstance(ad, dict) or ad.get('direction') == lay.get('direction'):
+        out.append(f'{element_id}: `layout.adaptive.direction` must be the other direction '
+                   f'than `layout.direction` ({lay.get("direction")!r})')
+    if (lay.get('distribution') or {}).get('type') != 'gap':
+        out.append(f'{element_id}: `layout.adaptive` needs the gap distribution; the SDK turns '
+                   f'only a gap stack, and the builder switches to it when the box is ticked')
+    return out
+
+
 def stack(children=(), *, width=None, height='hug', fixed_w=None, fixed_h=None,
           direction='vertical', gap=0, align_h='start', align_v='start',
           distribution=None, fill_=None, padding=None, margin=None, corner=None,
           border=None, border_width=1, effects=None, position=None,
-          visibility=None, **kw):
+          visibility=None, adaptive=False, **kw):
     """A container. `width` defaults to `fill`, or to `auto` when `position` anchors it left and
-    right (see `absolute()`)."""
+    right (see `absolute()`).
+
+    `adaptive=True` is the builder's "Adaptive direction": `direction` is the phone layout, and
+    on a window 600 pt wide and up (an iPad, an opened foldable, a turned phone) the stack turns
+    into the other direction (`adaptive_rule()`). Only on the block whose children should stand
+    side by side on a wide window, with two or more children and the gap distribution. The SDK
+    it needs is in the schema's `$defs.LayoutAdaptive` description."""
     props = {
         'width': _width(width, fixed_w, position),
         'height': size('fixed', fixed_h) if fixed_h is not None else size(height),
         'layout': layout(direction, gap, align_h, align_v, distribution),
         'position': position or relative(),
     }
+    if adaptive:
+        if len(children) < 2:
+            raise ValueError(f'stack(adaptive=True) with {len(children)} child(ren): a container '
+                             f'turns its children, so it needs two or more (the publish warns '
+                             f'about one with fewer)')
+        if distribution is not None:
+            raise ValueError(f'stack(adaptive=True, distribution={distribution!r}): the SDK '
+                             f'turns only a gap stack. Leave distribution unset and pass gap=')
+        props['layout']['adaptive'] = adaptive_rule(direction)
     _check_stretch(props)
     if fill_ is not None:     props['fill'] = _check_fill(fill_, 'stack')
     if padding is not None:   props['padding'] = padding
@@ -2199,7 +2259,8 @@ def state_override_drops(base, override):
     A colour switched to another variant (`type` differs, e.g. a token for a hex) is a new value,
     not a partial one, so its keys are not compared. Two left-out keys draw the same as the base
     and are not reported: `font.preset` when the override sets its own `size` (a manual font in
-    place of the preset), and `border.style` (only `none` changes the drawing).
+    place of the preset), and `border.style` (only `none` changes the drawing). `layout.adaptive`
+    is read from the base only, so a state never repeats it.
     """
     out = []
     for name, v in override.items():
@@ -2210,7 +2271,8 @@ def state_override_drops(base, override):
             continue
         out += [f'{name}.{k}' for k in b if k not in v
                 and not (name == 'font' and k == 'preset' and 'size' in v)
-                and not (name == 'border' and k == 'style')]
+                and not (name == 'border' and k == 'style')
+                and not (name == 'layout' and k == 'adaptive')]
     return out
 
 
@@ -2251,6 +2313,11 @@ def on_selected(node, **props):
             f'on_selected(font={font!r}) sets a preset AND {", ".join(own)} — the preset draws '
             f'whole and those keys are ignored. Use another preset (font={{"preset": "<id>"}}) or '
             f'a manual font (family, size, weight) with no preset.')
+    lay = props.get('layout')
+    if isinstance(lay, dict) and 'adaptive' in lay:
+        raise ValueError('on_selected(layout=...) carries `adaptive`: it is read from the base '
+                         'props only, and the publish ignores it in a state. Set it on the base '
+                         '(stack(..., adaptive=True)); every state turns with it.')
     dropped = state_override_drops(node.get('props') or {}, props)
     if dropped:
         raise ValueError(
@@ -4557,6 +4624,13 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                         raise ValueError(
                             f'start_loader({t!r}) from {owner}: the target must be a loader '
                             f'on the same screen; startLoader starts nothing else.')
+    # An adaptive container that does not turn the way it reads: in a state, on a free or
+    # spread container, or turning into its own direction. Validate is quiet on a state's copy.
+    for m in _element_maps(screens, components):
+        for owner, e in m.items():
+            issues = adaptive_issues(owner, e)
+            if issues:
+                raise ValueError(f'{issues[0]}. Build it with stack(..., adaptive=True).')
 
     meta_icons = _resolve_icons(screens, components, icons)
     theme_colors = [_theme_color(c) for c in colors]

@@ -2048,6 +2048,81 @@ def main():
     check('start_loader() on something that is not a loader is refused',
           'same screen' in _message(lambda: _with_start(fk.text('Hi'))))
 
+    # stack(adaptive=True) -- the builder's "Adaptive direction" checkbox. It writes one shape:
+    # the other direction at available_width >= 600, no `max`, no `gap`, on a gap stack, and
+    # never in a state (the publish ignores it there).
+    def _two():
+        return [fk.text(fk.rich('A')), fk.text(fk.rich('B'))]
+    _ad = fk.stack(_two(), gap=12, adaptive=True)
+    check('stack(adaptive=True) writes the builder rule: horizontal at available_width >= 600',
+          _ad['props']['layout']['adaptive'] == {
+              'condition': [{'metric': 'available_width', 'min': 600}],
+              'direction': 'horizontal'}, _ad['props']['layout'])
+    check('a horizontal adaptive stack turns vertical',
+          fk.stack(_two(), direction='horizontal', adaptive=True)['props']['layout']['adaptive']
+          ['direction'] == 'vertical')
+    check('the adaptive stack keeps the gap form and its gap',
+          _ad['props']['layout']['distribution'] == {'gap': 12, 'type': 'gap'})
+    check('a plain stack carries no adaptive', 'adaptive' not in fk.stack(_two())['props']['layout'])
+    check('adaptive with one child is refused',
+          'two or more' in _message(lambda: fk.stack([fk.text(fk.rich('A'))], adaptive=True)))
+    check('adaptive with a spread distribution is refused',
+          'only a gap stack' in _message(lambda: fk.stack(_two(), distribution='space-between',
+                                                          adaptive=True)))
+    check('adaptive on a free container is refused',
+          'free container' in _message(lambda: fk.stack(_two(), direction='free', adaptive=True)))
+    _ad_sel = fk.stack(_two(), gap=12, adaptive=True)
+    _ad_lay = {k: v for k, v in _ad_sel['props']['layout'].items() if k != 'adaptive'}
+    _ad_lay['distribution'] = {'gap': 20, 'type': 'gap'}
+    check('a state layout without adaptive is not a dropped key (read from the base only)',
+          not raises(lambda: fk.on_selected(_ad_sel, layout=_ad_lay)))
+    check('a state layout that drops another key is still refused (trap 17)',
+          'layout.distribution' in _message(lambda: fk.on_selected(
+              fk.stack(_two(), gap=12, adaptive=True),
+              layout={'alignH': 'start', 'alignV': 'start', 'direction': 'vertical'})))
+    check('adaptive in a state is refused',
+          'base' in _message(lambda: fk.on_selected(
+              fk.stack(_two(), gap=12, adaptive=True),
+              layout={**_ad_lay, 'adaptive': fk.adaptive_rule('vertical')})))
+
+    def _ad_cfg(node):
+        return fk.config(screens=[fk.screen('scr_ad', [node])],
+                         typography=[('body', 'Body', 16, 'regular')])
+    check('config() builds an adaptive stack', not raises(lambda: _ad_cfg(
+        fk.stack(_two(), gap=12, adaptive=True))))
+    _raw = fk.stack(_two(), gap=12, props_by_state={'selected': {'layout': {
+        'alignH': 'start', 'alignV': 'start', 'direction': 'vertical',
+        'distribution': {'gap': 12, 'type': 'gap'}, 'adaptive': fk.adaptive_rule('vertical')}}})
+    check('config() refuses adaptive written into a state by hand',
+          'adaptive_in_state_ignored' in _message(lambda: _ad_cfg(_raw)))
+    _same = fk.stack(_two(), gap=12)
+    _same['props']['layout']['adaptive'] = {
+        'condition': [{'metric': 'available_width', 'min': 600}], 'direction': 'vertical'}
+    check('config() refuses adaptive turning into its own direction',
+          'other direction' in _message(lambda: _ad_cfg(_same)))
+    _spread = fk.stack(_two(), distribution='space-between')
+    _spread['props']['layout']['adaptive'] = fk.adaptive_rule('vertical')
+    check('config() refuses adaptive on a spread stack',
+          'gap distribution' in _message(lambda: _ad_cfg(_spread)))
+    if os.path.isdir(os.path.join(ajv_dir, 'node_modules', 'ajv')):
+        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as fh:
+            json.dump(_ad_cfg(fk.stack(_two(), gap=12, adaptive=True)), fh)
+            path = fh.name
+        try:
+            # --refresh: a schema cached before `layout.adaptive` shipped does not know it
+            res = subprocess.run(['node', os.path.abspath(validator), '--config', path,
+                                  '--refresh'],
+                                 cwd=ajv_dir, capture_output=True, text=True, timeout=180)
+            out = (res.stdout + res.stderr).strip()
+            if res.returncode == 2:
+                print(f'  SKIP  adaptive schema gate unavailable: {out[:200]}')
+            else:
+                check('an adaptive stack passes the schema gate', res.returncode == 0, out[:1500])
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            print(f'  SKIP  adaptive schema gate could not run: {exc}')
+        finally:
+            os.unlink(path)
+
     print()
     if FAILURES:
         print(f'{len(FAILURES)} failure(s): ' + ', '.join(FAILURES))
