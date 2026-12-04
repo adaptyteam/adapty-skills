@@ -20,9 +20,9 @@ none. The names in parentheses are the transform service's issue codes:
                is empty, has leading or trailing spaces or repeats; an argument value that is not
                a variable or a string, finite number or boolean constant, or refers to an
                undeclared variable
-    WARNING -- `external` on a non-string (ignored); a word fallback of a text tag on a
-               multi-locale flow; an empty fallback between two spaces; a screen that moves on
-               only through On app value routes (flowkit raises)
+    WARNING -- `external` on a non-string and `appSet` on another type (ignored); a word
+               fallback of a text tag on a multi-locale flow; an empty fallback between two
+               spaces; a screen that moves on only through On app value routes (flowkit raises)
     SILENT  -- all real exports; a tag in plain text; a dotted and a hyphenated name; two regular
                variables sharing a name (out of scope, as in the service); an app-set variable or
                a legacy custom tag in a condition, conditional text, Set Variable, an alert or an
@@ -329,6 +329,21 @@ def app_set_cases():
     both = mutate(lambda c: c['variables'][0].update(external=True))
     silent('a string with both appSet and external is one app-set value', both,
            expect_success=True)
+    fires('appSet on a type the app cannot set is ignored',
+          mutate(lambda c: c['variables'].append(
+              {'id': 'var_f', 'name': 'f', 'valueType': 'formula', 'expression': '1',
+               'appSet': True})),
+          'marker is ignored', severity='warning')
+
+    def input_in_component(c):
+        scr = c['screens'][0]['elements']
+        eid = next(k for k, e in scr['map'].items() if e['type'] == 'email-input')
+        c.setdefault('components', {})['pb_form'] = {
+            'map': {eid: scr['map'].pop(eid)}, 'hierarchy': {'id': eid, 'children': []}}
+        kids = scr['hierarchy']['children']
+        kids[:] = [{'id': 'pb_form', 'type': 'global'} if k['id'] == eid else k for k in kids]
+    silent('an argument reads an input inside a reusable component the screen uses',
+           mutate(input_in_component), expect_success=True)
 
 
 def main():

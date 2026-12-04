@@ -142,8 +142,10 @@ A String's name is also its tag name, so the builder refuses one the SDK resolve
 `TITLE`, `TIMER_*`, ...). App messages need SDK 4.4+: an older SDK keeps the Initial value (a
 String can still get text from the tag resolver), so a waiting screen also needs a way on. A
 custom tag a fetched flow already carries (`external: true`) is app-set too: logic and On app
-value can read it; keep its fields as read. Use an app-set Number for balance text or visibility
-that updates after a spend or purchase. Use the [coins custom element](custom-elements/coins.md) for a
+value can read it; keep its fields as read. A value shown only in text is a String the app
+formats, so the tag resolver fills it on any SDK; a Number or Boolean is for a value logic reads.
+A balance that changes on the open screen after a spend or purchase is an app-set Number (SDK
+4.4+). Use the [coins custom element](custom-elements/coins.md) for a
 native spend button, spinner or other wallet control.
 
 ## Assets: upload the file, then build with its URL

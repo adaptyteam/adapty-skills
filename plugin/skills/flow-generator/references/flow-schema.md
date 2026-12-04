@@ -1106,7 +1106,9 @@ variable; an On app value route runs when the app sends it.
 
 **An app-set String is also a custom tag in text.** On any SDK the app's tag resolver can fill it
 by its name, and the resolver's answer comes first. With no answer the text shows the value the
-app sent, else the Initial value. A Number or Boolean gets values from app messages only.
+app sent, else the Initial value. A Number or Boolean gets values from app messages only. So a
+value shown only in text, a number too (a balance, a streak), is a String the app formats; a
+Number or Boolean is for a value logic reads, or text that must change on the open screen.
 
 **How the app sends it.** One app message, `{"type": "set_variables", "values": {"<name>": <value>}}`,
 through the flow view's [send-app-message call](custom-tags-code.md#writing-the-code-that-passes-an-app-value).

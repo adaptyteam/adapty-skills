@@ -19,7 +19,8 @@ IDs whose `arguments` the app reads. On a yes:
    when you cannot find one; never pass a sample value, a placeholder or the fallback itself.
 4. **Use the call for the app's platform and SDK release.** Find **Send values from your app to
    a flow** through the `adapty-docs` skill. Read the platform's minimum SDK version (4.4+), send
-   example and custom action callback. Check the SDK source at the app's release tag when the page
+   example, custom action callback and platform limits: values that change together go in one
+   message, and an asynchronous send finishes before the next one starts. Check the SDK source at the app's release tag when the page
    does not show the exact call. Send `{"type": "set_variables", "values": {...}}` after the Flow
    shows, using each variable's exact name and type. On Android, wait until the embedded view
    has been returned or until the app has presented the Flow. An earlier send can be dropped.
