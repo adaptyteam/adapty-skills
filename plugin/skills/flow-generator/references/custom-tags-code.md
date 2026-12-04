@@ -6,7 +6,7 @@
 
 **An app value is not done until the app passes it, so offer the code, and on a yes write it.**
 The offer is the callout line above. List the values off the bytes you wrote, never from memory —
-`jq -r '.variables[]? | select(.appSet == true or .external == true)'` — with the custom action
+the `jq` list command of [trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable) — with the custom action
 IDs whose `arguments` the app reads. On a yes:
 
 1. **Find the app's code.** Usually it is the workspace you are in; if no app project is

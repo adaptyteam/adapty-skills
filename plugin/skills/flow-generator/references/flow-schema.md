@@ -115,7 +115,7 @@ the render.
   own render needs goes to the render (`SAMPLES=`, `SKILL.md` phase 4), never into this map.
   Write the map only when the user asks what the builder preview should show, with
   `flowkit.set_preview_values(doc, {...})`: it merges, `None` removes a key, and it refuses what
-  `verify-config.py` warns on. Say it shows on the canvas unmarked and never on a phone. For an
+  `verify-config.py` warns on. Say it shows on the canvas unmarked and never on a device. For an
   app-set value, also say that text and conditions can be tested on the canvas or in the phone
   preview, and On app value routes only in the app.
   Renaming an input's `customId` leaves its value under the old id, unused: move the key with it.
@@ -1072,9 +1072,10 @@ Users rarely say "app value". They say *greet them by name*, *show their coin ba
 notifications screen if permission is already granted*, *move on when the account is created*,
 *the plan they are on*, *the city we detected* — anything the **app** knows and the flow cannot
 work out by itself. That is one construct: a `variables[]` entry with `appSet: true` (the
-builder's "Set by the app"), a String, Number or Boolean. Text shows it through an ordinary
-rich-text `variable` node; visibility, conditions, conditional text, `setVariable`, URL and alert
-text read it like any variable; an On app value route runs when the app sends it.
+builder's "Set by the app"), a String, Number or Boolean. Text shows a String or Number through
+an ordinary rich-text `variable` node, and a Boolean through conditional text, never as a node;
+visibility, conditions, conditional text, `setVariable`, URL and alert text read it like any
+variable; an On app value route runs when the app sends it.
 `flowkit.app_value()` builds it.
 
 ```json
@@ -2541,9 +2542,9 @@ style error: you will search for an element type that does not exist, or invent 
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | An **app-set variable**: a `variables[]` entry with `appSet: true` whose `name` the app's code sends (`flowkit.app_value()`), shown by a rich-text `variable` node and read by logic like any variable. It needs app code — [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |
-| set what the Flow Builder preview shows ("show $9.99 in the builder", "preview the yearly plan with its trial", "preview as Anna", "preview an older SDK") | `previewValues`, only on the user's word: `flowkit.set_preview_values(doc, {...})`, keys from [Preview values](#preview-values-previewvalues), all three payment flags for a product. Say it shows on the builder canvas unmarked and never on a phone. Region, language and platform follow the builder's Preview settings. |
+| set what the Flow Builder preview shows ("show $9.99 in the builder", "preview the yearly plan with its trial", "preview as Anna", "preview an older SDK") | `previewValues`, only on the user's word: `flowkit.set_preview_values(doc, {...})`, keys from [Preview values](#preview-values-previewvalues), all three payment flags for a product. Say it shows on the builder canvas unmarked and never on a device; an app-set value also shows in the phone preview. Region, language and platform follow the builder's Preview settings. |
 | show, hide or route by the phone's region or language ("miles in the US", "German speakers see the German offer") | A condition on `system.region` or `system.language`: `flowkit.when(flowkit.region_is([...]))` or `language_is(...)`, the fallback on the negated or default branch: [Device region and language](#device-region-and-language-systemregion-systemlanguage). It reads the phone's settings, not the store country or where the user is; for those, the row below. |
-| show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | A condition on an **app-set variable** (trap 25). It reads the value the app sends (SDK 4.4+); an older SDK uses the Initial value. |
+| show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | A condition on an **app-set variable** (trap 25). It reads the value the app sends (SDK 4.4+); an older SDK uses the Initial value. The first screen always shows: on it, use an On app value route, not an On Appear condition. |
 | move on when the app answers: the account is created, the sign-in failed, the server replied | An **On app value** route on the waiting screen: `flowkit.on_app_value(var, conditional_action([...]))` in `screen(..., on_app_value=[...])`, one case per answer (trap 25). `config()` refuses a screen that moves on only this way: give it a button or a timer too, for an app that never answers. |
 | send what the user typed or chose to the app (register with an email, save a goal) | A `custom` action with `arguments`: `fk.custom_action('register', arguments={'email': fk.ref('email.value')})` (trap 25). |
 | ask for a permission: push notifications, location, camera, tracking (a screen with an "Enable" or "Continue" button) | A `requestPermission` action on the button (`fk.request_permission(permission=...)`), and the app answers it: [trap 28](#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it). A screen per answer goes in `granted` and `denied`, with `response` as the way on for every other answer. |
