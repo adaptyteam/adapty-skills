@@ -221,7 +221,12 @@ got = [b for b, _ in reads.match_all([draft(price, PAYWALL_SCREEN, [ANNUAL_BR]),
                                       draft(price, PAYWALL_SCREEN, [ANNUAL_MX])], [])]
 check('a second draft of the same change in one batch needs force', got == ['new', 'force'], got)
 got = [b for b, _ in reads.match_all([draft(), draft()], [])]
-check('the same draft twice in one batch is a duplicate of the first', got == ['new', 'backlog'], got)
+check('a second draft of one change in a batch is matched to the earlier draft, not the backlog',
+      got == ['new', 'batch'], got)
+check('a batch match says the server refuses it without force and never calls it a backlog row',
+      'force' in reads.say('batch', None) and 'in the backlog' not in reads.say('batch', None), reads.say('batch', None))
+got = [b for b, _ in reads.match_all([draft()], [row(1, 'proposed')])]
+check('a draft of a change already saved is still in the backlog', got == ['backlog'], got)
 
 aud_row = row(9, 'accepted', 'applied', kind='adapty:audience_split', subj=subject('audience', segment=SEG),
               placement_audience_id=hid(50))

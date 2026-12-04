@@ -2312,17 +2312,20 @@ def match(draft, rows):
         same = exact
     if not same:
         return 'new', None
-    return min(((BUCKET.get(r.get('phase') or r.get('state'), 'backlog'), r) for r in same),
+    saved = [r for r in same if not r.get('_batch')]
+    if not saved:
+        return 'batch', same[0]
+    return min(((BUCKET.get(r.get('phase') or r.get('state'), 'backlog'), r) for r in saved),
                key=lambda x: RANK.index(x[0]))
 
 
 def match_all(drafts, rows):
     """`match` for each draft of one batch: the server saves a batch one item at a time, so each draft also meets
-    the drafts before it, as open rows."""
+    the drafts before it, as open rows. A draft that meets only an earlier draft is `batch`, never `backlog`."""
     out, seen = [], list(rows)
     for d in drafts:
         out.append(match(d, seen))
-        seen.append(dict(d, state='proposed', phase='proposed'))
+        seen.append(dict(d, state='proposed', phase='proposed', _batch=True))
     return out
 
 
@@ -2432,6 +2435,9 @@ SAY = {
     'new': 'new: suggest it',
     'force': 'new, but an open hypothesis of the same change, saved or earlier in this file, differs only in '
              'products: save it with "force": true',
+    'batch': 'new, but an earlier draft in this file is the same change to the server (same placement, subject and '
+             'type), so the server refuses this one without force: the same idea twice, keep one; a different idea, '
+             'save it with "force": true',
     'tested': 'tested: do not suggest it again; its next rung can take its place (levers.md, "Next rung")',
     'testing': 'its A/B test runs now: remind the user, do not suggest it',
     'backlog': 'in the backlog: remind the user only if its Why still holds in this month\'s numbers; otherwise offer '
