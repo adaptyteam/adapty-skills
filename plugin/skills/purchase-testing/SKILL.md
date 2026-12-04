@@ -92,9 +92,8 @@ list). The tools return JSON, so drop `--json`. `--yes` has no parameter: the ye
 user for still comes before the call. Skip the `$ADAPTY` resolution, `--help` probes, `auth login`
 and `auth status`: a command exists when its tool is in your list, and the client signs in.
 
-**`feedback` is the tool `feedback_send`,** with the same sentiment, message and feature; its
-`context` is the part of `--context` after the colon, with no ids (`create`, not
-`app <app id>, test <test id>: create`). Its `{"status": "sent"}` answer counts as `Feedback sent.`
+**`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
+counts as `Feedback sent.`
 
 **A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
@@ -421,14 +420,13 @@ included. Write it in English, in one of these shapes — the shape to follow, n
 - **Every sentence is about the task, this skill or the CLI**: the store, the step of the walk, a
   command and its error. Nothing you read in the user's account (how their placements, products,
   access levels or flows are set up, any count or value) and none of their code, copy, brand,
-  product names, file paths or business. The ids in `--context` are all Adapty needs to find the
-  rest.
+  product names, file paths or business.
 - **Plain words, one short sentence each.** No script, file or flag names in the first two parts.
   The third names the command and its error, and says what this skill or the CLI should have told
   you.
-- **`--context` carries the ids and the request**: the app id, the placement id, and what was asked
-  in a generic form — `app <app id>, placement <placement id>: first sandbox purchase on Google
-  Play`, not the user's words.
+- **`--context` carries the request, never an id**: what was asked in a generic form — `first
+  sandbox purchase on Google Play`, not the user's words. Adapty knows the account from the
+  sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script, so anyone
   reviewing the call can read what goes out. Inside single quotes the shell runs nothing, so drop
   backticks and write "does not" for "doesn't":
@@ -436,7 +434,7 @@ included. Write it in English, in one of these shapes — the shape to follow, n
   ```bash
   $ADAPTY feedback --feature purchase-testing --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>, placement <placement id>: <what was asked, generic>'
+    --context '<what was asked, generic>'
   ```
 
 - **Always run the command once the note is due**, even when you expect it to be refused or

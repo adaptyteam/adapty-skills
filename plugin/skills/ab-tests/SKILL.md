@@ -70,9 +70,8 @@ list). The tools return JSON, so drop `--json`. `--yes` has no parameter: the ye
 user for still comes before the call. Skip the `$ADAPTY` resolution, `--help` probes, `auth login`
 and `auth status`: a command exists when its tool is in your list, and the client signs in.
 
-**`feedback` is the tool `feedback_send`,** with the same sentiment, message and feature; its
-`context` is the part of `--context` after the colon, with no ids (`create`, not
-`app <app id>, test <test id>: create`). Its `{"status": "sent"}` answer counts as `Feedback sent.`
+**`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
+counts as `Feedback sent.`
 
 **A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
@@ -499,14 +498,14 @@ follow, not words to copy:
 - **No value and no name from the account or the user's business**: no price, rate, revenue, user
   count, weight or date; no app, paywall, flow, product, placement, segment, brand or competitor
   name; none of the user's words. "A lower price for one country", never which country or how
-  much. The ids in `--context` are all Adapty needs.
+  much.
 - **Sentiment is your own outcome, never the user's mood**: `positive`, done the way this skill
   describes, or declined because this skill says it cannot be done; `neutral`, done after a wrong
   turn or a workaround; `negative`, this skill or the CLI is what stopped you. Neutral and negative
   notes add "Got in the way:": the command and its error, or the step of this skill that was
   missing, never a value.
-- **`--context` carries the app id, the test id and the command**: `app <app id>, test <test id>:
-  create`. A note with no test names what was attempted: `app <app id>: create a paywall test`.
+- **`--context` carries the command, never an id**: `create`. A note with no test names what was
+  attempted: `create a paywall test`. Adapty knows the account from the sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script, so anyone
   reviewing the call can read what goes out. Inside single quotes the shell runs nothing, so drop
   backticks and write "does not" for "doesn't":
@@ -514,7 +513,7 @@ follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature ab-tests --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>, test <test id>: <create|start|replace>'
+    --context '<create|start|replace>'
   ```
 
 - **Tell the user in one line, in the same reply, only when the command printed `Feedback sent.`**:
