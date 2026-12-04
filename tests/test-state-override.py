@@ -108,6 +108,14 @@ silent('a list prop (fill) is replaced as a value, not compared by key',
        card({'fill': [{'type': 'color', 'color': {'type': 'hex', 'hex': '#FFFFFF'}}]},
             base_extra={'fill': [{'type': 'color', 'color': {'type': 'hex', 'hex': '#000000',
                                                              'opacity': 100}}]}))
+# `layout.adaptive` is read from the base props only; the builder never writes it into a state.
+_AD_LAY = {'direction': 'vertical', 'alignH': 'start', 'alignV': 'start',
+           'distribution': {'type': 'gap', 'gap': 8}}
+_AD_BASE = {'layout': {**_AD_LAY, 'adaptive': {
+    'condition': [{'metric': 'available_width', 'min': 600}], 'direction': 'horizontal'}}}
+silent('a state layout without the base `adaptive` (builder output) drops nothing',
+       card({'layout': {**_AD_LAY, 'distribution': {'type': 'gap', 'gap': 16}}},
+            base_extra=_AD_BASE))
 
 # ------------------------------------------------------------------- FIRES: each mechanism
 print('\nFIRES on a delta override (the false-negative half):')
@@ -125,6 +133,9 @@ _comp['components'] = {'cmp_1': {'map': {'el_K': copy.deepcopy(
     _comp['screens'][0]['elements']['map']['el_C'])}, 'hierarchy': {'id': 'el_K'}}}
 _comp['screens'][0]['elements']['map']['el_C']['propsByState'] = {'selected': COMPLETE}
 fires('an element inside a component is checked too', _comp, 'component cmp_1')
+fires('a state layout that drops another key beside `adaptive` still fires',
+      card({'layout': {'direction': 'vertical', 'alignH': 'start', 'alignV': 'start'}},
+           base_extra=_AD_BASE), 'layout.distribution')
 
 print()
 if fails:

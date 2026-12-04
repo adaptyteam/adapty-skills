@@ -3391,7 +3391,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # differs) is a new value, not a partial one. Two left-out keys draw the same and are not
     # reported, because flagging them is a false positive: `font.preset` when the override sets
     # its own `size` (a manual font in place of the preset), and `border.style`
-    # (only `none` changes the drawing).
+    # (only `none` changes the drawing). `layout.adaptive` is read from the base props only, and
+    # the builder never writes it into a state, so a state's layout without it drops nothing.
     for where, k, e in iter_elements(d):
         base = e.get('props') or {}
         for state, over in ((e.get('propsByState') or {}).items()):
@@ -3404,7 +3405,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     continue
                 dropped += [f'{name}.{x}' for x in b if x not in v
                             and not (name == 'font' and x == 'preset' and 'size' in v)
-                            and not (name == 'border' and x == 'style')]
+                            and not (name == 'border' and x == 'style')
+                            and not (name == 'layout' and x == 'adaptive')]
             if dropped:
                 warn.append(
                     f'{where}: {k} `propsByState.{state}` leaves out {", ".join(dropped)} — a '
