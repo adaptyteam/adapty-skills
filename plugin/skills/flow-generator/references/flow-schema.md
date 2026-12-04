@@ -1584,11 +1584,13 @@ writes one shape; `flowkit.stack(..., adaptive=True)` emits the same:
 Each of these parses and does not turn the way it reads:
 
 - **In a state.** It is read from the base props only. A copy in `propsByState.<state>.layout`
-  is ignored on publish (`adaptive_in_state_ignored` in `flows config validate`), and every state
-  turns with the base rule. A state that changes the gap leaves `adaptive` out of its `layout`;
-  that is not a dropped key (trap 17), and `verify-config.py` does not report it.
-- **On a spread distribution or a free container.** The SDK turns only a gap stack; the builder
-  switches the distribution to gap when the box is ticked. A spread in a stack with a fixed size
+  is ignored on publish, and every state turns with the base rule; `flows config validate` warns
+  `adaptive_in_state_ignored` only when the copy differs from the base. A state that changes the
+  gap leaves `adaptive` out of its `layout`; that is not a dropped key (trap 17), and
+  `verify-config.py` does not report it.
+- **On a spread distribution or a free container.** The publish turns only a gap stack: on any
+  other it drops the rule, and `flows config validate` warns `unsupported_layout_setting`. The
+  builder switches the distribution to gap when the box is ticked. A spread in a stack with a fixed size
   along its `direction` becomes a gap that keeps the phone layout exactly. Take `H` as that size
   minus the stack's padding on that axis, `S` as the children's sizes plus margins along it, and
   `n` as the number of children. Then `space-evenly` is gap `(H − S) / (n + 1)` with the children

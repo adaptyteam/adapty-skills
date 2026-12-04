@@ -3078,6 +3078,48 @@ check('an adaptive in a state only (ignored on publish): SILENT, and no reminder
       not of(_sdk_run(_state, 'ios=4.0.0')[1], _ADC)
       and 'Adapty SDK lays out' not in _sdk_run(_state, report=True)[1])
 
+
+def _comp_flow(place_under=None, layer=None):
+    """The permission primer with a component `pb_cards` (an adaptive stack of two texts),
+    placed as a `global` node under `place_under` (None: defined, never placed)."""
+    c = load(os.path.join(FIX, 'onboarding-permission-primer.json'))
+    text = {k: v for k, v in c['screens'][0]['elements']['map'].items()
+            if v.get('type') == 'text'}
+    tid, t = next(iter(text.items()))
+    stack = {'id': 'el_cards', 'type': 'stack',
+             'props': {'width': {'type': 'fill'}, 'height': {'type': 'hug'},
+                       'position': {'type': 'relative'},
+                       'layout': {'direction': 'vertical', 'alignH': 'start', 'alignV': 'start',
+                                  'distribution': {'type': 'gap', 'gap': 8}, 'adaptive': _AD}}}
+    c.setdefault('components', {})['pb_cards'] = {
+        'map': {'el_cards': stack, 'el_ca': {**copy.deepcopy(t), 'id': 'el_ca'},
+                'el_cb': {**copy.deepcopy(t), 'id': 'el_cb'}},
+        'hierarchy': {'id': 'root', 'children': [
+            {'id': 'el_cards', 'children': [{'id': 'el_ca'}, {'id': 'el_cb'}]}]}}
+    if place_under:
+        def add(n):
+            if n.get('id') == place_under:
+                n.setdefault('children', []).append({'id': 'pb_cards', 'type': 'global'})
+                return True
+            return any(add(ch) for ch in n.get('children') or [])
+        add(c['screens'][0]['elements']['hierarchy'])
+    if layer:
+        c['screens'][0]['elements']['map'][layer[0]]['props']['position'] = {'type': layer[1]}
+    return c
+
+
+_comp = _comp_flow('el_021S')
+check('an adaptive stack in a component a screen places is found like one on the screen',
+      _tiers(_comp, 'ios=4.3.2,android=4.0.5') == {'ios': (1, 0, (4, 6, 0)),
+                                                   'android': (1, 0, (4, 5, 0))},
+      _tiers(_comp, 'ios=4.3.2,android=4.0.5'))
+check('a component placed under a fixed ancestor counts as a layer on Android 4.2.1',
+      _tiers(_comp_flow('el_021S', layer=('el_021S', 'fixed')), 'android=4.2.1')
+      == {'android': (1, 0, (4, 5, 0))})
+check('a component no screen places is SILENT, and no reminder',
+      not of(_sdk_run(_comp_flow(), 'ios=4.0.0')[1], _ADC)
+      and 'Adapty SDK lays out' not in _sdk_run(_comp_flow(), report=True)[1])
+
 # The numbers are the published schema's: its `$defs.LayoutAdaptive` description owns them.
 try:
     with urllib.request.urlopen('https://app.adapty.io/flow-schema/latest.json',

@@ -2648,25 +2648,34 @@ def parse_sdk(value):
 
 def adaptive_containers(config):
     """[(screen id, element id, in_layer)] for every element with `layout.adaptive` in its base
-    props (a state's copy is ignored on publish). `in_layer` is True when the element or an
-    ancestor is positioned `fixed` or `absolute`: a screen fixed layer or an element absolute
-    layer."""
+    props (a state's copy is ignored on publish), on a screen or in a component the screen
+    places (a hierarchy node `{"id": <component id>, "type": "global"}`). `in_layer` is True when
+    the element or an ancestor is positioned `fixed` or `absolute`: a screen fixed layer or an
+    element absolute layer."""
+    comps = config.get('components') or {}
     out = []
+
+    def walk(sid, node, m, layered, path):
+        if not isinstance(node, dict):
+            return
+        nid = node.get('id')
+        if node.get('type') == 'global' and nid in comps and nid not in path:
+            c = comps.get(nid) or {}
+            for ch in ((c.get('hierarchy') or {}).get('children') or []):
+                walk(sid, ch, c.get('map') or {}, layered, path | {nid})
+            return
+        props = (m.get(nid) or {}).get('props') or {}
+        pos = props.get('position')
+        layered = layered or (isinstance(pos, dict) and pos.get('type') in ('fixed', 'absolute'))
+        lay = props.get('layout')   # a string on some element types
+        if isinstance(lay, dict) and isinstance(lay.get('adaptive'), dict):
+            out.append((sid, nid, layered))
+        for ch in node.get('children') or []:
+            walk(sid, ch, m, layered, path)
+
     for s in config.get('screens') or []:
-        m = (s.get('elements') or {}).get('map') or {}
-        pm = _parent_map((s.get('elements') or {}).get('hierarchy'))
-        for eid, e in m.items():
-            lay = (e.get('props') or {}).get('layout')   # a string on some element types
-            if not (isinstance(lay, dict) and isinstance(lay.get('adaptive'), dict)):
-                continue
-            in_layer, cur, seen = False, eid, set()
-            while cur is not None and cur not in seen:
-                seen.add(cur)
-                pos = ((m.get(cur) or {}).get('props') or {}).get('position')
-                if isinstance(pos, dict) and pos.get('type') in ('fixed', 'absolute'):
-                    in_layer = True
-                cur = pm.get(cur)
-            out.append((s.get('id'), eid, in_layer))
+        el = s.get('elements') or {}
+        walk(s.get('id'), el.get('hierarchy') or {}, el.get('map') or {}, False, frozenset())
     return out
 
 
