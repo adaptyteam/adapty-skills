@@ -1019,6 +1019,36 @@ def is_app_set(variable):
             and variable.get('valueType') in _APP_SET_VALUE_TYPES)
 
 
+def _holds_leaving_action(o):
+    if isinstance(o, dict):
+        return (o.get('type') in LEAVING_ACTIONS
+                or any(_holds_leaving_action(v) for v in o.values()))
+    if isinstance(o, list):
+        return any(_holds_leaving_action(v) for v in o)
+    return False
+
+
+def _app_value_only_way_on(screen, components):
+    """True when a screen's On app value routes lead on and nothing else on it does; elements of
+    a reusable component its hierarchy uses count. Kept identical to verify-config.py's."""
+    maps = [((screen.get('elements') or {}).get('map') or {})]
+    stack = [(screen.get('elements') or {}).get('hierarchy') or {}]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        if node.get('id') in components:
+            maps.append(((components[node['id']] or {}).get('map') or {}))
+        stack.extend(node.get('children') or [])
+    routes, others = [], []
+    for m in maps:
+        for e in m.values():
+            for it in (e.get('interactions') or []) if isinstance(e, dict) else []:
+                if isinstance(it, dict):
+                    (routes if it.get('trigger') == APP_VALUE_TRIGGER else others).append(it)
+    return _holds_leaving_action(routes) and not _holds_leaving_action(others)
+
+
 def on_app_value(variable, *actions):
     """An On app value route: pass a list of them to `screen(..., on_app_value=[...])`.
 
@@ -4669,6 +4699,13 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
             f'custom tag(s) {sorted(strings[i] for i in in_script)} are inside an '
             f'interaction (an alert, a URL). The app value is not available there and the '
             f'SDK writes an empty string — put the value in a text element instead.')
+    for s_ in screens:
+        if _app_value_only_way_on(s_, components or {}):
+            raise ValueError(
+                f'screen {s_.get("id")!r} moves on only when the app answers (On app value). '
+                f'With an SDK that has no app messages, or an app that never sends, the user '
+                f'stays on it. Give it a way on that does not wait for the app: a button, a '
+                f'timer or on_appear() with a delay.')
 
     color_ids = [c[0] for c in colors]
     typo_ids = [t[0] for t in typography]

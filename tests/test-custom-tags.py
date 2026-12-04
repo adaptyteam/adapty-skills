@@ -28,8 +28,10 @@ alone) keeps every rule above.
                reusable component; a custom action argument key that is empty, has leading or
                trailing spaces or repeats; an argument value that is not a variable or a
                string, finite number or boolean constant, or refers to an undeclared variable
+    WARNS   -- a screen that moves on only through On app value routes (flowkit raises)
     SILENT  -- an app-set variable in a condition and in Set Variable, a route that branches with
-               a conditional action, custom action arguments of each value kind
+               a conditional action, custom action arguments of each value kind, a waiting
+               screen with a button, a timer or a reusable component's button as its way on
 
 flowkit raises on every FIRES shape it can be asked to build, and refuses a fallback whose type
 does not match. The last block ties `RESERVED_TAG_NAMES` in the two files together.
@@ -141,13 +143,14 @@ def app_set_cases():
     check('an explicit fallback stays on an On app value route',
           fk.on_app_value(status, with_fallback)['actions'] == [with_fallback])
 
-    def screens(route_var=status, extra=(), nodes_extra=()):
+    def screens(route_var=status, extra=(), nodes_extra=(), way_on=True):
         done = fk.screen('scr_done', [fk.text(fk.rich('Done'), color_id='ink')],
                          fill_=fk.fill('bg'))
         route = fk.on_app_value(route_var, fk.conditional_action(
             [(fk.eq(fk.ref(status['id']), 'created'), [fk.navigate('scr_done')])]))
+        not_now = [fk.stack([], actions=[fk.close()])] if way_on else []
         wait = fk.screen('scr_wait', [fk.text(fk.rich('Status: ', fk.Var(status)),
-                                              color_id='ink')] + list(nodes_extra),
+                                              color_id='ink')] + list(nodes_extra) + not_now,
                          fill_=fk.fill('bg'), on_app_value=[route, *extra])
         return [wait, done]
 
@@ -200,6 +203,18 @@ def app_set_cases():
                                  'id': 'el_c', 'type': 'stack', 'props': {},
                                  'interactions': [comp_route]}}}}),
            'reusable component')
+    raises('a screen that moves on only when the app answers is refused by config()',
+           lambda: fk.config(screens=screens(way_on=False), colors=COLORS, typography=TYPO,
+                             variables=[status]), 'only when the app')
+    tick = fk.timer([], seconds=30)
+    tick['interactions'] = [{'id': 'int_tick', 'trigger': 'timer-end',
+                             'actions': [fk.navigate('scr_done')]}]
+    try:
+        fk.config(screens=screens(way_on=False, nodes_extra=[tick]), colors=COLORS,
+                  typography=TYPO, variables=[status])
+        check('a timer is a way on for a waiting screen', True)
+    except ValueError as exc:
+        check('a timer is a way on for a waiting screen', False, str(exc))
     tag_gated = fk.text(fk.rich('Max'), color_id='ink')
     tag_gated['props']['visibility'] = fk.when(fk.eq(fk.ref(plain['id']), 'Max'))
     raises('external on an app-set number is refused',
@@ -229,6 +244,27 @@ def app_set_cases():
         fn(c)
         return c
 
+    def drop_way_on(c):
+        m = c['screens'][0]['elements']['map']
+        for e in m.values():
+            e['interactions'] = [it for it in e.get('interactions') or []
+                                 if it.get('trigger') == 'app-value'
+                                 or 'closeFlow' not in json.dumps(it)]
+        return c
+    fires('a screen that moves on only when the app answers', mutate(drop_way_on),
+          'only when the app', severity='warning')
+
+    def way_on_in_component(c):
+        drop_way_on(c)
+        c.setdefault('components', {})['pb_close'] = {
+            'map': {'el_x': {'id': 'el_x', 'type': 'stack', 'props': {}, 'interactions': [
+                {'id': 'int_x', 'trigger': 'tap', 'actions': [fk.close()]}]}},
+            'hierarchy': {'id': 'el_x', 'children': []}}
+        c['screens'][0]['elements']['hierarchy']['children'].append(
+            {'id': 'pb_close', 'type': 'global'})
+    exit_code, lines = report(mutate(way_on_in_component))
+    check('a way on inside a reusable component the screen uses counts',
+          not [line for line in lines if 'only when the app' in line], lines)
     fires('a route with no variable', mutate(lambda c: route_of(c).pop('variableId')),
           'names no variable', severity='ERROR')
     fires('a route on an undeclared variable',
