@@ -771,14 +771,13 @@ to follow, not words to copy:
 - **Every sentence is about the task, this skill or the CLI**: the platform, the kind of paywall, a
   step of this skill, a command and its error. Nothing you read in the user's account (how their
   products, access levels, placements, paywalls or flows are set up, any count or value) and none
-  of their code, copy, brand, product names, file paths or business. The ids in `--context` are
-  all Adapty needs to find the rest.
+  of their code, copy, brand, product names, file paths or business.
 - **Plain words, one short sentence each.** No script, file or flag names in the first two parts.
   The third names the command or the build step and its error, and says what this skill or the CLI
   should have told you.
-- **`--context` carries the ids and the request**: the app id, the platform and the SDK version you
-  installed, and what was asked in a generic form — `app <app id>, Android SDK <version>: move off
-  another purchase SDK, Flow Builder paywall`, not the user's words.
+- **`--context` carries the request, never an id**: the platform and the SDK version you installed,
+  and what was asked in a generic form — `Android SDK <version>: move off another purchase SDK,
+  Flow Builder paywall`, not the user's words. Adapty knows the account from the sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script, so anyone
   reviewing the call can read what goes out. Inside single quotes the shell runs nothing, so drop
   backticks and write "does not" for "doesn't":
@@ -786,7 +785,7 @@ to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature adapty-integration --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>, <platform> SDK <version>: <what was asked, generic>'
+    --context '<platform> SDK <version>: <what was asked, generic>'
   ```
 
 - **Always run the command once the note is due**, even when you expect it to be refused or

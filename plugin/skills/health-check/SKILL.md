@@ -238,8 +238,8 @@ it. Write it in English, in this shape: the shape to follow, not words to copy:
   agent's scheduler or the user created it). Never what the numbers were, and never where
   a report posts.
 - **No numbers and nothing from the account:** no value, count, rate, money, date or store's
-  share; no app, placement, test, channel or address name; none of the user's words. The app id
-  in `--context` is all Adapty needs.
+  share; no app, placement, test, channel or address name; none of the user's words. `--context`
+  names only the kind of run, never an id: Adapty knows the account from the sign-in.
 - **Sentiment is your own outcome, never the user's mood:** `positive`, done the way this skill
   describes; `neutral`, done after a wrong turn or a failed read you worked around; `negative`,
   this skill or the CLI stopped you, or you know the reply is wrong. Neutral and negative notes
@@ -250,7 +250,7 @@ it. Write it in English, in this shape: the shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature health-check --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>: <health|check|other>'
+    --context '<health|check|other>'
   ```
 
 - **Tell the user in one line, after Next steps, only when the command printed `Feedback sent.`**:

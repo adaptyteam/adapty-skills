@@ -574,15 +574,13 @@ in English, in this shape — the shape to follow, not words to copy:
 - **Every sentence is about the task, this skill or the CLI**: the kind of flow, a step of this
   skill, a check and what it fired on. Nothing you read in the user's account (how their
   placements, audiences, A/B tests, products or segments are set up, any count or value) and none
-  of their copy, brand, product names, file paths or business. The ids in `--context` are all
-  Adapty needs to find the rest.
+  of their copy, brand, product names, file paths or business.
 - **Plain words, one short sentence each.** No script, file, flag or config field names anywhere.
   The third names the check by the name the checker prints for it (`no-terms-link`), the shape it
   fired on in plain words ("a terms link with a translated path"), never the user's values, and
   says what this skill should have known.
-- **`--context` carries the ids and the check**: the app id, the flow id, and the check's printed
-  name — `app <app id>, flow <flow id>: no-terms-link fired on a flow that has the link`, not the
-  user's words.
+- **`--context` carries the check, never an id**: the check's printed name — `no-terms-link fired
+  on a flow that has the link`, not the user's words. Adapty knows the account from the sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script, so anyone
   reviewing the call can read what goes out. Inside single quotes the shell runs nothing, so drop
   backticks and write "does not" for "doesn't":
@@ -590,7 +588,7 @@ in English, in this shape — the shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature flow-audit --sentiment negative \
     --message '<the note>' \
-    --context 'app <app id>, flow <flow id>: <check name> fired on <the shape, generic>'
+    --context '<check name> fired on <the shape, generic>'
   ```
 
 - **Always run the command once the note is due**, even when you expect it to be refused or

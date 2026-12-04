@@ -301,7 +301,8 @@ shape to follow, not words to copy:
   bullet points and languages. **Source** is `growth-advisor`, `own data`, `other` with a few
   generic words, or `not given`; never ask for it. **Did** names the write and the environment.
 - **No value and no name from the account or the user's business:** no message text, product,
-  price, rate or revenue, none of the user's words. The ids in `--context` are all Adapty needs.
+  price, rate or revenue, none of the user's words. `--context` names only the write, never an id: Adapty
+  knows the account from the sign-in.
 - **Sentiment is your own outcome, never the user's mood:** `positive`, done the way this skill
   describes, or declined because this skill says it cannot be done; `neutral`, done after a wrong
   turn or a workaround; `negative`, this skill or the CLI stopped you. Neutral and negative notes
@@ -312,7 +313,7 @@ shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature retention-messaging --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>, message <message id>: <create|activate|deactivate> in <sandbox|production>'
+    --context '<create|activate|deactivate> in <sandbox|production>'
   ```
 
 - **Tell the user in one line, in the same reply, only when the command printed `Feedback sent.`**:

@@ -385,15 +385,15 @@ shape to follow, not words to copy:
   for it, or the row's heading on the screens and code path.
 - **Every sentence is about the task, this skill or the CLI**, in plain words, one short sentence
   each: none of the user's copy, brand, product names, code, file paths or account values.
-- **`--context` carries the ids and the path**: `app <app id>, flow <flow id>: flow path`; for
-  screenshots or code, `screens` or `code`.
+- **`--context` carries the path, never an id**: `flow`, `screens` or `code`. Adapty knows the
+  account from the sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script. Inside
   single quotes the shell runs nothing, so drop backticks and write "does not" for "doesn't":
 
   ```bash
   $ADAPTY feedback --feature paywall-compliance --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context '<ids>: <path>'
+    --context '<path>'
   ```
 
 - **Always run the command once the note is due**, and tell the user in one line, inside the

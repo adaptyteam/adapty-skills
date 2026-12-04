@@ -951,8 +951,7 @@ shape to follow, not words to copy:
   yes or no, declined. Never what the answer found.
 - **No numbers and nothing from the account.** No value, count, rate, money, date range or
   country; no app, placement, paywall, product, segment or audience name; none of the user's words
-  or business. "Why revenue fell in one store", never which store or by how much. The app id in
-  `--context` is all Adapty needs to find the rest.
+  or business. "Why revenue fell in one store", never which store or by how much.
 - **Sentiment is your own outcome, never the user's mood**:
   - `positive`: answered the way this skill describes, or declined because this skill says it
     cannot be done.
@@ -962,7 +961,7 @@ shape to follow, not words to copy:
 
   Neutral and negative notes add "Got in the way:": the command and its error, or the step of
   this skill that was missing, never a value.
-- **`--context` carries the app id and the type**: `app <app id>: ideas`.
+- **`--context` carries the type, never an id**: `ideas`. Adapty knows the account from the sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script, so anyone
   reviewing the call can read what goes out. Inside single quotes the shell runs nothing, so drop
   backticks and write "does not" for "doesn't":
@@ -970,7 +969,7 @@ shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature growth-advisor --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>: <type>'
+    --context '<type>'
   ```
 
 - **Tell the user in one line, after Next steps, only when the command printed `Feedback sent.`**:

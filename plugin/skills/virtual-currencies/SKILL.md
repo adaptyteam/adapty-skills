@@ -290,8 +290,8 @@ shape: the shape to follow, not words to copy:
   with a few generic words, or `not given`;
   never ask for it. **Did** names the write, or that the run stopped before it.
 - **No value and no name from the account or the user's business:** no currency name or code,
-  product, coin number, price or user id, none of the user's words. The ids in `--context` are all
-  Adapty needs.
+  product, coin number, price or user id, none of the user's words. `--context` names only the
+  write, never an id: Adapty knows the account from the sign-in.
 - **Sentiment is your own outcome, never the user's mood:** `positive`, done the way this skill
   describes, or declined because this skill says it cannot be done; `neutral`, done after a wrong
   turn or a workaround; `negative`, this skill or the CLI stopped you. Neutral and negative notes
@@ -302,10 +302,10 @@ shape: the shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature virtual-currencies --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>, currency <currency id>: <create|update|upsert|delete>'
+    --context '<create|update|upsert|delete>'
   ```
 
-  For a balance adjustment the context is `app <app id>: adjust`.
+  For a balance adjustment the context is `adjust`.
 
 - **Tell the user in one line, in the same reply, only when the command printed `Feedback sent.`**:
   in their language, "I also sent Adapty a short note on how this went." Any other result gets no
