@@ -429,7 +429,8 @@ applies on its own.
 3. **Write the request** in the temporary directory: the file holds only the request body,
    `offer_type` in it; the app, the product and the store go only in the command's required
    `--app`, `--product` and `--store`, and there is no `--type`. A key the request does not take,
-   at any depth, is a request validation error. Its shape (the form, not values to copy):
+   at any depth, is a request validation error, in the file and in the MCP tool's parameters
+   alike. Its shape (the form, not values to copy):
 
    ```json
    {"offer_type": "promotional", "store_offer_id": "<STORE_OFFER_ID>", "title": "<OFFER_TITLE>",
@@ -452,7 +453,8 @@ applies on its own.
    `developer_determined`) and optional `tags` (a list of offer tags). A `price` phase takes the
    `play_store_currency` and `play_store_price` of each row. A free offer's rows carry no price;
    each row is a region the offer is in. A row holds only the price and currency of the pushed
-   store: a row taken from `product-prices list` or a `product-prices set` preview drops the other
+   store, in the shape above (`product-prices list` rows have other keys and are not rows of the
+   request): a row taken from the `data.rows` of a `product-prices set` preview drops the other
    store's price and currency first (one given as `null` counts as absent), or the preview
    refuses it with `terms_of_the_other_store`. An introductory request has only `offer_type` `introductory`, `title`, `app_store`
    (`offer_mode`, `duration`, `number_of_periods`, no `win_back`) and `rows`: no store offer ID,
@@ -480,7 +482,8 @@ applies on its own.
 
    Over MCP the preview is `product_offers_push` with `dry_run: true`, the request's keys and the
    app, product and store as parameters; the push in step 6 is the same call with `dry_run: false`,
-   which previews again and stops on any error. Errors push nothing (exit 4); each names its region and code,
+   which previews again and stops on any error. Errors push nothing (the CLI exits 4; over MCP the
+   answer is `pushed` false with `reason` `preview_errors`); each names its region and code,
    such as `price_is_not_a_price_point`: fix the rows with the user and preview again, never work
    around an error. On `price_is_not_a_price_point`, ask the user for that region's price or leave
    the region out. Never search for a price point with repeated previews: each preview reads
