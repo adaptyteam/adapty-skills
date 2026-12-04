@@ -426,6 +426,9 @@ applies on its own.
    in the base plan's currency of each region. Each region's price comes from the user, against
    the product's prices from step 1. When `product-prices list` has no price for a region, ask the
    user for that region's price or leave the region out.
+   A discount given as a share ("half price", "30% off") is not a price: show each region's exact
+   result, such as 4.995 for half of 9.99, and ask the user for the price there; never pick the
+   nearest price point yourself, and preview only prices the user gave.
 3. **Write the request** in the temporary directory: the file holds only the request body,
    `offer_type` in it; the app, the product and the store go only in the command's required
    `--app`, `--product` and `--store`, and there is no `--type`. A key the request does not take,
