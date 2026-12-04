@@ -605,6 +605,12 @@ def _iter_dicts(o):
             yield from _iter_dicts(v)
 
 
+# The builder's default text styles: a flow with no `theme.typography` key has them, and the
+# publish adds the ones it links.
+BUILDER_DEFAULT_TEXT_STYLES = frozenset(
+    {'h1', 'h2', 'h3', 'button-label', 'body', 'caption', 'small-label'})
+
+
 def walk(o, fn):
     if isinstance(o, dict):
         fn(o)
@@ -2564,8 +2570,20 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         if isinstance(o.get('colorId'), str):
             uc.add(o['colorId'])
     walk(d, themerefs)
-    if up - presets:
-        bad.append(f'font.preset not in theme.typography: {sorted(up - presets)}')
+    missing = up - presets
+    if missing and presets:
+        bad.append(f'font.preset not in theme.typography: {sorted(missing)}')
+    elif missing:
+        # No text styles of its own: the publish resolves a link to a builder default style when
+        # the `typography` key is absent, and drops any other link with a warning.
+        if not isinstance(theme.get('typography'), list):
+            missing -= BUILDER_DEFAULT_TEXT_STYLES
+        if missing:
+            warn.append(f'font.preset {sorted(missing)} names a text style this flow does not have; '
+                        f'the flow has no text styles of its own, so the publish drops the link and '
+                        f'the text draws with its own font keys. Remove the link and set the size '
+                        f'and weight on the text itself. A theme.typography list would replace the '
+                        f'built-in styles, so it must then hold every style the flow links')
 
     # `lineHeight` is POINTS (the real export pairs size 30 with 34), so a CSS-style multiplier
     # like 1.15 is a 1.15pt line box and every line of the text draws on top of the last.
