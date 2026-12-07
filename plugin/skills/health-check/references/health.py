@@ -6,7 +6,7 @@
 It reads the last 12 weeks by day and compares the recent days with the app's own normal level: the
 last day against its usual range and its weekday, the last 7 days against the 3 weeks before, a 28-day
 trend, each store (its last 7 days, and its last 4 weeks against the 8 before while the rest of the app
-held), refund days and installs. It prints the week and the 28 days as a table, then the
+held), refund days, installs, the active subscriptions and billing issues. It prints the week and the 28 days as a table, then the
 signals, the costliest first, or NONE.
 
 Reads run side by side inside the CLI's limits: each analytics route takes 25 calls per 10 seconds per app,
@@ -213,6 +213,10 @@ SIZES = ((1e6, 'very large', .08, 56, 20000, 4000, 3000), (3e5, 'large', .10, 56
          (1e4, 'small', .30, 28, 150, 30, 100), (3e3, 'very small', .40, 14, 50, 10, 50),
          (0, 'tiny', .50, 14, 10, 2, 25))
 MAD_K = 1.4826   # MAD to a standard deviation on normal data
+LEVELS = ('active subscriptions',)              # a count on each day, never summed over days
+UP_IS_BAD = ('refunds', 'billing issues')       # flagged when they rise, not when they fall
+BASE_FLOOR = 100      # active subscriptions under which a few endings move the base
+BILLING_FLOOR = 10    # billing issues a week more than usual before a rise counts
 
 
 def _median(xs):
@@ -295,13 +299,23 @@ def drift_onset(vals, dates, thr):
     return dates[first], sum(max(base - v, 0) for v in vals[first:])
 
 
+def step_onset(vals, dates):
+    """The day a lasting step began: the split into a before and an after that leaves the least spread."""
+    def sse(xs):
+        m = sum(xs) / len(xs)
+        return sum((x - m) ** 2 for x in xs)
+    return dates[min(range(14, len(vals) - 6), key=lambda d: sse(vals[:d]) + sse(vals[d:]))]
+
+
 def health(a):
     end = (dt.date.fromisoformat(a.to) if a.to else dt.date.today()) - dt.timedelta(days=1)
     start = end - dt.timedelta(days=83)
     f, t = start.isoformat(), end.isoformat()
     reads = {'revenue': chart('revenue', f, t, 'store', 'day'), 'installs': chart('installs', f, t, None, 'day'),
              'new paid subscriptions': chart('subscriptions_new', f, t, None, 'day'),
-             'new trials': chart('trials_new', f, t, None, 'day'), 'refunds': chart('refund_money', f, t, None, 'day')}
+             'new trials': chart('trials_new', f, t, None, 'day'), 'refunds': chart('refund_money', f, t, None, 'day'),
+             'billing issues': chart('billing_issue', f, t, None, 'day'),
+             'active subscriptions': chart('subscriptions_active', f, t, None, 'day')}
     prefetch(a.adapty, [r + ['--app', a.app] for r in reads.values()])
     data = {}
     for name, r in reads.items():
@@ -325,18 +339,26 @@ def health(a):
     print('\n## the last 7 days against the 3 weeks before them (a week), and the last 28 against the 28 before')
     print(f'   {"":24} {"last 7 d":>10} {"usual week":>11} {"change":>7} {"":5}  {"last 28 d":>10} '
           f'{"28 before":>10} {"change":>7}')
+    ch = lambda x, y: f'{(x / y - 1):+.0%}' if y else '-'
     for name in reads:
         s = (data.get(name) or {}).get('total')
-        if not s or len(s[1]) < 56:
+        if name in LEVELS or not s or len(s[1]) < 56:
             continue
         v = s[1]
         w, usual = sum(v[-7:]), sum(v[-28:-7]) / 3
         m, before = sum(v[-28:]), sum(v[-56:-28])
-        ch = lambda x, y: f'{(x / y - 1):+.0%}' if y else '-'
-        flag = 'DOWN' if usual and w / usual < 1 - thr and name != 'refunds' else (
-            'UP' if name == 'refunds' and usual and w / usual > 1 + thr else '')
+        flag = 'DOWN' if usual and w / usual < 1 - thr and name not in UP_IS_BAD else (
+            'UP' if name in UP_IS_BAD and usual and w / usual > 1 + thr else '')
         print(f'   {name:24} {num(w):>10} {num(usual):>11} {ch(w, usual):>7} {flag:5}  {num(m):>10} '
               f'{num(before):>10} {ch(m, before):>7}')
+    act = (data.get('active subscriptions') or {}).get('total')
+    if act and len(act[1]) >= 57:
+        v = act[1]
+        flag = 'DOWN' if v[-29] >= BASE_FLOOR and v[-1] / v[-29] < 1 - thr / 2 else ''
+        print(f'   {"active subscriptions":24} {num(v[-1]):>10} {num(v[-8]):>11} {ch(v[-1], v[-8]):>7} {"":5}  '
+              f'{num(v[-1]):>10} {num(v[-29]):>10} {ch(v[-1], v[-29]):>7} {flag}')
+        print('   (a level, not a sum: the count on the last day against 7 and 28 days before it; DOWN is judged '
+              'over the 28 days)')
     ti, ii = (data.get('new trials') or {}).get('total'), (data.get('installs') or {}).get('total')
     if ti and ii and len(ti[1]) >= 56 and len(ii[1]) >= 56:
         tv, iv = ti[1], ii[1]
@@ -443,11 +465,18 @@ def health(a):
         if not s or len(s[1]) < 56:
             continue
         n7, n21 = sum(s[1][-7:]) / 7, sum(s[1][-28:-7]) / 21
+        t28, p28 = sum(s[1][-28:]) / 28, sum(s[1][-56:-28]) / 28
         if n21 and n7 / n21 < 1 - thr:
             since, _ = drift_onset(s[1], s[0], thr)
             found.append((-1e9, f'{name.upper()} DOWN: '
                           f'{num(n7)} a day over the last 7 days against {num(n21)} before ({1 - n7 / n21:.0%} below), '
                           f'down since {since}. Revenue follows as these buyers would have paid'))
+        # 6b. a step older than a week sits inside both of 6's windows: the last 28 days against the 28 before
+        elif p28 and t28 / p28 < 1 - thr:
+            found.append((-1e9, f'{name.upper()} DOWN 28 DAYS: {num(t28)} a day over the last 28 days against '
+                                f'{num(p28)} in the 28 before ({1 - t28 / p28:.0%} below), a step down around '
+                                f'{step_onset(s[1], s[0])} that has held since. Revenue follows as these buyers '
+                                'would have paid and renewed'))
     # 7. installs: a leading sign, not money lost yet
     ins = (data.get('installs') or {}).get('total')
     if ins and len(ins[1]) >= 28:
@@ -464,7 +493,24 @@ def health(a):
             since, _ = drift_onset(iv, ins[0], max(thr, .35))
             found.append((-2e9, f'INSTALLS DOWN: {num(i7)} a day over the last 7 days against {num(ip21)} before '
                              f'({1 - i7 / ip21:.0%} below), down since {since}. A leading sign, not money lost yet'))
-    print('\n## signals, in this order: money lost over days (costliest first), fewer new buyers, fewer installs, '
+    # 8. the subscriber base shrinking: more subscriptions ended than started over 28 days. A level moves less
+    # than a week's count, so half the threshold; under BASE_FLOOR a few endings move it
+    if act and len(act[1]) >= 29:
+        now, then = act[1][-1], act[1][-29]
+        if then >= BASE_FLOOR and now / then < 1 - thr / 2:
+            found.append((-1e9, f'SUBSCRIBERS DOWN: {num(now)} active subscriptions on {act[0][-1]} against '
+                                f'{num(then)} on {act[0][-29]} ({1 - now / then:.0%} fewer). More ended than started: '
+                                'renewal revenue falls as the missing ones come due'))
+    # 9. renewals failing payment: a store or payment problem, before it shows as lost revenue
+    bi = (data.get('billing issues') or {}).get('total')
+    if bi and len(bi[1]) >= 28:
+        b7, b21 = sum(bi[1][-7:]), sum(bi[1][-28:-7]) / 3
+        if b21 and b7 / b21 > 1 + thr and b7 - b21 >= BILLING_FLOOR:
+            found.append((-1e9, f'BILLING ISSUES UP: {num(b7)} subscriptions hit a billing issue (a failed renewal payment) over the last 7 days against a '
+                                f'usual {num(b21)} a week ({b7 / b21 - 1:.0%} more): a store outage or a payment '
+                                'problem. A grace period and the store\'s payment retries win part of them back'))
+    print('\n## signals, in this order: money lost over days (costliest first), fewer new buyers, '
+          'fewer active subscriptions or more billing issues, fewer installs, '
           'a single day, good news')
     for _, line in sorted(found, key=lambda x: -x[0]):
         print('   ' + line)

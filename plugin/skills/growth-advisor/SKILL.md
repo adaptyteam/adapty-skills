@@ -509,6 +509,8 @@ started, and it never shows up as a change.
    app's own six-month level otherwise. Judge each part on the store that earns, in the main
    market when there is one.
    - where the money comes from: store, main market, first payments against renewals
+   - the subscriber base: MRR and active subscriptions now against six months ago, growing or
+     shrinking (the app's own level only; no market median)
    - the funnel: paywall reach (installs that saw a paywall), install → trial or paid, paywall view →
      trial, paywall view → paid, trial → paid
    - the plan mix, and which length leads by LTV

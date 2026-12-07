@@ -390,7 +390,9 @@ Adapty](https://adapty.io/docs/create-offer.md).
 - **Billing failures differ by store.** When one store has a much larger share of billing-issue
   endings (read 6 in `diagnosis.md`), that is a fix in that store's settings, not a paywall test:
   a longer [grace period](https://adapty.io/docs/grace-period.md) (App Store 3, 16 or 28 days, 3
-  or 6 for weekly plans; Google Play set per base plan), given as dashboard steps.
+  or 6 for weekly plans; Google Play set per base plan), given as dashboard steps. Name the money each
+  store already recovers after a billing issue or a grace period (read 6): the change adds to
+  it, so never give that amount as its gain.
 
 ## Adapty features
 

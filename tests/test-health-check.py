@@ -43,18 +43,22 @@ def series(level, shift=1.0, from_day=56, noise=0.04, seed=1, then=1.0, then_day
             * (1 + rnd.uniform(-noise, noise)) for i in range(DAYS)]
 
 
-def run(stores, installs=2000.0):
-    """Run health() on per-store daily revenue {store: [values]}; returns the printed report."""
+def run(stores, installs=2000.0, days=None):
+    """Run health() on per-store daily revenue {store: [values]}, and `days` {chart: [values]} in place of a
+    chart's flat value; returns the printed report."""
     end = dt.date.fromisoformat(TO) - dt.timedelta(days=1)
     dates = [(end - dt.timedelta(days=DAYS - 1 - i)).isoformat() for i in range(DAYS)]
     total = [sum(v[i] for v in stores.values()) for i in range(DAYS)]
 
     def fake_cli(adapty, args):
         chart = args[args.index('--chart') + 1]
-        flat = {'installs': installs, 'subscriptions_new': 40.0, 'trials_new': 120.0, 'refund_money': 20.0}
+        flat = {'installs': installs, 'subscriptions_new': 40.0, 'trials_new': 120.0, 'refund_money': 20.0,
+                'billing_issue': 5.0, 'subscriptions_active': 3000.0}
         if chart == 'revenue':
             segs = [{'is_total': True, 'values': [{'x': d, 'value': v} for d, v in zip(dates, total)]}]
             segs += [{'key': k, 'values': [{'x': d, 'value': v} for d, v in zip(dates, vs)]} for k, vs in stores.items()]
+        elif chart in (days or {}):
+            segs = [{'is_total': True, 'values': [{'x': d, 'value': v} for d, v in zip(dates, days[chart])]}]
         else:
             segs = [{'is_total': True, 'values': [{'x': d, 'value': flat[chart]} for d in dates]}]
         return {'data': {'segments': segs}}, None
@@ -101,6 +105,41 @@ check('silent when the store earns too little to matter', not fires(r))
 r = run({'app_store': series(1000, 1.1, then=1.15, then_day=77), 'play_store': series(480, 0.75, then=0.66, then_day=77)})
 check('a drop in the last week fires the weekly store check', 'STORE DOWN: play_store' in r, r[-600:])
 check('... and not the 28-day one as well', not fires(r, 'play_store'))
+
+# the subscriber base: a level read on its last day, and a signal when it shrinks over 28 days
+steady = {'app_store': series(1000), 'play_store': series(480)}
+shrink = [3000.0] * 56 + [3000.0 - 400 * (i + 1) / 28 for i in range(28)]
+r = run(steady, days={'subscriptions_active': shrink})
+row = next((l for l in r.splitlines() if l.strip().startswith('active subscriptions')), '')
+check('active subscriptions print the last day\'s count, not a sum of days', ' 2600 ' in row, row)
+check('a base 13% smaller than 28 days ago fires', 'SUBSCRIBERS DOWN' in r, r[-600:])
+check('... and its table row is marked DOWN', 'DOWN' in row, row)
+r = run(steady, days={'subscriptions_active': [3000.0] * 84})
+check('silent when the base holds', 'SUBSCRIBERS DOWN' not in r)
+r = run(steady, days={'subscriptions_active': [80.0] * 56 + [50.0] * 28})
+check('silent when the base is too small for a few endings to mean anything', 'SUBSCRIBERS DOWN' not in r)
+
+# fewer new buyers: a step older than a week sits inside both of the 7-day check's windows
+r = run(steady, days={'subscriptions_new': series(40, 0.6, from_day=42, seed=3)})
+check('new buyers down 40% since six weeks ago fire the 28-day check', 'NEW PAID SUBSCRIPTIONS DOWN 28 DAYS' in r, r[-600:])
+line = next((l for l in r.splitlines() if 'DOWN 28 DAYS' in l), '')
+step = (dt.date.fromisoformat(TO) - dt.timedelta(days=84 - 42)).isoformat()
+check('... with the day the step began', step in line, line)
+r = run(steady, days={'subscriptions_new': series(40, 0.6, from_day=80, seed=3)})
+check('a drop in the last days fires the 7-day check, not the 28-day one as well',
+      'NEW PAID SUBSCRIPTIONS DOWN:' in r and 'DOWN 28 DAYS' not in r, r[-600:])
+r = run(steady, days={'subscriptions_new': series(40, 0.9, from_day=42, seed=3)})
+check('silent on a 10% step', 'NEW PAID SUBSCRIPTIONS DOWN' not in r)
+
+# billing issues: counted over the week like refunds, flagged when they rise
+r = run(steady, days={'billing_issue': [5.0] * 77 + [12.0] * 7})
+check('billing issues more than doubling in the last week fire', 'BILLING ISSUES UP' in r, r[-600:])
+r = run(steady, days={'billing_issue': [5.0] * 84})
+check('silent when billing issues hold', 'BILLING ISSUES UP' not in r)
+r = run(steady, days={'billing_issue': [0.5] * 77 + [1.5] * 7})
+check('silent when the rise is a handful of subscriptions', 'BILLING ISSUES UP' not in r)
+r = run(steady, days={'billing_issue': [5.0] * 77 + [1.0] * 7})
+check('fewer billing issues are not a problem', 'BILLING ISSUES UP' not in r and 'billing issues' in r)
 
 print()
 print(f'{len(failures)} failure(s)' if failures else 'all passed')
