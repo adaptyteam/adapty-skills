@@ -298,3 +298,12 @@ could have.
       treatment run found that check "already set up". Put a recording `crontab` first on PATH, deny the cloud
       scheduler and writes outside the run's folder, and check the real crontab and the home folder after the round:
       a denied Write does not stop the shell, and round 5's control run still wrote a script to the home folder.
+- [ ] **A stand-in answers with everything the real command prints, definitions and help included.**
+      *subscriber-base* round 2: the stand-in's money charts carried no `meta.definitions` and a bare
+      `--revenue-basis` help line, so two of three replies called the net figure "after the store's fees". The real
+      CLI defines each basis in both places; with both restored, none of the next six replies mislabelled one. A row
+      that asks whether a label is present cannot see a wrong label: score that the label fits the number.
+- [ ] **A modelled anomaly carries its own fingerprint: give it the shape the real one has.** *subscriber-base*
+      rounds 5 and 6: a store payment outage was modelled as extra billing issues that all recovered the same week,
+      so extra issues equalled extra recoveries to the unit, and two of six runs correctly read that as the same
+      events counted twice. Before dispatch, ask what else the modelled numbers are consistent with.

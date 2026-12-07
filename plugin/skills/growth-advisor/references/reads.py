@@ -1192,7 +1192,9 @@ def audit_reads(a, f, t):
               chart('subscriptions_new', f, t, 'placement_id'), chart('subscriptions_new', f, t, 'paywall_id'),
               chart('revenue', f, t, 'placement_id', filters=['renewal_period=1']),
               chart('subscriptions_new', wf, t, 'placement_id', 'week')]
-    reads += [chart('refund_money', f, t, 'duration')]
+    reads += [chart('refund_money', f, t, 'duration'), chart('mrr', f, t, 'store'),
+              chart('subscriptions_active', f, t, 'duration'), chart('trials_active', f, t),
+              chart('billing_issue_converted_revenue', f, t, 'store'), chart('grace_period_converted_revenue', f, t, 'store')]
     reads += [conversion(c, f, t) for c in ('install-trial', 'trial-paid', 'install-paid', 'view-trial', 'view-paid')]
     reads += [breaks_read(a)[2]]
     reads += [conversion(c, f12, t12) + ['--group-by', 'store'] for c in ('install-trial', 'view-trial', 'view-paid')]
@@ -1319,6 +1321,11 @@ def audit(a):
                   chart('revenue', f, t, 'period')))
     R('revenue by store', chart('revenue', f, t, 'store'))
     year_over_year(a)
+    R('14. MRR by store, gross: each cell is the MRR on the month\'s last day, so never add the months; the last '
+      'cell is the app\'s MRR now', chart('mrr', f, t, 'store'))
+    R('active subscriptions by plan length, trials not counted: each cell is the count on the month\'s last day',
+      chart('subscriptions_active', f, t, 'duration'))
+    R('active trials: each cell is the count on the month\'s last day', chart('trials_active', f, t))
     by_length = R('2. revenue by plan length', chart('revenue', f, t, 'duration'))
     by_country = R('revenue by country', chart('revenue', f, t, 'country'), top=12)
     main_market(by_country)
@@ -1334,6 +1341,9 @@ def audit(a):
     geo(a, by_country, installs_by_country, f, t)
     R('5. new trials by product (whether a plan has a trial)', chart('trials_new', f, t, 'store_product_id'))
     R('6. endings by reason', chart('subscriptions_expired', f, t, 'cancellation_reason'))
+    R('money recovered after a billing issue, by store',
+      chart('billing_issue_converted_revenue', f, t, 'store'))
+    R('money recovered after a grace period, by store', chart('grace_period_converted_revenue', f, t, 'store'))
     refund_share(R('7. refunds by country', chart('refund_money', f, t, 'country'), top=12), by_country)
     R('refunds by first-payment offer (whether refunds follow trials)', chart('refund_money', f, t, 'offer_category'))
     refund_by_length(R('refunds by plan length', chart('refund_money', f, t, 'duration')), by_length)
