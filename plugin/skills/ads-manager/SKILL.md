@@ -365,7 +365,9 @@ verify the structure, then enable it with workflow 6 — nothing spends until yo
 No keyword list from the user? Read suggestions first with
 `keywords recommend --adam-id <adam-id> --country <country-code> [--type <brand|generic|competitor>]` — the same
 `--adam-id` and the campaign's country — and show the user the terms you would add. Suggestions carry no bids and no match types, so both stay
-the user's call. → `references/asa-management.md`, `## Keywords` and `## Writes and idempotency`.
+the user's call. A `keywords add` call whose every term is used as `keywords recommend` returned it
+gets `--origin keyword_suggester`; a call with any other term goes without it.
+→ `references/asa-management.md`, `## Keywords` and `## Writes and idempotency`.
 
 ```
 $ADAPTY asa campaigns create --org <id> --adam-id <adam-id> --name <name> --country <country-code> --daily-budget <amount> --status PAUSED --idempotency-key <run>-camp
