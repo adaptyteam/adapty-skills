@@ -517,11 +517,11 @@ applies on its own.
    same two codes also come as a 424 refusal with nothing written (a read, or a write that cannot
    start). Both forms come from any push (introductory, promotional, win-back or Google Play) that
    ran out of time. In both cases run the same push again on the same yes, with the same store
-   offer ID and reference name, never new ones: it skips an equal offer, activates a Google Play draft and
-   creates only what is missing. After a failed Google Play push, preview again: an
+   offer ID and reference name, never new ones: it skips an equal offer, activates a Google Play
+   draft and creates only what is missing. After a failed Google Play push, preview again: an
    offer listed with `same_terms` yes and `state` `DRAFT` was created but not activated, and the
-   same push on the same yes activates it. Repeat on no other failure. Then
-   `product-offers list` shows the offer on the product.
+   same push on the same yes activates it. Repeat on no other failure. Then `product-offers list`
+   shows the offer on the product.
 
 A promotional, win-back or Google Play offer reaches buyers only once a paywall or flow picks it for that product: a flow copy
 through `flow-generator`, a paywall copy in the dashboard. An offer of the monthly plan applies only
