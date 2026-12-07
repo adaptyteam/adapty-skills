@@ -512,9 +512,11 @@ applies on its own.
 7. **Check the result:** `store_result` counts `created`, `skipped` and `failed` (App Store
    territories; a Google Play offer counts as one). `failed` above 0 exits 4 with each failure's
    region and code: report each. `offer` null means the store took nothing and Adapty has no
-   offer. When the failures include `deadline_exceeded` or `store_timeout` (an introductory push
-   ran out of time), run the same push again on the same yes: it creates only the territories that
-   are not in the store yet and skips the rest. After a failed Google Play push, preview again: an
+   offer, except after a `deadline_exceeded` or `store_timeout` row: those come from any push
+   (introductory, promotional, win-back or Google Play) that ran out of time, and the store may
+   have the offer. Then run the same push again on the same yes, with the same store offer ID and
+   reference name, never new ones: it skips an equal offer, activates a Google Play draft and
+   creates only what is missing. After a failed Google Play push, preview again: an
    offer listed with `same_terms` yes and `state` `DRAFT` was created but not activated, and the
    same push on the same yes activates it. Repeat on no other failure. Then
    `product-offers list` shows the offer on the product.
