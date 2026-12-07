@@ -2,7 +2,8 @@
 
 The App Store connection, step by step. Give the user the console steps of one step at a time,
 wait for the file or the ID, show the card, write, then read `stores status` again. The key files
-stay where the user saved them: ask for the path, never for the content.
+stay where the user saved them: ask for the path, or find the file by its name ("Key files" of
+the skill), never ask for the content.
 
 Only an **Admin or the Account Holder** of the Apple developer account can make the In-App
 Purchase key and the App Store Connect API key (steps 3 and 6). A user with another role stops
@@ -31,7 +32,9 @@ It lets Adapty validate purchases and read transactions. `next_step` `in_app_pur
 3. **Download In-App Purchase Key**: a `.p8` file, for example `SubscriptionKey_ABC123DEFG.p8`.
 4. The **Key ID** is in the key's row; the **Issuer ID** is above the key list.
 
-The user gives the path of the file, the key ID and the issuer ID. Then:
+The user gives the path of the file, or you find it by its name; the key ID is in the file name,
+`SubscriptionKey_<KEY_ID>.p8`, for the user to confirm on the card. The user gives the issuer ID.
+Then:
 
 ```bash
 $ADAPTY stores app-store set --app <APP_ID> --in-app-purchase-key-file <path> \
