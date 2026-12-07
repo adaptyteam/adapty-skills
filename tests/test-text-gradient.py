@@ -10,11 +10,12 @@ only when `angle` is a number and every stop has a numeric `position` and a colo
 warns `text_gradient_not_drawn` and the text has no colour of its own. Every other colour
 position (a span, a timer, an icon) still takes one colour.
 
-    FIRES   -- a gradient in an icon colour and in a rich-text span; a text gradient with no
-               stops, no numeric angle, or a stop with no numeric position; a theme colour
-               entry inside a text gradient's stop
-    WARNS   -- a text gradient stop with an alpha; a gradient text whose worst stop vanishes
-               against the screen
+    FIRES   -- a gradient in an icon colour, a rich-text span, an old price's props and state;
+               a text gradient with no stops (or stops not a list), no numeric angle, a stop with
+               no numeric position or no colour, no stop colour publishing can read (unreadable
+               hexes, every stop on a layered style); a theme colour entry inside a stop
+    WARNS   -- a text gradient stop with an alpha (opacity under 100, an 8-digit hex); a key the
+               schema refuses; a gradient text whose worst stop vanishes against the screen
     SILENT  -- a valid text gradient in props.color and in propsByState.selected.color of a
                real export (colour-shape, undrawn and alpha findings all absent); a gradient
                text whose stops all read against the screen; every real export
@@ -154,12 +155,59 @@ bad_stop = copy.deepcopy(GOOD)
 bad_stop['stops'][0]['color'] = THEME_ENTRY
 fires('a theme colour entry in a text gradient stop', with_text_color(QUIZ, TEXT, bad_stop),
       SHAPE, f'{TEXT} props.color.stops[0].color', 'is a theme colour entry')
+no_colour = copy.deepcopy(GOOD)
+del no_colour['stops'][0]['color']
+fires('a text gradient stop with no colour', with_text_color(QUIZ, TEXT, no_colour), UNDRAWN,
+      'stop 0 has no `color`')
+fires('a text gradient whose stops all have an unreadable hex',
+      with_text_color(QUIZ, TEXT, grad(('red', 0, None), ('blue', 1, None))), UNDRAWN,
+      'no stop colour publishing can read')
+fires('stops that are not a list, without a crash',
+      with_text_color(QUIZ, TEXT, {**GOOD, 'stops': 5}), UNDRAWN, 'has no stops')
+
+
+def layered(stops_on_style):
+    d = with_text_color(QUIZ, TEXT, {**GOOD, 'stops': [
+        {'color': {'type': 'color-style', 'colorId': 'fb_layered'}, 'position': 0},
+        {'color': {'type': 'color-style', 'colorId': 'fb_layered'} if stops_on_style == 2
+         else GOOD['stops'][1]['color'], 'position': 1}]})
+    d['theme']['colors'].append({'id': 'fb_layered', 'name': 'Layered', 'light': [GOOD], 'dark': [GOOD]})
+    return d
+
+
+fires('a text gradient whose every stop is on a layered style', layered(2), UNDRAWN,
+      'no stop colour publishing can read')
+
+
+def other_element(where):
+    """The quiz text retyped as an old price, whose colour the schema keeps to one colour."""
+    d = copy.deepcopy(load(QUIZ))
+    e, _ = element(d, TEXT)
+    e['type'] = 'old-price'
+    if where == 'props':
+        e['props']['color'] = GOOD
+    else:
+        e.setdefault('propsByState', {})['selected'] = {'color': GOOD}
+    return d
+
+
+fires('a gradient in an old price\'s props.color', other_element('props'), SHAPE,
+      f'{TEXT} props.color', 'only a `text` element')
+fires('a gradient in an old price\'s state colour', other_element('state'), SHAPE,
+      f'{TEXT} propsByState.selected.color', 'only a `text` element')
 
 print()
 print('WARNS:')
 out, _ = run(with_text_color(QUIZ, TEXT, grad(('#7F00FF', 0, None), ('#E100FF', 1, 40))))
 check('a stop with an alpha', bool(lines(out, ALPHA)) and f'{TEXT} props.color' in out,
       out[-600:])
+for name, value in (('an 8-digit hex alpha', grad(('#7F00FF80', 0, None), ('#E100FF', 1, None))),
+                    ('opacity 1, read as 1% by publishing', grad(('#7F00FF', 0, 1), ('#E100FF', 1, None)))):
+    out, _ = run(with_text_color(QUIZ, TEXT, value))
+    check(f'a stop with {name}', bool(lines(out, ALPHA)), out[-600:])
+out, _ = run(with_text_color(QUIZ, TEXT, {**GOOD, 'opacity': 50}))
+check('a key the schema refuses on the gradient', 'holds only `type`, `angle` and `stops`' in out
+      and f'{TEXT} props.color.opacity' in out, out[-600:])
 # A stop on a layered style is dropped from the gradient, as in a fill gradient: the
 # unresolved-stop warning, not the "text bound to a style with no solid layer" error, which is
 # about a text's own colour.
@@ -188,7 +236,11 @@ silent_on('a gradient text whose stops all read on white',
 
 print()
 print('SILENT on a valid text gradient, and on every real export:')
-silent_on('a valid gradient in props.color', with_text_color(QUIZ, TEXT, GOOD), SHAPE, UNDRAWN, ALPHA)
+silent_on('a valid gradient in props.color', with_text_color(QUIZ, TEXT, GOOD), SHAPE, UNDRAWN, ALPHA,
+          re.compile('holds only `type`'))
+silent_on('stops at opacity 100 and an FF 8-digit hex',
+          with_text_color(QUIZ, TEXT, grad(('#7F00FFFF', 0, 100), ('#E100FF', 1, None))), ALPHA)
+silent_on('one stop on a layered style and one hex: drawn, so no error', layered(1), UNDRAWN)
 silent_on('a valid gradient in propsByState.selected.color',
           with_text_color(COMPARISON, SELECTED_TEXT, GOOD, 'state'), SHAPE, UNDRAWN, ALPHA)
 style_stop = copy.deepcopy(GOOD)
@@ -200,6 +252,8 @@ for path in sorted(glob.glob(os.path.join(CORPUS, '*.json')) + glob.glob(os.path
     doc = load(path)
     if isinstance(doc, dict) and 'screens' in doc:
         silent_on(os.path.basename(path), doc, UNDRAWN, ALPHA, LEGIBLE)
+if not glob.glob(os.path.join(RAW, '*.json')):
+    print('  (tests/fixtures-raw/ absent: the raw exports were not checked)')
 
 print()
 print('HELPER:')
@@ -239,6 +293,13 @@ try:
            ValueError, 'drawn opaque')
     raises('one stop raises', lambda: fk.text_gradient(90, ('#FF5F6D', 0)), ValueError,
            'two stops')
+    raises('bare hex stops raise', lambda: fk.text_gradient(90, '#FF5F6D', '#FFC371'), TypeError,
+           '(colour, position) pair')
+    raises('a string angle raises', lambda: fk.text_gradient('90', ('#FF5F6D', 0), ('#FFC371', 1)),
+           TypeError, 'number of degrees')
+    raises('an 8-digit hex alpha raises in text()',
+           lambda: fk.text('x', gradient=fk.gradient(90, ('#FF5F6D80', 0), ('#FFC371', 1))),
+           ValueError, 'drawn opaque')
     raises('color_id and gradient raise', lambda: fk.text('x', color_id='ink', gradient=g),
            TypeError, 'not both')
     sel = fk.on_selected(fk.text('Yearly', color_id='ink'), color=g)

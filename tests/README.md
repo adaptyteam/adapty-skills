@@ -103,7 +103,7 @@ python3 tests/test-crop.py                                               # cutti
 python3 tests/test-icon-declarations.py                                  # icon name+weight, and the no-traceback guarantee
 python3 tests/test-icon-assets.py                                        # the vendored phosphor bundle
 python3 tests/test-id-hygiene.py                                         # id charset, cross-screen dupes, locale codes
-python3 tests/test-color-shape.py                                        # every IColor is hex or color-style, a text's own color may be a gradient
+python3 tests/test-color-shape.py                                        # every IColor is hex or color-style
 python3 tests/test-text-gradient.py                                      # text gradient: verify-config refuses undrawn ones and gradients elsewhere, warns on stop alpha and legibility; text_gradient() guards
 python3 tests/test-theme-styles.py                                       # layered theme colours: refusals, transparent text, flowkit stacks
 python3 tests/test-customid-analytics.py                                 # the customId an input/option reports under

@@ -307,7 +307,13 @@ def text_gradient(angle, *stops, theme=None):
     an accent word in a gradient is its own `text`. An SDK older than 4.4 draws the first stop
     as a solid colour.
     """
+    if isinstance(angle, bool) or not isinstance(angle, (int, float)):
+        raise TypeError(f'text_gradient(angle={angle!r}): the angle is a number of degrees, as in '
+                        f'gradient()')
     for stop in stops:
+        if not isinstance(stop, (tuple, list)) or len(stop) < 2:
+            raise TypeError(f'text_gradient stop {stop!r}: a stop is a (colour, position) pair, '
+                            f'e.g. ("#FF5F6D", 0)')
         if len(stop) > 2:
             raise ValueError(f'text_gradient stop {stop!r}: a text gradient is drawn opaque, so a '
                              f'stop takes no alpha. To fade the whole text, set the element\'s '
@@ -328,7 +334,11 @@ def _text_paint(value, where):
                         f'(hex, position), ...)')
     for st in value['stops']:
         col = st.get('color') if isinstance(st, dict) else None
-        if isinstance(col, dict) and col.get('type') == 'hex' and col.get('opacity', 100) != 100:
+        hexval = col.get('hex') if isinstance(col, dict) else None
+        if isinstance(col, dict) and col.get('type') == 'hex' and (
+                col.get('opacity', 100) != 100
+                or (isinstance(hexval, str) and len(hexval.lstrip('#')) == 8
+                    and hexval.lstrip('#')[6:].upper() != 'FF')):
             raise ValueError(f'{where}: stop {st!r} has an alpha, and a text gradient is drawn '
                              f'opaque. Drop it; to fade the whole text, set the element\'s opacity')
     return value

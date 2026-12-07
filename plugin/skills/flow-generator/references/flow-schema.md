@@ -1998,11 +1998,12 @@ gives a selected look one:
 ```
 
 - **Linear, across the element's box.** `angle` works as in a fill. The gradient spans the box,
-  not the line of text: a `fill`-width title with a short line shows only the start of it, so a
+  not the line of text: a `fill`-width title with a short line shows only part of it, so a
   short title takes `width: hug`. Inline colours inside the text are painted over.
-- **The whole element, nothing smaller and nothing else.** A rich-text span, a `timer`, an
-  `old-price` and an input take one colour. An accent word or line in a gradient inside solid
-  copy is its own `text`, on its own line or beside the rest in a hug row.
+- **The whole element, nothing smaller and nothing else.** A rich-text span, an `old-price`, a
+  number wheel and a loader take one colour; a countdown's digits are a `text` and take a
+  gradient. An accent word or line in a gradient inside solid copy is its own `text`, on its own
+  line or beside the rest in a hug row.
 - **Stops are drawn opaque.** A stop's alpha is ignored, and the Flow Builder offers none; fade
   the whole text with the element's `opacity`. A stop may be a theme colour that is one solid
   colour in each appearance, as in a fill gradient.
@@ -2012,8 +2013,10 @@ gives a selected look one:
 - **Out of reach:** letters filled with a texture or an image, an outline round the letters, a
   radial gradient. Those stay an asset ([fidelity.md](fidelity.md#where-each-kind-of-graphic-goes)).
 
-`verify-config.py` refuses a text gradient that publishing would not draw and a gradient in any
-other colour position, warns on a stop's alpha, and judges legibility by the worst stop.
+`verify-config.py` refuses a text gradient that publishing would not draw (publishing warns
+`text_gradient_not_drawn` and the text loses its colour) and a gradient in any other colour
+position, warns on a stop's alpha and on keys the schema refuses, and judges legibility by the
+worst stop.
 
 ### Conditional text: one `switch` on the property, one catalog entry per branch
 
