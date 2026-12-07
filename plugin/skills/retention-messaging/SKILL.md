@@ -185,7 +185,8 @@ Over the CLI and over MCP alike. Only an answer to the card counts, not an earli
 about the plan. "No", silence or a change of plan: send nothing.
 
 - **Reads need no yes,** over the CLI and over MCP. A status read saves the result of Apple's
-  test, and a list or message read saves Apple's review results, as the dashboard does when it
+  test (while `sandbox.probe_error` is set, it returns the stored test status and does not ask
+  Apple), and a list or message read saves Apple's review results, as the dashboard does when it
   opens the page; that can start showing a message the user and Apple already approved.
 - **A read limit the user sets wins.** When the user names what you may read, read only that; any
   other read is a Next step that waits for their yes.
