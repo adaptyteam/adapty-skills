@@ -227,6 +227,17 @@ and **without** `--yes`.
      upload), the Apple App ID (Adapty's answer to Apple), the key under App Store promotional
      offers (signs a promo message's offer) and the App Store Connect API key (lists the plans for
      a plan switch): https://adapty.io/docs/retention-messaging-setup#before-you-begin
+   - A `probe_error` in an environment: Apple's check of it failed and its URL status is only a
+     placeholder, so **offer no URL write for that environment**. A sandbox one leads:
+     `key_rejected`: Apple rejected the In-App Purchase key; the user rechecks the key ID, issuer
+     ID, private key and Bundle ID in App settings → iOS SDK, then asks again. `no_access`: take
+     the `not_registered` step below. Any other value: Apple's check failed; read the status again
+     in a few minutes.
+   - With none in sandbox, a production `probe_error` keeps the sandbox steps below and replaces
+     the production URL offer: `key_rejected`: Apple accepts the key in sandbox but rejects it in
+     production; check that Apple approved the app for production, then recheck the key.
+     `no_access`: Apple has not opened production for the app; the user requests access from
+     Apple, same page. Any other value: read the status again in a few minutes.
    - `registration_status` `not_registered`: Apple has not approved the app. Give the user
      Adapty's URL (`realtime-url get`) for Apple's request form, same page; Apple takes up to a
      month.
