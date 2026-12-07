@@ -1890,8 +1890,8 @@ does not fit ends in "…". Omitted or `false`, a text past its box is cut off w
 `font.size` and the box stay as written. A render does not show the device size: iOS shrinks to
 the height it is offered and Android never grows back a size it once shrank to, so check a
 shrinking text on a device. A render also shrinks a text that fits when its preset's `lineHeight`
-is under about 1.16× its `size`: at 1× a 50pt line draws near 10pt. Give that preset at least
-1.2× (60 for 50) before you judge the size in a render.
+is under about 1.16× its `size` (at 1× a 50pt line draws near 10pt), while a phone draws it at
+full size. Keep the preset as designed and judge that text's size on a device.
 
 **It works only inside a bounded box:** `maxLines` above 0, or a fixed `height` with a value
 above 0 that `layout: "auto-height"` does not override. `flowkit.text()` writes `auto-height`, so
