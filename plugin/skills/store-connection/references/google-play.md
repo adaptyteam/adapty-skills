@@ -2,7 +2,8 @@
 
 The Google Play connection, step by step. Give the user the console steps of one step at a time,
 wait for the file or the value, show the card, write, then read `stores status` again. The key
-file stays where the user saved it: ask for the path, never for the content.
+file stays where the user saved it: ask for the path, or find the file by its name ("Key files"
+of the skill), never ask for the content.
 
 ## 1. The package name
 

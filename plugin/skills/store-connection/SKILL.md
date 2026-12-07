@@ -145,7 +145,8 @@ no yes.
 
 - **The card names** the store, the setting, the file's name (never its content), the key ID and
   issuer ID, and what it changes: "Adapty validates the app's App Store purchases with this key
-  from now".
+  from now". A path or a key ID that you found by a file name ("Key files") is on the card as
+  found, so the user confirms it with the yes.
 - **Then run the `stores` write with `--yes`.** Without it, the CLI asks at a terminal and exits 6
   `confirm_required` elsewhere, with nothing sent. `apps update` has no `--yes` and asks nothing:
   after the yes, run it as the table shows.
@@ -182,6 +183,13 @@ The shared secret file is a key file too: ask the user to save it as
 `app-store-shared-secret.txt`, and its rule is `Read(//**/app-store-shared-secret*)`.
 With another agent, the user adds the same rules in that agent's own permission settings, if it
 has them.
+
+**You may find a key file by its name** when the user describes it ("the key in my Downloads"):
+list names only (`ls`, `find <folder> -name '*.p8'`), never a command that reads the content. An
+Apple key's file name holds its key ID (`AuthKey_<KEY_ID>.p8`, `SubscriptionKey_<KEY_ID>.p8`):
+you may suggest that key ID. With several matches, ask the user which file. The issuer ID is never
+in a file name: it comes from the user or the console steps. The path and the key ID you found go
+on the yes card for the user to confirm.
 
 Example of the block's shape, not words to copy:
 
@@ -274,7 +282,8 @@ console asks for a second factor: say who can do that step, and wait.
 - **Never replace a stored key without its own yes,** and never ask for that yes before the user
   has seen the stored key's ID (for a shared secret: that one is set).
 - **Never set a console setting for the user** or change a role, a permission or a policy.
-- **Never guess an ID:** take each from the user, the console steps or a read.
+- **Never guess an ID:** take each from the user, the console steps, a read, or a key file's name
+  that the user confirms on the card (never the issuer ID).
 
 ## Anything not covered here
 
