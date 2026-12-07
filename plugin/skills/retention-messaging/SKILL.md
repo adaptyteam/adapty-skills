@@ -222,7 +222,7 @@ and **without** `--yes`.
 
 1. **Read the setup status** first (`setup-status`) and lead with what it means:
    - `credentials` `missing`: the App Store setup comes first: `store-connection` writes it
-     through the CLI's `stores` topic or MCP on a yes, else the user sets it in the dashboard, App
+     through the CLI's `stores` topic on a yes, else the user sets it in the dashboard, App
      settings → iOS SDK. Name every field the feature uses, since
      the status shows only the first: the Bundle ID and the In-App Purchase key (connection and
      upload), the Apple App ID (Adapty's answer to Apple), the key under App Store promotional

@@ -492,7 +492,7 @@ curl -s https://adapty.io/docs/report-transactions-observer-mode-react-native.md
 
 **Checkpoint:** After a sandbox purchase through the existing purchase flow, the transaction appears in the Adapty dashboard **Event Feed**.
 
-**Gotcha:** No events in the dashboard → transactions aren't being reported to Adapty, or server notifications aren't configured in App settings. `stores status` (CLI or MCP) names the next missing step.
+**Gotcha:** No events in the dashboard → transactions aren't being reported to Adapty, or server notifications aren't configured in App settings. `stores status` (CLI) names the next missing step.
 
 ---
 
@@ -709,7 +709,7 @@ Testing in-app purchases requires platform setup that cannot be done in code. Fo
 **iOS testing:**
 Read and follow the iOS sandbox testing setup. Required steps:
 1. App Store Connect: create App ID and In-App Purchase products (use product IDs from Phase 3)
-2. Connect App Store to Adapty: Bundle ID, In-App Purchase Key, App Store Server Notifications — through the `stores` commands of the CLI or MCP (the `store-connection` skill when installed), with the dashboard as the fallback
+2. Connect App Store to Adapty: Bundle ID, In-App Purchase Key, App Store Server Notifications — through the CLI's `stores` commands (the `store-connection` skill when installed), with the dashboard as the fallback
 3. Design the flow in Flow Builder (if using Flow Builder mode)
 4. Create a sandbox test account in App Store Connect → Users and Access → Sandbox Testers
 5. On device: Settings → App Store → Sandbox Account → sign in with test account
@@ -722,7 +722,7 @@ curl -s https://adapty.io/docs/test-purchases-in-sandbox.md
 **Android testing:**
 Read and follow `references/store-setup-android.md` (in this skill directory). It contains the store-side checklist — the three things that must be true before a purchase can work:
 1. Creating products in Google Play Console
-2. Connecting Google Play to Adapty (Service Account key, Package name) and enabling Real-Time Developer Notifications — through the `stores` commands of the CLI or MCP (the `store-connection` skill when installed), with the dashboard as the fallback
+2. Connecting Google Play to Adapty (Service Account key, Package name) and enabling Real-Time Developer Notifications — through the CLI's `stores` commands (the `store-connection` skill when installed), with the dashboard as the fallback
 3. Giving the flow a design — via the `flow-generator` skill, a template, Figma, from scratch, or converted from a legacy paywall *(Flow Builder only)*
 
 Once those three hold, **the purchase itself belongs to the `purchase-testing` skill** — test accounts, device state, running it, confirming it reached Adapty, and diagnosing it when it does not. Invoke it rather than working through a store console here.
@@ -743,9 +743,9 @@ curl -s https://adapty.io/docs/release-checklist.md
 ```
 
 **Checkpoint:** All items confirmed:
-- App Store and/or Google Play connected in App settings → General — or check `stores status` (CLI or MCP)
-- App Store Server Notifications configured in App settings → iOS SDK (iOS) — or check `stores status` (CLI or MCP)
-- Real-time Developer Notifications (RTDN) configured in App settings → Android SDK (Android) — or check `stores status` (CLI or MCP)
+- App Store and/or Google Play connected in App settings → General — or check `stores status` (CLI)
+- App Store Server Notifications configured in App settings → iOS SDK (iOS) — or check `stores status` (CLI)
+- Real-time Developer Notifications (RTDN) configured in App settings → Android SDK (Android) — or check `stores status` (CLI)
 - Sandbox purchase flow works end-to-end on both target platforms
 - Premium content is gated on access level check
 - Restore purchases button present (Apple requirement)

@@ -336,7 +336,7 @@ https://adapty.io/docs/report-transactions-observer-mode.md
 
 **Checkpoint:** After a sandbox purchase through the existing purchase flow, the transaction appears in the Adapty dashboard **Event Feed**.
 
-**Gotcha:** No events in the dashboard → transactions aren't being reported to Adapty, or App Store Server Notifications aren't configured in App settings → iOS SDK. `stores status` (CLI or MCP) names the next missing step.
+**Gotcha:** No events in the dashboard → transactions aren't being reported to Adapty, or App Store Server Notifications aren't configured in App settings → iOS SDK. `stores status` (CLI) names the next missing step.
 
 ## Stage 3: Check subscription status
 
@@ -489,7 +489,7 @@ Do not proceed to the manual checklist until the build is clean. Do not hand off
 
 Read and follow `references/store-setup-ios.md` (in this skill directory). It contains the store-side checklist — the three things that must be true before a purchase can work:
 1. Creating products in App Store Connect
-2. Connecting App Store to Adapty (Bundle ID, In-App Purchase Key, Server Notifications) — through the `stores` commands of the CLI or MCP (the `store-connection` skill when installed), with the dashboard as the fallback
+2. Connecting App Store to Adapty (Bundle ID, In-App Purchase Key, Server Notifications) — through the CLI's `stores` commands (the `store-connection` skill when installed), with the dashboard as the fallback
 3. Giving the flow a design — via the `flow-generator` skill, a template, Figma, from scratch, or converted from a legacy paywall *(Flow Builder only)*
 
 Once those three hold, **the purchase itself belongs to the `purchase-testing` skill** — test accounts, device state, running it, confirming it reached Adapty, and diagnosing it when it does not. Invoke it rather than working through a store console here.
@@ -510,8 +510,8 @@ https://adapty.io/docs/release-checklist.md
 ```
 
 **Checkpoint:** All items confirmed:
-- Store connected in App settings — or check `stores status` (CLI or MCP)
-- App Store Server Notifications configured in App settings → iOS SDK — or check `stores status` (CLI or MCP)
+- Store connected in App settings — or check `stores status` (CLI)
+- App Store Server Notifications configured in App settings → iOS SDK — or check `stores status` (CLI)
 - Sandbox purchase flow works end-to-end
 - Premium content is gated on access level check
 - Restore purchases button present (Apple requirement)

@@ -207,8 +207,8 @@ app's own bundle ID or package name (in the Xcode project or `applicationId` in 
 money, the paywall reports an error, and nothing reaches the Event Feed. That is the store
 connection, and `adapty-integration` sets it up — offer it. The ID alone is not the
 connection: Adapty also needs the store's credentials (the In-App Purchase key; a Google
-Play service account), which `store-connection` writes through the CLI's `stores` topic or
-MCP, or the user uploads in the dashboard. `apps update --apple-bundle-id` or
+Play service account), which `store-connection` writes through the CLI's `stores` topic,
+or the user uploads in the dashboard. `apps update --apple-bundle-id` or
 `--google-bundle-id` sets the ID from here, but offer the whole connection, never the ID
 alone as if it were the fix. While it is missing, it is the problem: never tell the user
 "nothing is broken". Do not take "I've connected the store" on trust; this read is free.
@@ -382,7 +382,7 @@ check each one:
   is priced, and is active — name the ID and where to look it up.
 - **Events and profiles.** The CLI has no command for either; step 4 is the user's.
 - **The store connection itself.** Check 1 sees only the bundle ID. When the CLI has the
-  `stores` topic, `$ADAPTY stores status --app <APP_ID>` (MCP: `stores_status`) shows whether
+  `stores` topic, `$ADAPTY stores status --app <APP_ID>` shows whether
   the In-App Purchase key and the server notifications URL (App Store), or the service account
   key and RTDN (Google Play), are in place, with the next missing step; else the user
   checks in the dashboard's App settings:

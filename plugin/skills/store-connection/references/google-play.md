@@ -9,7 +9,7 @@ file stays where the user saved it: ask for the path, never for the content.
 `stores status` shows it as the Google Play `bundle_id`. Not set (`next_step`
 `google_bundle_id`): the app's package name (`applicationId` in the app's Gradle file, or the
 name under the app in Play Console). Write it with `apps update <app> --google-bundle-id <id>`
-(MCP: `apps_update`) after its card.
+after its card.
 
 ## 2. The service account and its key
 
@@ -49,8 +49,7 @@ invite can work later.
 $ADAPTY stores play-store set --app <APP_ID> --service-account-key-file <path> --yes
 ```
 
-Over MCP: `uploads_create_store_key` with `setting` `google_service_account_key`, then its `curl`
-command with the path. The write needs the package name (step 1). Adapty checks the key with
+The write needs the package name (step 1). Adapty checks the key with
 Google, makes a topic and its push subscription in the key's project, and saves the key. The status then shows the key's `private_key_id` and the topic.
 
 ## 5. The topic in Play Console
@@ -75,7 +74,7 @@ replace it in Play Console. Subscribe Adapty to it instead, after its card:
 $ADAPTY stores play-store topic --app <APP_ID> --topic projects/<project>/topics/<topic> --yes
 ```
 
-(MCP: `stores_play_store_topic`.) The service account needs the right to subscribe to that topic:
+The service account needs the right to subscribe to that topic:
 `google_topic_not_found` and `google_topic_permission_denied` name what is missing.
 
 ## 6. The test notification and its result
@@ -89,9 +88,6 @@ The answer is `pending` with `requested_at`. After a minute:
 ```bash
 $ADAPTY stores play-store test-result --app <APP_ID> --requested-at <REQUESTED_AT> --json
 ```
-
-Over MCP: `stores_test_notification` and then `stores_test_notification_result` with `store`
-`play_store` and `requested_at` (no token for Google Play).
 
 - `received`: the test message went from the topic to Adapty. The Play Console setting is still
   unproved, whatever `next_step` shows (below).
@@ -110,7 +106,7 @@ notification** under Real-time developer notifications in Play Console: that pro
 Play Console. Play Console shows whether the send worked; a newer **Last notification** in
 `stores status` shows that it reached Adapty.
 
-## Without the CLI and MCP
+## Without the CLI
 
 In the dashboard, App settings → Android SDK: https://app.adapty.io/settings/android-sdk. The
 package name, the service account key file, and the **Google Cloud Pub/Sub topic** to paste into

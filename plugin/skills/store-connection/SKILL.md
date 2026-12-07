@@ -8,10 +8,10 @@ description: Use when a user wants to connect an Adapty app to the App Store or 
 Adapty validates purchases and learns about renewals, refunds and cancellations only when the
 app is connected to each store it sells in: the store keys are in Adapty, and the store sends its
 server notifications to Adapty. This skill walks the user through it in order, from the
-connection status to a received test notification, through the CLI's `stores` topic or the
-Adapty MCP tools `stores_*`. The user makes the keys in App Store Connect, Google Cloud and Play
-Console; you write them to Adapty by file path, set what the CLI or MCP can set, and say exactly
-what the user sets in the store's console. **A key goes to Adapty only as a file path: you never
+connection status to a received test notification, through the CLI's `stores` topic only. The
+user makes the keys in App Store Connect, Google Cloud and Play Console; you write them to Adapty
+by file path, set what the CLI can set, and say exactly what the user sets in the store's
+console. **A key goes to Adapty only as a file path: you never
 open, print, paste or copy a key file's content, and never ask the user to paste a key into the
 chat.** How it works in the dashboard: https://adapty.io/docs/app-store-connection-configuration
 and https://adapty.io/docs/google-play-store-connection-configuration
@@ -40,48 +40,15 @@ It does not own:
 - Full, clickable links. A docs page is read as its `.md` URL; the user gets the same URL without
   `.md`. Reply in the user's language; the consoles' own words stay ("Users and Access").
 
-## CLI or MCP
+## The CLI only
 
-This skill reaches Adapty through the Adapty CLI or the Adapty MCP server. Its commands are written
-for the CLI, and over MCP each one is a tool call. Before the first call, check both, pick one way,
-and keep it for the run:
+This skill reaches Adapty only through the Adapty CLI: it writes each key from its file path in
+one command. **Use no Adapty MCP tool for any step here,** also when your client has them: the
+Adapty MCP server takes no store key.
 
 - **The CLI is ready** when `adapty auth whoami` shows an account. Install nothing for this check.
-- **MCP is ready** when you hold Adapty's tools (names ending in `apps_list` and `auth_whoami`,
-  after any prefix your client adds) and `auth_whoami` shows an account.
-
-| CLI ready | MCP ready | Use |
-|---|---|---|
-| yes | no | the CLI |
-| no | yes | MCP |
-| yes | yes | the way this skill prefers (the line after this section's example) |
-| no | no | ask which one to set up (below) |
-
-**Over MCP, run each command as its tool.** `$ADAPTY <topic> <command>` is the tool whose name ends
-in `<topic>_<command>`, dashes and spaces turned into underscores: `ab-tests list` is
-`ab_tests_list`, `flows config get` is `flows_config_get`. The flags become the tool's parameters;
-take their names and shapes from its schema (`--app` is `app_id`, a flag that may repeat is one
-list). The tools return JSON, so drop `--json`. `--yes` has no parameter: the yes this skill asks the
-user for still comes before the call. Skip the `$ADAPTY` resolution, `--help` probes, `auth login`
-and `auth status`: a command exists when its tool is in your list, and the client signs in.
-
-**`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
-counts as `Feedback sent.`
-
-**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
-no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
-set it up.
-
-**When a call fails one way,** a read may run once the other way if that way is ready. After a
-write fails or times out, read the state again the way that wrote; never repeat the write the
-other way.
-
-**Neither ready:** ask which one to set up, the one this skill prefers first, then give only that
-one's steps. Use your question tool if you have one; otherwise ask in one message with numbered
-options.
-
-- **The CLI:** run this skill's CLI resolution, then `adapty auth login`, which opens the browser for
-  the user's sign-in. The Claude app also needs Adapty's domains allowed first:
+- **Not ready:** run the CLI resolution below, then `adapty auth login`, which opens the browser
+  for the user's sign-in. The Claude app also needs Adapty's domains allowed first:
   https://adapty.io/docs/developer-cli-cowork
 
   **EU account:** first check that the CLI knows the region: `ADAPTY_REGION=xx $ADAPTY auth status`
@@ -91,30 +58,8 @@ options.
   run no login yourself and tell them to run `adapty auth login --region eu`. The user opens the
   link in a browser signed in through https://app.adapty.io/eu-login. After a damaged login file,
   log in again with the same region; if you do not know it, ask the user.
-- **MCP:** the server is `https://mcp.adapty.io/mcp`, and the user signs in in the browser. The
-  `adapty-skills` plugin adds it, so when your client says the server needs sign-in, only the
-  sign-in is left.
-  An account on Adapty's EU servers uses the EU instance, `https://mcp-eu.adapty.io/mcp`, instead.
-  The plugin adds only the default server, so add the EU one in your agent by hand:
-  [Adapty on EU servers](https://adapty.io/docs/eu-cluster).
-  - Claude Code: `/mcp`, pick `plugin:adapty-skills:adapty`, **Authenticate**. Without the plugin,
-    first `claude mcp add --transport http --scope user adapty https://mcp.adapty.io/mcp`.
-  - Codex CLI: the plugin's connect prompt signs in. Without the plugin:
-    `codex mcp add adapty --url https://mcp.adapty.io/mcp`, then `codex mcp login adapty`.
-  - The Claude app: connect it on the plugin's **Connectors** tab. Without the plugin: Settings →
-    Connectors → **Add custom connector**, with the URL above.
-  - Any other client: its own way to add a remote MCP server that signs in with OAuth.
-
-  If the tools do not appear in this session, the user starts a new one: say so and stop.
-
-Example of the question's shape, not words to copy:
-
-> I can reach your Adapty account in two ways. Which one should I set up?
-> 1. The Adapty CLI: I install it, and you sign in once in the browser.
-> 2. The Adapty MCP server: you add it to your AI tool and sign in; nothing to install.
-
-**This skill prefers the CLI** when both are ready: it writes each key from its file path in one
-command; over MCP each key needs an upload link and a `curl` command.
+- **No shell** (a chat with no code execution): give the dashboard steps of the store's
+  reference, "Without the CLI". The user uploads each key file there; you never take its content.
 
 ## The CLI
 
@@ -151,7 +96,7 @@ tool on this computer, never the user's Adapty data.
 Then probe `$ADAPTY stores --help`. If it reports no such topic, try
 `npx --yes adapty@latest stores --help` once, then `npx --yes adapty@beta stores --help` once
 (use the first form that works). If all fail, say the CLI does not set the store connection yet
-and offer MCP when it is ready, else the dashboard steps in the store's reference. **Each `stores`
+and give the dashboard steps in the store's reference. **Each `stores`
 command below has this fallback:** a command its `--help` does not list gets the same two tries,
 then the dashboard step for that setting. A `stores` command that exits 4 with
 `stores_not_supported` means the Adapty server does not have it yet: nothing was read or
@@ -161,38 +106,27 @@ using a multi-word `$ADAPTY`. Write a literal `adapty` in a command you show the
 
 Every `stores` command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`;
 `apps update` takes that UUID as its first argument instead. Read with `--json`; take the other
-flags from the command's `--help`. Over MCP, use the tool of the MCP column below: it wins over
-the name rule of "CLI or MCP".
+flags from the command's `--help`.
 
-| CLI | MCP | Does | Yes |
-|---|---|---|---|
-| `stores status` | `stores_status` | each store: bundle ID, the IDs of each key and whether it is set, the notification URL, the topic, the last notification, and `next_step` | no |
-| `stores notification-urls` | `stores_notification_urls` | the App Store notification URL and the Google push URL | no |
-| `apps update <app> --apple-bundle-id <id>` or `--google-bundle-id <id>` | `apps_update` | the bundle ID (package name) of a store | yes card |
-| `stores app-store set --apple-app-id <id>` | `stores_app_store_update` | the Apple App ID | yes card |
-| `stores app-store set --in-app-purchase-key-file <path> --in-app-purchase-issuer-id <id> --in-app-purchase-key-id <id>` | upload link, `setting` `in_app_purchase_key` | the In-App Purchase key | yes card |
-| `stores app-store connect-key --key-file <path> --issuer-id <id> --key-id <id>` | upload link, `setting` `app_store_connect_key` | the App Store Connect API key | yes card |
-| `stores app-store set --shared-secret-file <path>` | upload link, `setting` `shared_secret` | the shared secret | yes card |
-| `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <id>` | upload link, `setting` `promotional_offers_key` | the promotional offers key | yes card |
-| `stores play-store set --service-account-key-file <path>` | upload link, `setting` `google_service_account_key` | the Google service account key; Adapty also makes the topic | yes card |
-| `stores play-store topic --topic projects/<p>/topics/<t>` | `stores_play_store_topic` | moves Adapty to the user's own topic | yes card |
-| `stores app-store check`, `stores play-store check` | `stores_check` (`store`) | asks Apple or Google whether each stored key works; writes nothing | no |
-| `stores app-store test-notification`, `stores play-store test-notification` | `stores_test_notification` (`store`) | sends a test notification | no |
-| `stores app-store test-result --token <t> --requested-at <time>`, `stores play-store test-result --requested-at <time>` | `stores_test_notification_result` (`store`, `requested_at`, `test_notification_token` for the App Store only) | the test's result | no |
+| Command | Does | Yes |
+|---|---|---|
+| `stores status` | each store: bundle ID, the IDs of each key and whether it is set, the notification URL, the topic, the last notification, and `next_step` | no |
+| `stores notification-urls` | the App Store notification URL and the Google push URL | no |
+| `apps update <app> --apple-bundle-id <id>` or `--google-bundle-id <id>` | the bundle ID (package name) of a store | yes card |
+| `stores app-store set --apple-app-id <id>` | the Apple App ID | yes card |
+| `stores app-store set --in-app-purchase-key-file <path> --in-app-purchase-issuer-id <id> --in-app-purchase-key-id <id>` | the In-App Purchase key | yes card |
+| `stores app-store connect-key --key-file <path> --issuer-id <id> --key-id <id>` | the App Store Connect API key | yes card |
+| `stores app-store set --shared-secret-file <path>` | the shared secret | yes card |
+| `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <id>` | the promotional offers key | yes card |
+| `stores play-store set --service-account-key-file <path>` | the Google service account key; Adapty also makes the topic | yes card |
+| `stores play-store topic --topic projects/<p>/topics/<t>` | moves Adapty to the user's own topic | yes card |
+| `stores app-store check`, `stores play-store check` | asks Apple or Google whether each stored key works; writes nothing | no |
+| `stores app-store test-notification`, `stores play-store test-notification` | sends a test notification | no |
+| `stores app-store test-result --token <t> --requested-at <time>`, `stores play-store test-result --requested-at <time>` | the test's result | no |
 
 **A key flag takes a file path, never a value.** The CLI refuses a key text in a flag, a value
 flag such as `--shared-secret`, and a missing or empty file with exit 2, and prints neither the
 value nor the path. The shared secret goes in a text file too: the user saves it there.
-
-**Over MCP a key goes through an upload link,** never as a tool argument:
-`uploads_create_store_key` with `app_id`, `setting`, `issuer_id` and `key_id` where the setting
-has them, and `replace` (false unless the user said yes to a replacement). Its answer's `command`
-is `curl -T <file> "<upload_url>"`: run it with the path in place of `<file>`, and read the
-answer: the connection status, or the refusal. The link works for 3 minutes and for one saved
-key; a refused send leaves it usable until then, and a second send after a saved key answers
-409 `upload_link_used`: make a new link. When your sandbox blocks the send, follow the answer's
-`if_blocked`. With no shell to run `curl` (a chat with no code execution), the key goes through
-the CLI on the user's computer, else the dashboard step of the store's reference.
 
 Exit codes: 0 done (also any check result or test status: read them); 2 bad input, nothing sent; 3
 no sign-in, or `edit_rights_required`: a company owner or admin gives edit rights; 4 the server's
@@ -200,8 +134,8 @@ refusal, with its code; 5 network; 6 a confirmation is needed (below).
 
 ## The yes rules
 
-Every write (each row with a yes card) runs only after the user's yes to its card, over the CLI
-and over MCP alike. Only an answer to the card counts. Reads, checks and test notifications need
+Every write (each row with a yes card) runs only after the user's yes to its card. Only an
+answer to the card counts. Reads, checks and test notifications need
 no yes.
 
 - **The card names** the store, the setting, the file's name (never its content), the key ID and
@@ -214,7 +148,7 @@ no yes.
   already set, the card says so, with the stored key's ID (the shared secret has no ID: the card
   says that one is set), and that **the stored key cannot be
   restored**: a wrong new key stops purchase validation for every user of the app. Only after a
-  yes to that, run `--replace --yes` (MCP: a new upload link with `replace` true). A write that
+  yes to that, run `--replace --yes`. A write that
   exits 6 or answers 409 `store_key_already_set` names the stored key: show that, ask, and only
   then replace.
 - **An unattended run never writes** (a scheduled run, a script, no user to answer): it reads,
@@ -229,12 +163,44 @@ Example of a card's shape, not words to copy:
 >
 > Write it?
 
+## Key files
+
+**Before the first key step, show the user rules that stop an agent from reading the key
+files.** You suggest them; the user adds them, and you never change the agent's settings
+yourself. In Claude Code they go in the `permissions.deny` list of `.claude/settings.json` (this
+project) or `~/.claude/settings.json` (every project). The Apple rules match each `.p8` file;
+the Google rule is the path the user names for the service account key, or, before they have
+the file, a name pattern for it. With another agent, the user adds the same rules in that
+agent's own permission settings, if it has them.
+
+Example of the block's shape, not words to copy:
+
+> Before you download the keys, you can stop AI agents from reading them. Add to
+> `permissions.deny` in `.claude/settings.json`:
+> ```json
+> "Read(**/*.p8)", "Read(**/AuthKey_*)", "Read(~/Downloads/my-project-1a2b3c4d5e6f.json)"
+> ```
+> They cover the agent's file tools and common shell readers such as `cat`, not every program
+> it can run. The `adapty` command still reads the file and sends it to Adapty.
+
+With no Google path yet, the Google rule is `Read(**/*service-account*.json)`, and the user
+saves the key under a name that matches it.
+
+**After a key is saved and its check is `valid`, offer to delete or move the key file.** Ask
+once for each file: delete it, move it to a place the user names, or keep it. Say before the
+yes that Apple and Google give each key file only once: a deleted file cannot be downloaded
+again. The In-App Purchase key file is also the promotional offers key: offer that write first
+when the user needs it. **Change the file only on the user's yes,** with `rm <path>` or
+`mv <path> <new path>`, which do not read it. No answer, a no or an unattended run: the file
+stays as it is.
+
 ## Workflow
 
 1. **Read `stores status`** and lead with what it means for each store the app sells in: what is
    set, and the next missing step (`next_step`). Then go step by step in this order, reading
    `stores status` again after each write. `next_step` null means every step that a read can see
-   is done; it never proves the Play Console setting (step 3).
+   is done; it never proves the Play Console setting (step 3). Before the first key step, show
+   the deny rules of "Key files".
 2. **App Store** — the console steps, where each key is and the test:
    [references/app-store.md](references/app-store.md). In order: the bundle ID, the Apple App
    ID, the In-App Purchase key, the notification URL in App Store Connect (Production and Sandbox,
@@ -250,7 +216,8 @@ Example of a card's shape, not words to copy:
    Console setting.
 4. **Check the keys** with `check` when the user asks whether the connection works, or after a
    write: each key is `valid`, `not_valid`, `not_set` or `unavailable` (no answer from the store:
-   retry later).
+   retry later). After a key write whose check is `valid`, offer to delete or move its file
+   ("Key files").
 5. **End** with each store's state in one line and one next step: a purchase test →
    `purchase-testing`.
 
@@ -283,7 +250,8 @@ console asks for a second factor: say who can do that step, and wait.
 ## Never
 
 - **Never open, print, paste, copy or summarize a key file,** also to check it; never put a key in
-  a flag, a tool argument, the chat or a file you write.
+  a flag, the chat or a file you write.
+- **Never delete, move or change a key file without the user's yes to that file.**
 - **Never replace a stored key without its own yes,** and never ask for that yes before the user
   has seen the stored key's ID (for a shared secret: that one is set).
 - **Never set a console setting for the user** or change a role, a permission or a policy.
