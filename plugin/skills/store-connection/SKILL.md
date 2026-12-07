@@ -171,9 +171,9 @@ Example of a card's shape, not words to copy:
 
 **Before the first key step, show the user rules that stop an agent's file tools from reading
 the key files.** You suggest them; the user adds them, and you never change the agent's settings
-yourself. In Claude Code they go in the `permissions.deny` list of `.claude/settings.json` (this
-project) or `~/.claude/settings.json` (every project). A Claude Code rule path with no `//` or `~/`
-in front matches only under the folder the agent runs in, and key files are often in
+yourself. In Claude Code they go in the `permissions.deny` list of `~/.claude/settings.json`
+(every project; a project's `.claude/settings.json` is often committed, and the Google rule names a
+key file). A Claude Code rule path such as `**/*.p8` matches only under the folder the agent runs in, and key files are often in
 `~/Downloads`: so the Apple rules start with `//**/`, which matches each `.p8` file anywhere on
 the computer, and the Google rule is the full path the user names for the service account key
 (`~/...` or `//...`), or, before they have the file, a name pattern that starts with `//**/`.
@@ -183,12 +183,16 @@ has them.
 Example of the block's shape, not words to copy:
 
 > Before you download the keys, you can stop the agent's file tools from reading them. Add to
-> `permissions.deny` in `.claude/settings.json`:
+> `permissions.deny` in `~/.claude/settings.json`:
 > ```json
 > "Read(//**/*.p8)", "Read(//**/AuthKey_*)", "Read(~/Downloads/my-project-1a2b3c4d5e6f.json)"
 > ```
 > They cover the agent's file tools and shell commands that it recognizes, such as `cat`, not
 > every program it can run. The `adapty` command still reads the file and sends it to Adapty.
+
+**With the Claude Code sandbox on, these rules also stop a sandboxed `adapty` from reading the key
+file:** the key write then fails on the file. Run that one write outside the sandbox, which your
+client asks the user to approve, or give the user the command for their terminal.
 
 With no Google path yet, the Google rule is `Read(//**/*service-account*.json)`, and the user
 saves the key under a name that matches it.
