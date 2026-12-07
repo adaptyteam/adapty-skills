@@ -107,7 +107,7 @@ and `auth status`: a command exists when its tool is in your list, and the clien
 **`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
 counts as `Feedback sent.`
 
-**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
+**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`flows config preview` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
 set it up.
 
@@ -152,10 +152,7 @@ Example of the question's shape, not words to copy:
 > 1. The Adapty CLI: I install it, and you sign in once in the browser.
 > 2. The Adapty MCP server: you add it to your AI tool and sign in; nothing to install.
 
-**This skill prefers the CLI:** `segments create` and `segments update` have no tool, and a
-new segment is most of its work. With MCP only, say so in one line and offer the CLI; on a no,
-go on over MCP, and build a new segment in the dashboard the way the `405` line in "The CLI"
-says.
+**This skill prefers MCP** when both are ready.
 
 ## The CLI
 
