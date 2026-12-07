@@ -3406,9 +3406,6 @@ def _answer_prompt(f, n):
         doc = 'Terms of Use' if check == 'no-terms-link' else 'Privacy Policy'
         return (f'Is one of the links in finding {n} really your {doc}? If not, you '
                 f'need to add one.')
-    if check == 'legal-link-placeholder-host':
-        return (f'Finding {n}: what are the real addresses of these pages? I can put them '
-                'on the links.')
     if check == 'no-escape-in-flow':
         return ('Does your app show this flow with its own close button or '
                 f'swipe-to-dismiss? If not, finding {n} needs a close button.')
