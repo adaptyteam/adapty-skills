@@ -200,10 +200,24 @@ export function withSamples(flow, samples) {
       'Set one of them true and the other two false.')
   }
   const own = isRecord(flow?.previewValues) ? flow.previewValues : {}
+  const variables = Array.isArray(flow?.variables) ? flow.variables : []
   // A declared variable with the same id is the app's own, not the device's: leave it.
-  const declared = new Set((Array.isArray(flow?.variables) ? flow.variables : []).map((v) => v?.id))
+  const declared = new Set(variables.map((v) => v?.id))
   const swap = Object.fromEntries(Object.entries(locale).filter(([id]) => !declared.has(id)))
-  const swapped = Object.keys(swap).length ? withLocaleConstants(flow, swap) : flow
+  let swapped = Object.keys(swap).length ? withLocaleConstants(flow, swap) : flow
+  // A formula that reads an answer, a product or an offer draws as its `{{name}}` token on the
+  // page, and the page takes no previewValues key for it. A sample keyed by the formula's own id
+  // turns it into a plain variable holding that value, in this copy only.
+  const formulas = new Set(variables.filter((v) => v?.valueType === 'formula').map((v) => v.id))
+  const results = Object.fromEntries(Object.entries(samples).filter(([k]) => formulas.has(k)))
+  const flags = Object.entries(results).filter(([, v]) => typeof v === 'boolean').map(([k]) => k)
+  if (flags.length) throw new UsageError(`A formula's sample is a number or a string (a date as the text shows it); not for: ${flags.join(', ')}.`)
+  if (Object.keys(results).length) {
+    swapped = {...swapped, variables: variables.map((v) => Object.hasOwn(results, v?.id)
+      ? {id: v.id, name: v.name, valueType: typeof results[v.id] === 'number' ? 'number' : 'string', value: results[v.id]}
+      : v)}
+    samples = Object.fromEntries(Object.entries(samples).filter(([k]) => !formulas.has(k)))
+  }
   return {...swapped, previewValues: {...own, ...samples}}
 }
 

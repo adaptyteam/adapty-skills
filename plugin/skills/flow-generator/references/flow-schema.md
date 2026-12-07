@@ -84,6 +84,7 @@ reads it: a phone always shows the store's price and the user's own text. A samp
 | `<productUUID>@monthly.<field>` | the same field of that product's [monthly plan](products.md#a-yearly-product-can-be-sold-under-its-monthly-plan) binding |
 | `<customId>.value` | what the user types into the input with that `customId`, on any screen; on the render page the input itself still draws its placeholder |
 | `sdk.version` | the installed SDK version, `"major.minor"` or `"major.minor.patch"` |
+| `<formula variable id>` | **a samples file only.** A formula that reads an answer, a product or an offer draws as its `{{name}}` token in a render, samples of what it reads included. A sample keyed by the formula's own id draws in its place: a number, or a string for exact digits or a date as the text shows it (`"$1.15"`, `"December 14"`) |
 | `system.region`, `system.language` | **a samples file only.** The render always reads region `"US"` and language `"en"`, so a sample (`"DE"`, `"de"`, or `null` for a phone with none) replaces that operand in every condition of the rendered copy. The builder takes both from its Preview settings, never from this map; the platform follows `DEVICE=` |
 
 - **A value is a string, a number or a boolean, of the variable's own type:** a price, a period, a
@@ -1888,7 +1889,9 @@ shrinks evenly until it fits its box, in every locale, down to 10% of its size; 
 does not fit ends in "…". Omitted or `false`, a text past its box is cut off with "…" at full size.
 `font.size` and the box stay as written. A render does not show the device size: iOS shrinks to
 the height it is offered and Android never grows back a size it once shrank to, so check a
-shrinking text on a device.
+shrinking text on a device. A render also shrinks a text that fits when its preset's `lineHeight`
+is under about 1.16× its `size` (at 1× a 50pt line draws near 10pt), while a phone draws it at
+full size. Keep the preset as designed and judge that text's size on a device.
 
 **It works only inside a bounded box:** `maxLines` above 0, or a fixed `height` with a value
 above 0 that `layout: "auto-height"` does not override. `flowkit.text()` writes `auto-height`, so
