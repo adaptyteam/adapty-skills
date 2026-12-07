@@ -60,6 +60,10 @@ Adapty MCP server takes no store key.
   log in again with the same region; if you do not know it, ask the user.
 - **No shell** (a chat with no code execution): give the dashboard steps of the store's
   reference, "Without the CLI". The user uploads each key file there; you never take its content.
+- **A key file reaches you only as a chat attachment** (a chat whose code sandbox gets files only
+  from the chat, such as claude.ai): never ask for a key file there, because an attachment goes
+  through the chat. Give the user the `adapty stores` command to run in their own terminal, or the
+  dashboard steps. Run the reads and the tests yourself.
 
 ## The CLI
 
