@@ -227,20 +227,21 @@ and **without** `--yes`.
      upload), the Apple App ID (Adapty's answer to Apple), the key under App Store promotional
      offers (signs a promo message's offer) and the App Store Connect API key (lists the plans for
      a plan switch): https://adapty.io/docs/retention-messaging-setup#before-you-begin
-   - A `probe_error` in an environment: Apple's check of it failed and its URL status is only a
-     placeholder, so **offer no URL write for that environment**. A sandbox one leads:
-     `key_rejected`: Apple rejected the In-App Purchase key; the user rechecks the key ID, issuer
-     ID, private key and Bundle ID in App settings → iOS SDK, then asks again. `no_access`: take
-     the `not_registered` step below. Any other value: Apple's check failed; read the status again
-     in a few minutes.
-   - With none in sandbox, a production `probe_error` keeps the sandbox steps below and replaces
-     the production URL offer: `key_rejected`: Apple accepts the key in sandbox but rejects it in
-     production; check that Apple approved the app for production, then recheck the key.
-     `no_access`: Apple has not opened production for the app; the user requests access from
-     Apple, same page. Any other value: read the status again in a few minutes.
-   - `registration_status` `not_registered`: Apple has not approved the app. Give the user
-     Adapty's URL (`realtime-url get`) for Apple's request form, same page; Apple takes up to a
-     month.
+   - `sandbox.probe_error`: **stop setup on this response**, even if the stored test status is
+     `passed`. Follow only the matching guidance:
+     - `key_rejected`: Apple rejected the In-App Purchase key. The user rechecks the key ID,
+       issuer ID, private key and Bundle ID in App settings → iOS SDK, then asks again.
+     - `no_access`: Apple has not approved the app. Give the user Adapty's URL (`realtime-url get`)
+       for Apple's request form, same page. Apple takes up to a month.
+     - Any other value: Apple's sandbox check failed. Read the status again in a few minutes.
+   - A production `probe_error` replaces the production URL offer. Keep the sandbox steps below:
+     - `key_rejected`: Apple accepts the key in sandbox but rejects it in production. Check that
+       Apple approved the app for production, then recheck the key.
+     - `no_access`: Apple has not opened production for the app. The user requests access from
+       Apple, same page.
+     - Any other value: Apple's production check failed. Read the status again in a few minutes.
+   - With no sandbox `probe_error`, `registration_status` `not_registered`: follow the sandbox
+     `no_access` guidance above.
    - Sandbox URL `not_configured` or `configured_to_other_url`: offer to give Apple the sandbox
      URL, with its card.
    - Sandbox URL `configured_to_adapty`, test `not_started` or `failed`: offer to start Apple's
@@ -249,9 +250,9 @@ and **without** `--yes`.
    - Test `running`: wait, then read the status again.
    - Test `passed`: offer to create the default message, also under a read limit or a no to
      writes; a read it needs first (`products suggest`, the list) is part of that offer, not a
-     next step of its own. Production needs its own URL first
-     (`configure --mode production`, with its card) when production does not show
-     `configured_to_adapty`.
+     next step of its own. Production needs its own URL before you create a production message.
+     Offer `configure --mode production` with its card only when `production.probe_error` is absent
+     and the production URL status is different from `configured_to_adapty`.
 2. **Pick products:** `products suggest` for the environment and type (with the message id when
    editing). A product with `disabled_reason` cannot be taken: `used` (another message of this type
    has it), `no_default_message` (a promo needs a default message on that product first). No
