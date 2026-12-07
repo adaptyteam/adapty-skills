@@ -1600,12 +1600,12 @@ no_dead_row = {
             'type': 'text', 'props': {'content': {'values': {'en': 'Terms'}}},
             'interactions': [{'id': 'i_terms', 'trigger': 'tap', 'actions': [
                 {'id': 'a_terms', 'type': 'openUrl',
-                 'payload': {'url': 'https://example.com/terms'}}]}]},
+                 'payload': {'url': 'https://adapty.io/terms'}}]}]},
         'el_privacy': {
             'type': 'text', 'props': {'content': {'values': {'en': 'Privacy'}}},
             'interactions': [{'id': 'i_privacy', 'trigger': 'tap', 'actions': [
                 {'id': 'a_privacy', 'type': 'openUrl',
-                 'payload': {'url': 'https://example.com/privacy'}}]}]},
+                 'payload': {'url': 'https://adapty.io/privacy'}}]}]},
         'el_close': {
             'type': 'text', 'props': {'content': {'values': {'en': ''}}},
             'interactions': [{'id': 'i_close', 'trigger': 'tap', 'actions': [
@@ -1850,13 +1850,13 @@ questions_only = {
             'props': {'content': {'values': {'en': 'Terms'}}},
             'interactions': [{'id': 'i_terms', 'trigger': 'tap', 'actions': [
                 {'id': 'a_terms', 'type': 'openUrl',
-                 'payload': {'url': 'https://example.com/terms'}}]}]},
+                 'payload': {'url': 'https://adapty.io/terms'}}]}]},
         'el_privacy': {
             'type': 'text',
             'props': {'content': {'values': {'en': 'Privacy'}}},
             'interactions': [{'id': 'i_privacy', 'trigger': 'tap', 'actions': [
                 {'id': 'a_privacy', 'type': 'openUrl',
-                 'payload': {'url': 'https://example.com/privacy'}}]}]},
+                 'payload': {'url': 'https://adapty.io/privacy'}}]}]},
     }}}],
     'locales': [], 'defaultLocale': 'en'}
 with tempfile.TemporaryDirectory() as tmp:

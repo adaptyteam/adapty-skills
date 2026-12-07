@@ -977,13 +977,13 @@ store_only_config = {
             'props': {'content': {'values': {'en': _para('Terms')}}},
             'interactions': [{'id': 'i_terms', 'trigger': 'tap', 'actions': [
                 {'id': 'a_terms', 'type': 'openUrl',
-                 'payload': {'url': 'https://example.com/terms-of-service'}}]}]},
+                 'payload': {'url': 'https://adapty.io/terms-of-service'}}]}]},
         'el_privacy': {
             'id': 'el_privacy', 'type': 'text',
             'props': {'content': {'values': {'en': _para('Privacy')}}},
             'interactions': [{'id': 'i_privacy', 'trigger': 'tap', 'actions': [
                 {'id': 'a_privacy', 'type': 'openUrl',
-                 'payload': {'url': 'https://example.com/privacy-policy'}}]}]},
+                 'payload': {'url': 'https://adapty.io/privacy-policy'}}]}]},
         # closeFlow on the selling screen itself -- self-reaching, so both
         # `no-escape-in-flow` and `no-escape-from-paywall` stay silent.
         'el_close': {
