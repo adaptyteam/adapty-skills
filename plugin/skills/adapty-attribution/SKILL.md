@@ -96,7 +96,7 @@ Example of the question's shape, not words to copy:
 > 1. The Adapty CLI: I install it, and you sign in once in the browser.
 > 2. The Adapty MCP server: you add it to your AI tool and sign in; nothing to install.
 
-**This skill prefers MCP** when both are ready.
+**This skill prefers the CLI** when both are ready.
 
 ## The CLI
 
