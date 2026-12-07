@@ -195,8 +195,9 @@ Example of the block's shape, not words to copy:
 > every program it can run. The `adapty` command still reads the file and sends it to Adapty.
 
 **With the Claude Code sandbox on, these rules also stop a sandboxed `adapty` from reading the key
-file:** the key write then fails on the file. Run that one write outside the sandbox, which your
-client asks the user to approve, or give the user the command for their terminal.
+file:** the key write then fails on the file. Run that one write outside the sandbox (by the
+user's permission mode, the client asks the user first, or refuses it), or give the user the
+command for their terminal.
 
 With no Google path yet, the Google rule is `Read(//**/*service-account*.json)`, and the user
 saves the key under a name that matches it.

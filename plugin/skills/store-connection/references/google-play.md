@@ -41,7 +41,9 @@ and say that an organization admin of Google Cloud must allow it for this projec
    invite**.
 
 Google can take up to a day to apply new permissions: a key that Google refuses right after the
-invite can work later.
+invite can work later. To skip the wait, the user edits and saves the description of any
+subscription product in Play Console:
+https://adapty.io/docs/create-service-account-key-file#activate-the-account-immediately
 
 ## 4. The key write
 
