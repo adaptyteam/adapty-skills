@@ -426,7 +426,9 @@ $ADAPTY retention-messaging messages list --app <APP_ID> --mode production --jso
 
 The step names what the reads show and offers the next step as an outcome, then invokes
 `retention-messaging` on the user's yes: not set up (no keys, no Apple approval, or production not pointing at Adapty: name
-which), no message in production (`meta.exists` false), or the messages' numbers (the save rate and
+which; an environment with a `probe_error` is instead a key Apple rejects (`key_rejected`), no
+Apple access (`no_access`), or a failed Apple check to read again later, named for that
+environment), no message in production (`meta.exists` false), or the messages' numbers (the save rate and
 saved revenue of the live ones, said the way the dashboard does). The item follows `SKILL.md`,
 "How you write a reply". Example of the shape, not words to copy:
 
