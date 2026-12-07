@@ -106,7 +106,8 @@ Then `next_step` is null.
 
 - **The shared secret** lets Adapty validate older App Store receipts. App Store Connect → the
   app → **General → App Information → App-Specific Shared Secret → Manage**, **Generate** or copy
-  the one there. The user saves it alone in a text file and gives the path:
+  the one there. The user saves it alone in a text file named `app-store-shared-secret.txt`,
+  which the deny rule `Read(//**/app-store-shared-secret*)` covers, and gives the path:
   `stores app-store set --shared-secret-file <path> --yes`.
   It is 32 lowercase hex characters (0-9, a-f).
 - **The promotional offers key** signs promotional offers. It is an In-App Purchase key too (step

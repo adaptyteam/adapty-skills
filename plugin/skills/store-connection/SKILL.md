@@ -130,7 +130,8 @@ flags from the command's `--help`.
 
 **A key flag takes a file path, never a value.** The CLI refuses a key text in a flag, a value
 flag such as `--shared-secret`, and a missing or empty file with exit 2, and prints neither the
-value nor the path. The shared secret goes in a text file too: the user saves it there.
+value nor the path. The shared secret goes in a text file too: the user saves it there, as
+`app-store-shared-secret.txt`, so that its deny rule ("Key files") matches it.
 
 Exit codes: 0 done (also any check result or test status: read them); 2 bad input, nothing sent; 3
 no sign-in, or `edit_rights_required`: a company owner or admin gives edit rights; 4 the server's
@@ -177,6 +178,8 @@ key file). A Claude Code rule path such as `**/*.p8` matches only under the fold
 `~/Downloads`: so the Apple rules start with `//**/`, which matches each `.p8` file anywhere on
 the computer, and the Google rule is the full path the user names for the service account key
 (`~/...` or `//...`), or, before they have the file, a name pattern that starts with `//**/`.
+The shared secret file is a key file too: ask the user to save it as
+`app-store-shared-secret.txt`, and its rule is `Read(//**/app-store-shared-secret*)`.
 With another agent, the user adds the same rules in that agent's own permission settings, if it
 has them.
 
@@ -185,7 +188,8 @@ Example of the block's shape, not words to copy:
 > Before you download the keys, you can stop the agent's file tools from reading them. Add to
 > `permissions.deny` in `~/.claude/settings.json`:
 > ```json
-> "Read(//**/*.p8)", "Read(//**/AuthKey_*)", "Read(~/Downloads/my-project-1a2b3c4d5e6f.json)"
+> "Read(//**/*.p8)", "Read(//**/AuthKey_*)", "Read(~/Downloads/my-project-1a2b3c4d5e6f.json)",
+> "Read(//**/app-store-shared-secret*)"
 > ```
 > They cover the agent's file tools and shell commands that it recognizes, such as `cat`, not
 > every program it can run. The `adapty` command still reads the file and sends it to Adapty.
@@ -200,7 +204,9 @@ saves the key under a name that matches it.
 **After a key is saved and its check is `valid`, offer to delete or move the key file.** Ask
 once for each file: delete it, move it to a place the user names, or keep it. Say before the
 yes that Apple and Google let you download each `.p8` file and service account key file only
-once: a deleted file cannot be downloaded again. The In-App Purchase key file is also the promotional offers key: offer that write first
+once: a deleted file cannot be downloaded again. The same offer covers the shared secret file
+after the shared secret is saved (App Store Connect shows the secret again, and can make a new
+one). The In-App Purchase key file is also the promotional offers key: offer that write first
 when the user needs it. **Change the file only on the user's yes,** with `rm <path>` or
 `mv <path> <new path>`, which do not read it; when a permission rule refuses the command, give
 the user the command to run. No answer, a no or an unattended run: the file
