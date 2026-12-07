@@ -2,7 +2,7 @@
 
 All code is written and builds. Before you can test purchases, several external things must be configured. Work through them in order — each step depends on the previous one.
 
-Present this entire checklist to the user with the **exact product IDs and placement IDs from Phase 3 already filled in**. The user follows the console steps; you run the Adapty side through the CLI or MCP and answer questions.
+Present this entire checklist to the user with the **exact product IDs and placement IDs from Phase 3 already filled in**. The user follows the console steps; you write the store connection through the CLI, run the rest of the Adapty side through the CLI or MCP, and answer questions.
 
 ---
 
@@ -44,7 +44,7 @@ Adapty products need matching products in Google Play Console before purchases w
 
 This is required for Adapty to validate purchases and receive subscription events. Complete both sub-steps.
 
-**When the `store-connection` skill is installed, invoke it for this part:** it reads the connection status, gives the user each Google Cloud and Play Console step, writes the key from its file path through the CLI's `stores` topic or the Adapty MCP tools `stores_*`, and sends a test notification. Without it, run the steps below yourself. Start with `$ADAPTY stores status --app <APP_ID>`: its `next_step` names the first missing step. **A key goes to Adapty only as a file path: never open, print or paste the key file, and never ask the user to paste a key.** Each write runs after the user's yes to what it changes: a `stores` write with `--yes` (`apps update` takes the app ID as its argument, has no `--yes` and asks nothing); a key that is already set is replaced only after a separate yes, with `--replace --yes`, because the stored key cannot be restored. If `$ADAPTY stores --help` reports no such topic, try `npx --yes adapty@latest stores --help` once, then `npx --yes adapty@beta stores --help` once (use the first form that works); if both fail, or a `stores` command exits 4 with `stores_not_supported`, use the dashboard steps under each sub-step.
+**When the `store-connection` skill is installed, invoke it for this part:** it reads the connection status, gives the user each Google Cloud and Play Console step, writes the key from its file path through the CLI's `stores` topic, and sends a test notification. Without it, run the steps below yourself. Start with `$ADAPTY stores status --app <APP_ID>`: its `next_step` names the first missing step. **A key goes to Adapty only as a file path: never open, print or paste the key file, and never ask the user to paste a key.** Each write runs after the user's yes to what it changes: a `stores` write with `--yes` (`apps update` takes the app ID as its argument, has no `--yes` and asks nothing); a key that is already set is replaced only after a separate yes, with `--replace --yes`, because the stored key cannot be restored. If `$ADAPTY stores --help` reports no such topic, try `npx --yes adapty@latest stores --help` once, then `npx --yes adapty@beta stores --help` once (use the first form that works); if both fail, or a `stores` command exits 4 with `stores_not_supported`, use the dashboard steps under each sub-step.
 
 ### Step 2a: Upload a Google Play Service Account key
 
@@ -63,7 +63,7 @@ Adapty uses a Service Account key to communicate with Google Play. The key write
      orders, and cancellation survey responses**, **Manage orders and subscriptions**, and
      **Manage store presence**
      ([Grant permissions to the service account](https://adapty.io/docs/grant-permissions-to-service-account.md))
-8. Write the key by the file's path: `$ADAPTY stores play-store set --app <APP_ID> --service-account-key-file <PATH> --yes`. Over MCP: `uploads_create_store_key` with `setting` `google_service_account_key`, then the `curl` command of its answer with the path.
+8. Write the key by the file's path: `$ADAPTY stores play-store set --app <APP_ID> --service-account-key-file <PATH> --yes`.
 
 Dashboard fallback: in [Adapty Dashboard → App settings → Android SDK](https://app.adapty.io/settings/android-sdk), upload the `.json` key file and click **Save**.
 

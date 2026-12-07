@@ -13,12 +13,12 @@ the user keeps it safe.
 
 `stores status` shows it as the App Store `bundle_id`. Not set (`next_step` `apple_bundle_id`):
 the user copies the **Bundle ID** in App Store Connect → the app → **General → App Information**.
-Write it with `apps update <app> --apple-bundle-id <id>` (MCP: `apps_update`) after its card.
+Write it with `apps update <app> --apple-bundle-id <id>` after its card.
 
 ## 2. The Apple App ID
 
 The numeric **Apple ID** on the same App Information page. Write it with
-`stores app-store set --apple-app-id <id>` (MCP: `stores_app_store_update`). When the status
+`stores app-store set --apple-app-id <id>`. When the status
 already has one, the card shows the old and the new value.
 
 ## 3. The In-App Purchase key
@@ -38,16 +38,14 @@ $ADAPTY stores app-store set --app <APP_ID> --in-app-purchase-key-file <path> \
   --in-app-purchase-issuer-id <ISSUER_ID> --in-app-purchase-key-id <KEY_ID> --yes
 ```
 
-Over MCP: `uploads_create_store_key` with `setting` `in_app_purchase_key`, `issuer_id` and
-`key_id`, then its `curl` command with the path. Adapty checks the key with Apple before it saves
-it; `store_key_rejected` means Apple refused it.
+Adapty checks the key with Apple before it saves it; `store_key_rejected` means Apple refused it.
 
 ## 4. The notification URL in App Store Connect
 
 Apple sends renewals, refunds and cancellations only to the URL set in App Store Connect.
 `next_step` `app_store_server_notification_url` until Adapty sees a test notification.
 
-1. Read the URL: `stores notification-urls` (MCP: `stores_notification_urls`), the App Store
+1. Read the URL: `stores notification-urls`, the App Store
    `url`. It is the same as `notifications.url` in the status.
 2. The user opens App Store Connect → the app → **General → App Information → App Store Server
    Notifications**, and sets the URL as both the **Production Server URL** and the **Sandbox
@@ -70,9 +68,6 @@ read the result with both values as the answer gave them:
 ```bash
 $ADAPTY stores app-store test-result --app <APP_ID> --token <TOKEN> --requested-at <REQUESTED_AT> --json
 ```
-
-Over MCP: `stores_test_notification` and then `stores_test_notification_result` with `store`
-`app_store`, `requested_at` and `test_notification_token`.
 
 - `received`: Apple's test reached Adapty: the notifications work. Go on with step 6, the last
   App Store step of `next_step`.
@@ -104,22 +99,21 @@ ID. The steps: https://adapty.io/docs/app-store-connect-api-key
 3. **Download**: a `.p8` file, `AuthKey_<KEY_ID>.p8`. The issuer ID is above the list.
 
 Write it with
-`stores app-store connect-key --key-file <path> --issuer-id <ISSUER_ID> --key-id <KEY_ID> --yes`
-(MCP: `setting` `app_store_connect_key`). Then `next_step` is null.
+`stores app-store connect-key --key-file <path> --issuer-id <ISSUER_ID> --key-id <KEY_ID> --yes`.
+Then `next_step` is null.
 
 ## 7. When the user needs them
 
 - **The shared secret** lets Adapty validate older App Store receipts. App Store Connect → the
   app → **General → App Information → App-Specific Shared Secret → Manage**, **Generate** or copy
   the one there. The user saves it alone in a text file and gives the path:
-  `stores app-store set --shared-secret-file <path> --yes` (MCP: `setting` `shared_secret`).
+  `stores app-store set --shared-secret-file <path> --yes`.
   It is 32 lowercase hex characters (0-9, a-f).
 - **The promotional offers key** signs promotional offers. It is an In-App Purchase key too (step
   3): the same `.p8` file and key ID work. Write it with
-  `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <KEY_ID> --yes`
-  (MCP: `setting` `promotional_offers_key` with `key_id`).
+  `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <KEY_ID> --yes`.
 
-## Without the CLI and MCP
+## Without the CLI
 
 In the dashboard, App settings → iOS SDK: https://app.adapty.io/settings/ios-sdk. The Bundle ID
 and Apple app ID fields, the In-App Purchase key (Issuer ID, Key ID, the `.p8` file), and the

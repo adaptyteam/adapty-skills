@@ -237,7 +237,7 @@ stops and reports the card and the command for the user to run, written with a l
    not. A store that is not ready names what is missing, in App settings in the dashboard: the App
    Store needs the bundle ID and the App Store Connect API key (key ID, issuer ID, private key);
    Google Play the bundle ID and the service account key. `store-connection` writes these on a
-   yes, through the CLI's `stores` topic or MCP; else the user sets them in the dashboard. Say a ready store as "has
+   yes, through the CLI's `stores` topic; else the user sets them in the dashboard. Say a ready store as "has
    the keys Refund Saver needs"; that is all `readiness` shows.
 2. **Say what no read can see,** once, as the user's checks: **the store notifications reach
    Adapty** (App Store Server Notifications V2, Google Play's real-time developer notifications);
