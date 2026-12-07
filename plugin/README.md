@@ -395,7 +395,7 @@ It reads what is set and goes step by step to the next missing one: where to mak
 
 **Every key write waits for your yes,** and replacing a stored key is a separate yes: the old key cannot be restored.
 
-Before the first key, it suggests agent permission rules that stop your AI agent from reading the key files; you add them. After a key is saved and checked, it offers to delete or move the key file, and changes it only on your yes.
+Before the first key, it suggests agent permission rules that stop your AI agent's file tools from reading the key files; you add them. After a key is saved and checked, it offers to delete or move the key file, and changes it only on your yes.
 
 ## Running virtual currencies
 

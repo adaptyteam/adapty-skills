@@ -165,33 +165,37 @@ Example of a card's shape, not words to copy:
 
 ## Key files
 
-**Before the first key step, show the user rules that stop an agent from reading the key
-files.** You suggest them; the user adds them, and you never change the agent's settings
+**Before the first key step, show the user rules that stop an agent's file tools from reading
+the key files.** You suggest them; the user adds them, and you never change the agent's settings
 yourself. In Claude Code they go in the `permissions.deny` list of `.claude/settings.json` (this
-project) or `~/.claude/settings.json` (every project). The Apple rules match each `.p8` file;
-the Google rule is the path the user names for the service account key, or, before they have
-the file, a name pattern for it. With another agent, the user adds the same rules in that
-agent's own permission settings, if it has them.
+project) or `~/.claude/settings.json` (every project). A Claude Code rule path with no `//` or `~/`
+in front matches only under the folder the agent runs in, and key files are often in
+`~/Downloads`: so the Apple rules start with `//**/`, which matches each `.p8` file anywhere on
+the computer, and the Google rule is the full path the user names for the service account key
+(`~/...` or `//...`), or, before they have the file, a name pattern that starts with `//**/`.
+With another agent, the user adds the same rules in that agent's own permission settings, if it
+has them.
 
 Example of the block's shape, not words to copy:
 
-> Before you download the keys, you can stop AI agents from reading them. Add to
+> Before you download the keys, you can stop the agent's file tools from reading them. Add to
 > `permissions.deny` in `.claude/settings.json`:
 > ```json
-> "Read(**/*.p8)", "Read(**/AuthKey_*)", "Read(~/Downloads/my-project-1a2b3c4d5e6f.json)"
+> "Read(//**/*.p8)", "Read(//**/AuthKey_*)", "Read(~/Downloads/my-project-1a2b3c4d5e6f.json)"
 > ```
-> They cover the agent's file tools and common shell readers such as `cat`, not every program
-> it can run. The `adapty` command still reads the file and sends it to Adapty.
+> They cover the agent's file tools and shell commands that it recognizes, such as `cat`, not
+> every program it can run. The `adapty` command still reads the file and sends it to Adapty.
 
-With no Google path yet, the Google rule is `Read(**/*service-account*.json)`, and the user
+With no Google path yet, the Google rule is `Read(//**/*service-account*.json)`, and the user
 saves the key under a name that matches it.
 
 **After a key is saved and its check is `valid`, offer to delete or move the key file.** Ask
 once for each file: delete it, move it to a place the user names, or keep it. Say before the
-yes that Apple and Google give each key file only once: a deleted file cannot be downloaded
-again. The In-App Purchase key file is also the promotional offers key: offer that write first
+yes that Apple and Google let you download each `.p8` file and service account key file only
+once: a deleted file cannot be downloaded again. The In-App Purchase key file is also the promotional offers key: offer that write first
 when the user needs it. **Change the file only on the user's yes,** with `rm <path>` or
-`mv <path> <new path>`, which do not read it. No answer, a no or an unattended run: the file
+`mv <path> <new path>`, which do not read it; when a permission rule refuses the command, give
+the user the command to run. No answer, a no or an unattended run: the file
 stays as it is.
 
 ## Workflow
