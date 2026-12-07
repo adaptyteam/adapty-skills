@@ -31,8 +31,9 @@ page. In code, the URL answers it: a URL with "terms", "tos", "eula", "legal" or
 its path is the link; any other URL, ask. A label with no handler (text styled as a link) is a
 **blocker** in code and the same as missing, and so is a missing link when every other link is
 plainly something else (the other legal page, a checkout). A legal link on a placeholder domain
-(`example.com`, `localhost`, a staging host) is a question: the reviewer will open it. The
-checker does not judge hosts; read the URLs `--screens` prints.
+(`example.com`, `localhost`, a staging host) is a question: the reviewer will open it.
+`store-check.py` asks it for a reserved example or local host (`legal-link-placeholder-host`);
+a staging host it cannot tell, so read the URLs `--screens` prints.
 
 ## Paywall shapes — risks
 

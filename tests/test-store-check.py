@@ -59,6 +59,28 @@ check('an open question about a required mechanism holds the verdict',
 
 rc, out, err = run(STORE, os.path.join(FIX, 'tabs-paywall.json'), '--catalog', CATALOG,
                    '--report')
+check('legal links on example.com are an open question that holds the verdict',
+      out.startswith('**I could not confirm everything the stores require: 1 thing'), out)
+
+
+def tabs_with_links(terms, privacy, labels=('Terms', 'Privacy')):
+    """tabs-paywall.json with its two legal links pointed at `terms` and `privacy` and its
+    two link buttons reading `labels`, written to a temporary file the caller removes."""
+    text = open(os.path.join(FIX, 'tabs-paywall.json'), encoding='utf-8').read()
+    for old, new in (('https://example.com/terms', terms),
+                     ('https://example.com/privacy', privacy)):
+        assert text.count(f'"{old}"') == 1, old
+        text = text.replace(f'"{old}"', json.dumps(new))
+    text = text.replace('"Terms"', json.dumps(labels[0])).replace(
+        '"Privacy"', json.dumps(labels[1]))
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
+        f.write(text)
+    return f.name
+
+
+real = tabs_with_links('https://adapty.io/terms', 'https://adapty.io/privacy')
+rc, out, err = run(STORE, real, '--catalog', CATALOG, '--report')
+os.unlink(real)
 check('a risk alone never reads as a rejection, and the verb agrees with one',
       out.startswith('**Nothing the stores require is missing, but 1 thing here has drawn'),
       out)
@@ -130,6 +152,55 @@ check('a /legal page may serve both: a question, never a blocker',
       got == {'no-privacy-link': 'question'}, got)
 got = legal_findings(['https://example.com/terms', 'https://example.com/help'])
 check('an unexplained link keeps it a question', got == {'no-privacy-link': 'question'}, got)
+
+print('\nlegal links on a placeholder host')
+
+
+def placeholder_finding(terms, privacy, labels=('Terms', 'Privacy')):
+    path = tabs_with_links(terms, privacy, labels)
+    _, out, _ = run(STORE, path, '--json')
+    os.unlink(path)
+    got = [x for x in json.loads(out)['findings']
+           if x['check'] == 'legal-link-placeholder-host']
+    return got[0] if got else None
+
+
+f = placeholder_finding('https://example.com/terms', 'https://example.com/privacy')
+check('example.com for both: one question naming both links',
+      f and f['severity'] == 'question' and 'Terms of Use' in f['message']
+      and 'Privacy Policy' in f['message'], f)
+for terms, why in (('https://legal.example.org/terms', 'a subdomain of example.org'),
+                   ('http://localhost:8080/terms', 'localhost with a port'),
+                   ('http://127.0.0.1/terms', 'a loopback address'),
+                   ('https://myapp.test/terms', 'a .test host'),
+                   ('example.net/terms', 'no scheme')):
+    f = placeholder_finding(terms, 'https://adapty.io/privacy')
+    check(f'{why} ({terms}): fires for Terms only',
+          f and 'Terms of Use' in f['message'] and 'Privacy Policy' not in f['message']
+          and terms in f['message'], f)
+f = placeholder_finding('https://adapty.io/terms', 'https://example.com/',
+                        labels=('Terms', 'Privacy Policy'))
+check('a link the label names, at the bare placeholder root: fires for Privacy',
+      f and 'Privacy Policy' in f['message'] and 'Terms of Use' not in f['message'], f)
+for terms, privacy, why in (
+        ('https://adapty.io/terms', 'https://adapty.io/privacy', 'real hosts'),
+        ('https://myexample.com/terms', 'https://example.company.com/privacy',
+         'hosts that only contain "example"'),
+        ('https://adapty.io/terms', 'https://example.com/checkout',
+         'a placeholder that is no legal link')):
+    check(f'silent on {why}',
+          placeholder_finding(terms, privacy, labels=('Terms', 'Checkout')) is None)
+f = placeholder_finding('https://example.com/terms', 'https://example.com/privacy',
+                        labels=('Link', 'Link'))
+check('read by the url when the labels say nothing', f is not None, f)
+
+for path in sorted(glob.glob(os.path.join(FIX, '*.json'))):
+    if os.path.basename(path) == 'tabs-paywall.json':
+        continue
+    _, out, _ = run(STORE, path, '--json')
+    check(f'{os.path.basename(path)}: silent (no legal link on a placeholder host)',
+          'legal-link-placeholder-host' not in [x['check'] for x in
+                                                json.loads(out)['findings']])
 
 print('\n--screens: the outline the agent reads for consumer law and app-level rules')
 for path in sorted(glob.glob(os.path.join(FIX, '*.json'))):

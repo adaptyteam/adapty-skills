@@ -2770,7 +2770,8 @@ STORE_CHECK = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
 # mechanisms after the triggers, the onboarding shapes after the purchase outcomes, and every
 # other store check (the paywall shapes) after the price checks.
 STORE_MECHANISMS = frozenset({'no-escape-in-flow', 'no-restore', 'no-terms-link',
-                              'no-privacy-link', 'no-escape-from-paywall'})
+                              'no-privacy-link', 'legal-link-placeholder-host',
+                              'no-escape-from-paywall'})
 STORE_ONBOARDING = frozenset({'primer-skip', 'primer-grant-wording', 'permission-incentive',
                               'att-fake-alert', 'rating-in-onboarding', 'signup-wall',
                               'exit-offer-on-dismiss', 'purchase-looks-like-continue'})
@@ -2896,6 +2897,7 @@ CHECK_LABELS = {
     'no-restore': 'no restore action',
     'no-terms-link': 'no legal links',
     'no-privacy-link': 'no legal links',
+    'legal-link-placeholder-host': 'placeholder legal links',
     'no-escape-in-flow': 'no way off the flow',
     'no-escape-from-paywall': 'no way off the paywall',
     'catalog-not-fetched': 'catalog not fetched',
@@ -3291,6 +3293,7 @@ CHECK_TO_GROUP = {
     'no-terms-link': GROUP_FLOW,
     'no-privacy-link': GROUP_FLOW,
     'no-legal-links-merged': GROUP_FLOW,
+    'legal-link-placeholder-host': GROUP_FLOW,
     'no-escape-in-flow': GROUP_FLOW,
     'no-escape-from-paywall': GROUP_FLOW,
     'catalog-not-fetched': GROUP_FLOW,
@@ -3361,8 +3364,8 @@ CHECK_TO_GROUP = {
 # doing whether or not the answer turns out to matter. `flow-untitled`,
 # `catalog-not-fetched` and `publication-failed` are deliberately excluded: none of
 # them is a question whose ANSWER changes whether the finding is a problem.
-VERDICT_CONDITIONAL = {'no-terms-link', 'no-privacy-link', 'no-escape-in-flow',
-                        'product-store-gap', 'custom-action-unconfirmed',
+VERDICT_CONDITIONAL = {'no-terms-link', 'no-privacy-link', 'legal-link-placeholder-host',
+                        'no-escape-in-flow', 'product-store-gap', 'custom-action-unconfirmed',
                         'store-check-missing', 'branch-differs-by-locale'}
 
 # The Flow Builder's own status labels, so the header says what the dashboard says.

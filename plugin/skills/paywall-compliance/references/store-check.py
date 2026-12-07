@@ -30,6 +30,7 @@ the stores the app ships on; without it the iOS-only checks speak in "if" form.
 `review`, `sign-in`, `other`, `none`), as the user answered.
 """
 import json, os, re, sys
+from urllib.parse import urlsplit
 
 # The localization catalog reader, shipped beside this file (a byte-identical copy of
 # flow-generator's, so a directory-copy install of this skill alone still has it). Every check
@@ -180,6 +181,31 @@ def _url_tokens(url):
     """
     toks = set(re.split(r'[^a-z0-9]+', url.lower()))
     return toks | {stem for stem in URL_STEMS for t in toks if stem in t}
+
+
+# Hosts that never serve a real page: the reserved example and test names (RFC 2606, RFC
+# 6761) and this machine. The App Store reviewer opens the Terms and Privacy links, so one on
+# these hosts is a placeholder left in the flow. A staging host cannot be told from a real
+# one by its name, so it is not judged here.
+PLACEHOLDER_DOMAINS = ('example.com', 'example.org', 'example.net')
+PLACEHOLDER_TLDS = ('example', 'test', 'invalid', 'localhost')
+LOOPBACK_HOSTS = ('localhost', '0.0.0.0', '::1')
+
+
+def placeholder_host(url):
+    """The url's host when it is a reserved example, test or local name, else None."""
+    if not isinstance(url, str) or not url.strip():
+        return None
+    u = url.strip()
+    host = urlsplit(u if '//' in u else '//' + u).hostname or ''
+    host = host.rstrip('.').lower()
+    if not host:
+        return None
+    if (host in LOOPBACK_HOSTS or host.startswith('127.')
+            or host.rsplit('.', 1)[-1] in PLACEHOLDER_TLDS
+            or any(host == d or host.endswith('.' + d) for d in PLACEHOLDER_DOMAINS)):
+        return host
+    return None
 
 
 def selling_screens(config):
@@ -373,6 +399,33 @@ def check_compliance(config):
             f'The flow has links, but none of them looks like your {label}: {shown}',
             f'If one of them is your {label}, there is nothing to do. If not, add a '
             f'link with an "Open URL" action that opens it.'))
+
+    # A legal link that is there but opens a placeholder host: the checks above count it
+    # as present, and the reviewer who opens it finds no page. A question, because the
+    # user may serve the page from that address in a test build only; the real address
+    # is theirs to give.
+    placeholders = {}
+    for (url, _), ut, lt in zip(links, url_token_sets, label_token_sets):
+        if not placeholder_host(url):
+            continue
+        for words, label_words, label in (
+                (TERMS_URL_WORDS, TERMS_LABEL_WORDS, 'Terms of Use'),
+                (PRIVACY_URL_WORDS, PRIVACY_LABEL_WORDS, 'Privacy Policy')):
+            if any(w in ut for w in words) or any(w in lt for w in label_words):
+                placeholders.setdefault(label, [])
+                if url not in placeholders[label]:
+                    placeholders[label].append(url)
+    if placeholders:
+        docs = [d for d in ('Terms of Use', 'Privacy Policy') if d in placeholders]
+        opens = ' and '.join(f'your {d} link opens {", ".join(placeholders[d])}' for d in docs)
+        many = sum(len(v) for v in placeholders.values()) > 1
+        out.append(finding(
+            'question', 'compliance', 'legal-link-placeholder-host',
+            f'{opens[0].upper()}{opens[1:]}: '
+            f'{"placeholder addresses that serve" if many else "a placeholder address that serves"}'
+            ' no page. The App Store reviewer opens these links.',
+            f'Put the real address of your {" and ".join(docs)} on '
+            f'{"these links" if len(docs) > 1 else "this link"}. (App Store 3.1.2)'))
 
     if escapes:
         # Evidence for the human, never a detection signal: 7 of 9 measured escape
@@ -1793,7 +1846,7 @@ def parse_args(argv):
 
 # The mechanisms the stores require; an open question about one of them holds the verdict.
 MECHANISM_CHECKS = ('no-escape-in-flow', 'no-restore', 'no-terms-link', 'no-privacy-link',
-                    'no-escape-from-paywall')
+                    'legal-link-placeholder-host', 'no-escape-from-paywall')
 
 
 def store_check(config, catalog=None, stores=None, answers=None):
