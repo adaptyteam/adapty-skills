@@ -309,7 +309,7 @@ Standing rules only. The evidence for each is in `docs/maintainers/<skill>.md`.
 
 - **Store connection is CLI only:** the skill uses no Adapty MCP tool and has no `## CLI or MCP` section; a client with no shell gets the dashboard steps.
 - **A key goes only by file path** (`--*-file`); the skill never opens, prints, pastes or summarizes a key file, and never puts a key in a flag or the chat.
-- **Before the first key step the skill shows suggested agent deny rules for the key files** (`Read(//**/*.p8)`, the full Google key path: a Claude Code path with no `//` or `~/` matches only under the working folder); the user adds them. **After a saved key whose check is `valid`, it offers to delete or move the file** and changes it only on the user's yes.
+- **Before the first key step the skill shows suggested agent deny rules for the key files** (`Read(//**/*.p8)`, the full Google key path, `Read(//**/app-store-shared-secret*)` for the shared secret file: a Claude Code path with no `//` or `~/` matches only under the working folder); the user adds them. **After a saved key whose check is `valid`, it offers to delete or move the file** (the shared secret file too) and changes it only on the user's yes.
 - **Every write runs only after the user's yes to its card;** replacing a stored key is its own yes, shown with the stored key's ID, then `--replace --yes`. An unattended run never writes.
 - **The Google Play test proves only the delivery from the topic to Adapty;** every result says so and sends the user to Play Console's own test button for the Play Console setting.
 - **Commands and flags come from `src/cli/commands/stores/**` in `adapty-cli`;** each `stores` command keeps its fallback to the dashboard steps in the references.
