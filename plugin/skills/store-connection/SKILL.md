@@ -184,13 +184,6 @@ The shared secret file is a key file too: ask the user to save it as
 With another agent, the user adds the same rules in that agent's own permission settings, if it
 has them.
 
-**You may find a key file by its name** when the user describes it ("the key in my Downloads"):
-list names only (`ls`, `find <folder> -name '*.p8'`), never a command that reads the content. An
-Apple key's file name holds its key ID (`AuthKey_<KEY_ID>.p8`, `SubscriptionKey_<KEY_ID>.p8`):
-you may suggest that key ID. With several matches, ask the user which file. The issuer ID is never
-in a file name: it comes from the user or the console steps. The path and the key ID you found go
-on the yes card for the user to confirm.
-
 Example of the block's shape, not words to copy:
 
 > Before you download the keys, you can stop the agent's file tools from reading them. Add to
@@ -209,6 +202,14 @@ command for their terminal.
 
 With no Google path yet, the Google rule is `Read(//**/*service-account*.json)`, and the user
 saves the key under a name that matches it.
+
+**You may find a key file by its name** when the user describes it ("the key in my Downloads"):
+list names only (`ls`, `find <folder> -name '*.p8'`, or
+`-name '*.json'` for the Google key), never a command that reads the content. An
+Apple key's file name holds its key ID (`AuthKey_<KEY_ID>.p8`, `SubscriptionKey_<KEY_ID>.p8`):
+you may suggest that key ID. With several matches, ask the user which file. The issuer ID is never
+in a file name: it comes from the user or the console steps. The path and the key ID you found go
+on the yes card for the user to confirm.
 
 **After a key is saved and its check is `valid`, offer to delete or move the key file.** Ask
 once for each file: delete it, move it to a place the user names, or keep it. Say before the
