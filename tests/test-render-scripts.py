@@ -222,6 +222,28 @@ try:
         r, _ = save(loc, '--preview-values', samples_path, name='loc4.json')
         check('--preview-values refuses a legacy language code and names the current one',
               r.returncode == 2 and '"he"' in r.stderr, r.stderr)
+        # A sample keyed by a formula's id: the formula becomes a plain variable holding it, in the copy.
+        fdoc = dict(flow_of(multi), variables=[
+            {'id': 'var_w', 'name': 'per_week', 'valueType': 'formula', 'expression': 'round({{g.selectedProduct.prod_price}} / 52, 2)'},
+            {'id': 'var_end', 'name': 'trial_end', 'valueType': 'formula', 'expression': 'addOfferDuration(today(), {{g.selectedProduct}})', 'dateFormat': 'month-day'},
+            {'id': 'var_keep', 'name': 'keep', 'valueType': 'formula', 'expression': 'round(2, 0)'}])
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'var_w': 1.15, 'var_end': 'December 14', 'p1.prod_price': '$59.99'}, fh)
+        r, got = save(fdoc, '--preview-values', samples_path, name='f.json')
+        vs = {v['id']: v for v in (got or {}).get('variables') or []}
+        check('--preview-values: a formula sample turns that formula into a plain variable, the rest stay',
+              r.returncode == 0
+              and vs.get('var_w') == {'id': 'var_w', 'name': 'per_week', 'valueType': 'number', 'value': 1.15}
+              and vs.get('var_end') == {'id': 'var_end', 'name': 'trial_end', 'valueType': 'string', 'value': 'December 14'}
+              and vs.get('var_keep', {}).get('valueType') == 'formula'
+              and 'var_w' not in got.get('previewValues', {}) and got['previewValues'].get('p1.prod_price') == '$59.99'
+              and json.load(open(os.path.join(tmp, 'f.json'), encoding='utf-8'))['variables'][0]['valueType'] == 'formula',
+              r.stderr)
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'var_w': True}, fh)
+        r, _ = save(fdoc, '--preview-values', samples_path, name='f2.json')
+        check('--preview-values refuses a boolean sample for a formula: exit 2, names it',
+              r.returncode == 2 and 'var_w' in r.stderr, r.stderr)
         r = run([node, PW, '--config', os.path.join(tmp, 'env.json'), '--screen', 'a', '--screen', 'b',
                  '--out', os.path.join(tmp, 'x.png')])
         check('several screens without {screen} in --out: exit 2 before any browser',
