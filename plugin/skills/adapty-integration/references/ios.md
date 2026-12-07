@@ -319,11 +319,10 @@ try await Adapty.logShowFlow(flow)
 
 ### Observer mode *(not recommended)*
 
-> **When to use:** Only if replacing the existing StoreKit purchase infrastructure is not feasible (e.g., deeply embedded legacy code). Observer mode gives you analytics and integrations, but you lose paywall management, A/B testing, and Adapty-driven paywalls entirely. For new projects or projects where purchases aren't yet implemented, use Flow Builder or Custom paywall instead.
+> **When to use:** Only if replacing the existing StoreKit purchase infrastructure is not feasible (e.g., deeply embedded legacy code). Observer mode gives you analytics and integrations; flows, paywalls and A/B tests work only with extra app code. For new projects or projects where purchases aren't yet implemented, use Flow Builder or Custom paywall instead.
 >
 > **Limitations:**
-> - No paywall management or Flow Builder support
-> - No A/B testing on paywalls or offers
+> - Flows, paywalls and A/B tests need extra setup: the app presents a flow with its own purchase handler and links each reported transaction to its flow or paywall
 > - Transactions must be manually reported to Adapty after each purchase
 > - Subscription events depend on App Store Server Notifications being configured
 
@@ -332,6 +331,7 @@ Read before writing code:
 https://adapty.io/docs/observer-vs-full-mode.md
 https://adapty.io/docs/implement-observer-mode.md
 https://adapty.io/docs/report-transactions-observer-mode.md
+https://adapty.io/docs/ios-present-paywall-builder-paywalls-in-observer-mode.md
 ```
 
 **Checkpoint:** After a sandbox purchase through the existing purchase flow, the transaction appears in the Adapty dashboard **Event Feed**.

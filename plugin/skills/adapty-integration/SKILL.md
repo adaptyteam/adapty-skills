@@ -177,7 +177,7 @@ Use `AskUserQuestion` for all three together in one call:
 1. **Paywall approach** — which do they want?
    - **Flow Builder** (recommended): Adapty renders paywalls and onboarding flows from a no-code visual editor; no paywall UI to build. It is the v4 successor to Paywall Builder — present it by this name on every platform. The `paywallApproach` state value for this choice is `flow_builder`. **Every platform installs SDK v4 and only v4 — the floor is not conditional on this answer**, because Stage 2 fetches with `getFlow` on all three approaches. See Stage 1 in `references/<platform>.md` for that platform's resolve command and its build requirements, which on Unity and Capacitor changed in v4 (Swift Package Manager instead of CocoaPods on iOS).
    - **Custom paywall**: User builds their own paywall UI; Adapty fetches products and handles purchases
-   - **Observer mode** *(not recommended for new projects)*: Keep existing StoreKit/Billing purchase infrastructure unchanged; Adapty only tracks events. Limitations: no paywall management, no A/B testing, manual transaction reporting required. Only suitable if replacing a purchase system is not feasible.
+   - **Observer mode** *(not recommended for new projects)*: Keep existing StoreKit/Billing purchase infrastructure unchanged; Adapty only tracks events. Limitations: manual transaction reporting required; flows, paywalls and A/B tests need extra app code. Only suitable if replacing a purchase system is not feasible.
 
 2. **Integrations** — do they use any of the following? (select all that apply, or "none")
    - Analytics: Amplitude, Firebase/Google Analytics, Mixpanel, AppMetrica, PostHog
@@ -231,7 +231,7 @@ and `auth status`: a command exists when its tool is in your list, and the clien
 **`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
 counts as `Feedback sent.`
 
-**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
+**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`flows config preview` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
 set it up.
 
