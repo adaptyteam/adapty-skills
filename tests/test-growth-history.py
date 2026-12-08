@@ -241,6 +241,15 @@ check('flow arms print their purchases and P2BB', "'Quiz long' purchases 310, P2
 check('no CLI note for a flow-only history', 'This CLI has no' not in text, text)
 check('a flow node is matched by its variation id and its name: the audience before is an arm',
       "before the test that audience showed 'Quiz short' (an arm)" in text and "right after it stopped: 'Quiz long' (an arm), the one they kept" in text, text)
+arms = [arm_node(A, 'flow', PRODS, None, 300), arm_node(B, 'flow', PRODS, None, 310)]
+text = run('flownull', [t], {t['ab_test_id']: [A, B]}, tree('flow', [(t, arms)], extra), None, now=None)
+check('flow arms with probability null in the tree: NOT COMPUTED', outcome(text, 'Quiz length') == 'NOT COMPUTED', text)
+for n in arms:
+    n.pop('probability')
+text = run('flownokey', [t], {t['ab_test_id']: [A, B]}, tree('flow', [(t, arms)], extra), None, now=None)
+check('flow arms with no probability key in the tree: NOT READ, never NOT COMPUTED',
+      outcome(text, 'Quiz length') == 'NOT READ' and "the placement's metrics did not carry them" in text
+      and 'arms over the test' not in text, text)
 NAMES.update({A: 'Monthly first', B: 'Annual first'})
 
 # 12. two tests with one title on one audience: each matched by its id, never by its title

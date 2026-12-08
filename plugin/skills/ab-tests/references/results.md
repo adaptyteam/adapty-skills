@@ -25,9 +25,10 @@ The examples show the shape, not words to copy.
   always in that order and always holding the mean. The 50-payer rule is per arm (a payer: revenue
   net of refunds of at least 0.01 USD): with 50 payers or more it is the model's range, stretched
   to the mean when the mean falls outside it; with fewer, 0, the mean and two times the mean (for a
-  negative mean: two times the mean, the mean and 0); with no payers 0, 0 and 0. Under 50 payers
-  say it is not modelled, not that the arm earns nothing. Another arm of the same test can have a
-  full range.
+  negative mean: two times the mean, the mean and 0); with no payers, the lower of 0 and the mean,
+  the mean and the higher of the two (refunds only, a mean of -20: -20, -20 and 0), so 0, 0 and 0
+  only when the revenue is 0 or there are no viewers. Under 50 payers say it is not modelled, not
+  that the arm earns nothing. Another arm of the same test can have a full range.
   A paywall test in `metrics list` carries only the mean: no low and no high.
 - **The p-value** is a number only for a flow test with exactly two arms. It is empty for a
   paywall test, for a flow test with three or more arms, and when it is not computed.

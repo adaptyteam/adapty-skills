@@ -1722,8 +1722,14 @@ def past_test(x, arms, days, kept_now, tree, metrics, label):
                                             if 'product_id' in p and p.get('title')}),
              'plans': {p.get('product_set') for p in nodes(tarms.get(cid) or {})
                        if 'product_id' in p and p.get('product_set') in PLAN_DAYS}}
-        src = read.get(cid) or (arm_numbers(tarms[cid]) if flow and cid in tarms else {})
-        r.update({k: src.get(k) for k in ('purchases', 'views', 'p2bb')}, read=bool(src))
+        # read: the arm's P2BB was read, a number or null; a tree node without `probability` carries none
+        if cid in read:
+            src, got = read[cid], True
+        elif flow and cid in tarms:
+            src, got = arm_numbers(tarms[cid]), 'probability' in tarms[cid]
+        else:
+            src, got = {}, False
+        r.update({k: src.get(k) for k in ('purchases', 'views', 'p2bb')}, read=got)
         rows.append(r)
 
     def shown(n):
