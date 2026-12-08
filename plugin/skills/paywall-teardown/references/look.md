@@ -107,6 +107,11 @@ several concepts of your own, drawn from this app's world, then a roll among the
 
    Never roll again for a result you like better, and never overrule the roll with a fact about the
    category — all three were invented for this app.
+
+   When the concept you build has a word or a number as its hero, roll its colour the same way:
+   `python3 -c "import random; print(random.random() < 0.5)"`. True: set that hero in a two-stop
+   gradient of two colours already in the concept's palette, the one gradient text on the screen
+   (`flow-generator`'s `references/flow-schema.md`, "Gradient text"). False: keep it solid.
 6. **In the reply, name the concept in one plain line and list the other two in one line each**, as
    looks you can rebuild it in. Then offer the standard layout — the obvious concept you dropped
    (see [Inventing the paywall's layout](#inventing-the-paywalls-layout), rule 3) — as the version
