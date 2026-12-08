@@ -453,8 +453,8 @@ Stated as open rather than smoothed over, because the skill's phases rest on it.
 **write** to settle, which is why none of them has been.
 
 - **A successful `placements create` with a published flow.** It is the one call the whole migration
-  depends on, and testing it is a real production write that leaves a placement in the app
-  until someone deletes it. Unknown until then: the success payload shape, whether `content_type` comes back on the
+  depends on, and testing it is a real production write that leaves a placement in the app until
+  someone deletes it. Unknown until then: the success payload shape, whether `content_type` comes back on the
   *response to a create* — it does come back on every audience entry a `placements get` returns, but
   that is a different call — and whether a duplicate `developer_id` is refused client-side or by the
   backend.

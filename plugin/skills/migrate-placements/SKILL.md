@@ -525,8 +525,8 @@ the end:
 
 **Incremental is the whole point.** `flows create` does **not** deduplicate, so a run that dies
 between flow 3 and flow 4 must leave 3 recorded — otherwise a re-run creates a second flow per
-paywall and every duplicate is a row somebody has to archive. Write it after the `flows get` that confirmed `published`, so a line in the file means a flow
-that can actually be attached.
+paywall and every duplicate is a row somebody has to archive. Write it after the `flows get` that
+confirmed `published`, so a line in the file means a flow that can actually be attached.
 
 **A reused or converted flow is an entry like any other.** The ledger records what phase 7 will
 attach, not what this phase created, so a flow the user already had goes in the same file once
