@@ -290,10 +290,11 @@ download. The server measures that download at each publish (`config_size` on th
 marks a heavy one; `audit-flow.py` reads that mark and nothing else:
 
 ```bash
-$ADAPTY flows versions list "$FLOW" --app "$APP" --json > versions.json
+$ADAPTY flows versions list "$FLOW" --app "$APP" --json > versions.json   # one answer, no pages
 ```
 
-If this read fails, leave `--versions` off; nothing else depends on it.
+Pass `--versions` even when this read fails: the report then says the size was not checked
+instead of staying silent about it.
 
 **Read every page of all three lists.** `--page-size` defaults to 20 and stops at 100, and a
 short read gives a wrong finding, not a smaller one: a product on a later page reads as "not in
@@ -497,6 +498,8 @@ that gates a release. Its checks and the reason they are advisory belong to the
 `https://adapty.io/docs/prepare-your-app-for-store-review` — as the page to read next.
 Every finding in the section cites its own guideline number, which is what a developer
 pastes into an appeal, but a bare guideline number sends them to a wall of policy text.
+**A `heavy-download` finding gets its link the same way:** `https://adapty.io/docs/flow-size`,
+beside the finding, as the page on making a flow lighter.
 The link lives here rather than inside the findings' own `fix` strings on purpose:
 `scripts/lint-links.mjs` walks `.md` files only, so a URL written into `audit-flow.py`
 would be unlinted and would rot silently.
@@ -551,6 +554,10 @@ user how to check it themselves.
   `purchase` is fine if the app presents the flow modally with a system dismiss — the
   audit cannot see the host app, so this is a `question`, not a blocker, unless no
   `closeFlow`/`navigateBack` is reachable from that screen at all.
+- **The download size of anything not published yet.** The server measures it when a version
+  is published; the audit reads the live version's size and never estimates one from the
+  config. A draft, a `dirty` flow's unpublished changes and an unreadable history get a line
+  under "Check these yourself".
 - **Why a flow is `publication_failed`.** Both gates can pass clean over the exact bytes
   of a flow sitting in that status — **no check in this audit explains it**.
   `check_meta` turns `--status publication_failed` into its own numbered `question`

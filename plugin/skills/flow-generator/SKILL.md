@@ -196,7 +196,7 @@ variable checks `flowkit` and `verify-config.py` run), `sdk_version.py` (the
 `validate-with-schema.mjs` (phase 3), `diff-config.py` (phases 2, 4 and 5), `montage.py`,
 `render-measure.py` and `canvas.py` (phase 4, and whenever someone asks how screens connect), `preview-with-playwright.mjs` (phase 4, through `shoot.sh`),
 `mobile-preview.mjs` (phase 5, the device-preview QR), `weigh-config.py` (phase 2 before an
-upload, phase 5 before a write or a publish).
+upload, phase 5 before a write or a publish, and `live` after one).
 
 ## CLI or MCP
 
@@ -998,7 +998,7 @@ on `<placement>`" (or "Published — not on a placement yet"), step 3 and the cl
 size line fills from the published version ([publish.md → Running `flows publish`](references/publish.md#running-flows-publish)),
 and the rest stays.
 
-**Asked to publish?** Read [publish.md](references/publish.md) first: the Terms and Privacy URLs, the weigh, the call and its poll.
+**Asked to publish?** Read [publish.md](references/publish.md) first: the Terms and Privacy URLs, the weigh, the call, its poll and the size read after it.
 
 > **Saved as a draft — your users can't see this yet.**
 >
@@ -1016,9 +1016,8 @@ and the rest stays.
 >    `<only if a product card has no product chosen:>` Publishing is blocked until you choose
 >    the products for `<the cards, by label>` — tell me which, or pick them in the builder.
 >
-> `<only after your publish, when the live version's config_size.is_heavy is true:>`
-> Load time: people download `<884 KB>` on Android before the first screen shows`<, and <369 KB>
-> on Adapty SDK 4.6 and later>`, so it opens late. I can make it lighter — tell me, or keep it.
+> `<only after your publish, if weigh-config.py live exited 1:>` Load time: <the sentence it printed
+> under "Say this", as it is>.
 >
 > `<one line, only if the phase-2 missing-assets list still has open items:>`
 > `<n>` assets are still placeholders — see the list above.
