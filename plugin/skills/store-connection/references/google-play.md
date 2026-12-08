@@ -1,14 +1,15 @@
 # Google Play: the service account key, the topic and the test
 
-The Google Play connection, step by step. Give the user the console steps of one step at a time,
-wait for the file or the value, show the card, write, then read `stores status` again. The key
+The Google Play connection, step by step. The step numbers are the order: the status gives no
+order, so take the first step that the status shows as not set. Give the user the console steps
+of one step at a time, wait for the file or the value, show the card, write, then read
+`stores status` again. The key
 file stays where the user saved it: ask for the path, or find the file by its name ("Key files"
 of the skill), never ask for the content.
 
 ## 1. The package name
 
-`stores status` shows it as the Google Play `bundle_id`. Not set (`next_step`
-`google_bundle_id`): the app's package name (`applicationId` in the app's Gradle file, or the
+`stores status` shows it as the Google Play `bundle_id`. Not set: the app's package name (`applicationId` in the app's Gradle file, or the
 name under the app in Play Console). Write it with `apps update <app> --google-bundle-id <id>`
 after its card.
 
@@ -20,11 +21,11 @@ Adapty reads purchases and subscriptions with a Google Cloud service account.
 2. **APIs & Services → Library**: turn on the **Google Play Android Developer API**, the **Google
    Play Developer Reporting API** and the **Cloud Pub/Sub API**
    (https://adapty.io/docs/enabling-of-devepoler-api). With the Cloud Pub/Sub API off, the key
-   write is refused with `google_pubsub_permission_denied`, as with no role.
+   is saved but Adapty cannot make the topic, as with no role (step 4).
 3. **IAM & Admin → Service Accounts → Create service account**, any name.
 4. **Roles:** give it **Pub/Sub Admin**. Adapty uses it to make the topic for Play Console and its
-   push subscription in this project when the key is written; without it the write is refused
-   with `google_pubsub_permission_denied` and the key is not saved.
+   push subscription in this project when the key is written; without it the key is saved, but
+   the status shows the topic not created (step 4).
 5. The new account → **Keys → Add key → Create new key → JSON → Create**: a `.json` file downloads.
 
 An organization policy can block key creation ("Service account key creation is disabled"): stop,
@@ -52,33 +53,36 @@ https://adapty.io/docs/create-service-account-key-file#activate-the-account-imme
 $ADAPTY stores play-store set --app <APP_ID> --service-account-key-file <path> --yes
 ```
 
-The write needs the package name (step 1). Adapty checks the key with
-Google, makes a topic and its push subscription in the key's project, and saves the key. The status then shows the key's `private_key_id` and the topic.
+The write needs the package name (step 1). Adapty checks the key with Google and saves it, then
+makes a topic and its push subscription in the key's project, as the dashboard does. The status
+then shows the key's `private_key_id`, the topic and whether it is created
+(`notifications.topic_created`).
+
+**The topic is not created** (`topic_created` false): the key stays saved, but Adapty could not
+make the topic: the service account has no Pub/Sub Admin role, or the Cloud Pub/Sub API is off
+(step 2). After the user fixes that, ask Adapty to create the topic again, after its card:
+
+```bash
+$ADAPTY stores play-store create-topic --app <APP_ID> --yes
+```
+
+A create that fails again answers 400 with the reason, and changes no key.
 
 ## 5. The topic in Play Console
 
-Google sends renewals, refunds and cancellations through real-time developer notifications.
-`next_step` `play_console_topic` until Adapty sees a Play notification.
+Google sends renewals, refunds and cancellations through real-time developer notifications. The
+step is done when Adapty sees a Play notification (step 6).
 
 1. Read the topic: `stores status`, Google Play `notifications.topic` (the human view prints it as
-   "Topic for Play Console"). Give it to the user only when `topic_source` is
-   `push_subscription`; with `adapty_created` Google could not be read and the topic can be out of
-   date after a topic write: read the status again.
+   "Topic for Play Console"). Give it to the user only when `notifications.topic_created` is
+   true; when it is false, fix the rights and run `create-topic` first (step 4).
 2. The user opens Play Console → the app → **Monetize with Play → Monetization setup**, pastes the
    topic into **Real-time developer notifications → Topic name**, turns the notifications on, and
    saves.
 
-Only the user can set this: no command writes to Play Console.
-
-**The user already has an own topic** in Play Console (another system reads it too): do not
-replace it in Play Console. Subscribe Adapty to it instead, after its card:
-
-```bash
-$ADAPTY stores play-store topic --app <APP_ID> --topic projects/<project>/topics/<topic> --yes
-```
-
-The service account needs the right to subscribe to that topic:
-`google_topic_not_found` and `google_topic_permission_denied` name what is missing.
+Only the user can set this: no command writes to Play Console. Adapty does not subscribe to a
+topic that the user made: when Play Console already has another topic (another system reads it),
+say that the Adapty topic replaces it there, and wait for the user's choice.
 
 ## 6. The test notification and its result
 
@@ -93,7 +97,7 @@ $ADAPTY stores play-store test-result --app <APP_ID> --requested-at <REQUESTED_A
 ```
 
 - `received`: the test message went from the topic to Adapty. The Play Console setting is still
-  unproved, whatever `next_step` shows (below).
+  unproved, whatever the status shows (below).
 - `pending`: read again in a minute; it stays pending for up to 5 minutes.
 - `not_received`: the message did not reach Adapty from the topic in 5 minutes: check that the
   Adapty push subscription is on the topic (`stores status`), then test again.

@@ -114,7 +114,7 @@ flags from the command's `--help`.
 
 | Command | Does | Yes |
 |---|---|---|
-| `stores status` | each store: bundle ID, the IDs of each key and whether it is set, the notification URL, the topic, the last notification, and `next_step` | no |
+| `stores status` | each store: bundle ID, the IDs of each key and whether it is set, the notification URL, the topic and whether it is created, the last notification | no |
 | `stores notification-urls` | the App Store notification URL and the Google push URL | no |
 | `apps update <app> --apple-bundle-id <id>` or `--google-bundle-id <id>` | the bundle ID (package name) of a store | yes card |
 | `stores app-store set --apple-app-id <id>` | the Apple App ID | yes card |
@@ -123,8 +123,8 @@ flags from the command's `--help`.
 | `stores app-store connect-key --key-file <path> --issuer-id <id> --key-id <id>` | the App Store Connect API key | yes card |
 | `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <id>` | the promotional offers key | yes card |
 | `stores play-store set --service-account-key-file <path>` | the Google service account key; Adapty also makes the topic | yes card |
-| `stores play-store topic --topic projects/<p>/topics/<t>` | moves Adapty to the user's own topic | yes card |
-| `stores app-store check`, `stores play-store check` | asks Apple or Google whether each stored key works; writes nothing | no |
+| `stores play-store create-topic` | asks Adapty to create the topic and its push subscription again, as the dashboard does | yes card |
+| `stores app-store check`, `stores play-store check` | asks Apple or Google whether each stored key that has a check works (not the App Store Connect API key); writes nothing | no |
 | `stores app-store test-notification`, `stores play-store test-notification` | sends a test notification | no |
 | `stores app-store test-result --token <t> --requested-at <time>`, `stores play-store test-result --requested-at <time>` | the test's result | no |
 
@@ -225,23 +225,24 @@ stays as it is.
 ## Workflow
 
 1. **Read `stores status`** and lead with what it means for each store the app sells in: what is
-   set, and the next missing step (`next_step`). Then go step by step in this order, reading
-   `stores status` again after each write. `next_step` null means every step that a read can see
-   is done; it never proves the Play Console setting (step 3). Before the first key step, show
-   the deny rules of "Key files".
+   set and what is not. The status gives no order: take the next step from the order below, the
+   first one that the status shows as not set. Read `stores status` again after each write and go
+   on to the next missing step. A status with each setting set never proves the Play Console
+   setting (step 3). Before the first key step, show the deny rules of "Key files".
 2. **App Store** — the console steps, where each key is and the test:
    [references/app-store.md](references/app-store.md). In order: the bundle ID, the Apple App
    ID, the In-App Purchase key, the shared secret, the notification URL in App Store Connect
    (Production and Sandbox, Version 2), the test notification and its result, then the App Store
-   Connect API key, the last step of `next_step`. Do not call the App Store connected before that
-   key is set. Only when the user needs it: the promotional offers key (never a `next_step`).
+   Connect API key, the last step. The shared secret is required: do not skip it. Do not call the
+   App Store connected before the App Store Connect API key is set. Only when the user needs it:
+   the promotional offers key (it is not a step of this order).
 3. **Google Play** — the console steps and the test:
    [references/google-play.md](references/google-play.md). In order: the package name, the
    Google Cloud service account and its key, the Play Console permissions, the key write, the
-   topic from the status pasted into Play Console (or the user's own topic with `topic`), the
-   test notification and its result, then the Play Console test button. Whatever `next_step`
-   shows after Adapty's own test message, only the Play Console test button proves the Play
-   Console setting.
+   topic from the status pasted into Play Console (when the status shows the topic not created:
+   `create-topic`), the test notification and its result, then the Play Console test button.
+   Whatever the status shows after Adapty's own test message, only the Play Console test button
+   proves the Play Console setting.
 4. **Check the keys** with `check` when the user asks whether the connection works, or after a
    write: each key is `valid`, `not_valid`, `not_set` or `unavailable` (no answer from the store:
    retry later). After a key write whose check is `valid`, offer to delete or move its file
@@ -264,12 +265,14 @@ console asks for a second factor: say who can do that step, and wait.
   new key is a new file.
 - **`store_setting_format_invalid`, `store_setting_empty`, `store_key_parts_missing`:** the file or
   an ID has the wrong shape, is empty, or a part of the key is missing: the field names which.
-- **`store_key_not_set`:** a test notification or a topic write needs a key that is not stored:
+- **`store_key_not_set`:** a test notification or `create-topic` needs a key that is not stored:
   write that key first.
-- **`google_pubsub_permission_denied`:** Adapty could not make the topic in the key's project:
-  the service account has no Pub/Sub Admin role, or the Cloud Pub/Sub API is off there. The key
-  was not saved: check both in [references/google-play.md](references/google-play.md), "2. The
-  service account and its key", then write it again.
+- **The status shows the Google topic not created:** the key is saved, but Adapty could not make
+  the topic in the key's project: the service account has no Pub/Sub Admin role, or the Cloud
+  Pub/Sub API is off there. Give the service account the Pub/Sub rights
+  ([references/google-play.md](references/google-play.md), "2. The service account and its
+  key"), then run `create-topic`. A `create-topic` that fails answers 400 with the reason and
+  changes no key.
 - **`store_unavailable` (503):** Apple or Google did not answer; nothing was saved. Retry once
   later.
 - **A write that timed out:** read `stores status` before anything else; never repeat a write the
