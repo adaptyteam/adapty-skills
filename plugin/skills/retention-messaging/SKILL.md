@@ -16,6 +16,14 @@ Sandbox and production are Apple's two environments: each has its own URL and it
 and every write needs a yes in both. How each step works in the dashboard:
 https://adapty.io/docs/retention-messaging
 
+**Audiences decide who sees which promo.** Each environment has one ordered list of audiences, on
+the dashboard's Audiences page of Retention Messaging; an audience is Everyone or one or more
+segments, with one message. When a subscriber cancels, the first audience whose segments match them
+and whose message covers the product answers; below the list, the Fallback answers with the
+product's default message. So a product can carry several promo messages, each shown through its
+own audience. The dashboard also has a third type, the realtime text (a title and a body, no
+offer), shown only through an audience.
+
 It does not own:
 
 - **Apple's approval of the app** and the App Store keys: the user requests access from Apple
@@ -25,6 +33,9 @@ It does not own:
   for a plan switch is made in App Store Connect and added to Adapty first.
 - **Whether to use it at all, and which products need it** → `growth-advisor`.
 - **Deleting a message:** there is no delete. Deactivate it instead.
+- **Audiences, their order, Show to and realtime texts:** dashboard only, on the Audiences page.
+  The CLI and the tools see only default and promo messages; their list and reads leave realtime
+  texts out.
 
 ## How you sound
 
@@ -198,7 +209,10 @@ about the plan. "No", silence or a change of plan: send nothing.
   to it pass `--replace-other-url` (MCP `replace_other_url: true`); `--yes` alone does not
   replace it, and the CLI exits 6 or the tool refuses with the same warning.
 - **Create.** Card: the message goes to Apple's review now; once approved, subscribers who cancel
-  the named products see it (in sandbox, sandbox testers). In both environments.
+  the named products see it (in sandbox, sandbox testers). In both environments. A promo card adds:
+  **it gets an audience for Everyone at the bottom of the Audiences list, just above the
+  Fallback,** so any audience above it that covers the product answers first; the user moves it or
+  narrows it to segments on the Audiences page. Say this again after the create.
 - **Edit.** Card: **every edit, a name alone too, sends the message to Apple's review again**; an
   inactive message starts showing again once Apple approves it; a change made in the dashboard
   between my read and my write can be lost.
@@ -256,10 +270,11 @@ and **without** `--yes`.
      Offer `configure --mode production` with its card only when `production.probe_error` is absent
      and the production URL status is different from `configured_to_adapty`.
 2. **Pick products:** `products suggest` for the environment and type (with the message id when
-   editing). A product with `disabled_reason` cannot be taken: `used` (another message of this type
-   has it), `no_default_message` (a promo needs a default message on that product first). No
-   product at all: the app's products come first (`adapty-integration` creates them).
-3. **Create the default message first, then promo ones.** A promo message links a promotional
+   editing). A product with `disabled_reason` `used` cannot be taken: another default message has
+   it. A promo message can take any product, also one another promo has. No product at all: the
+   app's products come first (`adapty-integration` creates them).
+3. **Create the default message first, then promo ones.** The default is the product's Fallback,
+   what a subscriber sees when no audience answers. A promo message links a promotional
    offer or a plan switch to each product (`promo-offers suggest`, `plan-switches suggest`); it has
    no image and no bullet points. An empty offer list: offer to create the promotional offer in
    the App Store and on the product, previewed before anything is pushed, or to add one the store
@@ -274,8 +289,9 @@ and **without** `--yes`.
 5. **Edit:** name only what changes; everything else stays. Deleting a language, a bullet point,
    a product or the image is only an explicit remove field. A new bullet point needs its text in
    every language of the message.
-6. **Activate or deactivate** with its card. A product holds one default and one promo message;
-   activation fails when another message took the product meanwhile.
+6. **Activate or deactivate** with its card. A product holds one default message; activating a
+   default fails when another default took the product meanwhile. A promo activated with no
+   audience gets one for Everyone at the bottom, as on create.
 
 ## A lost answer
 
