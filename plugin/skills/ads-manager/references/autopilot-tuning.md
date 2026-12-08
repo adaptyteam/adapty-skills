@@ -24,13 +24,13 @@ Read the current state first (`keyword-autopilot list` or `get`, `budget-autopil
 
 | Situation | Smallest correct intervention | Side effects | Way back |
 |---|---|---|---|
-| Wrong target or cap on an enrolled keyword | Unenroll, then enroll again with the user's numbers | Restarts the test: `ramp`, evidence and counters reset; a `working` keyword loses its confirmed state. The bid stays | Enroll again; restarts again |
+| Wrong target or cap on an enrolled keyword | Unenroll, then enroll again with the user's numbers | Restarts the test from the beginning: evidence and counters reset; a keyword that had proved itself loses that. The bid stays | Enroll again; restarts again |
 | Change the budget target for an app and country | `set-target` with the user's number and `--currency` as `candidates` shows | From the next weekly review; moves no budget itself. 15 % or more makes that pair skip one review. No keyword test restarts | `set-target` again, or `reset-target` |
 | Return to the estimated target | `reset-target` | From the next weekly review; the same 15 % rule if the two are that far apart | `set-target` again |
-| Keyword the autopilot paused, user wants it back | Three steps, each its own yes, in order: unenroll; resume in Apple Ads (`keywords update --status ACTIVE`); enroll again | Restarts the test; spend runs again from the Apple bid. Resuming while enrolled leaves it `paused` and unmanaged; enrolling while still paused in Apple leaves it `awaiting_activation` | Pause by hand; unenroll if enrolled |
-| Keyword the user paused by hand (`external_pause`) | None if it should stay stopped. To manage it again: the same three steps | Resuming alone changes nothing in the autopilot | As above |
+| Keyword the autopilot paused, user wants it back | Three steps, each its own yes, in order: unenroll; resume in Apple Ads (`keywords update --status ACTIVE`); enroll again | Restarts the test; spend runs again from the Apple bid. Resuming while enrolled leaves it paused in the autopilot and unmanaged; enrolling while still paused in Apple leaves it waiting, unmanaged, until the keyword is on | Pause by hand; unenroll if enrolled |
+| Keyword the user paused by hand in Apple Ads | None if it should stay stopped. To manage it again: the same three steps | Resuming alone changes nothing in the autopilot | As above |
 | Keyword frozen for review (`human_review`) | Check in Apple Ads that it exists, is active, has a valid bid; then unenroll, enroll | Restarts the test | Unenroll |
-| Keyword should leave the autopilot | Unenroll | No Apple call: bid and status stay; a paused keyword stays paused; history stays, the row stays with `enabled: false`; repeating is harmless | Enroll again; restarts the test |
+| Keyword should leave the autopilot | Unenroll | No Apple call: bid and status stay; a paused keyword stays paused; history stays, and the row stays, switched off; repeating is harmless | Enroll again; restarts the test |
 | Campaign should leave the budget autopilot | Exclude it | Budget stays; applied changes not reverted; open unsent changes cancelled; the spend guard skips it | Include it; the next weekly run decides |
 | Campaign excluded after an outside change | Leave it excluded, or include it | Nothing was reverted. Including does not manage it at once | Exclude again |
 | Budget autopilot should stop writing | Set the mode to `dry_run` | Stops further writes; restores nothing | The Live gate in `references/autopilot-launch.md` |
@@ -75,8 +75,8 @@ test; offer no other way and no gradual steps.
 
 ## What is lost and never restored
 
-- Test progress: enrolling again starts from `ramp`; a `working` keyword proves itself again, and its
-  bid is not set to anything.
+- Test progress: enrolling again starts the test from the beginning; a keyword that had proved itself
+  proves itself again, and its bid is not set to anything.
 - Budgets the autopilot changed stay where they are, in every way back above.
 - Campaigns or keywords the autopilot paused stay paused. It never resumes anything, and turning it
   off does not either; resuming is a separate manual action.
@@ -91,8 +91,8 @@ or `budget-autopilot fronts`:
   `working` and `provisional` keywords the autopilot then waits before moving the bid again; a keyword
   in `ramp` or `learning` keeps raising from the new bid, so a manual cut there can be undone. The old
   bid is not put back. Hand changes alternating with its cuts make either unreadable.
-- A manual pause takes the keyword out (`external_pause`); resuming later does nothing.
-- A manual resume of a keyword the autopilot paused leaves it `paused` and unmanaged: nobody watches
+- A manual pause takes the keyword off the autopilot; resuming later does not put it back.
+- A manual resume of a keyword the autopilot paused leaves it paused in the autopilot and unmanaged: nobody watches
   its spend.
 - A manual budget or status change of a managed campaign while Live excludes it
   (`excluded.reason: external_change`); nothing is reverted. In Preview changes are not tracked.
@@ -140,12 +140,13 @@ Never combine an autopilot change with a manual bid or budget change in one conf
 ## Output
 
 The proposal before the write; after it, the read-back per entity: what changed, what did not, and
-`next_run_at` for budgets. No performance promises.
+when the budget runs next. No performance promises, and no field names or state codes: say what
+each one means (the keyword is off the autopilot, it is on in Apple Ads, the test starts over).
 
 Example of the shape, not words to copy:
 
 ```text
-Keyword "scanner app", `paused` with `no_auction`, Apple bid as last synced 0.85 USD, cap 0.85 USD. Step 1 of 3, unenroll: no Apple call, bid and pause stay. Steps 2 and 3, each confirmed separately: resume in Apple Ads, then enroll with cap <your number> USD. Without step 2 the new enrollment waits as `awaiting_activation`. Effect: the test restarts from `ramp`; the bid is not changed at enrollment. Risk: spend can rise toward the new cap. Way back: unenroll; nothing restores the old test.
+Keyword "scanner app": the autopilot paused it because no auction runs at its cap (bid 0.85 USD, cap 0.85 USD, as of the last sync). Step 1 of 3, take it off the autopilot: nothing changes in Apple Ads, the bid and the pause stay. Steps 2 and 3, each confirmed separately: turn it on in Apple Ads, then put it back on the autopilot with a cap of <your number> USD. Without step 2 it waits, unmanaged, until the keyword is on. Effect: the test starts over; the bid is not changed when it goes back on. Risk: spend can rise toward the new cap. Way back: take it off again; nothing brings the old test back.
 ```
 
 Do not: unenroll and enroll repeatedly to "reset" a keyword; enroll a keyword that is still enrolled
