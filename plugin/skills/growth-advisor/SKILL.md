@@ -22,10 +22,10 @@ what (a segment and its audience on a placement), which products a paywall sells
 design. Once the user picks one, you set up the parts the CLI reaches, each on a yes: a copy of
 the flow with the new design or product set, through `flow-generator`, a segment, through
 `audiences`, a new plan length or a price test's copy of a product, created and pushed to the
-store through the CLI (`references/pricing.md`), and the A/B test itself, through `ab-tests`.
-Trials and offers are made in the store, so for those you give the user the steps. Before you
-offer to set up an A/B test, you check that everything it needs exists ("From hypothesis to A/B
-test"). The hypotheses the user keeps are saved to the app's backlog, and every A/B test you set
+store through the CLI (`references/pricing.md`), an offer or a trial, created in the store
+through the CLI (`references/levers.md`, "Pushing an offer to the store"), and the A/B test
+itself, through `ab-tests`. Before you offer to set up an A/B test, you check that everything it needs exists ("From
+hypothesis to A/B test"). The hypotheses the user keeps are saved to the app's backlog, and every A/B test you set
 up is linked to its hypothesis ("The backlog").
 
 **Prices** follow `references/pricing.md`. Before you say anything about a price, read the
@@ -184,7 +184,7 @@ and `auth status`: a command exists when its tool is in your list, and the clien
 **`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
 counts as `Feedback sent.`
 
-**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
+**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`flows config preview` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
 set it up.
 
@@ -280,9 +280,10 @@ to a file.
 Everything this skill runs is a read, with seven writes, each on the user's yes: the backlog's
 `hypotheses` commands ("The backlog"), building a flow
 through `flow-generator`, creating a segment through `audiences`, an A/B test through `ab-tests`,
-`placements create` or `placements update` (see "Changing a live placement"), adding an offer
-the user made in the store to an existing product with `product-offers create`
-(`references/levers.md`, "By store"), and new products and prices: a new plan length or a price
+`placements create` or `placements update` (see "Changing a live placement"), an offer on an
+existing product: `product-offers push` creates it in the store and in Adapty, or
+`product-offers create` adds one the user made in the store (`references/levers.md`, "Pushing an
+offer to the store"), and new products and prices: a new plan length or a price
 test's copy (`products create --price-usd`, `products push`) and `product-prices set`
 (`references/pricing.md`).
 Of the `ab-tests` commands you run only the reads, `list`, `get` and `metrics`; every other one is
@@ -509,6 +510,8 @@ started, and it never shows up as a change.
    app's own six-month level otherwise. Judge each part on the store that earns, in the main
    market when there is one.
    - where the money comes from: store, main market, first payments against renewals
+   - the subscriber base: MRR and active subscriptions now against six months ago, growing or
+     shrinking (the app's own level only; no market median)
    - the funnel: paywall reach (installs that saw a paywall), install → trial or paid, paywall view →
      trial, paywall view → paid, trial → paid
    - the plan mix, and which length leads by LTV
@@ -744,7 +747,7 @@ test needs with a read. Never assume a thing exists because the user said they w
 | The content the placement shows now (arm A) | `placements get` names a paywall or flow on the audience the test would run on | Nothing to make |
 | A changed flow (design, copy, product set, a discount removed) | `flows list` shows the copy, and `flows get` shows its state is `published` | Me: `flow-generator` copies the live version (`flows duplicate --version` with the `flow_version_id` of the `live` row in `flows versions list`) and edits the copy, so arm B differs from arm A only by the change. The user publishes it, or says yes to `flow-generator` publishing it |
 | A new plan length | `products get` shows its store product in each store the app sells in, with `store_status` `approved`, and a flow that sells it exists | Me: the product and its push, on your yes to its store product IDs and USD price (`references/pricing.md`, "Adding a plan length"), and the flow that sells it |
-| A trial or offer | `products list` shows the product, with the store product ID of each store the app sells in (an offer: `product-offers list` shows it on the product), and a flow that sells it exists (an offer: the flow's config binds the offer's `id` as `offerId` on that product; an App Store trial needs no binding) | You: create it in App Store Connect or Google Play Console (`references/levers.md`, "By store"); a second product it needs I make as a new plan length. Me: an offer on an existing product, with `product-offers create` on your yes once you give its store offer ID; the flow that sells it |
+| A trial or offer | `products list` shows the product, with the store product ID of each store the app sells in (an offer: `product-offers list` shows it on the product), and a flow that sells it exists (an offer: the flow's config binds the offer's `id` as `offerId` on that product; an App Store trial needs no binding) | Me: an App Store introductory (trial or intro price), promotional or win-back offer, or a Google Play offer on the base plan (a Google Play trial too), pushed to the store on your yes to its preview (`references/levers.md`, "Pushing an offer to the store"); a second product it needs, as a new plan length (an App Store trial test needs one, `references/levers.md`, "By store"); the flow that sells it |
 | A price test's copy of a product | `products get` shows the copy's store product with `store_status` `approved`, and a flow that sells it exists | Me: the copy, its push and its prices (`references/pricing.md`, "Setting up a price A/B test"), and the flow that sells it |
 | A paywall arm (`kind` `legacy_builder` or `custom`) | `paywalls list` shows the paywall | Me: `ab-tests` creates one that differs only in its products. You: a new design, in the dashboard; a custom paywall also needs its app code to show it |
 | A segment | `segments list` shows one with the filter the hypothesis targets | Me: `audiences`, on a yes (segment steps only) |
@@ -893,15 +896,13 @@ On a yes, run it, read the placement back, and say what changed in one line.
 
 ## Dashboard steps
 
-For a change only the user can make, give: what changes (a trial length, an offer), where
+For a change only the user can make, give: what changes (a grace period), where
 to change it (App Store Connect, Google Play Console, or the Adapty dashboard), and how to test it
 rather than switch it. A new plan length is not one of these: you create and push it
 (`references/pricing.md`, "Adding a plan length"), a flow sells it, and an A/B test sets that flow
-against the current one in the same placement. A trial or discount is set up
-in the store first, and each store does it differently: on the App Store a trial needs a second
-product, while on Google Play it is an offer on the existing plan (`references/levers.md`, "By
-store"). An offer then has to be added to the product in Adapty, which you do on the user's yes
-once they give its store offer ID. The "How" line starts with that store step. The A/B test comes
+against the current one in the same placement. An offer or a trial is not one of these either:
+you push it to the store (`references/levers.md`, "Pushing an offer to the store"); an App Store
+trial test also needs a second product (`references/levers.md`, "By store"). The A/B test comes
 after it: once `products list` (and `product-offers list` for an offer) shows it and a flow sells
 it, you offer to set up the test ("From hypothesis to A/B test"). A new product's USD price is
 the user's to confirm before the push; a price test's copy is created, pushed and priced through
@@ -951,8 +952,7 @@ shape to follow, not words to copy:
   yes or no, declined. Never what the answer found.
 - **No numbers and nothing from the account.** No value, count, rate, money, date range or
   country; no app, placement, paywall, product, segment or audience name; none of the user's words
-  or business. "Why revenue fell in one store", never which store or by how much. The app id in
-  `--context` is all Adapty needs to find the rest.
+  or business. "Why revenue fell in one store", never which store or by how much.
 - **Sentiment is your own outcome, never the user's mood**:
   - `positive`: answered the way this skill describes, or declined because this skill says it
     cannot be done.
@@ -962,7 +962,7 @@ shape to follow, not words to copy:
 
   Neutral and negative notes add "Got in the way:": the command and its error, or the step of
   this skill that was missing, never a value.
-- **`--context` carries the app id and the type**: `app <app id>: ideas`.
+- **`--context` carries the type, never an id**: `ideas`. Adapty knows the account from the sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script, so anyone
   reviewing the call can read what goes out. Inside single quotes the shell runs nothing, so drop
   backticks and write "does not" for "doesn't":
@@ -970,7 +970,7 @@ shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature growth-advisor --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>: <type>'
+    --context '<type>'
   ```
 
 - **Tell the user in one line, after Next steps, only when the command printed `Feedback sent.`**:

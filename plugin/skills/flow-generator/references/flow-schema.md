@@ -88,6 +88,7 @@ the render.
 | `<customId>.value` | what the user types into the input with that `customId`, on any screen; on the render page the input itself still draws its placeholder |
 | `<variable id>` of an app-set variable | the value the app would send ([trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable)); with no entry the preview uses the Initial value |
 | `sdk.version` | the installed SDK version, `"major.minor"` or `"major.minor.patch"` |
+| `<formula variable id>` | **a samples file only.** A formula that reads an answer, a product or an offer draws as its `{{name}}` token in a render, samples of what it reads included. A sample keyed by the formula's own id draws in its place: a number, or a string for exact digits or a date as the text shows it (`"$1.15"`, `"December 14"`) |
 | `system.region`, `system.language` | **a samples file only.** The render always reads region `"US"` and language `"en"`, so a sample (`"DE"`, `"de"`, or `null` for a phone with none) replaces that operand in every condition of the rendered copy. The builder takes both from its Preview settings, never from this map; the platform follows `DEVICE=` |
 
 - **A value is a string, a number or a boolean, of the variable's own type:** a price, a period, a
@@ -249,7 +250,7 @@ the one invariant on this list that a real multi-locale export has never exercis
 | 5 | A price variable resolves by **one of two forms**, and which one decides what it must name. Product-relative — `<productUUID>.prod_price_per_*`, head is a product id declared in `_meta.screens` (in the corpus, always on the same screen that reads it). Group-relative — `<groupId>.selectedProduct.<field>`, head is a `product`-typed `selectableGroups` id, **not** a product id | copy rewrite, moving a screen or element | The price renders empty. Nothing fails loudly. **Validate the head against the form, or you generate a false positive:** checking the first segment of a group-relative variable against the product list rejects a valid file and invites an agent to "repair" correct work. Provenance, precisely: the product-relative form is the only one in the corpus. The **field names are documented** — [Element variables](https://adapty.io/docs/onboarding-variables.md) lists `prod_price` alongside `prod_price_per_{day,week,month,year}`. What is unverified is the group-relative **reference syntax** `<groupId>.selectedProduct.<field>`: it appears in no export and on no docs page, only in a live Flow Builder screen. **That syntax is now device-verified and safe to author:** on a real device a root-level line reading `<groupId>.selectedProduct.prod_price` resolved to a real price and **changed as each card was tapped**, so it tracks the live selection rather than resolving once. `prod_price_per_month` on an **annual** product likewise resolved to a real derived figure, so a per-month field does not require a monthly product. Preserve it verbatim where you find it, and authoring it is fine. [`products.md`](products.md) owns the handling rules. |
 | 6 | Every `selectableGroups[].id` has at least one member element carrying that `groupId`, and every `groupId` in use has a declared group | branching edits | A group with no members and a member with no group are both broken selection state. Groups are per screen and typed (`single_choice`, `product`). One naming rule: a `groupId` should be **unique across the flow**, not merely its screen — two screens sharing `"products"` break selection rendering. A `groupId` that starts with a digit (`1a`) publishes: the service turns it into a valid script name. |
 | 7 | Every `const` compared against `<groupId>.selectedOptionId` matches some member's `customId` | branching edits, renaming an option | The case never matches, so every user takes the `default` branch. Silent — the flow still routes somewhere. |
-| 8 | Every `colorId` and every `font.preset` resolves in **that file's own** `theme` | pasting a screen from another flow | **A hard 422, confirmed.** A screen pasted in from another flow kept `font.preset: "button-label"`, a preset the destination theme does not define; device preview returned `unknown_font_preset` as **severity `error`**, once per text element, blocking the whole flow. `config update` had saved it without complaint. So this is a publish blocker, not a cosmetic drift — and `references/verify-config.py` catches it, which is the check earning its place. Fix by repointing to a preset the destination theme has, not by adding the source's name to the theme. Never validate these against a remembered list of built-in names — see [Shape traps](#shape-traps). |
+| 8 | Every `colorId` and every `font.preset` resolves in **that file's own** `theme` | pasting a screen from another flow | **A hard 422 when the flow has text styles of its own** (a non-empty `theme.typography`, as every builder-saved flow has). A screen pasted in from another flow kept `font.preset: "button-label"`, a preset the destination theme does not define; device preview returned `unknown_font_preset` as **severity `error`**, once per text element, blocking the whole flow. `config update` had saved it without complaint. So this is a publish blocker, not a cosmetic drift — and `references/verify-config.py` catches it, which is the check earning its place. Fix by repointing to a preset the destination theme has, not by adding the source's name to the theme. Never validate these against a remembered list of built-in names — see [Shape traps](#shape-traps). |
 | 9 | Every `family.id` names a font **this app** has — its id, or its family name (trimmed, any case) when exactly one of the app's fonts has that name — via **all four** reference paths: an element's `props.font.family.id`, `theme.typography[].settings.family.id`, a state override's `propsByState.<state>.font.family.id`, and a rich-text span's `attrs.family.id` (a span's `family: null` clears the family and references nothing) | pasting a screen from another flow or another app, editing or deleting a typography preset | `missing_flow_font_meta` blocks publishing. Publishing looks every reference up in the app's own fonts and ignores the `_meta.fonts` the config carries, so a font copied from another app's flow fails even with its entry carried along. Only `flows config validate` sees the app's fonts; `verify-config.py` warns on a reference `_meta.fonts` lacks. **Check every path or you check nothing**: element-level refs number 7 in `timer` and 0 in both `quiz` and `comparison`, so in `comparison` all three declared fonts are reached only through theme presets, and in `timer` the element and preset paths together are what reach all four. A check that reads only element props would find `comparison`'s `_meta.fonts` entirely unreferenced and could license deleting them. Resolving here also does not mean the font ships — trap 8. **Two fixes, and the user picks, since both change something:** [trap 8](#8-custom-fonts-do-not-ship-with-the-flow)'s upload, then point the reference at that font by id or family name; or remove `family` from that preset or text (a span takes `family: null`), which publishes in the system font. A whole flow copied with `flows duplicate --to-app` gets its fonts added to the target app, or the system font and a checklist item ([history.md → Copy a flow to another app](history.md#copy-a-flow-to-another-app)). |
 | 10 | Every `(name, weight)` icon pair used by an `icon` element appears in `_meta.icons` | adding an icon | `_meta.icons[].raw` carries the literal SVG markup the renderer draws, so an unlisted pair has nothing to draw. The markup is **no longer unobtainable**: [`icons.py`](icons.py) resolves any `phosphor` name+weight and the five Builder spinners, byte-identically to a real export — and `flowkit.config()` derives the whole list from the tree, which makes this invariant unrepresentable to violate from the module. A `custom` icon nobody has markup for is still yours to supply. Note the harder sibling: for a `phosphor` icon, being declared is not enough, because the renderer resolves the NAME from its own bundle — trap 23. |
 | 11 | Every **text and placeholder** entry has a value for the default locale, and a translated value for each locale the flow is translated into. An **image or video** entry holds the default locale plus only the locales that get a different file | adding a locale | A missing text value falls back to the default locale's text, so the field shows in the wrong language; `verify-config.py` warns per locale. A missing default value leaves every locale with nothing to fall back to. A missing image value shows the default's file, which is what you want; a copy of it duplicates the preview once per locale. |
@@ -289,7 +290,7 @@ invariants above, and is still wrong. This table is the index into them.
 
 The numbers are this file's addressing scheme: other files, and two checker messages in
 `verify-config.py` and `render-check.py`, cite them as **trap N**. They are therefore stable — a
-trap is never renumbered, a new one takes the next free number (**29**), and a new trap with no
+trap is never renumbered, a new one takes the next free number (**30**), and a new trap with no
 row here is unreachable, because the number is the only address anyone cites.
 
 | trap | the thing that parses and is still wrong |
@@ -328,6 +329,7 @@ row here is unreachable, because the number is the only address anyone cites.
 | 26 | A theme colour can be a layer stack — and only a fill reads all of it |
 | 27 | A value the flow works out is a `formula` — calculated, never set |
 | 28 | A permission request leads on through `onResult` — and only the app can answer it |
+| 29 | `layout.adaptive` turns a gap stack from its base props only, and as designed only on a new enough SDK |
 
 ### 1. A localizable field is a ref, and its entry's `kind` decides the value shape
 
@@ -1252,7 +1254,8 @@ The text row is the trap. **Text bound to a style with no solid layer — a grad
 image-only one — draws fully transparent**, and the service accepts it without a word: the
 document is valid, `flows config validate` passes it, and the render shows a missing heading,
 which reads as a layout bug. So keep text, icons and dots on single-colour styles, and make a
-layered style for the surfaces behind them.
+layered style for the surfaces behind them. A `text` in a gradient takes the gradient as its own
+`color` ([Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient)), not a style.
 
 **One id rule comes with it.** The service mints asset ids from a layered style's id —
 `<id>_fill_1`, `<id>_fill_2`, … for the layers above the first, `<id>_border_<n>` and
@@ -1260,8 +1263,9 @@ layered style for the surfaces behind them.
 or typography preset already named that way is refused (`duplicate_appearance_asset_id`). Do
 not name a colour `surface_fill_1` beside a layered `surface`.
 
-`flows config preview` draws the **light** version only; check a dark stack by reading it, or
-ask the user to switch the theme preview in the Flow Builder.
+The render page draws the **light** version only, whatever the browser's colour scheme;
+`APPEARANCE=dark references/shoot.sh draft.json <screen>` renders a copy with each colour's
+`dark` in place of its `light`.
 
 `flowkit.config(colors=...)` takes a stack as `light`/`dark` — `gradient(...)`,
 `image_fill(...)`, `fill(hexval=..., opacity=...)`, concatenated — and raises on every refusal
@@ -1603,6 +1607,54 @@ trap 17 holds for its overrides. Rules the builder keeps, so keep them too:
   A row with a value or `empty` but no variable stops publication.
   See [trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
 
+### 29. `layout.adaptive` turns a gap stack from its base props only, and as designed only on a new enough SDK
+
+`layout.adaptive` turns a vertical or horizontal stack into the other direction on a wide window
+(an iPad, an opened foldable, a turned phone), and `layout.direction` stays the phone layout. It
+is the builder's **Adaptive direction** checkbox on a Vertical or Horizontal Container, which
+writes one shape; `flowkit.stack(..., adaptive=True)` emits the same:
+
+```json
+"layout": {"direction": "vertical", "alignH": "start", "alignV": "start",
+           "distribution": {"type": "gap", "gap": 12},
+           "adaptive": {"condition": [{"metric": "available_width", "min": 600}],
+                        "direction": "horizontal"}}
+```
+
+Each of these parses and does not turn the way it reads:
+
+- **In a state.** It is read from the base props only. A copy in `propsByState.<state>.layout`
+  is ignored on publish, and every state turns with the base rule; `flows config validate` warns
+  `adaptive_in_state_ignored` only when the copy differs from the base. A state that changes the
+  gap leaves `adaptive` out of its `layout`; that is not a dropped key (trap 17), and
+  `verify-config.py` does not report it.
+- **On a spread distribution or a free container.** The publish turns only a gap stack: on any
+  other it drops the rule, and `flows config validate` warns `unsupported_layout_setting`. The
+  builder switches the distribution to gap when the box is ticked. A spread in a stack with a fixed size
+  along its `direction` becomes a gap that keeps the phone layout exactly. Take `H` as that size
+  minus the stack's padding on that axis, `S` as the children's sizes plus margins along it, and
+  `n` as the number of children. Then `space-evenly` is gap `(H − S) / (n + 1)` with the children
+  centred on that axis (`alignV: center` in a vertical stack), `space-around` is `(H − S) / n`,
+  also centred, and `space-between` is `(H − S) / (n − 1)`. Read hug sizes off a render, never
+  from line heights. Render with [`shoot.sh`](shoot.sh): it draws a local file with no sign-in,
+  while `adapty flows config preview` needs one. Render the phone before and after and compare,
+  then the edit with `DEVICE=ipad-air-11`: the user asked for a wide-screen change, so a phone
+  that moves means the edit is not done yet.
+- **A `max` bound for "narrow".** Bounds are inclusive; the base direction is the narrow layout.
+
+`flowkit.stack()` and `flowkit.config()` refuse all three. Where it belongs, and which Adapty SDK
+lays it out as designed, are in the schema's own description, which owns the version numbers:
+read them there (`jq -r '.["$defs"].LayoutAdaptive.description' "$SCHEMA"`), never from
+memory. An older SDK lays it out differently or keeps the phone layout, and validate, publish
+and the device all stay quiet, so you are the only one who can say it:
+
+- **When you add one, tell the user in one line** that wide screens get the layout as designed
+  only in app builds with that SDK or newer. If they have said which SDK the app ships and it is
+  older, say so; keep the adaptive unless they ask to drop it, since older builds still show a
+  working layout.
+- **Never ask for the SDK version just for this,** and never add a second layout for older SDKs
+  under `sdk.version`: the base direction already is the fallback.
+
 ### 18. `props.verticalAlign` on text works only in a fixed or fill height
 
 Real exports carry `"verticalAlign": "top"` on text elements. What it does depends on the text's
@@ -1876,7 +1928,9 @@ shrinks evenly until it fits its box, in every locale, down to 10% of its size; 
 does not fit ends in "…". Omitted or `false`, a text past its box is cut off with "…" at full size.
 `font.size` and the box stay as written. A render does not show the device size: iOS shrinks to
 the height it is offered and Android never grows back a size it once shrank to, so check a
-shrinking text on a device.
+shrinking text on a device. A render also shrinks a text that fits when its preset's `lineHeight`
+is under about 1.16× its `size` (at 1× a 50pt line draws near 10pt), while a phone draws it at
+full size. Keep the preset as designed and judge that text's size on a device.
 
 **It works only inside a bounded box:** `maxLines` above 0, or a fixed `height` with a value
 above 0 that `layout: "auto-height"` does not override. `flowkit.text()` writes `auto-height`, so
@@ -1967,6 +2021,43 @@ through `config update` unchanged. **And it draws on a real device — confirmed
 on a drop-shadow of `y: 6, blur: 18, #000000 at 8% opacity`, so this one is not a CLI-preview
 artifact the way `old-price` is. So it is usable; it just has no precedent to copy
 from, which means keeping a border underneath it is still the conservative choice.
+
+### Gradient text: a `text`'s `color` can be a linear gradient
+
+A `text` element's own `color`, in `props` and in a state's override, takes a gradient layer's
+shape instead of a colour, and the glyphs mask it. `flowkit.text(..., gradient=text_gradient(90,
+('#FF5F6D', 0), ('#FFC371', 1)))` writes it, and `on_selected(node, color=text_gradient(...))`
+gives a selected look one:
+
+```json
+"color": {"type": "gradient", "angle": 90, "stops": [
+  {"color": {"type": "hex", "hex": "#FF5F6D"}, "position": 0},
+  {"color": {"type": "hex", "hex": "#FFC371"}, "position": 1}]}
+```
+
+- **Linear, across the element's box.** `angle` works as in a fill. The gradient spans the box,
+  not the line of text: a `fill`-width title with a short line shows only part of it, so a
+  short title takes `width: hug`. Inline colours inside the text are painted over.
+- **The whole element, nothing smaller and nothing else.** A rich-text span, an `old-price`, a
+  number wheel and a loader take one colour; a countdown's digits are a `text` and take a
+  gradient. An accent word or line in a gradient inside solid copy is its own `text`, on its own
+  line or beside the rest in a hug row.
+- **Stops are drawn opaque.** A stop's alpha is ignored, and the Flow Builder offers none; fade
+  the whole text with the element's `opacity`. A stop may be a theme colour that is one solid
+  colour in each appearance, as in a fill gradient.
+- **An SDK older than 4.4 draws the first stop** (the lowest `position`) as a solid colour.
+  When that colour alone has at least 3:1 contrast with the background, it is the fallback:
+  tell the user in one line that apps on an SDK older than 4.4 show the text in it. Below 3:1,
+  branch on [`sdk.version`](#older-and-newer-sdks-sdkversion): the gradient `text` under
+  `when(sdk_version_at_least('4.4'))` and a copy in one solid colour that reads under
+  `when(sdk_version_below('4.4'))`.
+- **Out of reach:** letters filled with a texture or an image, an outline round the letters, a
+  radial gradient. Those stay an asset ([fidelity.md](fidelity.md#where-each-kind-of-graphic-goes)).
+
+`verify-config.py` refuses a text gradient that publishing would not draw (publishing warns
+`text_gradient_not_drawn` and the text loses its colour) and a gradient in any other colour
+position, warns on a stop's alpha and on keys the schema refuses, and judges legibility by the
+worst stop.
 
 ### Conditional text: one `switch` on the property, one catalog entry per branch
 
@@ -2501,8 +2592,8 @@ never treat its absence here as evidence the file is invalid.
 | `position.type` | `relative`, `absolute`, `fixed` | first two in all; `fixed` in `timer` only; `relative` on 234 of 246 elements. `type` is the only guaranteed key — offset keys (`top`, `right`, `bottom`, `left`) are added as needed, and **which** offsets a non-`relative` element needs is a constraint, not a style choice: see trap 9 |
 | `fill` container | **object OR array.** The three exports carry `fill: {…}`; a current working config carries `fill: [{…}]` — an array of fill layers — on both screen `props.fill` and element `props.fill`. Read which form the input uses and keep it; do not convert between them |
 | `fill.type` | `color`, `gradient`, `image` | `color` in all; `image` in `quiz` + `timer`; `gradient` in `quiz` only |
-| block node `type` | `paragraph` | the only block type in all three |
-| inline node `type` | `text`, `variable`, `token` | `text` in all; `variable` in `quiz`; `token` in `timer` |
+| block node `type` | `paragraph` | the only block type the transformer reads: a new line is a new paragraph |
+| inline node `type` | `text`, `variable`, `token` | the only three a paragraph may hold: any other node (a hard line break too) is refused. `text` in all; `variable` in `quiz`; `token` in `timer` |
 | `token` names | `timer_days`, `timer_hours`, `timer_total_hours`, `timer_minutes`, `timer_seconds` | `timer` only; `timer_hours` wraps at 24, `timer_total_hours` does not (`72` for 3 days). See [Countdown timer](https://adapty.io/docs/flow-timer.md) |
 | `selectableGroups[].type` | `single_choice`, `multi_choice`, `product`, `toggle` | `product` in `quiz` + `comparison`, `single_choice` in `quiz`; `multi_choice` and `toggle` from the transformer's front fixtures. **A tab group is declared `single_choice`, not `tabs`** — verified against a working tabs paywall, which pairs `{"id":"tabs","type":"single_choice"}` with a separate `{"id":"products","type":"product"}` on the same screen. `tabs` appears as a string constant in the transformer source but is **not** what a working config uses; emitting it produced a config the API accepted and the builder could not open. The group type, not the element type, is what makes a control a toggle or a multi-select: `toggle-selection` is a bare `stack` in a `{"type":"toggle"}` group. See [Selectable elements and groups](https://adapty.io/docs/flow-selectable-elements.md) |
 | element `states[].id` | `selected`, `focused`, `invalid`, `disabled`, all with `"type": "system"` | 10 state entries in the corpus. `selected` on all 6 selectable-group members — `quiz`'s 3 `selectable`s and **all 3** `product` elements (2 in `quiz`, 1 in `comparison`); `disabled` twice, on `quiz`'s `text-input` **and** on one of its `selectable`s; `focused` and `invalid` on the `text-input` only. `states` is not per-`type` — two elements of the same type carry different sets. No `custom` state is in the corpus, but the builder makes them: `{"id": "st_<8 chars>", "type": "custom", "name", "condition"}`, styled under `propsByState.<id>` — see [trap 17b](#17b-a-custom-state-has-a-name-a-condition-and-a-short-list-of-element-types-that-show-it) |
@@ -2510,6 +2601,8 @@ never treat its absence here as evidence the file is invalid.
 | `icon.weight` | `regular`, `fill` | `regular` in all; `fill` in `quiz` + `comparison` |
 | typography `weight` | `regular`, `medium`, `semibold`, `bold` | `medium` in `comparison` only |
 | `text.props.layout` | `auto-height` | the only value observed |
+| `text.props.color` | a colour, or a linear gradient `{type: "gradient", angle, stops}` | the gradient is not in the tracked exports: the published schema's `TextProps.color`, the Flow Builder's text Color picker. `flowkit.text_gradient()`; [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient) |
+| `layout.adaptive` (a `stack`) | `{condition: [{metric: "available_width", min: 600}], direction}`, `direction` the other one than `layout.direction` | not in the tracked exports: the shape the builder's Adaptive direction checkbox writes, read from the builder's source and the published schema's `$defs.LayoutAdaptive`. `flowkit.stack(..., adaptive=True)`; [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk) |
 | `timer.props.behavior` | `start_at_every_appear` | `timer` only. The schema also has `start_at_first_appear`, `start_at_first_appear_persisted`, `until_date` (counts down to `props.endDate` `{date, time, timeZone}` and ignores `duration`: [patterns.md](patterns.md#a-countdown)) and `developer_defined` (Flow Builder's "Developer defined": the app sets the end date through the SDK, keyed by the Timer ID, which is the timer's `customId`; `duration` is ignored. The publish refuses it with an empty Timer ID, `missing_timer_id`, or one with a line break, an internal timer prefix or another timer's element id, `invalid_timer_id`) |
 | locale `id` | `en` | the only locale in all three; `localization.locales[].id`, and the key of every catalog `values` map. For how locales are added in the builder, see [Add locale](https://adapty.io/docs/add-paywall-locale-in-adapty-paywall-builder.md) |
 
@@ -2530,6 +2623,7 @@ style error: you will search for an element type that does not exist, or invent 
 | one plan shown as plain copy — a name, a price, a period, a trial line, no card | **Still a product.** One `product` element wrapping that text block, `default: true`, in a one-member `product` group, with no `propsByState.selected`. Never an empty or hidden `product` beside loose copy: the builder draws it as a 1x1 box that breaks the layout. See [`patterns.md`](patterns.md), "A single-plan screen". |
 | radio buttons, a selected state | Not an element. `states: [{"id": "selected", "type": "system"}]` plus a `propsByState.selected` block. Style the same element twice; do not add a second one to hide. |
 | tabs, a segmented control, a segment bar of plans or periods (`Monthly \| Yearly`) | **Always this composite, even when every segment is a plan** — never `product` elements styled as segments, which works on a device and so is never flagged. Each plan goes inside its own panel: [`patterns.md`](patterns.md), "Tabs that switch plans". A **five-element composite**: `tabs` → `tab-bar` → `tab-item`(s), and `tabs` → `tab-content-wrapper` → `tab-content`(s). Each `tab-item` carries `groupId` + `default`, and the group is `type` **`single_choice`** — there is no `tabs` group type, and authoring one yields a config the builder cannot open (trap 10). |
+| cards or columns side by side on an iPad or a tablet, a different layout on a wide screen or a turned phone | `flowkit.stack(..., adaptive=True)` on the one stack whose children should stand side by side, with `direction` as the phone layout: [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk). It lays out as designed only on a new enough SDK, which the trap says how to find. |
 | a countdown | A `timer` element with `duration`/`behavior`, plus rich-text `token` nodes (`timer_minutes`, `timer_seconds`) in a child `text`. A countdown of a day or more as `72:00:00`: `timer_total_hours` in place of `timer_days` + `timer_hours`. |
 | a countdown to a date — a sale that ends on a set day, "ends Sunday at midnight" | The same `timer` with `behavior: "until_date"` and `endDate: {date: "YYYY-MM-DD", time: "HH:mm", timeZone}`; `timeZone` is an IANA name, `UTC`, or `"local"` for each device's own clock. Build it with `flowkit.timer(end_date=flowkit.timer_end_date(...))`: [patterns.md](patterns.md#a-countdown). |
 | a loading screen, a spinner | Fill the **`loader-spinner-label` catalog component** — it is the canonical source and its wiring is already correct. The primitives are `spinner` (a rotating icon; `props.icon.type` must be `"custom"`, or the publish gate 422s), `loader` (fills to 100%: the next row), and the screen's On Appear `navigate` with a transition `delay` that moves the flow on ([patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later)). The `spinner` is **preview-blind in some layouts** — never hand-roll it from a static `icon` to satisfy a screenshot; keep the real element and verify on device ([`patterns.md`](patterns.md)). |
@@ -2541,6 +2635,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a weight, height or age question, a number wheel, "pick a number" | A `wheel-range-picker` (`flowkit.number_picker()`): [A number wheel](#a-number-wheel-wheel-range-picker). |
 | a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |
+| a headline, a word or a price in a gradient, gradient text, letters filled with a gradient | The `text`'s own `color` as a linear gradient, `flowkit.text(..., gradient=flowkit.text_gradient(...))`, never an image of the words. It paints the whole element, so an accent word is its own `text`: [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient). |
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | An **app-set variable**: a `variables[]` entry with `appSet: true` whose `name` the app's code sends (`flowkit.app_value()`), shown by a rich-text `variable` node and read by logic like any variable. It needs app code — [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |

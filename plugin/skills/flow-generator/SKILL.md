@@ -130,14 +130,12 @@ these shapes — the shape to follow, not words to copy:
 - **Every sentence is about the task, this skill or the CLI**: the kind of change, a step of this
   skill, a command and its error. Nothing you read in the user's account (how their placements,
   audiences, A/B tests, products or segments are set up, any count or value) and none of their
-  copy, brand, product names, file paths or business. The ids in `--context` are all Adapty needs
-  to find the rest.
+  copy, brand, product names, file paths or business.
 - **Plain words, one short sentence each.** No script, file or flag names in the first two parts.
   The third names the command and its error, and says what this skill or the CLI should have told
   you.
-- **`--context` carries the ids and the request**: the app id, the flow id, and what was asked in a
-  generic form — `app <app id>, flow <flow id>: rename a button and save the flow`, not the user's
-  words.
+- **`--context` carries the request, never an id**: what was asked in a generic form — `rename a
+  button and save the flow`, not the user's words. Adapty knows the account from the sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script, so anyone
   reviewing the call can read what goes out. Inside single quotes the shell runs nothing, so drop
   backticks and write "does not" for "doesn't":
@@ -145,7 +143,7 @@ these shapes — the shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature flow-generator --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>, flow <flow id>: <what was asked, generic>'
+    --context '<what was asked, generic>'
   ```
 
 - **Tell the user in one line, inside your closing message, only when the command printed
@@ -199,7 +197,7 @@ variable checks `flowkit` and `verify-config.py` run), `sdk_version.py` (the
 `validate-with-schema.mjs` (phase 3), `diff-config.py` (phases 2, 4 and 5), `montage.py`,
 `render-measure.py` and `canvas.py` (phase 4, and whenever someone asks how screens connect), `preview-with-playwright.mjs` (phase 4, through `shoot.sh`),
 `mobile-preview.mjs` (phase 5, the device-preview QR), `weigh-config.py` (phase 2 before an
-upload, phase 5 before a write or a publish).
+upload, phase 5 before a write or a publish, and `live` after one).
 
 ## CLI or MCP
 
@@ -230,7 +228,7 @@ and `auth status`: a command exists when its tool is in your list, and the clien
 **`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
 counts as `Feedback sent.`
 
-**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
+**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`flows config preview` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
 set it up.
 
@@ -324,6 +322,7 @@ below fails with `command not found: npx --yes adapty@latest`. Run `setopt shwor
 same shell (verified), or call `npx --yes adapty@latest` in full. That error is a shell problem,
 never evidence the command or the CLI is missing. A letter after `$VAR:` is a zsh modifier too
 (`$FLOW:l` lowercases the value), so a colon that follows a variable gets braces: `${FLOW}:`.
+`status` is read-only in zsh, so a publish poll keeps the flow's status under another name.
 `gates.sh` and `shoot.sh` run in `bash` and split it themselves, so hand them the command as a
 prefix: `ADAPTY='npx --yes adapty@latest' references/gates.sh …`.
 
@@ -696,7 +695,7 @@ reference image file, re-opened, not remembered.
 **Run a batch of three or more screens in the background and wait for it.** A screen takes a few
 seconds and can take minutes on a slow host. Each prints a line when it lands, and at
 `TIME_LIMIT` seconds (default 300) the run stops and says what to re-run. A screen that scrolls comes back as every scroll position,
-left to right, and `LOCALE=<code>` renders another language
+left to right, `LOCALE=<code>` renders another language and `APPEARANCE=dark` the dark appearance
 ([preview.md](references/preview.md#what-a-render-costs-and-which-knobs-do-nothing)).
 
 **A screen that ends in a button bar is rendered twice more, on a short and a tall phone:**
@@ -996,10 +995,11 @@ stop. Do not retry the write another way.
 **Then end with this callout, every time.** A save is not a release, and it takes their word to
 finish it. Fill the slots and keep all three steps plus the closing line — that line is the
 point. **If the user asked you to publish and you did,** the heading becomes "Published — live
-on `<placement>`" (or "Published — not on a placement yet"), step 3 and the closing line go, and
-the rest stays.
+on `<placement>`" (or "Published — not on a placement yet"), step 3 and the closing line go, the
+size line fills from the published version ([publish.md → Running `flows publish`](references/publish.md#running-flows-publish)),
+and the rest stays.
 
-**Asked to publish?** Read [publish.md](references/publish.md) first: the Terms and Privacy URLs, the weigh, the call and its poll.
+**Asked to publish?** Read [publish.md](references/publish.md) first: the Terms and Privacy URLs, the weigh, the call, its poll and the size read after it.
 
 > **Saved as a draft — your users can't see this yet.**
 >
@@ -1016,6 +1016,9 @@ the rest stays.
 >    To measure the change first, I can set up an A/B test of a copy against the live version.
 >    `<only if a product card has no product chosen:>` Publishing is blocked until you choose
 >    the products for `<the cards, by label>` — tell me which, or pick them in the builder.
+>
+> `<only after your publish, if weigh-config.py live exited 1:>` Load time: <the sentence it printed
+> under "Say this", as it is>.
 >
 > `<one line, only if the phase-2 missing-assets list still has open items:>`
 > `<n>` assets are still placeholders — see the list above.

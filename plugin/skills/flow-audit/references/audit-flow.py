@@ -22,6 +22,7 @@ Usage:
                 [--placements <placements.json>] [--ab-tests <ab-tests.json>]
                 [--custom-actions id=kind,...] [--offers <offers.json>]
                 [--fonts <fonts.json>] [--countries <countries.json>]
+                [--sdk ios=<version>,android=<version>] [--versions <versions.json>]
   audit-flow.py <config.json> --list-offer-products
   audit-flow.py <config.json> --copy-table
 Exit: 0 no blockers, 1 at least one blocker, 2 usage or unreadable input.
@@ -38,7 +39,11 @@ offer, one per line, which is the list Phase 3 reads offers for. `--fonts` is th
 `fonts list --json`: the fonts family then checks the app's current font names, which publishing
 uses, instead of the copy saved with the flow. `--countries` is the `analytics chart --chart
 revenue --group-by country` answer, for `missing-top-country-language`. `--copy-table` prints every
-visible text side by side in each language, for the copy review the agent reads.
+visible text side by side in each language, for the copy review the agent reads. `--sdk` is
+the Adapty SDK version the app ships per platform, when the user has said it; it decides how
+the app lays out the flow's adaptive containers. `--versions` is the `flows versions list --json`
+answer: the size the server measured when the live version was published, for `heavy-download`;
+an unreadable file, a draft and a `dirty` flow get a check-it-yourself line instead.
 """
 import ast, json, os, re, struct, subprocess, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -57,7 +62,7 @@ finally:
 
 SEVERITIES = ('blocker', 'risk', 'question')
 FAMILIES = ('triggers', 'compliance', 'products', 'variables', 'localization',
-            'placeholders', 'placement', 'navigation', 'fonts')
+            'placeholders', 'placement', 'navigation', 'fonts', 'layout', 'size')
 
 
 def finding(severity, family, check, message, fix, screen=None, element=None):
@@ -2602,6 +2607,160 @@ def check_fonts(config, fetch=read_font, stores=None, app_fonts=None):
     return out
 
 
+# --- ADAPTIVE LAYOUT AND THE APP'S SDK. An adaptive container (`layout.adaptive`, a stack that
+# turns between a column and a row on a wide window) is drawn by the app's Adapty SDK, and an
+# older one draws it differently or keeps the phone layout: publishing, `flows config validate`
+# and the device all stay quiet, which is why the audit says it. The published flow schema owns
+# these numbers, in the description of `$defs.LayoutAdaptive`; change them there first.
+# `tests/test-audit-flow.py` compares them with the published description.
+# Lays out as designed from these versions on.
+ADAPTIVE_AS_DESIGNED = {'ios': (4, 6, 0), 'android': (4, 5, 0)}
+# Below these the container keeps the base direction, the phone layout.
+ADAPTIVE_TURNS = {'ios': (4, 4, 0), 'android': (4, 1, 0)}
+# Android below this also keeps the phone layout for a container in a screen `fixed` layer or
+# an element `absolute` layer. (The schema names a hug footer of a flat or hero screen too; the
+# config does not say which screens the transform service lays out flat or hero, so a footer
+# block between 4.1.0 and 4.5.0 is reported as "may lay it out differently", which is true
+# either way.)
+ADAPTIVE_ANDROID_LAYER = (4, 3, 0)
+PLATFORM_LABELS = {'ios': 'iOS', 'android': 'Android'}
+
+
+def _version_text(v):
+    return '.'.join(str(x) for x in v)
+
+
+def parse_sdk(value):
+    """`ios=4.3.2,android=4.2.1` -> {'ios': (4, 3, 2), ...}. A suffix such as `-beta.1` is
+    dropped; a missing `=`, an unknown platform or a version with no number raises
+    ValueError naming the item."""
+    out = {}
+    for item in value.split(','):
+        if not item.strip():
+            continue
+        plat, sep, ver = item.partition('=')
+        plat, ver = plat.strip().lower(), ver.strip()
+        m = re.match(r'(\d+)(?:\.(\d+))?(?:\.(\d+))?', ver)
+        if not sep or plat not in PLATFORM_LABELS or not m:
+            raise ValueError(f'--sdk: "{item.strip()}" is not platform=version, where '
+                             f'platform is ios or android (ios=4.6.0)')
+        out[plat] = tuple(int(x or 0) for x in m.groups())
+    return out
+
+
+def adaptive_containers(config):
+    """[(screen id, element id, in_layer)] for every element with `layout.adaptive` in its base
+    props (a state's copy is ignored on publish), on a screen or in a component the screen
+    places (a hierarchy node `{"id": <component id>, "type": "global"}`). `in_layer` is True when
+    the element or an ancestor is positioned `fixed` or `absolute`: a screen fixed layer or an
+    element absolute layer."""
+    comps = config.get('components') or {}
+    out = []
+
+    def walk(sid, node, m, layered, path):
+        if not isinstance(node, dict):
+            return
+        nid = node.get('id')
+        if node.get('type') == 'global' and nid in comps and nid not in path:
+            c = comps.get(nid) or {}
+            for ch in ((c.get('hierarchy') or {}).get('children') or []):
+                walk(sid, ch, c.get('map') or {}, layered, path | {nid})
+            return
+        props = (m.get(nid) or {}).get('props') or {}
+        pos = props.get('position')
+        layered = layered or (isinstance(pos, dict) and pos.get('type') in ('fixed', 'absolute'))
+        lay = props.get('layout')   # a string on some element types
+        if isinstance(lay, dict) and isinstance(lay.get('adaptive'), dict):
+            out.append((sid, nid, layered))
+        for ch in node.get('children') or []:
+            walk(sid, ch, m, layered, path)
+
+    for s in config.get('screens') or []:
+        el = s.get('elements') or {}
+        walk(s.get('id'), el.get('hierarchy') or {}, el.get('map') or {}, False, frozenset())
+    return out
+
+
+def _adaptive_where(config, sites):
+    sids = list(dict.fromkeys(sid for sid, _, _ in sites))
+    names = [f'"{screen_name(config, sid)}"' for sid in sids[:3]]
+    more = len(sids) - len(names)
+    where = _join_and(names + ([f'{more} more'] if more else []))
+    return sids, f'on {"screen" if len(sids) == 1 else "screens"} {where}'
+
+
+def check_adaptive_sdk(config, sdk=None, stores=None):
+    """A `risk` per platform whose stated SDK (`--sdk`) lays the flow's adaptive containers out
+    other than designed: below `ADAPTIVE_TURNS` (or `ADAPTIVE_ANDROID_LAYER` in a layer) it keeps
+    the phone layout, below `ADAPTIVE_AS_DESIGNED` it may lay them out differently. Never a
+    blocker: either way the screen works. With no version stated there is no finding;
+    `render()` adds a check-it-yourself line instead."""
+    sites = adaptive_containers(config)
+    out = []
+    for plat, have in sorted((sdk or {}).items()):
+        if not sites or (stores is not None and plat not in stores):
+            continue
+        phone = [x for x in sites if have < ADAPTIVE_TURNS[plat]
+                 or (plat == 'android' and x[2] and have < ADAPTIVE_ANDROID_LAYER)]
+        differ = [x for x in sites if x not in phone and have < ADAPTIVE_AS_DESIGNED[plat]]
+        if not phone and not differ:
+            continue
+        hit = phone + differ
+        sids, where = _adaptive_where(config, hit)
+        k = len(hit)
+        blocks = f'{k} block{"s" if k != 1 else ""}'
+        it = 'it' if k == 1 else 'them'
+        if not differ:
+            does = f'which shows {it} as on a phone'
+        elif not phone:
+            does = (f'which turns {it} but may lay {it} out differently from the Flow Builder '
+                    f'preview')
+        else:
+            does = (f'which shows {len(phone)} of them as on a phone and may lay out the '
+                    f'other{"s" if len(differ) != 1 else ""} differently from the Flow Builder '
+                    f'preview')
+        layer = (' On Android, a block in a pinned or attached layer needs '
+                 f'{_version_text(ADAPTIVE_ANDROID_LAYER)} to turn at all.'
+                 if plat == 'android' and any(x[2] for x in phone)
+                 and have >= ADAPTIVE_TURNS[plat] else '')
+        label = PLATFORM_LABELS[plat]
+        need = ADAPTIVE_AS_DESIGNED[plat]
+        out.append(_tag(finding(
+            'risk', 'layout', 'adaptive-needs-newer-sdk',
+            f'{blocks} {where} turn{"s" if k == 1 else ""} between a column and a row on wide '
+            f'screens (an iPad, a tablet, a turned phone), but your {label} app uses Adapty SDK '
+            f'{_version_text(have)}, {does}.{layer}',
+            f'Update the Adapty SDK in your {label} app to {_version_text(need)} or later, then '
+            f'check the wide layout on a tablet. Until people install that build, the screen '
+            f'still works.',
+            screen=sids[0] if len(sids) == 1 else None),
+            platform=plat, need=need, phone=len(phone), differ=len(differ)))
+    return out
+
+
+def adaptive_sdk_reminder(config, sdk=None, stores=None):
+    """The check-it-yourself line for adaptive containers on a platform whose SDK version
+    was not stated, or None."""
+    sites = adaptive_containers(config)
+    plats = [p for p in ('ios', 'android')
+             if p not in (sdk or {}) and (stores is None or p in stores)]
+    if not sites or not plats:
+        return None
+    _, where = _adaptive_where(config, sites)
+    designed = _join_and(f'{PLATFORM_LABELS[p]} {_version_text(ADAPTIVE_AS_DESIGNED[p])}'
+                         for p in plats)
+    older = _join_and(f'{PLATFORM_LABELS[p]} below {_version_text(ADAPTIVE_TURNS[p])}'
+                      for p in plats)
+    layer = (f' (Android below {_version_text(ADAPTIVE_ANDROID_LAYER)} for a block in a pinned '
+             f'or attached layer)' if 'android' in plats and any(x[2] for x in sites) else '')
+    return (f'Your app\'s Adapty SDK lays out the blocks {where} that turn between a column and '
+            f'a row on wide screens: as designed from {designed} on. Older versions may lay '
+            f'them out differently, and {older}{layer} show the phone layout, which still '
+            f'works. The version is in your app\'s dependencies; on Flutter, React Native, '
+            f'Unity and the other cross-platform SDKs it is the iOS and Android SDK that '
+            f'release uses.')
+
+
 # --- STORE RULES. Every store check -- the mechanisms App Store 3.1.1 and 3.1.2 require and
 # the advisory store-review shapes -- belongs to the `paywall-compliance` skill, whose
 # `store-check.py` this script runs from the sibling skill directory. Both skills ship in one
@@ -2613,7 +2772,8 @@ STORE_CHECK = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
 # mechanisms after the triggers, the onboarding shapes after the purchase outcomes, and every
 # other store check (the paywall shapes) after the price checks.
 STORE_MECHANISMS = frozenset({'no-escape-in-flow', 'no-restore', 'no-terms-link',
-                              'no-privacy-link', 'no-escape-from-paywall'})
+                              'no-privacy-link', 'legal-link-placeholder-host',
+                              'no-escape-from-paywall'})
 STORE_ONBOARDING = frozenset({'primer-skip', 'primer-grant-wording', 'permission-incentive',
                               'att-fake-alert', 'rating-in-onboarding', 'signup-wall',
                               'exit-offer-on-dismiss', 'purchase-looks-like-continue'})
@@ -2674,6 +2834,83 @@ def audit(config, catalog=None, stores=None, answers=None, offers=None, store=No
     findings += onboarding
     findings += check_fonts(config, stores=stores, app_fonts=app_fonts)
     return findings
+
+
+def _download_size(n):
+    """Bytes as the Flow Builder writes a download (`formatFileSize`): whole KB under 1 MB,
+    else MB with one decimal and no trailing `.0`; 1 KB = 1024 bytes, halves round up."""
+    if n < 1024 * 1024:
+        return f'{max(1, int(n / 1024 + 0.5))} KB'
+    return f'{int(n * 10 / (1024 * 1024) + 0.5) / 10:g} MB'
+
+
+def _download_fix(size, sdk_fix):
+    """What to change, the part that weighs most in the Android download first, as the
+    Flow Builder's Flow size window advises. Images and texts are measured parts; what they
+    leave is the layout. A size measured before the parts were has no split: images first,
+    which is what weighs most in the flows on production."""
+    tips = {'images': ('use one image for every language instead of a copy per language'
+                       if any((i or {}).get('copies', 1) > 1 for i in size.get('heaviest_images') or [])
+                       else 'use smaller images or fewer of them (every element that shows an '
+                            'image carries its own copy of its preview)'),
+            'texts': 'delete the languages you do not need',
+            'layout': 'delete screens and elements you do not use'}
+    total = size['gzip_bytes']
+    parts = {k: (size.get(k) or {}).get('gzip_bytes') for k in ('images', 'texts')}
+    if all(isinstance(v, int) for v in parts.values()):
+        parts['layout'] = max(0, total - parts['images'] - parts['texts'])
+        order = sorted((k for k in parts if parts[k] > 0), key=lambda k: -parts[k])
+    else:
+        order = ['images', 'texts', 'layout']
+    first = 'Update your app to Adapty SDK 4.6 or later: it loads one language and nothing in ' \
+            'the flow changes. For the app versions people still run, ' if sdk_fix else ''
+    edit = tips[order[0]] if order else tips['images']
+    return f'{first}{edit if sdk_fix else edit[0].upper() + edit[1:]}, then publish again.'
+
+
+def check_download(versions, status=None):
+    """Is the published flow heavy to download? `versions` is the `flows versions list`
+    answer, or None when it was not read. Returns `(findings, note)`: `note` is a line for
+    "Check these yourself" when the size users will get is not known here.
+
+    The server measures what the app downloads when a version is published and decides
+    what is heavy (`config_size.is_heavy`: the Android download above the 500 KB the Flow
+    Builder warns about today). This reads that verdict and keeps no threshold of its own.
+    Only the live version counts: a draft has no size until it is published, and an older
+    version reaches nobody. SDK 4.6 and later download one language with the default one
+    (`single_locale`), given for a flow with more than one language, with "also heavy" when
+    the server marks that download too; when it does not, updating the SDK is the fix that
+    changes nothing in the flow, which is the Flow Builder's own hint for such a flow.
+    """
+    unpublished = ('Its download size: the server measures it when the flow is published. '
+                   'After the publish, the Flow Builder\'s Issues panel says when the flow is '
+                   'heavy to download, or ask me to audit it again.')
+    rows = versions.get('data') if isinstance(versions, dict) else versions
+    rows = rows if isinstance(rows, list) else None
+    if rows is None:
+        return [], ('Its download size: I could not read the version history. The Flow '
+                    'Builder\'s Issues panel says when the published flow is heavy to download.')
+    live = next((r for r in rows if isinstance(r, dict) and r.get('state') == 'live'), None)
+    size = (live or {}).get('config_size')
+    if not isinstance(size, dict) or not isinstance(size.get('gzip_bytes'), int):
+        return [], unpublished
+    note = ('The download size of your unpublished changes: the server measures it when you '
+            'publish them, and the Flow Builder\'s Issues panel then says if the flow is heavy.'
+            if status == 'dirty' else None)
+    if size.get('is_heavy') is not True:
+        return [], note
+    one = size.get('single_locale') if (size.get('locales_count') or 0) > 1 else None
+    one = one if isinstance(one, dict) and isinstance(one.get('gzip_bytes'), int) else None
+    newer = '' if one is None else (
+        f' On Adapty SDK 4.6 and later it loads {_download_size(one["gzip_bytes"])}'
+        f'{", also heavy" if one.get("is_heavy") is True else ""}.')
+    draft = (' Your unpublished changes are measured when you publish them.'
+             if status == 'dirty' else '')
+    return [finding(
+        'risk', 'size', 'heavy-download',
+        f'The published version downloads {_download_size(size["gzip_bytes"])} on Android '
+        f'before its first screen shows, so it opens late.{newer}{draft}',
+        _download_fix(size, one is not None and one.get('is_heavy') is not True))], None
 
 
 def check_meta(meta):
@@ -2739,6 +2976,7 @@ CHECK_LABELS = {
     'no-restore': 'no restore action',
     'no-terms-link': 'no legal links',
     'no-privacy-link': 'no legal links',
+    'legal-link-placeholder-host': 'placeholder legal links',
     'no-escape-in-flow': 'no way off the flow',
     'no-escape-from-paywall': 'no way off the paywall',
     'catalog-not-fetched': 'catalog not fetched',
@@ -2764,6 +3002,8 @@ CHECK_LABELS = {
     'store-operation-in-outcome': 'second purchase started by a result',
     'android-font-name': 'wrong Android font names',
     'ios-font-name': 'wrong iOS font names',
+    'adaptive-needs-newer-sdk': 'layout that needs a newer SDK',
+    'heavy-download': 'heavy to download',
 }
 
 
@@ -3133,6 +3373,7 @@ CHECK_TO_GROUP = {
     'no-terms-link': GROUP_FLOW,
     'no-privacy-link': GROUP_FLOW,
     'no-legal-links-merged': GROUP_FLOW,
+    'legal-link-placeholder-host': GROUP_FLOW,
     'no-escape-in-flow': GROUP_FLOW,
     'no-escape-from-paywall': GROUP_FLOW,
     'catalog-not-fetched': GROUP_FLOW,
@@ -3192,6 +3433,10 @@ CHECK_TO_GROUP = {
     'variable-font': GROUP_DASHBOARD,
     'duplicate-ios-font-name': GROUP_DASHBOARD,
     'font-file-unread': GROUP_DASHBOARD,
+    # Only a newer SDK in the app changes it; the flow is already right.
+    'adaptive-needs-newer-sdk': GROUP_APP,
+    # A flow edit (fewer copies of an image, fewer languages) and a publish.
+    'heavy-download': GROUP_FLOW,
 }
 
 # Checks whose severity for THIS instance is a question that an answer could turn
@@ -3201,8 +3446,8 @@ CHECK_TO_GROUP = {
 # doing whether or not the answer turns out to matter. `flow-untitled`,
 # `catalog-not-fetched` and `publication-failed` are deliberately excluded: none of
 # them is a question whose ANSWER changes whether the finding is a problem.
-VERDICT_CONDITIONAL = {'no-terms-link', 'no-privacy-link', 'no-escape-in-flow',
-                        'product-store-gap', 'custom-action-unconfirmed',
+VERDICT_CONDITIONAL = {'no-terms-link', 'no-privacy-link', 'legal-link-placeholder-host',
+                        'no-escape-in-flow', 'product-store-gap', 'custom-action-unconfirmed',
                         'store-check-missing', 'branch-differs-by-locale'}
 
 # The Flow Builder's own status labels, so the header says what the dashboard says.
@@ -3600,6 +3845,11 @@ def render(findings, config, meta=None, stores=None, answers=None):
         checks.append(f'Your app keeps the flow open when a purchase finishes. If it closes '
                       f'the flow then, nobody sees {names}. In your app\'s purchase handler, '
                       f'do nothing and close the flow on its close action instead.')
+    adaptive = None if blockers else adaptive_sdk_reminder(config, meta.get('sdk'), stores)
+    if adaptive:
+        checks.append(adaptive)
+    if not blockers and meta.get('size_note'):
+        checks.append(meta['size_note'])
     if checks:
         lines += ['', '**Check these yourself, I cannot see them from here**', '']
         lines += [f'- {c}' for c in checks]
@@ -3637,7 +3887,7 @@ def _voice(line):
 
 VALUE_FLAGS = ('--catalog', '--stores', '--name', '--flow-id', '--status',
                '--placements', '--ab-tests', '--sibling-locales', '--custom-actions',
-               '--offers', '--fonts', '--countries')
+               '--offers', '--fonts', '--countries', '--sdk', '--versions')
 
 # What the user said each custom action ID does. A flow cannot request a permission,
 # show the rating sheet or sign anyone in: each of those is a `custom` action whose
@@ -3728,6 +3978,14 @@ def main(argv):
     except (OSError, ValueError) as exc:
         print(f'cannot read input: {exc}', file=sys.stderr)
         return 2
+    # The version history is optional: a failed read leaves an empty or broken file, and the
+    # audit then says it could not see the download size instead of refusing to run.
+    versions = None
+    if isinstance(flags.get('--versions'), str):
+        try:
+            versions = json.load(open(flags['--versions'], encoding='utf-8'))
+        except (OSError, ValueError):
+            versions = None
     if flags.get('--list-offer-products'):
         print('\n'.join(offer_products(config)))
         return 0
@@ -3743,6 +4001,7 @@ def main(argv):
     try:
         answers = (parse_custom_actions(flags['--custom-actions'])
                    if isinstance(flags.get('--custom-actions'), str) else None)
+        sdk = parse_sdk(flags['--sdk']) if isinstance(flags.get('--sdk'), str) else None
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
@@ -3750,12 +4009,17 @@ def main(argv):
     store = run_store_check(args[0], flags.get('--catalog'), flags.get('--stores'),
                             flags.get('--custom-actions'))
     findings = audit(config, catalog, stores, answers, offers, store, app_fonts)
-    meta = {'name': flags.get('--name') if isinstance(flags.get('--name'), str) else None,
+    findings += check_adaptive_sdk(config, sdk, stores)
+    meta = {'sdk': sdk,
+            'name': flags.get('--name') if isinstance(flags.get('--name'), str) else None,
             'flow_id': flags.get('--flow-id') if isinstance(flags.get('--flow-id'), str)
             else None,
             'status': flags.get('--status') if isinstance(flags.get('--status'), str)
             else None}
     findings += check_meta(meta)
+    size_findings, meta['size_note'] = (check_download(versions, meta['status'])
+                                        if isinstance(flags.get('--versions'), str) else ([], None))
+    findings += size_findings
     placement_findings, meta['shown_by'] = check_placements(placements, meta['flow_id'],
                                                                 meta['status'], ab_tests)
     findings += placement_findings

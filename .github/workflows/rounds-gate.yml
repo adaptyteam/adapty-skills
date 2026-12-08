@@ -1,0 +1,42 @@
+# A PR whose test rounds are pending stays a draft (CLAUDE.md, "Editing skills"). This check turns
+# red on a ready PR whose body still says its rounds are pending, and runs again when the body is
+# edited or the PR changes between draft and ready. It blocks a merge only once it is a required
+# status check of the main branch.
+
+name: rounds-gate
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review, converted_to_draft]
+
+permissions: {}
+
+jobs:
+  rounds-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: A ready PR does not say its test rounds are pending
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        shell: bash
+        run: |
+          if [ "$DRAFT" = "true" ]; then echo "A draft: not checked."; exit 0; fi
+          python3 - <<'EOF'
+          import os, re, sys
+          body = (os.environ.get('BODY') or '').replace('\r\n', '\n')
+          patterns = [
+              # "test rounds are pending", but not a quote of the rule ("a PR whose rounds are pending")
+              r'(?<!whose )(?<!whose test )\brounds (?:are |is )?(?:still )?pending',
+              # a "Test rounds" heading whose text starts with "Pending"
+              r'^#+[^\n]*\brounds?\b[^\n]*\n+[ \t]*pending',
+          ]
+          for pattern in patterns:
+              match = re.search(pattern, body, re.I | re.M)
+              if match:
+                  print('::error::This PR says its test rounds are pending: "'
+                        + match.group(0).strip().replace('\n', ' ') + '". Put the rounds in the '
+                        'body, or convert it back to a draft.')
+                  sys.exit(1)
+          print('No pending test rounds in the body.')
+          EOF

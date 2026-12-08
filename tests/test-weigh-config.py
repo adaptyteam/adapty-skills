@@ -203,6 +203,64 @@ runpy.run_path(sys.argv[0], run_name='__main__')
           r.returncode == 0 and kept == 2700000 and '2.5 MB' not in r.stdout + r.stderr,
           (r.returncode, kept, r.stdout + r.stderr))
 
+# --- live: the size the server measured at the publish (`flows versions list --json`) ---
+# Shapes from production: a published 5-language flow, 905 221 bytes gzip, 377 655 in one language.
+def _live(rows, raw=None):
+    with tempfile.TemporaryDirectory() as tmp:
+        p = os.path.join(tmp, 'versions.json')
+        open(p, 'w').write(raw if raw is not None else json.dumps({'data': rows, 'meta': {}}))
+        r = subprocess.run([sys.executable, WEIGH, 'live', p], capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+def _size(heavy=True, gzip=905_221, locales=5, one=377_655, one_heavy=False):
+    return {'is_heavy': heavy, 'gzip_bytes': gzip, 'brotli_bytes': 461_372, 'raw_bytes': 1_196_369,
+            'images': {'gzip_bytes': 902_835}, 'texts': {'gzip_bytes': 0},
+            'heaviest_images': [{'asset_id': 'hero_image', 'bytes': 579_620, 'copies': 5}],
+            'locales_count': locales, 'single_locale': None if one is None else {
+                'locale': 'de', 'is_heavy': one_heavy, 'gzip_bytes': one, 'brotli_bytes': 1, 'raw_bytes': 1}}
+
+
+code, out = _live([{'state': 'draft', 'config_size': None}, {'state': 'live', 'config_size': _size()}])
+check('LIVE fires on a heavy live version with the line to relay', code == 1 and
+      'People download 884 KB on Android before the first screen shows, so it opens late. '
+      'On Adapty SDK 4.6 and later it loads 369 KB, so updating the SDK in your app fixes it' in out, out)
+check('LIVE names what weighs most and the fix, under Details', 'Details, only if the user asks:' in out
+      and '- What weighs most: images' in out, out)
+code, out = _live([{'state': 'live', 'config_size': _size(one=528_384, one_heavy=True)}])
+check('LIVE: heavy with one language too says "also heavy" and offers no SDK update',
+      'loads 516 KB, also heavy.' in out and 'updating the SDK' not in out, out)
+code, out = _live([{'state': 'live', 'config_size': _size(locales=1)}])
+check('LIVE leaves the SDK 4.6+ download out for one language', code == 1 and 'SDK 4.6' not in out, out)
+code, out = _live([{'state': 'live', 'config_size': _size(gzip=6_710_886, one=None)}])
+check('LIVE writes MB as the Flow Builder does', '6.4 MB on Android' in out, out)
+code, out = _live([{'state': 'live', 'config_size': _size(gzip=526_848, one=None)}])
+check('LIVE rounds halves up, as the Flow Builder does (514.5 KB -> 515 KB)', '515 KB on Android' in out, out)
+code, out = _live([{'state': 'live', 'config_size': dict(_size(one=None), images={'gzip_bytes': 50_000},
+                                                         texts={'gzip_bytes': 800_000})}])
+check('LIVE follows the heaviest part: texts', 'What weighs most: texts' in out
+      and 'delete the languages you do not need' in out, out)
+code, out = _live([{'state': 'live', 'config_size': dict(_size(one=None), heaviest_images=[{'copies': 1}])}])
+check('LIVE: one copy of each image -> smaller or fewer images, and why the weigh missed it',
+      'smaller images or fewer of them' in out and 'The weigh does not see this' in out, out)
+code, out = _live([{'state': 'live', 'config_size': _size(heavy=False, gzip=1_200_000)}])
+check('LIVE follows the server: light at 1.2 MB is silent (exit 0)', code == 0 and 'Say this' not in out, out)
+code, out = _live([{'state': 'live', 'config_size': _size(gzip=100_000)}])
+check('LIVE follows the server: heavy at 100 KB fires', code == 1 and '98 KB on Android' in out, out)
+code, out = _live([{'state': 'live', 'config_size': _size(heavy=False)}, {'state': 'previous', 'config_size': _size()}])
+check('LIVE reads only the live row, not a heavy older one', code == 0, out)
+for rows in ([], [{'state': 'draft', 'config_size': None}], [{'state': 'live', 'config_size': None}]):
+    code, out = _live(rows)
+    check(f'LIVE says not measured, exit 0: {rows}', code == 0 and 'not measured' in out, out)
+code, out = _live(None, raw=json.dumps([{'state': 'live', 'config_size': _size()}]))
+check('LIVE reads a bare list of rows too', code == 1, out)
+for raw in ('', 'not json', '5', json.dumps({'error': {'status_code': 403}})):
+    code, out = _live(None, raw=raw)
+    check(f'LIVE: a failed read ({raw[:10]!r}) is not measured, exit 0, no traceback',
+          code == 0 and 'not measured' in out and 'Traceback' not in out, out)
+r = subprocess.run([sys.executable, WEIGH, 'live', '/nonexistent/versions.json'], capture_output=True, text=True)
+check('LIVE exits 2 on a missing file', r.returncode == 2, r.stdout + r.stderr)
+
 server.shutdown()
 print(f'\n{"FAILED: " + str(len(fails)) if fails else "all passed"}')
 sys.exit(1 if fails else 0)

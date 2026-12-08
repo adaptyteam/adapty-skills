@@ -76,7 +76,7 @@ and `auth status`: a command exists when its tool is in your list, and the clien
 **`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
 counts as `Feedback sent.`
 
-**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
+**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`flows config preview` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
 set it up.
 
@@ -121,8 +121,7 @@ Example of the question's shape, not words to copy:
 > 1. The Adapty CLI: I install it, and you sign in once in the browser.
 > 2. The Adapty MCP server: you add it to your AI tool and sign in; nothing to install.
 
-**This skill prefers MCP** when both are ready: each write takes the mappings as a list and the
-`updated_at` of your read as a parameter, with no file. Everything this skill does works both ways.
+**This skill prefers the CLI** when both are ready. Everything this skill does works both ways.
 
 ## The CLI
 
@@ -290,8 +289,8 @@ shape: the shape to follow, not words to copy:
   with a few generic words, or `not given`;
   never ask for it. **Did** names the write, or that the run stopped before it.
 - **No value and no name from the account or the user's business:** no currency name or code,
-  product, coin number, price or user id, none of the user's words. The ids in `--context` are all
-  Adapty needs.
+  product, coin number, price or user id, none of the user's words. `--context` names only the
+  write, never an id: Adapty knows the account from the sign-in.
 - **Sentiment is your own outcome, never the user's mood:** `positive`, done the way this skill
   describes, or declined because this skill says it cannot be done; `neutral`, done after a wrong
   turn or a workaround; `negative`, this skill or the CLI stopped you. Neutral and negative notes
@@ -302,10 +301,10 @@ shape: the shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature virtual-currencies --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>, currency <currency id>: <create|update|upsert|delete>'
+    --context '<create|update|upsert|delete>'
   ```
 
-  For a balance adjustment the context is `app <app id>: adjust`.
+  For a balance adjustment the context is `adjust`.
 
 - **Tell the user in one line, in the same reply, only when the command printed `Feedback sent.`**:
   in their language, "I also sent Adapty a short note on how this went." Any other result gets no

@@ -651,6 +651,12 @@ def _iter_dicts(o):
             yield from _iter_dicts(v)
 
 
+# The builder's default text styles: a flow with no `theme.typography` key has them, and the
+# publish adds the ones it links.
+BUILDER_DEFAULT_TEXT_STYLES = frozenset(
+    {'h1', 'h2', 'h3', 'button-label', 'body', 'caption', 'small-label'})
+
+
 def walk(o, fn):
     if isinstance(o, dict):
         fn(o)
@@ -712,7 +718,76 @@ def icolor_problem(v):
             return f'{json.dumps(v)} has no string `hex`'
         if t == 'color-style':
             return f'{json.dumps(v)} has no `colorId`'
+        if t == 'gradient':
+            return ('a gradient, which only a `text` element\'s own `color` takes; this position '
+                    'takes one colour (a rich-text span, an old price, a number wheel and a loader '
+                    'too). For an accent word in a gradient, make it its own `text`')
     return f'{json.dumps(v)} is not a colour object'
+
+
+def is_text_paint_path(etype, key):
+    """True for the one place a gradient is a colour: a `text` element's own `color`, in its
+    props or in a state override."""
+    return etype == 'text' and re.fullmatch(r'props\.color|propsByState\.[^.]+\.color', key) is not None
+
+
+# The hex forms publishing reads: 3, 4, 6 or 8 digits, the `#` optional.
+SDK_HEX = re.compile(r'#?(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})')
+TEXT_GRADIENT_KEYS, TEXT_STOP_KEYS = {'type', 'stops', 'angle'}, {'color', 'position'}
+
+
+def text_gradient_problem(v, styles=None):
+    """None when a text's gradient colour is drawn, else why not. Publishing draws it only when
+    `angle` is a number and every stop has a numeric `position` and a colour of the right shape,
+    and then only the stops whose colour it can read: a hex, or a theme colour (`styles`: id ->
+    theme entry) that is one solid colour in each appearance. Otherwise it warns
+    text_gradient_not_drawn and the text has no colour of its own. A malformed colour inside a
+    stop is reported by the colour-shape check as well."""
+    stops = v.get('stops')
+    if not isinstance(stops, list) or not stops:
+        return 'has no stops'
+    if not isinstance(v.get('angle'), (int, float)) or isinstance(v.get('angle'), bool):
+        return f'needs a numeric `angle`, not {json.dumps(v.get("angle"))}'
+    for i, st in enumerate(stops):
+        if not isinstance(st, dict) or not isinstance(st.get('color'), dict):
+            return f'stop {i} has no `color`'
+        pos = st.get('position')
+        if not isinstance(pos, (int, float)) or isinstance(pos, bool):
+            return f'stop {i} needs a numeric `position`, not {json.dumps(pos)}'
+    if styles is None:
+        return None
+
+    def readable(c):
+        if c.get('type') == 'hex':
+            return isinstance(c.get('hex'), str) and SDK_HEX.fullmatch(c['hex']) is not None
+        if c.get('type') == 'color-style':
+            return c.get('colorId') in styles and solid_style_hexes(styles[c['colorId']]) is not None
+        return False
+    if not any(readable(st['color']) for st in stops):
+        return ('has no stop colour publishing can read: a stop takes a #RRGGBB hex or a theme '
+                'colour that is one solid colour in each appearance')
+    return None
+
+
+def text_gradient_extras(v):
+    """Keys the schema refuses on a text gradient or its stops (both are closed objects)."""
+    out = sorted(set(v) - TEXT_GRADIENT_KEYS)
+    for i, st in enumerate(v.get('stops') if isinstance(v.get('stops'), list) else []):
+        if isinstance(st, dict):
+            out += [f'stops[{i}].{k}' for k in sorted(set(st) - TEXT_STOP_KEYS)]
+    return out
+
+
+def text_stop_alpha(c):
+    """True when a stop colour asks for transparency, which a text gradient does not draw: an
+    `opacity` under 100 (publishing reads it as a 0-100 percentage) or an 8-digit hex's alpha."""
+    if not isinstance(c, dict) or c.get('type') != 'hex':
+        return False
+    op = c.get('opacity')
+    if isinstance(op, (int, float)) and not isinstance(op, bool) and op < 100:
+        return True
+    h = c.get('hex')
+    return isinstance(h, str) and len(h.lstrip('#')) == 8 and h.lstrip('#')[6:].upper() != 'FF'
 
 
 # ---- colour resolution, for the legibility check. See MIN_LEGIBLE_CONTRAST above. --------
@@ -2615,8 +2690,20 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         if isinstance(o.get('colorId'), str):
             uc.add(o['colorId'])
     walk(d, themerefs)
-    if up - presets:
-        bad.append(f'font.preset not in theme.typography: {sorted(up - presets)}')
+    missing = up - presets
+    if missing and presets:
+        bad.append(f'font.preset not in theme.typography: {sorted(missing)}')
+    elif missing:
+        # No text styles of its own: the publish resolves a link to a builder default style when
+        # the `typography` key is absent, and drops any other link with a warning.
+        if not isinstance(theme.get('typography'), list):
+            missing -= BUILDER_DEFAULT_TEXT_STYLES
+        if missing:
+            warn.append(f'font.preset {sorted(missing)} names a text style this flow does not have; '
+                        f'the flow has no text styles of its own, so the publish drops the link and '
+                        f'the text draws with its own font keys. Remove the link and set the size '
+                        f'and weight on the text itself. A theme.typography list would replace the '
+                        f'built-in styles, so it must then hold every style the flow links')
 
     # `lineHeight` is POINTS (the real export pairs size 30 with 34), so a CSS-style multiplier
     # like 1.15 is a 1.15pt line box and every line of the text draws on top of the last.
@@ -2647,12 +2734,39 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # advisory schema check sees it. The two shapes an author actually writes are named, because
     # each is a different mix-up: a theme colour ENTRY (`{id}`) where a reference belongs, and a
     # fill LAYER (`{type: color, color}`) where a plain colour belongs.
-    bad_colors = []
+    # The one exception is a `text` element's own `color`, which may also be a linear gradient
+    # (`text_gradient_problem`).
+    bad_colors, undrawn, faded, extra = [], [], [], []
+    styles = {c['id']: c for c in theme.get('colors') or [] if isinstance(c, dict) and 'id' in c}
     for where, eid_, e in iter_elements(d):
         for key, v in iter_color_values(e):
+            if (isinstance(v, dict) and v.get('type') == 'gradient'
+                    and is_text_paint_path(e.get('type'), key)):
+                problem = text_gradient_problem(v, styles)
+                if problem:
+                    undrawn.append(f'{where}/{eid_} {key} {problem}')
+                stops = v.get('stops') if isinstance(v.get('stops'), list) else []
+                if any(isinstance(st, dict) and text_stop_alpha(st.get('color')) for st in stops):
+                    faded.append(f'{where}/{eid_} {key}')
+                extra += [f'{where}/{eid_} {key}.{k}' for k in text_gradient_extras(v)]
+                continue
             problem = icolor_problem(v)
             if problem:
                 bad_colors.append(f'{where}/{eid_} {key}: {problem}')
+    if undrawn:
+        bad.append(f'{len(undrawn)} gradient text colour(s) are not drawn: publishing warns '
+                   f'text_gradient_not_drawn and the text has no colour of its own. A text '
+                   f'gradient is {{"type": "gradient", "angle": <number>, "stops": [{{"color": '
+                   f'<colour>, "position": <0..1>}}, ...]}}: ' + '; '.join(undrawn[:6])
+                   + (f'; and {len(undrawn) - 6} more' if len(undrawn) > 6 else ''))
+    if faded:
+        warn.append(f'a text gradient is drawn opaque, so the alpha of its stops is ignored (the '
+                    f'Flow Builder offers none either): {", ".join(faded[:6])}. To fade the '
+                    f'whole text, set the element\'s opacity')
+    if extra:
+        warn.append(f'a text gradient holds only `type`, `angle` and `stops`, and a stop only '
+                    f'`color` and `position`; the schema refuses anything else: '
+                    f'{", ".join(extra[:6])}. Remove it')
     if bad_colors:
         bad.append(f'{len(bad_colors)} colour value(s) are not a valid colour — the Flow Builder '
                    f'crashes on open, while validate and the device pass it. A colour is '
@@ -3424,7 +3538,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # differs) is a new value, not a partial one. Two left-out keys draw the same and are not
     # reported, because flagging them is a false positive: `font.preset` when the override sets
     # its own `size` (a manual font in place of the preset), and `border.style`
-    # (only `none` changes the drawing).
+    # (only `none` changes the drawing). `layout.adaptive` is read from the base props only, and
+    # the builder never writes it into a state, so a state's layout without it drops nothing.
     for where, k, e in iter_elements(d):
         base = e.get('props') or {}
         for state, over in ((e.get('propsByState') or {}).items()):
@@ -3437,7 +3552,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     continue
                 dropped += [f'{name}.{x}' for x in b if x not in v
                             and not (name == 'font' and x == 'preset' and 'size' in v)
-                            and not (name == 'border' and x == 'style')]
+                            and not (name == 'border' and x == 'style')
+                            and not (name == 'layout' and x == 'adaptive')]
             if dropped:
                 warn.append(
                     f'{where}: {k} `propsByState.{state}` leaves out {", ".join(dropped)} — a '
@@ -4613,17 +4729,25 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                         bg = None
                     if e.get('type') == 'text' and bg is not None:
                         fc = (e.get('props') or {}).get('color')
-                        fg = resolve_color(fc, pal)
+                        # A text gradient is drawn opaque, so each stop is one opaque ink.
+                        if (isinstance(fc, dict) and fc.get('type') == 'gradient'
+                                and not text_gradient_problem(fc)):
+                            inks = [(g[0], 1.0) for g in (resolve_color(st.get('color'), pal)
+                                                          for st in fc['stops']) if g]
+                        else:
+                            inks = [resolve_color(fc, pal)]
+                        fg = inks[0] if inks else None
                         # A layered style that resolves to alpha 0 is reported as an error by
                         # theme_style_findings, so it is not reported a second time here.
                         if fg and not (fg[1] == 0 and isinstance(fc, dict)
                                        and fc.get('colorId') in layered_ids):
                             # Worst stop wins: over a gradient the text has to survive every
-                            # part of it, and the one it disappears over is the finding.
+                            # part of it, and the one it disappears over is the finding. The
+                            # same holds for a gradient in the text itself.
                             ratio, bg_at, ink = min(
-                                ((contrast(composite(fg[0], fg[1], b) if fg[1] < 1.0 else fg[0], b),
-                                  b, composite(fg[0], fg[1], b) if fg[1] < 1.0 else fg[0])
-                                 for b in bg), key=lambda t: t[0])
+                                ((contrast(composite(f[0], f[1], b) if f[1] < 1.0 else f[0], b),
+                                  b, composite(f[0], f[1], b) if f[1] < 1.0 else f[0])
+                                 for f in inks if f for b in bg), key=lambda t: t[0])
                             if ratio < MIN_LEGIBLE_CONTRAST:
                                 warn.append(
                                     f'{s["id"]}/{node["id"]}: text is {ratio:.2f}:1 against '
@@ -4631,6 +4755,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                                     + f' in {variant} mode (#{"%02X%02X%02X" % ink} on '
                                     f'#{"%02X%02X%02X" % bg_at}'
                                     + (f', the worst of {len(bg)} gradient stops' if len(bg) > 1 else '')
+                                    + (', the worst stop of the text\'s own gradient'
+                                       if len(inks) > 1 else '')
                                     + ') — effectively invisible. '
                                     + ('`config preview` draws light only, so nothing else here '
                                        'can see this' if variant == 'dark' else
@@ -5046,7 +5172,7 @@ def theme_style_findings(d, bad, warn):
             sid = v['colorId']
             c = layered[sid]
             segs = {seg.split('[')[0] for seg in path.split('.')}
-            if 'fill' in segs:
+            if 'fill' in segs or 'stops' in segs:   # a gradient stop: the warning above
                 continue
             if 'border' in segs:
                 for variant in ('light', 'dark'):

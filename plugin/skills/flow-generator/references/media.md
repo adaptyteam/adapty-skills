@@ -281,7 +281,8 @@ that is the case for the missing-assets block's third route, *design around it*
 > **The bar is text-or-data, not *any* text.** A **designed lockup** may be an image: an `image`
 > element's catalog entry is keyed by **locale**, so a per-locale lockup is expressible, and
 > `verify-config.py`'s parity walk checks every catalog entry, image entries included. Do not downgrade a lockup to a solid-colour `text` lookalike to avoid baking
-> words. See [fidelity.md](fidelity.md) for lettering whose treatment is unreachable.
+> words. Lettering filled with a linear gradient is not a lockup: it is a `text` whose `color` is
+> the gradient. See [fidelity.md](fidelity.md) for lettering whose treatment is unreachable.
 
 **Lettering that carries a variable or a price stays a `text`, always** — an image cannot carry
 one. If its *treatment* is also unreachable, that is the one place a solid-colour downgrade is

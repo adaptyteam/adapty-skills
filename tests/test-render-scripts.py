@@ -155,6 +155,24 @@ try:
         r, got = save(quiz, '--no-previews', name='quiz.json')
         check('--no-previews strips every previewValue, keeps a bare config bare',
               r.returncode == 0 and 'previewValue' not in json.dumps(got) and 'screens' in got, r.stderr)
+        # --appearance dark: the page draws `light` only, so the copy puts each `dark` in its place.
+        themed = copy.deepcopy(flow_of(load('onboarding-quiz-paywall.json')))
+        cols = themed['theme']['colors']
+        cols.append({'id': 'only_light', 'name': 'only light', 'light': {'hex': '#123456'}})
+        n_dark = sum(1 for c in cols if c.get('dark') is not None)
+        r, got = save(themed, '--appearance', 'dark', name='dark.json')
+        gc = {c['id']: c for c in (got or {}).get('theme', {}).get('colors', [])}
+        check('--appearance dark: every colour with a dark version shows it as light',
+              r.returncode == 0 and n_dark > 0
+              and all(gc[c['id']]['light'] == c['dark'] for c in cols if c.get('dark') is not None)
+              and f'{n_dark} theme colours' in r.stderr, r.stderr)
+        check('--appearance dark: a colour with no dark version keeps its light one',
+              gc.get('only_light', {}).get('light') == {'hex': '#123456'})
+        check('--appearance dark: the config file is unchanged',
+              json.load(open(os.path.join(tmp, 'dark.json'), encoding='utf-8')) == themed)
+        r, _ = save(themed, '--appearance', 'dim', name='dim.json')
+        check('--appearance takes light or dark only: exit 2', r.returncode == 2 and 'light or dark' in r.stderr,
+              r.stderr)
         env = {'config': flow_of(multi), 'remote_configs': [], 'id': 'x'}
         r, got = save(env, '--locale', 'en', name='env.json')
         check('--save-config keeps an envelope an envelope',
@@ -222,6 +240,28 @@ try:
         r, _ = save(loc, '--preview-values', samples_path, name='loc4.json')
         check('--preview-values refuses a legacy language code and names the current one',
               r.returncode == 2 and '"he"' in r.stderr, r.stderr)
+        # A sample keyed by a formula's id: the formula becomes a plain variable holding it, in the copy.
+        fdoc = dict(flow_of(multi), variables=[
+            {'id': 'var_w', 'name': 'per_week', 'valueType': 'formula', 'expression': 'round({{g.selectedProduct.prod_price}} / 52, 2)'},
+            {'id': 'var_end', 'name': 'trial_end', 'valueType': 'formula', 'expression': 'addOfferDuration(today(), {{g.selectedProduct}})', 'dateFormat': 'month-day'},
+            {'id': 'var_keep', 'name': 'keep', 'valueType': 'formula', 'expression': 'round(2, 0)'}])
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'var_w': 1.15, 'var_end': 'December 14', 'p1.prod_price': '$59.99'}, fh)
+        r, got = save(fdoc, '--preview-values', samples_path, name='f.json')
+        vs = {v['id']: v for v in (got or {}).get('variables') or []}
+        check('--preview-values: a formula sample turns that formula into a plain variable, the rest stay',
+              r.returncode == 0
+              and vs.get('var_w') == {'id': 'var_w', 'name': 'per_week', 'valueType': 'number', 'value': 1.15}
+              and vs.get('var_end') == {'id': 'var_end', 'name': 'trial_end', 'valueType': 'string', 'value': 'December 14'}
+              and vs.get('var_keep', {}).get('valueType') == 'formula'
+              and 'var_w' not in got.get('previewValues', {}) and got['previewValues'].get('p1.prod_price') == '$59.99'
+              and json.load(open(os.path.join(tmp, 'f.json'), encoding='utf-8'))['variables'][0]['valueType'] == 'formula',
+              r.stderr)
+        with open(samples_path, 'w', encoding='utf-8') as fh:
+            json.dump({'var_w': True}, fh)
+        r, _ = save(fdoc, '--preview-values', samples_path, name='f2.json')
+        check('--preview-values refuses a boolean sample for a formula: exit 2, names it',
+              r.returncode == 2 and 'var_w' in r.stderr, r.stderr)
         r = run([node, PW, '--config', os.path.join(tmp, 'env.json'), '--screen', 'a', '--screen', 'b',
                  '--out', os.path.join(tmp, 'x.png')])
         check('several screens without {screen} in --out: exit 2 before any browser',

@@ -146,6 +146,9 @@ one it shows that is not there:
   it draws only while an input with that `customId` exists on some screen, and a stranded consumer
   keeps its token. That covers the screens you render; the whole flow is still invariant 12 in
   Verify.
+- **A formula that reads an answer, a product or an offer.** It draws as its `{{name}}` token,
+  whatever samples its sources get. Key a sample by the formula's own id (`SAMPLES=`,
+  [flow-schema.md](flow-schema.md#preview-values-previewvalues)) to see the screen with a value.
 - **A `states[].condition` — but *not* a `visibility` one.** The two behave oppositely and the
   difference is easy to get backwards. A **`visibility: {"type": "conditional", …}`** condition
   **is** evaluated: a conditionally-shown button correctly appears or hides in the render, which

@@ -68,7 +68,7 @@ and `auth status`: a command exists when its tool is in your list, and the clien
 **`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
 counts as `Feedback sent.`
 
-**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
+**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`flows config preview` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
 set it up.
 
@@ -114,7 +114,7 @@ Example of the question's shape, not words to copy:
 > 2. The Adapty MCP server: you add it to your AI tool and sign in; nothing to install.
 
 
-**This skill prefers MCP** when both are ready.
+**This skill prefers the CLI** when both are ready.
 
 ## The CLI
 
@@ -298,7 +298,8 @@ to copy:
 - **Did** names the write and which stores were ready. **Source** is `growth-advisor`,
   `adapty-integration`, `other` with a few generic words, or `not given`; never ask for it.
 - **No value and no name from the account or the user's business:** no app name, amount or
-  user ID, none of the user's words. The ids in `--context` are all Adapty needs.
+  user ID, none of the user's words. `--context` names only the write, never an id: Adapty
+  knows the account from the sign-in.
 - **Sentiment is your own outcome, never the user's mood:** `positive`, done the way this skill
   describes, or declined because this skill says it cannot be done; `neutral`, done after a wrong
   turn or a workaround; `negative`, this skill or the CLI stopped you. Neutral and negative notes
@@ -309,7 +310,7 @@ to copy:
   ```bash
   $ADAPTY feedback --feature refund-saver --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>: <on|off|update|profile update>'
+    --context '<on|off|update|profile update>'
   ```
 
 - **Tell the user in one line, in the same reply, only when the command printed `Feedback sent.`**:

@@ -66,7 +66,7 @@ and `auth status`: a command exists when its tool is in your list, and the clien
 **`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
 counts as `Feedback sent.`
 
-**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
+**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`flows config preview` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
 set it up.
 
@@ -285,6 +285,17 @@ $ADAPTY analytics chart --chart revenue --group-by country --granularity month \
 If this read fails (no analytics access, a new app), leave `--countries` off; nothing else
 depends on it.
 
+Then read the version history, so the audit can say whether the version users get is heavy to
+download. The server measures that download at each publish (`config_size` on the live row) and
+marks a heavy one; `audit-flow.py` reads that mark and nothing else:
+
+```bash
+$ADAPTY flows versions list "$FLOW" --app "$APP" --json > versions.json   # one answer, no pages
+```
+
+Pass `--versions` even when this read fails: the report then says the size was not checked
+instead of staying silent about it.
+
 **Read every page of all three lists.** `--page-size` defaults to 20 and stops at 100, and a
 short read gives a wrong finding, not a smaller one: a product on a later page reads as "not in
 the catalog", a blocker; a placement on a later page as "no placement shows this flow"; a flow
@@ -310,7 +321,7 @@ $ADAPTY fonts list --app "$APP" --json > fonts.json   # CLI only: see below
 python3 <skill>/references/audit-flow.py flow.config.json --catalog catalog.json \
   --offers offers.json --placements placements.json --ab-tests ab-tests.json \
   --sibling-locales sibling-locales.json --countries countries.json --fonts fonts.json \
-  --report --name "$NAME" --status "$STATUS" --flow-id "$FLOW"
+  --versions versions.json --report --name "$NAME" --status "$STATUS" --flow-id "$FLOW"
 $ADAPTY flows config validate "$FLOW" --app "$APP" --config-file flow.config.json --json
 ```
 
@@ -322,7 +333,7 @@ admit that.
 `verify-config.py` is `flow-generator`'s structural checker (shapes, invariants,
 referential integrity) — run it and report its output, never reimplement any check it
 already owns. `audit-flow.py` is this skill's own script: the completeness families
-(triggers, products, variables, localization, placeholders, navigation, fonts). Both are
+(triggers, products, variables, localization, placeholders, navigation, fonts, layout, size). Both are
 stdlib-only and take the bare config, never the envelope. Both read the flow's text through its
 localization catalog (`references/localization.py`, shipped beside `audit-flow.py`), so an
 untranslated field is reported as showing the default language, which is what users see.
@@ -334,6 +345,13 @@ read-only and has no MCP tool: run it only when `$ADAPTY fonts list --help` desc
 otherwise drop `--fonts`; the script then reads the names saved with the flow, which can be
 older, and its findings say so. Never publish to refresh that copy: the audit runs before a
 release.
+
+A block that turns between a column and a row on a wide screen (an adaptive container) is laid
+out by the app's Adapty SDK, and an older one lays it out differently or shows the phone layout,
+with nothing warning. If the user has said which SDK version the app ships, add
+`--sdk ios=<version>,android=<version>` (either half alone is fine): a version too old for the
+flow becomes a `risk`. Don't ask for it just for this; without `--sdk` the report puts the
+versions in its check-it-yourself list.
 
 **The store rules come from the `paywall-compliance` skill.** `audit-flow.py` runs its
 `store-check.py` from the sibling skill directory, with the same `--catalog`, `--stores` and
@@ -480,6 +498,8 @@ that gates a release. Its checks and the reason they are advisory belong to the
 `https://adapty.io/docs/prepare-your-app-for-store-review` — as the page to read next.
 Every finding in the section cites its own guideline number, which is what a developer
 pastes into an appeal, but a bare guideline number sends them to a wall of policy text.
+**A `heavy-download` finding gets its link the same way:** `https://adapty.io/docs/flow-size`,
+beside the finding, as the page on making a flow lighter.
 The link lives here rather than inside the findings' own `fix` strings on purpose:
 `scripts/lint-links.mjs` walks `.md` files only, so a URL written into `audit-flow.py`
 would be unlinted and would rot silently.
@@ -534,6 +554,10 @@ user how to check it themselves.
   `purchase` is fine if the app presents the flow modally with a system dismiss — the
   audit cannot see the host app, so this is a `question`, not a blocker, unless no
   `closeFlow`/`navigateBack` is reachable from that screen at all.
+- **The download size of anything not published yet.** The server measures it when a version
+  is published; the audit reads the live version's size and never estimates one from the
+  config. A draft, a `dirty` flow's unpublished changes and an unreadable history get a line
+  under "Check these yourself".
 - **Why a flow is `publication_failed`.** Both gates can pass clean over the exact bytes
   of a flow sitting in that status — **no check in this audit explains it**.
   `check_meta` turns `--status publication_failed` into its own numbered `question`
@@ -574,15 +598,13 @@ in English, in this shape — the shape to follow, not words to copy:
 - **Every sentence is about the task, this skill or the CLI**: the kind of flow, a step of this
   skill, a check and what it fired on. Nothing you read in the user's account (how their
   placements, audiences, A/B tests, products or segments are set up, any count or value) and none
-  of their copy, brand, product names, file paths or business. The ids in `--context` are all
-  Adapty needs to find the rest.
+  of their copy, brand, product names, file paths or business.
 - **Plain words, one short sentence each.** No script, file, flag or config field names anywhere.
   The third names the check by the name the checker prints for it (`no-terms-link`), the shape it
   fired on in plain words ("a terms link with a translated path"), never the user's values, and
   says what this skill should have known.
-- **`--context` carries the ids and the check**: the app id, the flow id, and the check's printed
-  name — `app <app id>, flow <flow id>: no-terms-link fired on a flow that has the link`, not the
-  user's words.
+- **`--context` carries the check, never an id**: the check's printed name — `no-terms-link fired
+  on a flow that has the link`, not the user's words. Adapty knows the account from the sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script, so anyone
   reviewing the call can read what goes out. Inside single quotes the shell runs nothing, so drop
   backticks and write "does not" for "doesn't":
@@ -590,7 +612,7 @@ in English, in this shape — the shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature flow-audit --sentiment negative \
     --message '<the note>' \
-    --context 'app <app id>, flow <flow id>: <check name> fired on <the shape, generic>'
+    --context '<check name> fired on <the shape, generic>'
   ```
 
 - **Always run the command once the note is due**, even when you expect it to be refused or

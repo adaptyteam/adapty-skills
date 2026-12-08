@@ -46,6 +46,10 @@ Rules for reading any answer:
   `value_from_unfinished`). Read every chart this way, `billing_issue` and `grace_period`
   included; there is no `points` field. A segment with a `value` and no `values` answers the
   window only: report that number, never "no data".
+- `mrr`, `arr`, `subscriptions_active` and `trials_active` are levels: a period's value is the
+  level on its last day, and `data.value` is the level on the window's last day. Never add their
+  periods; compare the first period with the last.
+- Money is gross unless you pass `--revenue-basis` (`meta.definitions.revenue_basis` says which).
 - `null` means the value cannot be computed (an LTV period the cohort has not reached, a cohort
   that cannot be predicted). Never read it as zero, and never fill it in. `segments: []` means no
   data for that window, which is not the same as zeros.
@@ -69,6 +73,10 @@ Rules for reading any answer:
   dashboard. Retention groups by the backend's list of groupings, which is not the dashboard's, so
   take retention groupings from the catalog, never from the dashboard's menu. Say so when the
   user compares a number with what they see there.
+- `mrr`, `arr`, active subscriptions and active trials match the dashboard's Charts page; its
+  Overview page counts them another way, so its MRR and ARR can differ by about 0.5%. The
+  Overview's recovered billing-issue and grace-period money can run a few percent higher over
+  long ranges.
 
 The conversion ids, as the dashboard titles them:
 
@@ -104,6 +112,9 @@ $ADAPTY analytics chart --app <APP_ID> --chart trials_new --date-from $FROM --da
 # 6. Endings, by reason, then the same per store when the app sells on both
 $ADAPTY analytics chart --app <APP_ID> --chart subscriptions_expired --date-from $FROM --date-to $TO --group-by cancellation_reason --json
 $ADAPTY analytics chart --app <APP_ID> --chart subscriptions_expired --date-from $FROM --date-to $TO --group-by cancellation_reason --filter store=<VALUE> --json
+#    Money recovered after a billing issue or a grace period: the dollars behind billing-issue-paid and grace-period-paid
+$ADAPTY analytics chart --app <APP_ID> --chart billing_issue_converted_revenue --date-from $FROM --date-to $TO --group-by store --json
+$ADAPTY analytics chart --app <APP_ID> --chart grace_period_converted_revenue --date-from $FROM --date-to $TO --group-by store --json
 # 7. Refunds, then by plan length
 $ADAPTY analytics chart --app <APP_ID> --chart refund_money --date-from $FROM --date-to $TO --json
 $ADAPTY analytics chart --app <APP_ID> --chart refund_money --date-from $FROM --date-to $TO --group-by duration --json
@@ -133,6 +144,10 @@ $ADAPTY analytics retention --app <APP_ID> --date-from $FROM --date-to $TO --gro
 $ADAPTY analytics ltv --app <APP_ID> --date-from $FROM --date-to $TO --group-by duration --json
 # 13. Conversion per placement: one call per active placement, the value from `analytics values --dimension placement_id`
 $ADAPTY analytics conversion --app <APP_ID> --conversion view-paid --date-from $FROM --date-to $TO --filter placement_id=<VALUE> --json
+# 14. The subscriber base: MRR by store, active subscriptions by plan length, active trials (levels, never added)
+$ADAPTY analytics chart --app <APP_ID> --chart mrr --date-from $FROM --date-to $TO --group-by store --json
+$ADAPTY analytics chart --app <APP_ID> --chart subscriptions_active --date-from $FROM --date-to $TO --group-by duration --json
+$ADAPTY analytics chart --app <APP_ID> --chart trials_active --date-from $FROM --date-to $TO --json
 ```
 
 A conversion answer's `data.value` is the rate in percent, `value_to` of `value_from` (for
@@ -804,7 +819,8 @@ $ADAPTY placements metrics get <PLACEMENT_ID> --app <APP_ID> --type flow --based
 2. **Renewals fell:** chart 6 by reason. Cancelled by the user points to the cohort that came up
    for renewal (a past promo, a change to the plans, a weak acquisition month a year earlier for
    annual). Billing issues point to grace period and payment retries: `billing-issue-paid` and
-   `grace-period-paid` say how many are recovered. Read the renewal-step conversions
+   `grace-period-paid` say how many are recovered, and the recovered-money reads of read 6 how many
+   dollars. Read the renewal-step conversions
    (`paid-2period` and on) by `duration`, or by product (the grouped call after read 13), read 11
    and `analytics cohort` to find the cohort that renews worse. Ask what changed then; the CLI shows no release
    history.
@@ -839,7 +855,7 @@ be asking about a plan that is not where their money is. Read only what the idea
 | A country | charts 1 and 4 filtered to it, chart 3 |
 | A price | the price CSV and the reads in `pricing.md`, "Reading the app's prices" |
 | A new placement or offer | chart 8 by placement; the setup reads; ask where users hit limits in the app |
-| Winning back users who left | chart 6 by reason, per store; `subscriptions_renewal_cancelled`; `trial-paid`; `billing-issue-paid` and `grace-period-paid` |
+| Winning back users who left | chart 6 by reason, per store; `subscriptions_renewal_cancelled`; `trial-paid`; `billing-issue-paid` and `grace-period-paid`, with the money they recovered (read 6) |
 | A paywall or flow's design | read 8 by paywall or flow, `view-paid` for that paywall, for a flow its funnel ("Reading a flow"), then the screen itself (`levers.md`, Paywall design) |
 
 ## "My test ended, what next?"

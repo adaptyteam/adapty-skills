@@ -28,6 +28,8 @@
  *
  *   --locale <code>     render that language: a copy where it is the default and only language;
  *                       a value it lacks (usually an image) shows the default language's value
+ *   --appearance dark   render the dark appearance: a copy where each theme colour with a dark
+ *                       version shows it; the page itself always draws light
  *   --no-previews       drop every image `previewValue` (shoot.sh uses it to shorten a URL)
  *   --preview-values <p> render with the sample values in this JSON object, laid over the config's
  *                       own `previewValues`; `system.region` and `system.language` replace that
@@ -70,14 +72,15 @@ const REVIEW = {device: 'iphone-14', height: 2532, orientation: 'portrait', scal
 const USAGE =
   'Usage: node preview-with-playwright.mjs --config <flow.json> [--screen <id> ...]\n' +
   '         [--out shot.png | --out <dir>/shot-{screen}.png] [--device iphone-14] [--orientation portrait]\n' +
-  '         [--locale <code>] [--no-previews] [--preview-values <samples.json>] [--save-config <path>]\n' +
+  '         [--locale <code>] [--appearance light|dark] [--no-previews] [--preview-values <samples.json>] [--save-config <path>]\n' +
   '         [--time-limit <s>] [--app-url <url>]\n' +
   '         [--review-screenshot]  (iPhone 14 portrait at 3x, JPEG; --out defaults to review.jpg)'
 
 class UsageError extends Error {}
 
 // ---------------------------------------------------------------------------------------------
-// The config: read, normalise, and the copies (--locale, --no-previews, --preview-values). No
+// The config: read, normalise, and the copies (--locale, --appearance, --no-previews,
+// --preview-values). No
 // browser needed.
 
 /**
@@ -165,6 +168,22 @@ export function localeCopy(flow, code) {
 }
 
 /**
+ * A copy that draws the dark appearance. The render page always draws each theme colour's `light`
+ * version, whatever the browser's colour scheme, and a colour with no `dark` shows its `light` on a
+ * device too; so the copy puts every `dark` in place of its `light`. Returns how many it swapped.
+ */
+export function darkCopy(flow) {
+  const colors = Array.isArray(flow?.theme?.colors) ? flow.theme.colors : []
+  let swapped = 0
+  const out = colors.map((c) => {
+    if (!isRecord(c) || c.dark === undefined || c.dark === null) return c
+    swapped += 1
+    return {...c, light: c.dark}
+  })
+  return {flow: swapped ? {...flow, theme: {...flow.theme, colors: out}} : flow, swapped}
+}
+
+/**
  * The config with `samples` laid over its own `previewValues`, for the render only: a sample a phone
  * would never show must not reach the file the user saves. A sample is a string, a number or a
  * boolean, keyed by variable id, as in the config's own map.
@@ -200,10 +219,24 @@ export function withSamples(flow, samples) {
       'Set one of them true and the other two false.')
   }
   const own = isRecord(flow?.previewValues) ? flow.previewValues : {}
+  const variables = Array.isArray(flow?.variables) ? flow.variables : []
   // A declared variable with the same id is the app's own, not the device's: leave it.
-  const declared = new Set((Array.isArray(flow?.variables) ? flow.variables : []).map((v) => v?.id))
+  const declared = new Set(variables.map((v) => v?.id))
   const swap = Object.fromEntries(Object.entries(locale).filter(([id]) => !declared.has(id)))
-  const swapped = Object.keys(swap).length ? withLocaleConstants(flow, swap) : flow
+  let swapped = Object.keys(swap).length ? withLocaleConstants(flow, swap) : flow
+  // A formula that reads an answer, a product or an offer draws as its `{{name}}` token on the
+  // page, and the page takes no previewValues key for it. A sample keyed by the formula's own id
+  // turns it into a plain variable holding that value, in this copy only.
+  const formulas = new Set(variables.filter((v) => v?.valueType === 'formula').map((v) => v.id))
+  const results = Object.fromEntries(Object.entries(samples).filter(([k]) => formulas.has(k)))
+  const flags = Object.entries(results).filter(([, v]) => typeof v === 'boolean').map(([k]) => k)
+  if (flags.length) throw new UsageError(`A formula's sample is a number or a string (a date as the text shows it); not for: ${flags.join(', ')}.`)
+  if (Object.keys(results).length) {
+    swapped = {...swapped, variables: variables.map((v) => Object.hasOwn(results, v?.id)
+      ? {id: v.id, name: v.name, valueType: typeof results[v.id] === 'number' ? 'number' : 'string', value: results[v.id]}
+      : v)}
+    samples = Object.fromEntries(Object.entries(samples).filter(([k]) => !formulas.has(k)))
+  }
   return {...swapped, previewValues: {...own, ...samples}}
 }
 
@@ -519,6 +552,7 @@ async function main() {
     ;({values: args} = parseArgs({
       options: {
         'app-url': {type: 'string'},
+        appearance: {default: 'light', type: 'string'},
         config: {type: 'string'},
         device: {default: 'iphone-14', type: 'string'},
         locale: {type: 'string'},
@@ -563,6 +597,15 @@ async function main() {
       if (error instanceof UsageError) fail(error.message)
       throw error
     }
+  }
+
+  if (!['light', 'dark'].includes(args.appearance)) fail(`--appearance takes light or dark, not ${args.appearance}.`)
+  if (args.appearance === 'dark') {
+    const copy = darkCopy(payload.flow)
+    payload = {...payload, flow: copy.flow}
+    console.error(copy.swapped
+      ? `rendering the dark appearance: ${copy.swapped} theme colour${copy.swapped === 1 ? '' : 's'} with a dark version`
+      : 'no theme colour has a dark version, so the dark appearance looks like the light one')
   }
 
   if (args['preview-values']) {

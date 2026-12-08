@@ -119,6 +119,8 @@ Maintain these variables in your context throughout the session. Update them as 
 | `paywallApproach` | string | `""` | Phase 2 questions |
 | `integrations` | array | `[]` | Phase 2 questions |
 | `appPreference` | string | `""` | Phase 2 questions (`existing` or `new`) |
+| `stores` | array | `[]` | Phase 2 questions (`ios`, `android`, or both) |
+| `bundleIds` | object | `{}` | Phase 2 follow-up (`{ios: "...", android: "..."}`), new app only |
 | `appId` | string | `""` | Phase 3 app selection |
 
 ## Phase 0: Setup
@@ -170,14 +172,14 @@ If a launcher (for example the Adapty CLI) already told you the source, take it 
 
 Load the platform-specific reference file from the `references/` subdirectory (`references/ios.md`, `references/android.md`, etc.).
 
-## Phase 2: Ask three questions
+## Phase 2: Ask the setup questions
 
-Use `AskUserQuestion` for all three together in one call:
+Use `AskUserQuestion` for all four together in one call:
 
 1. **Paywall approach** — which do they want?
    - **Flow Builder** (recommended): Adapty renders paywalls and onboarding flows from a no-code visual editor; no paywall UI to build. It is the v4 successor to Paywall Builder — present it by this name on every platform. The `paywallApproach` state value for this choice is `flow_builder`. **Every platform installs SDK v4 and only v4 — the floor is not conditional on this answer**, because Stage 2 fetches with `getFlow` on all three approaches. See Stage 1 in `references/<platform>.md` for that platform's resolve command and its build requirements, which on Unity and Capacitor changed in v4 (Swift Package Manager instead of CocoaPods on iOS).
    - **Custom paywall**: User builds their own paywall UI; Adapty fetches products and handles purchases
-   - **Observer mode** *(not recommended for new projects)*: Keep existing StoreKit/Billing purchase infrastructure unchanged; Adapty only tracks events. Limitations: no paywall management, no A/B testing, manual transaction reporting required. Only suitable if replacing a purchase system is not feasible.
+   - **Observer mode** *(not recommended for new projects)*: Keep existing StoreKit/Billing purchase infrastructure unchanged; Adapty only tracks events. Limitations: manual transaction reporting required; flows, paywalls and A/B tests need extra app code. Only suitable if replacing a purchase system is not feasible.
 
 2. **Integrations** — do they use any of the following? (select all that apply, or "none")
    - Analytics: Amplitude, Firebase/Google Analytics, Mixpanel, AppMetrica, PostHog
@@ -195,11 +197,17 @@ Use `AskUserQuestion` for all three together in one call:
    - **I already have an app** — you'll fetch the list in Phase 3 and ask them to pick one
    - **Create a new app** — you'll create one in Phase 3
 
+4. **Stores** — which stores does the app ship to? Multi-select; they pick one or both:
+   - **App Store (iOS)**
+   - **Google Play (Android)**
+
+**Then, only when they chose to create a new app, ask for the bundle ID of each store they picked** in a second `AskUserQuestion` call, one question per store. Offer the ID read from the project as the first option — `PRODUCT_BUNDLE_IDENTIFIER` in the Xcode project for iOS, `applicationId` in the app's `build.gradle(.kts)` for Android — and let them type another. No ID in the project: ask them to type it. An existing app already carries its bundle IDs, so ask nothing.
+
 **Some apps show no paywall at all.** If the app only ever *reads* entitlement state — access is bought on the user's website, granted by their backend, or sold through a channel outside the app — then none of the three approaches applies, and forcing one produces a placement and paywall nobody will ever fetch. Set `paywallApproach` to `none` in that case, skip the paywall and placement work in Phase 3 (Steps 4 and 5) and the paywall stage in Phase 4, and record in `ADAPTY_SETUP.md` that no paywall was set up and why. Everything else still applies — activation, identity, entitlement checks, and the store connections. Confirm it with the user before concluding it rather than inferring it from an absent paywall screen, since a paywall that simply has not been built yet is a different situation. On a migration run this is also a signal to read `references/migration.md` section 5 subsection 8: an app that sells outside the stores usually has a backend granting access through the source's API, and that path does not move itself.
 
-**State update:** Set `paywallApproach` to `flow_builder` (the value on every platform for the builder-rendered choice; `paywall_builder` survives only as the state value a run that predates Flow Builder support may still carry), `custom`, `observer`, or `none`. Set `integrations` to the array of selected integration keys (e.g. `["amplitude", "appsflyer"]`), or `[]` if none. Set `appPreference` to `existing` or `new`.
+**State update:** Set `paywallApproach` to `flow_builder` (the value on every platform for the builder-rendered choice; `paywall_builder` survives only as the state value a run that predates Flow Builder support may still carry), `custom`, `observer`, or `none`. Set `integrations` to the array of selected integration keys (e.g. `["amplitude", "appsflyer"]`), or `[]` if none. Set `appPreference` to `existing` or `new`. Set `stores` to the stores they picked, and `bundleIds` to the IDs they confirmed.
 
-**Nobody to answer (an unattended run):** take these defaults and list each one in `ADAPTY_SETUP.md` as a decision made without the user. Paywall approach: **custom** on a migration, because it keeps the app's working paywall screen and changes only the purchase code under it; **Flow Builder** on a new integration. Integrations: none. Adapty app: the one the request names, otherwise a new one.
+**Nobody to answer (an unattended run):** take these defaults and list each one in `ADAPTY_SETUP.md` as a decision made without the user. Paywall approach: **custom** on a migration, because it keeps the app's working paywall screen and changes only the purchase code under it; **Flow Builder** on a new integration. Integrations: none. Adapty app: the one the request names, otherwise a new one. Stores: those the project builds for (`ios` and `android` for a cross-platform project). Bundle IDs: the ones in the project.
 
 Use `AskUserQuestion` for any other quick clarifications throughout the integration (e.g., "Did the build succeed?", "What's your App Store product ID?"). Never ask for values that can be retrieved via CLI.
 
@@ -231,7 +239,7 @@ and `auth status`: a command exists when its tool is in your list, and the clien
 **`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
 counts as `Feedback sent.`
 
-**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
+**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`flows config preview` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
 set it up.
 
@@ -276,7 +284,7 @@ Example of the question's shape, not words to copy:
 > 1. The Adapty CLI: I install it, and you sign in once in the browser.
 > 2. The Adapty MCP server: you add it to your AI tool and sign in; nothing to install.
 
-**This skill prefers MCP** when both are ready.
+**This skill prefers the CLI** when both are ready.
 
 ## Phase 3: Dashboard setup
 
@@ -360,8 +368,12 @@ Then act based on `appPreference` (from Phase 2) and what the list returns:
 To create a new app:
 
 ```bash
-$ADAPTY apps create --title "Your App Name"
+$ADAPTY apps create --title "Your App Name" \
+  --platform ios --apple-bundle-id <bundleIds.ios> \
+  --platform android --google-bundle-id <bundleIds.android>
 ```
+
+Pass one `--platform` with its bundle ID flag for each entry in `stores` (from Phase 2), and leave out the pair for a store they did not pick: `--platform` is required.
 
 Note the **app ID** and **Public SDK key** from the output. Both `apps list` and `apps create` return the Public SDK key.
 
@@ -493,7 +505,7 @@ After an App Store push, tell the user what it named the product: the display na
 
 **Collecting store product IDs — a staged conversation, skippable at every step:**
 
-1. **Which stores?** This runs on path A only — the user has said the products exist, and you are finding out where. Use `AskUserQuestion` with mutually exclusive options built from the app's target stores — never show an irrelevant store (iOS-only app → no Google Play option), and never mix a multi-select with a "No" option:
+1. **Which stores?** This runs on path A only — the user has said the products exist, and you are finding out where. Use `AskUserQuestion` with mutually exclusive options built from `stores` — never show an irrelevant store (iOS-only app → no Google Play option), and never mix a multi-select with a "No" option:
    - Cross-platform: "Yes, in both stores" / "Yes, in the App Store only" / "Yes, in Google Play only" / "Actually, not yet"
    - Single-store app: "Yes, in the App Store" / "Actually, not yet" (or the Google Play pair)
    **"Actually, not yet" goes back to the A/B/C choice above — it does not mean defer.** The products can still be made now, in the console or from the dashboard; deferring without offering that leaves the user stuck for no reason.
@@ -538,13 +550,18 @@ coins each period), Adapty credits them only once the product is mapped to a vir
 After the products exist, offer it as an outcome ("I can set up how many gems each pack gives")
 and invoke `virtual-currencies` on a yes.
 
-**Offers on these products.** An offer set up in the store applies only once it is also added to the product in Adapty, and a missing one fails silently: the buyer pays full price and nothing reports it. What gets added ([Add offers to Adapty](https://adapty.io/docs/create-offer.md)):
+**Offers on these products.** An offer applies only once it is on the product in Adapty, and a missing one fails silently: the buyer pays full price and nothing reports it. What goes on a product ([Add offers to Adapty](https://adapty.io/docs/create-offer.md)):
 
 - App Store promotional and win-back offers.
-- **Every Google Play offer on a base plan, free trials included:** on Google Play a trial is an offer, so an Android trial that is not added never applies.
-- Never an App Store introductory offer (an iOS free trial or intro price). It applies on its own, and the CLI has no type for it.
+- **Every Google Play offer on a base plan, free trials included:** on Google Play a trial is an offer, so an Android trial that is not on the product never applies.
+- Never an App Store introductory offer (an iOS free trial or intro price) made in App Store Connect: it applies on its own. A new one you can push (below).
 
-Once the products exist, ask once, naming only the stores the app targets: "Do any of these products have offers in App Store Connect or Google Play — a Google Play free trial, a promotional or a win-back offer?" A "no" or an empty answer skips this. Per offer, take the product, its store offer ID in each store, and whether it is win-back. Like a store product ID, an offer ID comes from the user, the code or config, never from a guess: `product-offers update` can correct an ID, but there is no `product-offers delete`.
+Once the products exist, ask once, naming only the stores the app targets:
+
+- **Path A or B:** "Do these products have offers in App Store Connect or Google Play, or should I create one — a free trial, an intro price, a promotional or a win-back offer?" A "no" or an empty answer skips this.
+- **Path C:** the pushed products have no offers in the store yet. Use `AskUserQuestion`: "Do you want to create offers in the stores as well?" with "Yes" / "Defer". On "Defer", write one line into `ADAPTY_SETUP.md`: `product-offers push` can later create an offer in the store and on the product in one step, previewed first. Then go on. On "Yes", ask which ones in a multi-select built from the target stores: App Store "Free trial or intro price" and "Promotional offer", Google Play "Free trial or discount". Push each pick as a new offer below.
+
+**An offer that is already in the store** is added with `product-offers create`. Per offer, take the product, its store offer ID in each store, and whether it is win-back. Like a store product ID, an offer ID comes from the user, the code or config, never from a guess: `product-offers update` can correct an ID, but there is no `product-offers delete`.
 
 ```bash
 # --type: promotional, or win_back (App Store only: never with --android-offer-id).
@@ -558,7 +575,36 @@ $ADAPTY product-offers create \
   --android-offer-id "<STORE_OFFER_ID>"
 ```
 
-An added offer applies only where a paywall or flow picks it for that product. A flow picks it in `flow-generator` (Step 5 hands the offer over with the product). A paywall picks it in the dashboard, because `paywalls create` takes products only: put that step in `ADAPTY_SETUP.md` beside the paywall. A deferred product defers its offers too: write their `product-offers create` commands into `ADAPTY_SETUP.md` after its `products create`, with `<STORE_OFFER_ID>` slots.
+**A new offer** — App Store introductory (free trial or intro price), promotional or win-back, or a Google Play offer on a base plan — you create in the store and on the product with one `product-offers push`, one store per push: it needs the store connection of path C (the App Store Connect API key on the App Store). For the second store of the same promotional offer, pass the `id` of the Adapty offer the first push wrote as `offer_id`; a win-back offer takes no Google Play side, and an introductory one takes no `offer_id`. A preview refused with `missing_store_credentials` or `app_store_connect_unauthorized` means that connection is missing or its key is wrong: route the user to it as on path C and preview again, or the user creates the offer in the store and you add it as above. If `$ADAPTY product-offers push --help` does not describe it, try one `npx --yes adapty@beta product-offers push --help` and use that form for the preview and the push if it works; if it does not either, the user creates the offer in the store and you add it as above.
+
+1. **Read** `$ADAPTY product-offers list --app <APP_ID> --product <PRODUCT_UUID> --json` (an offer the product already has for this store is not made again) and `$ADAPTY product-prices list --app <APP_ID> --product <PRODUCT_UUID> --json` for its regions and their currencies.
+2. **Plan it with the user:** you propose the store offer ID (and on the App Store a reference name, one no other offer of the app has used, a deleted one included, because Apple keeps it reserved; an introductory offer has neither) and they approve it, because the store offer ID cannot change later (a Google Play one is lowercase letters, digits and hyphens); then the title in Adapty, the terms, the regions and the price in each. Prices and the discount are the user's: never name one. Nothing is converted or rounded: an App Store price must be one of Apple's price points in that region and below the subscription price. A discount given as a share ("half price", "30% off") is not a price: show each region's exact result, such as 4.995 for half of 9.99, and ask the user for the price there; never pick the nearest price point yourself, and preview only prices the user gave. Each region's price comes from the user, against the product's prices from step 1. When `product-prices list` has no price for a region, ask the user for that region's price or leave the region out.
+3. **Write the request file,** one row for each region the offer is in. The file holds only the request body, `offer_type` in it; the app, the product and the store go only in the required `--app`, `--product` and `--store`, and there is no `--type`. A key the request does not take, at any depth, is a request validation error, in the file and in the MCP tool's parameters alike. A row holds only the price and currency of the pushed store: write it in the shape below (`product-prices list` rows have other keys and are not rows of the request); a row taken from the `data.rows` of a `product-prices set` preview drops the other store's price and currency first (one given as `null` counts as absent), or the preview refuses it with `terms_of_the_other_store`. The shapes, not values to copy:
+
+   ```json
+   {"offer_type": "promotional", "store_offer_id": "<STORE_OFFER_ID>", "title": "Free trial",
+    "play_store": {"phases": [{"type": "free", "duration": "P1W", "recurrence_count": 1}], "eligibility": "new_customer"},
+    "rows": [{"region_code": "US"}, {"region_code": "DE"}]}
+   ```
+
+   ```json
+   {"offer_type": "promotional", "store_offer_id": "<STORE_OFFER_ID>", "title": "Spring",
+    "reference_name": "<REFERENCE_NAME>",
+    "app_store": {"offer_mode": "pay_as_you_go", "duration": "one_month", "number_of_periods": 3},
+    "rows": [{"region_code": "US", "app_store_currency": "USD", "app_store_price": <PRICE>}]}
+   ```
+
+   ```json
+   {"offer_type": "introductory", "title": "Free trial", "app_store": {"offer_mode": "free_trial", "duration": "one_week", "number_of_periods": 1}}
+   ```
+
+   An introductory request has no `store_offer_id`, `reference_name`, `offer_id` or `win_back`. A free trial with no `rows` goes to every territory where the subscription has a price on the offer's billing plan; a paid one needs a priced row for each region. It starts on the day of the push, with no end date, and reaches every eligible new buyer of the product with no paywall or flow picking it. App Store `offer_mode` is `free_trial`, `pay_as_you_go` or `pay_up_front`, and `duration` is one period (`three_days` to `one_year`). A win-back offer adds `app_store.win_back` (`paid_subscription_duration_in_months`, `time_since_last_subscribed_in_months` with `minimum` and `maximum`, `minimum` below `maximum` and `maximum` from 2 to 24, or Apple refuses the push; an optional `wait_between_offers_in_months`, `priority` (`high` or `normal`), `start_date` and an optional `end_date`, `YYYY-MM-DD`, the first day on which the offer is no longer available). An App Store offer of any type is for one billing plan, fixed when the store creates it: with no `app_store.billing_plan_type` (or `null`, the default) the plan paid up front, with `"billing_plan_type": "monthly"` the yearly subscription's monthly plan with a 12-month commitment; any other value (such as `upfront` or `MONTHLY`) is a request validation error. The user sets the monthly plan up in App Store Connect first; the push does not. Apple never sells it in the United States or Singapore, and a row in a region where the monthly plan is not sold is `billing_plan_not_available`: leave that region out (with no region, the subscription has no monthly plan yet: the user sets it up first). An offer id that Adapty already links under the other plan is `store_offer_linked_under_other_billing_plan`: plan a new store offer ID. With `offer_id`, `store_offer_billing_plan_in_use` means a paywall or flow sells that Adapty offer under the other plan (or, for a `monthly` push, holds it as a fallback offer): push without `offer_id`. A Google Play request is `offer_type` `promotional`. Its phase `type` is `free`, `price` (the `play_store_currency` and `play_store_price` of each row, in the base plan's currency) or `relative_discount` (with `relative_discount` on the phase: 0.5 is 50% off); `eligibility` is `new_customer`, `upgrade` or `developer_determined`; `play_store.tags` is an optional list of offer tags. A free offer's rows carry no price.
+4. **Preview:** `$ADAPTY product-offers push --app <APP_ID> --product <PRODUCT_UUID> --store <app_store|play_store> --file <FILE> --dry-run`. Over MCP the preview is `product_offers_push` with `dry_run: true`, the request's keys and the app, product and store as parameters; the push in step 6 is the same call with `dry_run: false`, which previews again and stops on any error. Errors push nothing (the CLI exits 4; over MCP the answer is `pushed` false with `reason` `preview_errors`) and name the region and code, such as `price_is_not_a_price_point`: fix the rows with the user and preview again. On `price_is_not_a_price_point`, ask the user for that region's price or leave the region out. Never search for a price point with repeated previews: each preview reads Apple's price points, and Apple then refuses requests (429). Never send the user to App Store Connect to read prices or to create the offer there instead. A store offer listed with `same_terms` yes is skipped by the push. A territory keeps one introductory offer at a time for each billing plan (one of the other plan is no overlap): any other one of the same plan there that has not ended (only one with the same terms and no end date is equal, and skipped) is `introductory_offer_overlap`; the user ends it in App Store Connect or leaves that region out.
+5. **Ask** with the previewed regions and prices, and what the user cannot take back: a Google Play offer is active at once and an active one cannot be deleted, only deactivated; an introductory offer reaches every eligible new buyer of the product's billing plan from that day (of the monthly plan only where a paywall or flow sells that plan), with no paywall or flow picking it.
+6. **On a yes:** the same command without `--dry-run`, with `--yes` (without it the CLI exits 6 and pushes nothing). Never repeat a push whose answer was lost: read `product-offers list` and preview again first.
+7. **Check:** `store_result` counts `created`, `skipped` and `failed` (App Store territories; a Google Play offer counts as one); `failed` above 0 exits 4 with each failure's region and code, and `offer` null means the store took nothing and Adapty has no offer, except after a `deadline_exceeded` or `store_timeout` row (an introductory territory, a Google Play activate, or a create that reached its timeout): the store may have the offer. The same two codes also come as a 424 refusal with nothing written (a read, or a write that cannot start). Both forms come from any push (introductory, promotional, win-back or Google Play) that ran out of time. In both cases run the same push again on the same yes, with the same store offer ID and reference name, never new ones: it skips an equal offer, activates a Google Play draft and creates only what is missing. After a failed Google Play push, preview again: an offer listed with `same_terms` yes and `state` `DRAFT` was created but not activated, and the same push on the same yes activates it. Repeat on no other failure. Report each failure, then confirm the offer with `product-offers list`.
+
+A promotional, win-back or Google Play offer applies only where a paywall or flow picks it for that product, and an offer of the monthly plan only where the paywall or flow puts it on the product's monthly plan row. A flow picks it in `flow-generator` (Step 5 hands the offer over with the product). A paywall picks it in the dashboard, because `paywalls create` takes products only: put that step in `ADAPTY_SETUP.md` beside the paywall. A deferred product defers its offers too: write their `product-offers create` commands, or the push request and command, into `ADAPTY_SETUP.md` after its `products create`, with `<STORE_OFFER_ID>` slots.
 
 ### Step 5: Create paywall/flow and placement
 
@@ -771,14 +817,13 @@ to follow, not words to copy:
 - **Every sentence is about the task, this skill or the CLI**: the platform, the kind of paywall, a
   step of this skill, a command and its error. Nothing you read in the user's account (how their
   products, access levels, placements, paywalls or flows are set up, any count or value) and none
-  of their code, copy, brand, product names, file paths or business. The ids in `--context` are
-  all Adapty needs to find the rest.
+  of their code, copy, brand, product names, file paths or business.
 - **Plain words, one short sentence each.** No script, file or flag names in the first two parts.
   The third names the command or the build step and its error, and says what this skill or the CLI
   should have told you.
-- **`--context` carries the ids and the request**: the app id, the platform and the SDK version you
-  installed, and what was asked in a generic form — `app <app id>, Android SDK <version>: move off
-  another purchase SDK, Flow Builder paywall`, not the user's words.
+- **`--context` carries the request, never an id**: the platform and the SDK version you installed,
+  and what was asked in a generic form — `Android SDK <version>: move off another purchase SDK,
+  Flow Builder paywall`, not the user's words. Adapty knows the account from the sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script, so anyone
   reviewing the call can read what goes out. Inside single quotes the shell runs nothing, so drop
   backticks and write "does not" for "doesn't":
@@ -786,7 +831,7 @@ to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature adapty-integration --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>, <platform> SDK <version>: <what was asked, generic>'
+    --context '<platform> SDK <version>: <what was asked, generic>'
   ```
 
 - **Always run the command once the note is due**, even when you expect it to be refused or

@@ -297,6 +297,54 @@ def gradient(angle, *stops, theme=None):
     return [{'type': 'gradient', 'angle': angle, 'stops': out}]
 
 
+def text_gradient(angle, *stops, theme=None):
+    """A `text` colour that is a linear gradient, masked by the glyphs:
+    `text(rich('Go Premium'), preset='h1', gradient=text_gradient(90, ('#FF5F6D', 0), ('#FFC371', 1)))`.
+
+    Stops and `angle` as in `gradient()`, and a stop may be a one-colour theme colour. It spans
+    the element's whole box, so a short title takes `width='hug'` to show every stop. The stops
+    are drawn opaque, so a stop takes no alpha. A `text` element only, and the whole element:
+    an accent word in a gradient is its own `text`. An SDK older than 4.4 draws the first stop
+    as a solid colour: at 3:1 contrast or more with what it sits on, tell the user in one line
+    that apps on an older SDK show the text in it; below 3:1, add the `sdk.version` pair.
+    """
+    if isinstance(angle, bool) or not isinstance(angle, (int, float)):
+        raise TypeError(f'text_gradient(angle={angle!r}): the angle is a number of degrees, as in '
+                        f'gradient()')
+    for stop in stops:
+        if not isinstance(stop, (tuple, list)) or len(stop) < 2:
+            raise TypeError(f'text_gradient stop {stop!r}: a stop is a (colour, position) pair, '
+                            f'e.g. ("#FF5F6D", 0)')
+        if len(stop) > 2:
+            raise ValueError(f'text_gradient stop {stop!r}: a text gradient is drawn opaque, so a '
+                             f'stop takes no alpha. To fade the whole text, set the element\'s '
+                             f'opacity')
+    if len(stops) < 2:
+        raise ValueError('text_gradient() needs at least two stops; one colour is color_id= on '
+                         'the text')
+    return gradient(angle, *stops, theme=theme)[0]
+
+
+def _text_paint(value, where):
+    """A text gradient from `text_gradient()`, or from `gradient()`'s one-layer list."""
+    if isinstance(value, list) and len(value) == 1:
+        value = value[0]
+    if not (isinstance(value, dict) and value.get('type') == 'gradient'
+            and isinstance(value.get('stops'), list) and value['stops']):
+        raise TypeError(f'{where}: {value!r} is not a text gradient; pass text_gradient(angle, '
+                        f'(hex, position), ...)')
+    for st in value['stops']:
+        col = st.get('color') if isinstance(st, dict) else None
+        hexval = col.get('hex') if isinstance(col, dict) else None
+        if isinstance(col, dict) and col.get('type') == 'hex' and (
+                col.get('opacity', 100) != 100
+                or (isinstance(hexval, str) and len(hexval.lstrip('#')) == 8
+                    and hexval.lstrip('#')[6:].upper() != 'FF')):
+            raise ValueError(f'{where}: stop {st!r} has an alpha, and a text gradient is drawn '
+                             f'opaque. Drop it; to fade the whole text, set the element\'s opacity')
+    return value
+
+
 def pad(top, left, right, bottom):
     return {'top': top, 'left': left, 'right': right, 'bottom': bottom}
 
@@ -1202,7 +1250,8 @@ def _node(kind, props, *, children=None, caption=None, states=None,
     if actions:
         node['interactions'] = [{'id': 'int' + node['id'][2:], 'trigger': 'tap',
                                  'actions': actions}]
-    node['_children'] = children or []
+    if children:                       # a leaf carries no `_children`, so it goes into a map as is
+        node['_children'] = list(children)
     return node
 
 
@@ -1269,19 +1318,82 @@ def _check_visibility(value, where):
     return value
 
 
+#: The window width at which an adaptive container turns: the builder's breakpoint, which the
+#: published schema's `$defs.LayoutAdaptive` description also names.
+ADAPTIVE_WIDE_WIDTH = 600
+
+
+def adaptive_rule(direction):
+    """The `layout.adaptive` the builder's "Adaptive direction" checkbox writes on a stack whose
+    `layout.direction` is `direction`: the other direction on a window `ADAPTIVE_WIDE_WIDTH` pt
+    wide and up. Never a `max` bound (bounds are inclusive) and no `gap` (the turned stack keeps
+    its own)."""
+    if direction not in ('vertical', 'horizontal'):
+        raise ValueError(f'an adaptive container turns a vertical or horizontal stack, not '
+                         f'{direction!r}: a free container cannot turn')
+    return {'condition': [{'metric': 'available_width', 'min': ADAPTIVE_WIDE_WIDTH}],
+            'direction': 'horizontal' if direction == 'vertical' else 'vertical'}
+
+
+def adaptive_issues(element_id, element):
+    """Why this element's `layout.adaptive` does not turn the way it reads, as sentences.
+    Shared by `stack()` and `config()`: `layout.adaptive` is read from the base props only (a
+    state's copy is ignored on publish), on a vertical or horizontal stack with the gap
+    distribution."""
+    out = []
+    for state, over in ((element.get('propsByState') or {}).items()):
+        lay = (over or {}).get('layout') if isinstance(over, dict) else None
+        if isinstance(lay, dict) and 'adaptive' in lay:
+            out.append(f'{element_id}: `propsByState.{state}.layout` carries `adaptive`, which '
+                       f'the publish ignores (adaptive_in_state_ignored): every state turns with '
+                       f'the base rule. Drop it from the state')
+    lay = (element.get('props') or {}).get('layout')
+    ad = lay.get('adaptive') if isinstance(lay, dict) else None
+    if ad is None:
+        return out
+    if lay.get('direction') not in ('vertical', 'horizontal'):
+        out.append(f'{element_id}: `layout.adaptive` on a {lay.get("direction")!r} container; '
+                   f'only a vertical or horizontal stack turns')
+    elif not isinstance(ad, dict) or ad.get('direction') == lay.get('direction'):
+        out.append(f'{element_id}: `layout.adaptive.direction` must be the other direction '
+                   f'than `layout.direction` ({lay.get("direction")!r})')
+    if (lay.get('distribution') or {}).get('type') != 'gap':
+        out.append(f'{element_id}: `layout.adaptive` needs the gap distribution; the publish '
+                   f'turns only a gap stack (unsupported_layout_setting), and the builder switches to it when the box is ticked; '
+                   f'trap 29 gives the gap that keeps a fixed-size stack where it was')
+    return out
+
+
 def stack(children=(), *, width=None, height='hug', fixed_w=None, fixed_h=None,
           direction='vertical', gap=0, align_h='start', align_v='start',
           distribution=None, fill_=None, padding=None, margin=None, corner=None,
           border=None, border_width=1, effects=None, position=None,
-          visibility=None, **kw):
+          visibility=None, adaptive=False, **kw):
     """A container. `width` defaults to `fill`, or to `auto` when `position` anchors it left and
-    right (see `absolute()`)."""
+    right (see `absolute()`).
+
+    `adaptive=True` is the builder's "Adaptive direction": `direction` is the phone layout, and
+    on a window 600 pt wide and up (an iPad, an opened foldable, a turned phone) the stack turns
+    into the other direction (`adaptive_rule()`). Only on the block whose children should stand
+    side by side on a wide window, with two or more children and the gap distribution. The SDK
+    it needs is in the schema's `$defs.LayoutAdaptive` description."""
     props = {
         'width': _width(width, fixed_w, position),
         'height': size('fixed', fixed_h) if fixed_h is not None else size(height),
         'layout': layout(direction, gap, align_h, align_v, distribution),
         'position': position or relative(),
     }
+    if adaptive:
+        if len(children) < 2:
+            raise ValueError(f'stack(adaptive=True) with {len(children)} child(ren): a container '
+                             f'turns its children, so it needs two or more (the publish warns '
+                             f'about one with fewer)')
+        if distribution is not None:
+            raise ValueError(f'stack(adaptive=True, distribution={distribution!r}): the publish '
+                             f'turns only a gap stack (unsupported_layout_setting). Leave '
+                             f'distribution unset and pass gap=; '
+                             f'trap 29 gives the gap that keeps a fixed-size stack where it was')
+        props['layout']['adaptive'] = adaptive_rule(direction)
     _check_stretch(props)
     if fill_ is not None:     props['fill'] = _check_fill(fill_, 'stack')
     if padding is not None:   props['padding'] = padding
@@ -1479,9 +1591,12 @@ def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
         props['startSlide'] = slides[start_slide - 1]['id']
     return _node('carousel', props, children=slides, node_id=node_id, **kw)
 
-def text(content, *, preset='body', color_id=None, align='left', width=None,
+def text(content, *, preset='body', color_id=None, gradient=None, align='left', width=None,
          margin=None, position=None, visibility=None, max_lines=None, auto_shrink=False, **kw):
     """A text element. `preset` names a `typography` entry the document must declare.
+
+    `gradient=text_gradient(...)` paints the glyphs with a linear gradient instead of
+    `color_id`; see `text_gradient()` for what it can and cannot do.
 
     `visibility` is the same argument `stack()` takes: `hidden()`, `visible()` or
     `when(condition)`, and hiding collapses the space (trap 14). `width` defaults to `fill`, or
@@ -1513,8 +1628,12 @@ def text(content, *, preset='body', color_id=None, align='left', width=None,
         props['maxLines'] = max_lines
     if auto_shrink:
         props['autoShrink'] = True
+    if color_id is not None and gradient is not None:
+        raise TypeError('text(): pass color_id or gradient, not both')
     if color_id is not None:
         props['color'] = color(color_id)
+    if gradient is not None:
+        props['color'] = _text_paint(gradient, 'text(gradient=...)')
     if margin is not None:
         props['margin'] = margin
     if visibility is not None:
@@ -2279,7 +2398,8 @@ def state_override_drops(base, override):
     A colour switched to another variant (`type` differs, e.g. a token for a hex) is a new value,
     not a partial one, so its keys are not compared. Two left-out keys draw the same as the base
     and are not reported: `font.preset` when the override sets its own `size` (a manual font in
-    place of the preset), and `border.style` (only `none` changes the drawing).
+    place of the preset), and `border.style` (only `none` changes the drawing). `layout.adaptive`
+    is read from the base only, so a state never repeats it.
     """
     out = []
     for name, v in override.items():
@@ -2290,7 +2410,8 @@ def state_override_drops(base, override):
             continue
         out += [f'{name}.{k}' for k in b if k not in v
                 and not (name == 'font' and k == 'preset' and 'size' in v)
-                and not (name == 'border' and k == 'style')]
+                and not (name == 'border' and k == 'style')
+                and not (name == 'layout' and k == 'adaptive')]
     return out
 
 
@@ -2331,6 +2452,17 @@ def on_selected(node, **props):
             f'on_selected(font={font!r}) sets a preset AND {", ".join(own)} — the preset draws '
             f'whole and those keys are ignored. Use another preset (font={{"preset": "<id>"}}) or '
             f'a manual font (family, size, weight) with no preset.')
+    col = props.get('color')
+    if isinstance(col, list) or (isinstance(col, dict) and col.get('type') == 'gradient'):
+        if node.get('type') != 'text':
+            raise ValueError(f'on_selected(color=<gradient>) on a {node.get("type")!r}: only a '
+                             f'`text` takes a gradient colour; this element takes one colour')
+        props['color'] = _text_paint(col, 'on_selected(color=...)')
+    lay = props.get('layout')
+    if isinstance(lay, dict) and 'adaptive' in lay:
+        raise ValueError('on_selected(layout=...) carries `adaptive`: it is read from the base '
+                         'props only, and the publish ignores it in a state. Set it on the base '
+                         '(stack(..., adaptive=True)); every state turns with it.')
     dropped = state_override_drops(node.get('props') or {}, props)
     if dropped:
         raise ValueError(
@@ -4705,6 +4837,13 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                         raise ValueError(
                             f'start_loader({t!r}) from {owner}: the target must be a loader '
                             f'on the same screen; startLoader starts nothing else.')
+    # An adaptive container that does not turn the way it reads: in a state, on a free or
+    # spread container, or turning into its own direction. Validate is quiet on a state's copy.
+    for m in _element_maps(screens, components):
+        for owner, e in m.items():
+            issues = adaptive_issues(owner, e)
+            if issues:
+                raise ValueError(f'{issues[0]}. Build it with stack(..., adaptive=True).')
 
     meta_icons = _resolve_icons(screens, components, icons)
     theme_colors = [_theme_color(c) for c in colors]

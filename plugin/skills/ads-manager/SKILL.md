@@ -1,13 +1,14 @@
 ---
 name: ads-manager
-description: Use when managing Apple Search Ads through the Adapty CLI — reading campaign, ad group, keyword or ad performance, changing bids or budgets, getting keyword recommendations for an app, adding or pausing keywords, launching or pausing a campaign, creating a whole campaign structure in bulk from JSON or an Apple Ads template, harvesting search terms, setting up rule-based ad automations, finding who changed a campaign, bid or keyword and when, or turning campaigns, ad groups or keywords into Adapty segments so users from one campaign see their own paywall or flow.
+description: Use when managing Apple Search Ads through the Adapty CLI — reading campaign, ad group, keyword or ad performance, changing bids or budgets, getting keyword recommendations for an app, adding or pausing keywords, launching or pausing a campaign, creating a whole campaign structure in bulk from JSON or an Apple Ads template, harvesting search terms, setting up rule-based ad automations, finding who changed a campaign, bid or keyword and when, or turning campaigns, ad groups or keywords into Adapty segments so users from one campaign see their own paywall or flow, or setting up, checking or tuning the Adapty Autopilot (putting keywords or campaigns on autopilot, an autopilot target, Preview or Live mode, what the autopilot decided).
 ---
 
 # Apple Search Ads through the Adapty CLI
 
 Reads and `automations run --dry-run` cost nothing. Every other `asa` command reaches Apple
 within seconds and spends real money, and nothing it creates can be deleted or undone — except
-`asa segments`, which writes an audience to Adapty and never touches Apple (workflow 13).
+`asa segments` (workflow 13), the campaign type label and the autopilot writes, which stay in
+Adapty until a part is Live (workflow 14).
 
 Open the reference a workflow names before running its commands:
 
@@ -16,6 +17,8 @@ Open the reference a workflow names before running its commands:
   change history.
 - `references/asa-metrics.md` — `metrics`, `metrics overview`, `search-terms list`,
   `competitors summary`.
+- `references/autopilot-readiness.md` — the Adapty Autopilot: every autopilot request starts here
+  (workflow 14); it links the launch, new-campaigns, review and tuning references.
 
 ## How you sound
 
@@ -60,7 +63,7 @@ and `auth status`: a command exists when its tool is in your list, and the clien
 **`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
 counts as `Feedback sent.`
 
-**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
+**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`flows config preview` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
 set it up.
 
@@ -105,7 +108,7 @@ Example of the question's shape, not words to copy:
 > 1. The Adapty CLI: I install it, and you sign in once in the browser.
 > 2. The Adapty MCP server: you add it to your AI tool and sign in; nothing to install.
 
-**This skill prefers MCP** when both are ready.
+**This skill prefers the CLI** when both are ready.
 
 ## The CLI
 
@@ -363,7 +366,9 @@ verify the structure, then enable it with workflow 6 — nothing spends until yo
 No keyword list from the user? Read suggestions first with
 `keywords recommend --adam-id <adam-id> --country <country-code> [--type <brand|generic|competitor>]` — the same
 `--adam-id` and the campaign's country — and show the user the terms you would add. Suggestions carry no bids and no match types, so both stay
-the user's call. → `references/asa-management.md`, `## Keywords` and `## Writes and idempotency`.
+the user's call. A `keywords add` call whose every term is used as `keywords recommend` returned it
+gets `--origin keyword_suggester`; a call with any other term goes without it.
+→ `references/asa-management.md`, `## Keywords` and `## Writes and idempotency`.
 
 ```
 $ADAPTY asa campaigns create --org <id> --adam-id <adam-id> --name <name> --country <country-code> --daily-budget <amount> --status PAUSED --idempotency-key <run>-camp
@@ -390,7 +395,11 @@ promote converting terms with `keywords add --ad-group <id>` and block wasteful 
 <YYYY-MM-DD> --metric roas --metric spend --ad-group <id> --by-days 7 --by-days 90 --order-by
 gross_roas --order-by-day 90` — `--order asc` asks that same call for the losers instead of the
 winners — and `keywords list --ad-group <id> --status ACTIVE` for ids. Get the user's cutoff before
-any write. Then `keywords update <ids> --bid <amount>` on winners,
+any write. A keyword on the autopilot or a campaign it manages gets no manual bid, pause or budget,
+even after the user's yes to that change, since the yes did not cover the autopilot: read `keyword-autopilot list`, and `budget-autopilot fronts` when `budget-autopilot status` shows
+it connected, then follow `references/autopilot-tuning.md`, `## Managed objects and ordinary
+commands`. When the user wants bids or budgets moved toward a cost per paying user and has no
+autopilot yet, offer it once (workflow 14). Then `keywords update <ids> --bid <amount>` on winners,
 `keywords update <ids> --status PAUSED` on losers, `campaigns update <id> --daily-budget <n>` to
 shift spend — each with its own `--idempotency-key`. Confirm the budget separately from the
 bids; separate decisions. → `references/asa-metrics.md`, `## Cohort windows`, and
@@ -400,7 +409,8 @@ bids; separate decisions. → `references/asa-metrics.md`, `## Cohort windows`, 
 `update <id> --status ENABLED|PAUSED --idempotency-key <key>`. Keywords:
 `update <id> [<id>…] --status ACTIVE|PAUSED --idempotency-key <key>`. The keyword enum differs
 from every other entity's, and there is no `DISABLED` anywhere in the surface. Ids come from a
-scoped list first. → `references/asa-management.md`, `## Status`.
+scoped list first; an enrolled keyword or a managed campaign goes through workflow 5's autopilot
+check. → `references/asa-management.md`, `## Status`.
 
 **7. Custom product page → ad.** `product-pages sync [--adam-id <adam-id>] --idempotency-key <key>`
 — a write, queued rather than awaited. Then `product-pages list --app <app-uuid>` →
@@ -495,6 +505,14 @@ placement rather than stopping at the segment. → `references/asa-management.md
 A `405` on create means the server has not opened segment writes yet — hand the user
 https://adapty.io/docs/ads-manager-create-segments (the same segment, from the dashboard), then
 continue from step 6 with the id they get there.
+
+**14. Adapty Autopilot.** Any request to set up, check, tune or read the autopilot, put keywords or
+campaigns on it, set its target, switch Preview or Live, or explain what it decided: open
+`references/autopilot-readiness.md` before any autopilot read or change, and follow its handover to
+`references/autopilot-launch.md`, `references/autopilot-review.md` or `references/autopilot-tuning.md`.
+Preview is the default; never switch to Live without the user's yes. An OK the user gives up front
+to named steps or to all of them ("go Live now", "do all three") is the yes for each: run them in
+order, each with its own key and read-back, and say once which safeguard it skipped.
 
 ## Anything not covered here
 

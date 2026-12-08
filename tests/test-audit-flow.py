@@ -11,7 +11,7 @@ Every case asserts a direction, because both halves matter equally:
 
 Usage: python3 tests/test-audit-flow.py     # 0 all pass, 1 a case regressed
 """
-import copy, json, os, re, subprocess, sys, tempfile
+import copy, json, os, re, subprocess, sys, tempfile, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from v13 import localization  # noqa: E402
 
@@ -27,7 +27,7 @@ fails = []
 
 
 def run(config, catalog=CATALOG, stores=None, custom=None, offers=None, fonts=None,
-        countries=None, siblings=None):
+        countries=None, siblings=None, versions=None):
     """Return (rc, findings). `config` is a path or a dict; `offers` a dict of
     product id -> `product-offers list` rows."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -55,6 +55,9 @@ def run(config, catalog=CATALOG, stores=None, custom=None, offers=None, fonts=No
         if siblings is not None:
             json.dump(siblings, open(os.path.join(tmp, 'siblings.json'), 'w'))
             cmd += ['--sibling-locales', os.path.join(tmp, 'siblings.json')]
+        if versions is not None:
+            json.dump(versions, open(os.path.join(tmp, 'versions.json'), 'w'))
+            cmd += ['--versions', os.path.join(tmp, 'versions.json')]
         r = subprocess.run(cmd, capture_output=True, text=True)
     try:
         return r.returncode, json.loads(r.stdout)['findings']
@@ -1600,12 +1603,12 @@ no_dead_row = {
             'type': 'text', 'props': {'content': {'values': {'en': 'Terms'}}},
             'interactions': [{'id': 'i_terms', 'trigger': 'tap', 'actions': [
                 {'id': 'a_terms', 'type': 'openUrl',
-                 'payload': {'url': 'https://example.com/terms'}}]}]},
+                 'payload': {'url': 'https://adapty.io/terms'}}]}]},
         'el_privacy': {
             'type': 'text', 'props': {'content': {'values': {'en': 'Privacy'}}},
             'interactions': [{'id': 'i_privacy', 'trigger': 'tap', 'actions': [
                 {'id': 'a_privacy', 'type': 'openUrl',
-                 'payload': {'url': 'https://example.com/privacy'}}]}]},
+                 'payload': {'url': 'https://adapty.io/privacy'}}]}]},
         'el_close': {
             'type': 'text', 'props': {'content': {'values': {'en': ''}}},
             'interactions': [{'id': 'i_close', 'trigger': 'tap', 'actions': [
@@ -1850,13 +1853,13 @@ questions_only = {
             'props': {'content': {'values': {'en': 'Terms'}}},
             'interactions': [{'id': 'i_terms', 'trigger': 'tap', 'actions': [
                 {'id': 'a_terms', 'type': 'openUrl',
-                 'payload': {'url': 'https://example.com/terms'}}]}]},
+                 'payload': {'url': 'https://adapty.io/terms'}}]}]},
         'el_privacy': {
             'type': 'text',
             'props': {'content': {'values': {'en': 'Privacy'}}},
             'interactions': [{'id': 'i_privacy', 'trigger': 'tap', 'actions': [
                 {'id': 'a_privacy', 'type': 'openUrl',
-                 'payload': {'url': 'https://example.com/privacy'}}]}]},
+                 'payload': {'url': 'https://adapty.io/privacy'}}]}]},
     }}}],
     'locales': [], 'defaultLocale': 'en'}
 with tempfile.TemporaryDirectory() as tmp:
@@ -2953,6 +2956,301 @@ check('a text with no letters is left out', '50%' not in _table(_c)[1])
 _rc, _t = _table(load(QUIZ))
 check('a one-language flow prints one line and no table',
       _rc == 0 and len(_t.strip().splitlines()) == 1, _t[:300])
+
+# --- Adaptive layout and the app's SDK -------------------------------------------------
+# No tracked fixture has an adaptive container, so the check must be silent on all of them and
+# fire only on an injected `layout.adaptive`: by platform, by version tier (phone layout below
+# the "turns" minimum, "may differ" below the "as designed" one) and by place (Android needs
+# more in a fixed or absolute layer).
+print('\nadaptive-needs-newer-sdk')
+_AD = {'condition': [{'metric': 'available_width', 'min': 600}], 'direction': 'horizontal'}
+_ADC = 'adaptive-needs-newer-sdk'
+
+
+def _sdk_run(config, sdk=None, report=False, stores=None):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, 'c.json')
+        json.dump(config, open(path, 'w'))
+        cmd = [sys.executable, AUDIT, path, '--report' if report else '--json']
+        cmd += ['--sdk', sdk] if sdk else []
+        cmd += ['--stores', stores] if stores else []
+        r = subprocess.run(cmd, capture_output=True, text=True)
+    if report or r.returncode == 2:
+        return r.returncode, r.stdout, r.stderr
+    return r.returncode, json.loads(r.stdout)['findings'], r.stderr
+
+
+for _name in sorted(os.listdir(FIX)):
+    if _name.endswith('.json'):
+        _cfg = load(os.path.join(FIX, _name))
+        _f = _sdk_run(_cfg, 'ios=1.0.0,android=1.0.0')[1]
+        check(f'{_name}: no adaptive container, so even SDK 1.0.0 is SILENT',
+              not of(_f, _ADC), of(_f, _ADC))
+        _out = _sdk_run(_cfg, report=True)[1]
+        check(f'{_name}: no adaptive container, no SDK reminder', 'Adapty SDK lays out' not in _out)
+
+
+def _ad_flow(*ids, layer=None):
+    """The permission primer with `layout.adaptive` on `ids` (el_020S in the content, el_023S
+    in the footer); `layer` = (element id, position type)."""
+    c = load(os.path.join(FIX, 'onboarding-permission-primer.json'))
+    m = c['screens'][0]['elements']['map']
+    for i in ids:
+        m[i]['props']['layout']['adaptive'] = copy.deepcopy(_AD)
+    if layer:
+        m[layer[0]]['props']['position'] = {'type': layer[1]}
+    return c
+
+
+def _tiers(config, sdk, stores=None):
+    """{platform: (phone, differ, need)} from the check itself (its report-only tags)."""
+    return {f['_platform']: (f['_phone'], f['_differ'], f['_need'])
+            for f in audit_mod.check_adaptive_sdk(config, audit_mod.parse_sdk(sdk), stores)}
+
+
+_both = _ad_flow('el_020S', 'el_023S')
+_f = _sdk_run(_both, 'ios=4.3.2,android=4.0.5')[1]
+check('iOS 4.3.2 and Android 4.0.5: one risk per platform, never a blocker',
+      sorted(f['severity'] for f in of(_f, _ADC)) == ['risk', 'risk'], of(_f, _ADC))
+check('below the "turns" minimum both blocks keep the phone layout, fix asks for the '
+      '"as designed" version',
+      _tiers(_both, 'ios=4.3.2,android=4.0.5') == {'ios': (2, 0, (4, 6, 0)),
+                                                   'android': (2, 0, (4, 5, 0))},
+      _tiers(_both, 'ios=4.3.2,android=4.0.5'))
+check('iOS 4.4.0 and 4.5.9 turn them but may lay them out differently',
+      _tiers(_both, 'ios=4.4.0') == {'ios': (0, 2, (4, 6, 0))}
+      and _tiers(_both, 'ios=4.5.9') == {'ios': (0, 2, (4, 6, 0))})
+check('Android 4.1.0 to 4.4.x: a footer block is "may differ", not "phone layout"',
+      _tiers(_both, 'android=4.2.1') == {'android': (0, 2, (4, 5, 0))}
+      and _tiers(_both, 'android=4.4.9') == {'android': (0, 2, (4, 5, 0))})
+check('iOS 4.6.0 and Android 4.5.0 lay it out as designed: SILENT',
+      not of(_sdk_run(_both, 'ios=4.6.0,android=4.5.0')[1], _ADC))
+check('a newer SDK than the minimum is SILENT too',
+      not of(_sdk_run(_both, 'ios=5.0,android=4.10.1')[1], _ADC))
+_f = _sdk_run(_both, 'ios=4.3.2,android=4.2.1', stores='ios')[1]
+check('--stores ios drops the Android finding', [f['message'].count('iOS app')
+                                                for f in of(_f, _ADC)] == [1], of(_f, _ADC))
+
+_abs = _ad_flow('el_020S', 'el_023S', layer=('el_020S', 'absolute'))
+check('Android 4.2.1: an absolute block keeps the phone layout, the footer one may differ',
+      _tiers(_abs, 'android=4.2.1') == {'android': (1, 1, (4, 5, 0))},
+      _tiers(_abs, 'android=4.2.1'))
+check('Android 4.3.0: the absolute block turns, both may differ',
+      _tiers(_abs, 'android=4.3.0') == {'android': (0, 2, (4, 5, 0))})
+check('iOS has no layer rule: an absolute block at 4.4.0 may differ, not phone',
+      _tiers(_abs, 'ios=4.4.0') == {'ios': (0, 2, (4, 6, 0))})
+_fixed = _ad_flow('el_020S', layer=('el_021S', 'fixed'))
+check('a block under a fixed ancestor counts as a layer on Android 4.2.1',
+      _tiers(_fixed, 'android=4.2.1') == {'android': (1, 0, (4, 5, 0))})
+_f = _sdk_run(_abs, 'android=4.2.1')[1]
+check('the Android message names the 4.3.0 layer minimum',
+      any('4.3.0' in f['message'] for f in of(_f, _ADC)), of(_f, _ADC))
+
+_rc, _out, _ = _sdk_run(_both, report=True)
+check('no --sdk: no finding, the report asks the user to check, with both platforms',
+      'Adapty SDK lays out' in _out and 'iOS 4.6.0' in _out and 'Android 4.5.0' in _out
+      and not of(_sdk_run(_both)[1], _ADC), _out[-900:])
+_rc, _out, _ = _sdk_run(_both, 'ios=4.6.0', report=True)
+check('--sdk ios only: the reminder names Android alone',
+      'Android 4.5.0' in _out and 'iOS 4.6.0' not in _out, _out[-900:])
+_rc, _out, _ = _sdk_run(_both, 'ios=4.6.0,android=4.5.0', report=True)
+check('both versions stated and new enough: no reminder, no finding',
+      'Adapty SDK lays out' not in _out and 'needs a newer SDK' not in _out, _out[-900:])
+_rc, _out, _ = _sdk_run(_both, 'ios=4.3.2', report=True)
+check('a stated old SDK shows in the report as a risk the app fixes',
+      'Adapty SDK 4.3.2' in _out and "yours to do in your app's code" in _out, _out[-1500:])
+_rc, _out, _ = _sdk_run(_both, stores='android', report=True)
+check('--stores android: the reminder names Android alone',
+      'Android 4.5.0' in _out and 'iOS 4.6.0' not in _out, _out[-900:])
+_rc, _out, _ = _sdk_run(_abs, stores='android', report=True)
+check('a block in a layer: the reminder names the Android layer minimum',
+      'Android below 4.3.0 for a block in a pinned or attached layer' in _out, _out[-900:])
+_rc, _, _err = _sdk_run(_both, 'ios4')
+check('a malformed --sdk is a usage error (exit 2)', _rc == 2 and '--sdk' in _err, _err)
+_rc, _, _err = _sdk_run(_both, 'windows=1.0')
+check('an unknown platform in --sdk is a usage error (exit 2)', _rc == 2, _err)
+check('a version suffix is dropped, a short version is padded',
+      audit_mod.parse_sdk('ios=4.6.0-beta.1,android=4.5') == {'ios': (4, 6, 0),
+                                                               'android': (4, 5, 0)})
+
+_state = load(os.path.join(FIX, 'onboarding-permission-primer.json'))
+_m = _state['screens'][0]['elements']['map']
+_m['el_020S']['propsByState'] = {'selected': {'layout': {**_m['el_020S']['props']['layout'],
+                                                         'adaptive': _AD}}}
+check('an adaptive in a state only (ignored on publish): SILENT, and no reminder',
+      not of(_sdk_run(_state, 'ios=4.0.0')[1], _ADC)
+      and 'Adapty SDK lays out' not in _sdk_run(_state, report=True)[1])
+
+
+def _comp_flow(place_under=None, layer=None):
+    """The permission primer with a component `pb_cards` (an adaptive stack of two texts),
+    placed as a `global` node under `place_under` (None: defined, never placed)."""
+    c = load(os.path.join(FIX, 'onboarding-permission-primer.json'))
+    text = {k: v for k, v in c['screens'][0]['elements']['map'].items()
+            if v.get('type') == 'text'}
+    tid, t = next(iter(text.items()))
+    stack = {'id': 'el_cards', 'type': 'stack',
+             'props': {'width': {'type': 'fill'}, 'height': {'type': 'hug'},
+                       'position': {'type': 'relative'},
+                       'layout': {'direction': 'vertical', 'alignH': 'start', 'alignV': 'start',
+                                  'distribution': {'type': 'gap', 'gap': 8}, 'adaptive': _AD}}}
+    c.setdefault('components', {})['pb_cards'] = {
+        'map': {'el_cards': stack, 'el_ca': {**copy.deepcopy(t), 'id': 'el_ca'},
+                'el_cb': {**copy.deepcopy(t), 'id': 'el_cb'}},
+        'hierarchy': {'id': 'root', 'children': [
+            {'id': 'el_cards', 'children': [{'id': 'el_ca'}, {'id': 'el_cb'}]}]}}
+    if place_under:
+        def add(n):
+            if n.get('id') == place_under:
+                n.setdefault('children', []).append({'id': 'pb_cards', 'type': 'global'})
+                return True
+            return any(add(ch) for ch in n.get('children') or [])
+        add(c['screens'][0]['elements']['hierarchy'])
+    if layer:
+        c['screens'][0]['elements']['map'][layer[0]]['props']['position'] = {'type': layer[1]}
+    return c
+
+
+_comp = _comp_flow('el_021S')
+check('an adaptive stack in a component a screen places is found like one on the screen',
+      _tiers(_comp, 'ios=4.3.2,android=4.0.5') == {'ios': (1, 0, (4, 6, 0)),
+                                                   'android': (1, 0, (4, 5, 0))},
+      _tiers(_comp, 'ios=4.3.2,android=4.0.5'))
+check('a component placed under a fixed ancestor counts as a layer on Android 4.2.1',
+      _tiers(_comp_flow('el_021S', layer=('el_021S', 'fixed')), 'android=4.2.1')
+      == {'android': (1, 0, (4, 5, 0))})
+check('a component no screen places is SILENT, and no reminder',
+      not of(_sdk_run(_comp_flow(), 'ios=4.0.0')[1], _ADC)
+      and 'Adapty SDK lays out' not in _sdk_run(_comp_flow(), report=True)[1])
+
+# The numbers are the published schema's: its `$defs.LayoutAdaptive` description owns them.
+try:
+    with urllib.request.urlopen('https://app.adapty.io/flow-schema/latest.json',
+                                timeout=30) as _r:
+        _desc = json.load(_r)['$defs']['LayoutAdaptive']['description']
+except Exception as _exc:   # offline: say so, never a red row on a file this repo does not own
+    print(f'  SKIP  LayoutAdaptive description unavailable: {_exc}')
+else:
+    def _v(t):
+        return tuple(int(x) for x in (t + '.0.0').split('.')[:3])
+    _m1 = re.search(r'as designed on iOS SDK ([\d.]+)\+ and Android SDK ([\d.]+)\+', _desc)
+    _m2 = re.search(r'below iOS ([\d.]+) and Android ([\d.]+), or Android ([\d.]+) in a hug '
+                    r'footer of a flat or hero screen, a screen fixed layer or an element '
+                    r'absolute layer', _desc)
+    check('the published description still states the SDK numbers in the shape read here',
+          bool(_m1 and _m2), _desc[-600:])
+    if _m1 and _m2:
+        check('ADAPTIVE_AS_DESIGNED matches the published description',
+              audit_mod.ADAPTIVE_AS_DESIGNED == {'ios': _v(_m1[1]), 'android': _v(_m1[2])},
+              (_m1.groups(), audit_mod.ADAPTIVE_AS_DESIGNED))
+        check('ADAPTIVE_TURNS and ADAPTIVE_ANDROID_LAYER match the published description',
+              audit_mod.ADAPTIVE_TURNS == {'ios': _v(_m2[1]), 'android': _v(_m2[2])}
+              and audit_mod.ADAPTIVE_ANDROID_LAYER == _v(_m2[3]),
+              (_m2.groups(), audit_mod.ADAPTIVE_TURNS, audit_mod.ADAPTIVE_ANDROID_LAYER))
+
+
+# --- The download size of the live version ----------------------------------------------
+# The numbers production returned for a published 5-language flow (gzip 905 221, one language
+# 377 655); the shape is the `flows versions list --json` answer. `is_heavy` is the only verdict.
+print('\nheavy-download')
+CLEAN = os.path.join(FIX, 'timeline-anchored.json')   # exits 0: no blocker of its own
+
+
+def _size(heavy=True, gzip=905_221, locales=5, single=377_655, single_heavy=False,
+          images=902_835, texts=0, copies=5):
+    return {'raw_bytes': 1_196_369, 'is_heavy': heavy, 'brotli_bytes': 461_372, 'gzip_bytes': gzip,
+            'embedded_image_bytes': 1_191_852,
+            'images': None if images is None else {'raw_bytes': 1, 'brotli_bytes': 1, 'gzip_bytes': images},
+            'texts': None if texts is None else {'raw_bytes': 1, 'brotli_bytes': 1, 'gzip_bytes': texts},
+            'locales_count': locales, 'heaviest_images': [{'asset_id': 'hero_image', 'bytes': 579_620,
+                                                           'copies': copies}],
+            'heaviest_locales': [],
+            'single_locale': None if single is None else {
+                'locale': 'de', 'is_heavy': single_heavy, 'raw_bytes': 500_030,
+                'brotli_bytes': 199_950, 'gzip_bytes': single}}
+
+
+def _versions(*rows):
+    return {'data': [dict({'flow_version_id': f'v{i}', 'version': i, 'title': f'Version {i + 1}',
+                           'publication_status': 'published', 'config_size': None}, **r)
+                     for i, r in enumerate(rows)],
+            'meta': {'pagination': {'count': len(rows), 'page': 1, 'pages': 1}}}
+
+
+def _heavy(versions, config=FLOW):
+    _, fs = run(config, versions=versions)
+    return [f for f in fs or [] if f['check'] == 'heavy-download']
+
+
+def _report(versions_text, status='published', config=FLOW):
+    with tempfile.TemporaryDirectory() as tmp:
+        vp = os.path.join(tmp, 'versions.json')
+        open(vp, 'w').write(versions_text)
+        r = subprocess.run([sys.executable, AUDIT, config, '--catalog', CATALOG, '--versions', vp,
+                            '--report', '--status', status], capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+LIVE = lambda **kw: _versions({'state': 'live', 'config_size': _size(**kw)})   # noqa: E731
+
+_hd = _heavy(_versions({'state': 'draft', 'publication_status': None},
+                       {'state': 'live', 'config_size': _size()}))
+check('a heavy live version is one risk in its own family',
+      len(_hd) == 1 and _hd[0]['severity'] == 'risk' and _hd[0]['family'] == 'size', _hd)
+check('it names the Android download and the SDK 4.6+ one, as the Flow Builder writes them',
+      _hd and '884 KB on Android' in _hd[0]['message']
+      and 'SDK 4.6 and later it loads 369 KB.' in _hd[0]['message'], _hd)
+check('heavy only with every language: the fix starts with the SDK update, then the part that weighs most',
+      _hd and _hd[0]['fix'].startswith('Update your app to Adapty SDK 4.6 or later')
+      and 'one image for every language' in _hd[0]['fix'], _hd)
+check('no URL in the script: the link is in SKILL.md, where the link lint reads it',
+      _hd and 'http' not in _hd[0]['fix'] + _hd[0]['message'], _hd)
+_both = _heavy(LIVE(single=528_384, single_heavy=True))
+check('heavy with one language too: "also heavy", and no SDK update offered',
+      _both and 'it loads 516 KB, also heavy.' in _both[0]['message'] and 'SDK 4.6' not in _both[0]['fix'], _both)
+check('the fix follows the heaviest part: texts', 'delete the languages' in
+      _heavy(LIVE(single=None, images=100_000, texts=700_000))[0]['fix'].lower())
+check('the fix follows the heaviest part: the layout images and texts leave', 'delete screens and elements' in
+      _heavy(LIVE(single=None, images=100_000, texts=50_000))[0]['fix'].lower())
+check('one copy of each image: smaller or fewer images', 'smaller images or fewer' in
+      _heavy(LIVE(single=None, copies=1))[0]['fix'])
+check('a size measured before the parts were: images first', 'one image for every language' in
+      _heavy(LIVE(single=None, images=None, texts=None))[0]['fix'])
+check('a bare list of rows reads the same', len(_heavy(LIVE()['data'])) == 1)
+check('megabytes with one decimal', 'downloads 6.4 MB' in _heavy(LIVE(gzip=6_710_886))[0]['message'])
+check('halves round up, as the Flow Builder does (526 848 bytes = 514.5 KB -> 515 KB)',
+      'downloads 515 KB' in _heavy(LIVE(gzip=526_848))[0]['message'])
+check('one language: no SDK 4.6+ download (it is the same)',
+      'SDK 4.6' not in _heavy(LIVE(locales=1))[0]['message'])
+check('no single_locale (not measured, or no per-language configs): no SDK 4.6+ download',
+      'SDK 4.6' not in _heavy(LIVE(single=None))[0]['message'])
+check('the server verdict only: light at 1.2 MB is silent, heavy at 100 KB fires',
+      _heavy(LIVE(heavy=False, gzip=1_200_000)) == [] and len(_heavy(LIVE(gzip=100_000))) == 1)
+check('silent on a heavy previous version, a draft, a size not measured, and no history',
+      _heavy(_versions({'state': 'live', 'config_size': _size(heavy=False)},
+                       {'state': 'previous', 'config_size': _size()})) == []
+      and _heavy(_versions({'state': 'draft', 'config_size': None})) == []
+      and _heavy(_versions({'state': 'live', 'config_size': None})) == []
+      and _heavy(_versions()) == [])
+check('silent without --versions', not [f for f in run(FLOW)[1] or [] if f['check'] == 'heavy-download'])
+check('a risk does not block: a flow with no blocker still exits 0',
+      run(CLEAN, versions=LIVE())[0] == 0 and _heavy(LIVE(), config=CLEAN), run(CLEAN, versions=LIVE()))
+_rc, _rep = _report(json.dumps(LIVE()), config=CLEAN)
+check('the report lists it and routes it to what I can fix',
+      '884 KB on Android' in _rep and re.search(r'I can fix (all of these|[^\n]*\b1\b)', _rep), _rep[-1500:])
+_rc, _rep = _report(json.dumps(LIVE()), status='dirty', config=CLEAN)
+check('on a dirty flow the finding is about the published version, the changes measured at their publish',
+      'unpublished changes are measured when you publish them' in _rep, _rep[:600])
+_rc, _rep = _report(json.dumps(LIVE(heavy=False)), status='dirty', config=CLEAN)
+check('a dirty flow with a light live version: a check-it-yourself line for the unpublished changes',
+      'download size of your unpublished changes' in _rep, _rep[-900:])
+_rc, _rep = _report(json.dumps(_versions({'state': 'draft', 'config_size': None})), status='draft', config=CLEAN)
+check('a draft: a check-it-yourself line, never a size of our own', 'Its download size: the server measures it' in _rep,
+      _rep[-900:])
+for _bad in ('', 'not json', '5', json.dumps({'error': {'status_code': 403}})):
+    _rc, _rep = _report(_bad, config=CLEAN)
+    check(f'an unreadable history ({_bad[:12]!r}) runs the audit and says the size was not checked',
+          _rc == 0 and 'could not read the version history' in _rep.replace("couldn't", 'could not'), _rep[-600:])
 
 if fails:
     print(f'\n{len(fails)} FAILED')

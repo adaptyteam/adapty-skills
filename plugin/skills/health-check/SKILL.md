@@ -79,7 +79,7 @@ and `auth status`: a command exists when its tool is in your list, and the clien
 **`feedback` is the tool `feedback_send`,** with the same fields; its `{"status": "sent"}` answer
 counts as `Feedback sent.`
 
-**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`segments create` has
+**A command with no tool, and a script that runs `$ADAPTY`, need the CLI** (`flows config preview` has
 no tool). Run that step with the CLI when it is ready. Otherwise say it needs the CLI and offer to
 set it up.
 
@@ -169,25 +169,31 @@ command you show the user.
 
 1. **Pick the app** (`$ADAPTY apps list --json`, every page; ask when there are several) and run
    `python3 <skill>/references/health.py --app <APP_ID> --adapty "$ADAPTY"` once. It reads the
-   last 12 weeks by day (revenue by store, installs, new paid subscriptions, new trials, refunds)
+   last 12 weeks by day (revenue by store, installs, new paid subscriptions, new trials, refunds,
+   billing issues, active subscriptions)
    and prints a table (the last 7 days against a usual week, the last 28 against the 28 before)
    and the signals, costliest first, or NONE. The thresholds live in it; never judge a change by
    eye. A STOP line is said as it reads, in plain words.
 2. **Reply in about 150 words plus the table,** in this order:
    - the bold verdict: a normal week, or the costliest signal with the day it started and the
      money so far;
-   - the table, with revenue, new paid subscriptions, new trials, installs and refunds: the 7-day
-     columns, or the 28-day ones in a monthly scheduled check; bold the cell that moved;
+   - the table, with revenue, new paid subscriptions, new trials, installs, refunds, billing
+     issues and active subscriptions: the 7-day columns, or the 28-day ones in a monthly scheduled
+     check or for a signal marked 28 DAYS; active subscriptions is the count on the last day, labelled as such; bold the cell
+     that moved;
    - each other signal in one sentence: a spike or a climb is good news, fewer installs is an
-     early sign rather than money lost, fewer new buyers is money the weeks ahead will miss;
+     early sign rather than money lost, fewer new buyers or fewer active subscriptions is money
+     the weeks ahead will miss, more billing issues is failed renewal payments;
    - **Next steps,** at most three, one of them always a "Me:" offer of growth ideas made from
      the app's own numbers: for a signal, at most one "You:" question about that day (a release, a
-     campaign, a price change), then "Me:" find why and suggest what to test against it. For a
+     campaign, a price change), then "Me:" find why and what fixes it, or what to test when nothing
+     needs fixing. For a
      normal week, "Me:" suggest what to test next to grow revenue, from their own numbers. The last
      item offers a scheduled check ("Scheduled checks").
 
    No market medians and no hypotheses: `growth-advisor` owns those, and on the user's yes to a
-   "Me:" item you invoke it ("why did revenue drop", or the audit for what to test). Call a fall
+   "Me:" item you invoke it ("why did revenue drop", also for fewer active subscriptions or more
+   billing issues; or the audit for what to test). Call a fall
    traffic only when the trials per 1,000 installs row is not marked DOWN; name no other cause the
    reads do not show.
 
@@ -203,8 +209,10 @@ Shape (the form, not words to copy):
 > | New trials | 1,180 | 1,210 | −2% |
 > | Installs | 24.1k | 24.6k | −2% |
 > | Refunds | $610 | $590 | +3% |
+> | Billing issues | 940 | 310 | +203% |
+> | Active subscriptions (on the last day) | 51.8k | 52.4k | −1% |
 >
-> Buyers are coming in as usual, so the money is lost on renewals or on one store's payments.
+> Buyers are coming in as usual, but three times as many renewals as usual failed payment.
 >
 > **Next steps**
 > 1. You: did anything ship on Google Play around March 3?
@@ -238,8 +246,8 @@ it. Write it in English, in this shape: the shape to follow, not words to copy:
   agent's scheduler or the user created it). Never what the numbers were, and never where
   a report posts.
 - **No numbers and nothing from the account:** no value, count, rate, money, date or store's
-  share; no app, placement, test, channel or address name; none of the user's words. The app id
-  in `--context` is all Adapty needs.
+  share; no app, placement, test, channel or address name; none of the user's words. `--context`
+  names only the kind of run, never an id: Adapty knows the account from the sign-in.
 - **Sentiment is your own outcome, never the user's mood:** `positive`, done the way this skill
   describes; `neutral`, done after a wrong turn or a failed read you worked around; `negative`,
   this skill or the CLI stopped you, or you know the reply is wrong. Neutral and negative notes
@@ -250,7 +258,7 @@ it. Write it in English, in this shape: the shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature health-check --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context 'app <app id>: <health|check|other>'
+    --context '<health|check|other>'
   ```
 
 - **Tell the user in one line, after Next steps, only when the command printed `Feedback sent.`**:
