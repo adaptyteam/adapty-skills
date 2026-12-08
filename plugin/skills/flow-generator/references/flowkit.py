@@ -297,6 +297,53 @@ def gradient(angle, *stops, theme=None):
     return [{'type': 'gradient', 'angle': angle, 'stops': out}]
 
 
+def text_gradient(angle, *stops, theme=None):
+    """A `text` colour that is a linear gradient, masked by the glyphs:
+    `text(rich('Go Premium'), preset='h1', gradient=text_gradient(90, ('#FF5F6D', 0), ('#FFC371', 1)))`.
+
+    Stops and `angle` as in `gradient()`, and a stop may be a one-colour theme colour. It spans
+    the element's whole box, so a short title takes `width='hug'` to show every stop. The stops
+    are drawn opaque, so a stop takes no alpha. A `text` element only, and the whole element:
+    an accent word in a gradient is its own `text`. An SDK older than 4.4 draws the first stop
+    as a solid colour.
+    """
+    if isinstance(angle, bool) or not isinstance(angle, (int, float)):
+        raise TypeError(f'text_gradient(angle={angle!r}): the angle is a number of degrees, as in '
+                        f'gradient()')
+    for stop in stops:
+        if not isinstance(stop, (tuple, list)) or len(stop) < 2:
+            raise TypeError(f'text_gradient stop {stop!r}: a stop is a (colour, position) pair, '
+                            f'e.g. ("#FF5F6D", 0)')
+        if len(stop) > 2:
+            raise ValueError(f'text_gradient stop {stop!r}: a text gradient is drawn opaque, so a '
+                             f'stop takes no alpha. To fade the whole text, set the element\'s '
+                             f'opacity')
+    if len(stops) < 2:
+        raise ValueError('text_gradient() needs at least two stops; one colour is color_id= on '
+                         'the text')
+    return gradient(angle, *stops, theme=theme)[0]
+
+
+def _text_paint(value, where):
+    """A text gradient from `text_gradient()`, or from `gradient()`'s one-layer list."""
+    if isinstance(value, list) and len(value) == 1:
+        value = value[0]
+    if not (isinstance(value, dict) and value.get('type') == 'gradient'
+            and isinstance(value.get('stops'), list) and value['stops']):
+        raise TypeError(f'{where}: {value!r} is not a text gradient; pass text_gradient(angle, '
+                        f'(hex, position), ...)')
+    for st in value['stops']:
+        col = st.get('color') if isinstance(st, dict) else None
+        hexval = col.get('hex') if isinstance(col, dict) else None
+        if isinstance(col, dict) and col.get('type') == 'hex' and (
+                col.get('opacity', 100) != 100
+                or (isinstance(hexval, str) and len(hexval.lstrip('#')) == 8
+                    and hexval.lstrip('#')[6:].upper() != 'FF')):
+            raise ValueError(f'{where}: stop {st!r} has an alpha, and a text gradient is drawn '
+                             f'opaque. Drop it; to fade the whole text, set the element\'s opacity')
+    return value
+
+
 def pad(top, left, right, bottom):
     return {'top': top, 'left': left, 'right': right, 'bottom': bottom}
 
@@ -1463,9 +1510,12 @@ def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
         props['startSlide'] = slides[start_slide - 1]['id']
     return _node('carousel', props, children=slides, node_id=node_id, **kw)
 
-def text(content, *, preset='body', color_id=None, align='left', width=None,
+def text(content, *, preset='body', color_id=None, gradient=None, align='left', width=None,
          margin=None, position=None, visibility=None, max_lines=None, auto_shrink=False, **kw):
     """A text element. `preset` names a `typography` entry the document must declare.
+
+    `gradient=text_gradient(...)` paints the glyphs with a linear gradient instead of
+    `color_id`; see `text_gradient()` for what it can and cannot do.
 
     `visibility` is the same argument `stack()` takes: `hidden()`, `visible()` or
     `when(condition)`, and hiding collapses the space (trap 14). `width` defaults to `fill`, or
@@ -1497,8 +1547,12 @@ def text(content, *, preset='body', color_id=None, align='left', width=None,
         props['maxLines'] = max_lines
     if auto_shrink:
         props['autoShrink'] = True
+    if color_id is not None and gradient is not None:
+        raise TypeError('text(): pass color_id or gradient, not both')
     if color_id is not None:
         props['color'] = color(color_id)
+    if gradient is not None:
+        props['color'] = _text_paint(gradient, 'text(gradient=...)')
     if margin is not None:
         props['margin'] = margin
     if visibility is not None:
@@ -2317,6 +2371,12 @@ def on_selected(node, **props):
             f'on_selected(font={font!r}) sets a preset AND {", ".join(own)} — the preset draws '
             f'whole and those keys are ignored. Use another preset (font={{"preset": "<id>"}}) or '
             f'a manual font (family, size, weight) with no preset.')
+    col = props.get('color')
+    if isinstance(col, list) or (isinstance(col, dict) and col.get('type') == 'gradient'):
+        if node.get('type') != 'text':
+            raise ValueError(f'on_selected(color=<gradient>) on a {node.get("type")!r}: only a '
+                             f'`text` takes a gradient colour; this element takes one colour')
+        props['color'] = _text_paint(col, 'on_selected(color=...)')
     lay = props.get('layout')
     if isinstance(lay, dict) and 'adaptive' in lay:
         raise ValueError('on_selected(layout=...) carries `adaptive`: it is read from the base '

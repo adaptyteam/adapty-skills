@@ -1217,7 +1217,8 @@ The text row is the trap. **Text bound to a style with no solid layer — a grad
 image-only one — draws fully transparent**, and the service accepts it without a word: the
 document is valid, `flows config validate` passes it, and the render shows a missing heading,
 which reads as a layout bug. So keep text, icons and dots on single-colour styles, and make a
-layered style for the surfaces behind them.
+layered style for the surfaces behind them. A `text` in a gradient takes the gradient as its own
+`color` ([Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient)), not a style.
 
 **One id rule comes with it.** The service mints asset ids from a layered style's id —
 `<id>_fill_1`, `<id>_fill_2`, … for the layers above the first, `<id>_border_<n>` and
@@ -1984,6 +1985,43 @@ on a drop-shadow of `y: 6, blur: 18, #000000 at 8% opacity`, so this one is not 
 artifact the way `old-price` is. So it is usable; it just has no precedent to copy
 from, which means keeping a border underneath it is still the conservative choice.
 
+### Gradient text: a `text`'s `color` can be a linear gradient
+
+A `text` element's own `color`, in `props` and in a state's override, takes a gradient layer's
+shape instead of a colour, and the glyphs mask it. `flowkit.text(..., gradient=text_gradient(90,
+('#FF5F6D', 0), ('#FFC371', 1)))` writes it, and `on_selected(node, color=text_gradient(...))`
+gives a selected look one:
+
+```json
+"color": {"type": "gradient", "angle": 90, "stops": [
+  {"color": {"type": "hex", "hex": "#FF5F6D"}, "position": 0},
+  {"color": {"type": "hex", "hex": "#FFC371"}, "position": 1}]}
+```
+
+- **Linear, across the element's box.** `angle` works as in a fill. The gradient spans the box,
+  not the line of text: a `fill`-width title with a short line shows only part of it, so a
+  short title takes `width: hug`. Inline colours inside the text are painted over.
+- **The whole element, nothing smaller and nothing else.** A rich-text span, an `old-price`, a
+  number wheel and a loader take one colour; a countdown's digits are a `text` and take a
+  gradient. An accent word or line in a gradient inside solid copy is its own `text`, on its own
+  line or beside the rest in a hug row.
+- **Stops are drawn opaque.** A stop's alpha is ignored, and the Flow Builder offers none; fade
+  the whole text with the element's `opacity`. A stop may be a theme colour that is one solid
+  colour in each appearance, as in a fill gradient.
+- **An SDK older than 4.4 draws the first stop** (the lowest `position`) as a solid colour.
+  When that colour alone has at least 3:1 contrast with the background, it is the fallback:
+  tell the user in one line that apps on an SDK older than 4.4 show the text in it. Below 3:1,
+  branch on [`sdk.version`](#older-and-newer-sdks-sdkversion): the gradient `text` under
+  `when(sdk_version_at_least('4.4'))` and a copy in one solid colour that reads under
+  `when(sdk_version_below('4.4'))`.
+- **Out of reach:** letters filled with a texture or an image, an outline round the letters, a
+  radial gradient. Those stay an asset ([fidelity.md](fidelity.md#where-each-kind-of-graphic-goes)).
+
+`verify-config.py` refuses a text gradient that publishing would not draw (publishing warns
+`text_gradient_not_drawn` and the text loses its colour) and a gradient in any other colour
+position, warns on a stop's alpha and on keys the schema refuses, and judges legibility by the
+worst stop.
+
 ### Conditional text: one `switch` on the property, one catalog entry per branch
 
 From a real builder export. A `content` value is normally a single ref. It may instead be a
@@ -2526,6 +2564,7 @@ never treat its absence here as evidence the file is invalid.
 | `icon.weight` | `regular`, `fill` | `regular` in all; `fill` in `quiz` + `comparison` |
 | typography `weight` | `regular`, `medium`, `semibold`, `bold` | `medium` in `comparison` only |
 | `text.props.layout` | `auto-height` | the only value observed |
+| `text.props.color` | a colour, or a linear gradient `{type: "gradient", angle, stops}` | the gradient is not in the tracked exports: the published schema's `TextProps.color`, the Flow Builder's text Color picker. `flowkit.text_gradient()`; [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient) |
 | `layout.adaptive` (a `stack`) | `{condition: [{metric: "available_width", min: 600}], direction}`, `direction` the other one than `layout.direction` | not in the tracked exports: the shape the builder's Adaptive direction checkbox writes, read from the builder's source and the published schema's `$defs.LayoutAdaptive`. `flowkit.stack(..., adaptive=True)`; [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk) |
 | `timer.props.behavior` | `start_at_every_appear` | `timer` only. The schema also has `start_at_first_appear`, `start_at_first_appear_persisted`, `until_date` (counts down to `props.endDate` `{date, time, timeZone}` and ignores `duration`: [patterns.md](patterns.md#a-countdown)) and `developer_defined` (Flow Builder's "Developer defined": the app sets the end date through the SDK, keyed by the Timer ID, which is the timer's `customId`; `duration` is ignored. The publish refuses it with an empty Timer ID, `missing_timer_id`, or one with a line break, an internal timer prefix or another timer's element id, `invalid_timer_id`) |
 | locale `id` | `en` | the only locale in all three; `localization.locales[].id`, and the key of every catalog `values` map. For how locales are added in the builder, see [Add locale](https://adapty.io/docs/add-paywall-locale-in-adapty-paywall-builder.md) |
@@ -2559,6 +2598,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a weight, height or age question, a number wheel, "pick a number" | A `wheel-range-picker` (`flowkit.number_picker()`): [A number wheel](#a-number-wheel-wheel-range-picker). |
 | a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |
+| a headline, a word or a price in a gradient, gradient text, letters filled with a gradient | The `text`'s own `color` as a linear gradient, `flowkit.text(..., gradient=flowkit.text_gradient(...))`, never an image of the words. It paints the whole element, so an accent word is its own `text`: [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient). |
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | A **custom tag**: a `variables[]` entry with `external: true` whose `name` the app's code passes, shown by a rich-text `variable` node. Text only, and it needs app code — [trap 25](#25-a-value-only-the-app-knows-is-a-custom-tag--shown-in-text-never-read-by-logic). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |

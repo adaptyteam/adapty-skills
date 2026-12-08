@@ -26,9 +26,9 @@ Two passes over the same list, at two different moments, because one of them is 
 
 **In phase 2, before you author anything: which of these is an element, and which is an asset?**
 The format reaches a **solid or gradient `fill`, a monochrome glyph, a rounded rectangle, and text
-in a face you have**. Everything else in the reference is an **asset** — a photographic or
-textured background, lettering filled with a gradient or a texture, an illustration, a glow, a
-mesh, a chart, and any shape that is not a rounded rectangle.
+in a face you have, in one colour or a linear gradient**. Everything else in the reference is an
+**asset** — a photographic or textured background, lettering filled with a texture or an image,
+an illustration, a glow, a mesh, a chart, and any shape that is not a rounded rectangle.
 
 Run every asset through phase 2's three states. **Never resolve one to the nearest element**: a
 flat fill where the reference has a texture, a `text` where it has a designed lockup, a rounded
@@ -65,7 +65,8 @@ A reference with a device frame needs its screen bounds located before any measu
   the phone scrolls past is the `footer` element, not something you position. A screen assembled
   from gaps plus reserved padding is the shape that reads as "broken everywhere": a dead void
   under the content on a tall device, or a bar sitting on top of it.
-- **Gradients and glows** — rebuild them as a `fill` with `stops`; do not flatten to a solid.
+- **Gradients and glows** — rebuild them as a `fill` with `stops`, and gradient lettering as the
+  `text`'s own gradient `color`; do not flatten either to a solid.
 - **Words baked into an illustration** — when a live `text` replaces them, any artwork that sat in
   front of the words goes back on top of the text, never under it. When the source frames have
   similar names, set the exported file beside the reference at its slot and compare before you
@@ -85,14 +86,15 @@ real full-resolution asset where a crop gets a 1x copy of their mockup.
 | a multicolour or gradient glyph, an illustration | no element expresses it → styled placeholder and an ask. Only if the ask cannot be answered: crop it out of the reference if its backdrop is flat ([crop.py](crop.py)), else draw and rasterize it and **say you drew it** |
 | a chart of the user's own numbers, a map, a camera view, an animation that follows the user | a **custom element** the app draws, with the reference's look as its fallback image ([custom-elements.md](custom-elements.md)) |
 | a textured or photographic background, a glow, a mesh, an illustrative chart | an asset. Their file if they have one — and note you **cannot** rebuild a texture from the reference, because the content occludes it and `objectFit` has no tile mode. On a real paywall screenshot the largest clean band is 352×50, and covering the screen with it stretches the texture 15× into vertical smears. A radial glow is not a `fill` with stops |
-| **lettering whose treatment is unreachable** — gradient- or texture-filled, a display face the account lacks, outlined, distorted | an **asset**, not a downgraded `text`. A `text` element carries `color` and no `fill` in every real export, so the treatment is genuinely out of reach. Ship a styled empty `image` at the measured box and ask for the lockup. **Unless it carries a variable or a price**, which an image cannot: then it stays `text`, and an unreachable treatment is a disclosed solid-colour downgrade |
+| lettering filled with a linear gradient | a `text` whose `color` is the gradient, sampled stop by stop, never an image of the words ([flow-schema.md → Gradient text](flow-schema.md#gradient-text-a-texts-color-can-be-a-linear-gradient)). It paints the whole element: an accent word in a gradient is its own `text` beside the solid ones |
+| **lettering whose treatment is unreachable** — texture- or image-filled, a display face the account lacks, outlined, distorted | an **asset**, not a downgraded `text`. A `text` takes one colour or a linear gradient and nothing else, so the treatment is genuinely out of reach. Ship a styled empty `image` at the measured box and ask for the lockup. **Unless it carries a variable or a price**, which an image cannot: then it stays `text`, and an unreachable treatment is a disclosed solid-colour downgrade |
 | a shape that is not a rounded rectangle — a ribbon, a burst, a badge with angled ends | an asset. Its **backing** goes down the ladder; a label on top stays a `text`, so ask for the backing alone whenever the label has to translate |
 
 ## 3. Turn what the format cannot reach into named user asks
 
 **Inventory behaviours and effects too, not only graphics.** For every button, field and visual
 effect in the reference, ask what it does in the app it came from and whether the flow does the
-same: a sign-up form that creates an account, a social sign-in, a blurred background, a gradient
+same: a sign-up form that creates an account, a social sign-in, a blurred background, an outlined
 word. Each one the builder cannot do yet is named to the user the way `SKILL.md`'s What you print
 says, with what the screen does instead — a button that only sends a custom action is listed
 there, because to the user it looks like a working sign-up.
