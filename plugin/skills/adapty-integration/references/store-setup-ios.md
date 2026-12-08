@@ -32,7 +32,7 @@ Adapty products need matching products in App Store Connect before purchases wor
 
 ## Part 2: Connect App Store to Adapty
 
-This is required for Adapty to validate purchases and receive subscription events. Complete all three sub-steps.
+This is required for Adapty to validate purchases and receive subscription events. Complete sub-steps 2a to 2d in this order; 2e is only for the push-to-stores path.
 
 **When the `store-connection` skill is installed, invoke it for this part:** it reads the connection status, gives the user each App Store Connect step, writes each key from its file path through the CLI's `stores` topic, and sends a test notification. Without it, run the steps below yourself. Start with `$ADAPTY stores status --app <APP_ID>`: its `next_step` names the first missing step. **A key goes to Adapty only as a file path: never open, print or paste a key file, and never ask the user to paste a key.** Each write runs after the user's yes to what it changes: a `stores` write with `--yes` (`apps update` takes the app ID as its argument, has no `--yes` and asks nothing); a key that is already set is replaced only after a separate yes, with `--replace --yes`, because the stored key cannot be restored. If `$ADAPTY stores --help` reports no such topic, try `npx --yes adapty@latest stores --help` once, then `npx --yes adapty@beta stores --help` once (use the first form that works); if both fail, or a `stores` command exits 4 with `stores_not_supported`, use the dashboard steps under each sub-step.
 
@@ -57,7 +57,18 @@ Dashboard fallback: [Adapty Dashboard → App settings → iOS SDK](https://app.
 
 Dashboard fallback: in [Adapty Dashboard → App settings → iOS SDK](https://app.adapty.io/settings/ios-sdk), paste the **Issuer ID** and the **Key ID**, upload the `.p8` file, and click **Save**.
 
-### Step 2c: Enable App Store Server Notifications
+### Step 2c: Provide the App-Specific Shared Secret
+
+Adapty needs it to validate older App Store receipts.
+
+1. In App Store Connect → your app → **General → App Information → App-Specific Shared Secret → Manage**.
+2. Click **Generate**, or copy the secret shown there (32 lowercase hex characters).
+3. Ask the user to save it alone in a text file named `app-store-shared-secret.txt` and give its path. Never ask the user to paste the secret in the chat.
+4. Write it by the file's path: `$ADAPTY stores app-store set --app <APP_ID> --shared-secret-file <PATH> --yes`.
+
+Dashboard fallback: in [Adapty Dashboard → App settings → iOS SDK](https://app.adapty.io/settings/ios-sdk), paste it in the **App Store Connect shared secret** field and click **Save**.
+
+### Step 2d: Enable App Store Server Notifications
 
 Server notifications are required for subscription events (renewals, cancellations, refunds) to reach Adapty.
 
@@ -69,7 +80,7 @@ Server notifications are required for subscription events (renewals, cancellatio
 4. Save in App Store Connect.
 5. Prove it: `$ADAPTY stores app-store test-notification --app <APP_ID> --json`, then, after a minute, `$ADAPTY stores app-store test-result --app <APP_ID> --token <TEST_NOTIFICATION_TOKEN> --requested-at <REQUESTED_AT> --json` with the two values it answered. `received` means Apple's test reached Adapty; `not_received` gives the cause.
 
-### Step 2d: App Store Connect API key *(only for the push-to-stores path)*
+### Step 2e: App Store Connect API key *(only for the push-to-stores path)*
 
 Skip this unless the user chose to create products **in the store by a push from Adapty** (Step 4, path C). Linking products that already exist does not need it.
 

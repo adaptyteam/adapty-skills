@@ -119,8 +119,8 @@ flags from the command's `--help`.
 | `apps update <app> --apple-bundle-id <id>` or `--google-bundle-id <id>` | the bundle ID (package name) of a store | yes card |
 | `stores app-store set --apple-app-id <id>` | the Apple App ID | yes card |
 | `stores app-store set --in-app-purchase-key-file <path> --in-app-purchase-issuer-id <id> --in-app-purchase-key-id <id>` | the In-App Purchase key | yes card |
-| `stores app-store connect-key --key-file <path> --issuer-id <id> --key-id <id>` | the App Store Connect API key | yes card |
 | `stores app-store set --shared-secret-file <path>` | the shared secret | yes card |
+| `stores app-store connect-key --key-file <path> --issuer-id <id> --key-id <id>` | the App Store Connect API key | yes card |
 | `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <id>` | the promotional offers key | yes card |
 | `stores play-store set --service-account-key-file <path>` | the Google service account key; Adapty also makes the topic | yes card |
 | `stores play-store topic --topic projects/<p>/topics/<t>` | moves Adapty to the user's own topic | yes card |
@@ -231,10 +231,10 @@ stays as it is.
    the deny rules of "Key files".
 2. **App Store** — the console steps, where each key is and the test:
    [references/app-store.md](references/app-store.md). In order: the bundle ID, the Apple App
-   ID, the In-App Purchase key, the notification URL in App Store Connect (Production and Sandbox,
-   Version 2), the test notification and its result, then the App Store Connect API key, the last
-   step of `next_step`. Do not call the App Store connected before that key is set. Only when the
-   user needs them: the shared secret, the promotional offers key (never a `next_step`).
+   ID, the In-App Purchase key, the shared secret, the notification URL in App Store Connect
+   (Production and Sandbox, Version 2), the test notification and its result, then the App Store
+   Connect API key, the last step of `next_step`. Do not call the App Store connected before that
+   key is set. Only when the user needs it: the promotional offers key (never a `next_step`).
 3. **Google Play** — the console steps and the test:
    [references/google-play.md](references/google-play.md). In order: the package name, the
    Google Cloud service account and its key, the Play Console permissions, the key write, the
