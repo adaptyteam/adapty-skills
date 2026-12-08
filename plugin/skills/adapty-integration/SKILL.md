@@ -360,8 +360,10 @@ Then act based on `appPreference` (from Phase 2) and what the list returns:
 To create a new app:
 
 ```bash
-$ADAPTY apps create --title "Your App Name"
+$ADAPTY apps create --title "Your App Name" --platform ios --apple-bundle-id <bundle-id>
 ```
+
+`--platform` is required: repeat it for each store the app ships to, each with its bundle ID read from the project (`--apple-bundle-id` from `PRODUCT_BUNDLE_IDENTIFIER`, `--google-bundle-id` from `applicationId`). A cross-platform app usually takes both.
 
 Note the **app ID** and **Public SDK key** from the output. Both `apps list` and `apps create` return the Public SDK key.
 
