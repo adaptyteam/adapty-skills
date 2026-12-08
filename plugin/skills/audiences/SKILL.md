@@ -207,6 +207,13 @@ if it works). Two refusals are not flag problems, so do not retry with variation
 | `placements get --app <app> <id> --json` | `title`, `developer_id`, `audiences[]` (A/B test entries included) |
 | `placements update --app <app> <id> --title <t> --developer-id <d> --audiences '<json>'` | **replaces every audience, so send every entry back, test entries included.** Nothing in the CLI warns when the list would stop, start or move a test: keep every test entry as read (see above) |
 
+A segment that a Retention Messaging audience uses cannot get `subscription_product_id`,
+`subscription_expiration_date`, `subscription_expiration_date_relative`, `paid_access_level` or a
+`virtual_currency_balance__<code>` filter: `segments update` is refused with
+`segment_field_blocked_by_retention_audiences`, and the message names those audiences. Do not
+retry: offer a new segment with the filter, or the user moves those audiences to another segment
+in the dashboard first.
+
 `--app` is the **Adapty** app UUID from `$ADAPTY apps list`. A filter is `field:OPERATOR:value[,value…]`:
 `IN`, `NOT IN`, `>`, `>=`, `<`, `<=`, `BETWEEN`, or `field:IS NULL` / `field:IS NOT NULL` with no
 value. There is no `=`: equality is `IN` with one value (`ip_country:IN:DE`). For a typed or
