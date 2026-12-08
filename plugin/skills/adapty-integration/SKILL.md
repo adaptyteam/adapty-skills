@@ -544,7 +544,10 @@ and invoke `virtual-currencies` on a yes.
 - **Every Google Play offer on a base plan, free trials included:** on Google Play a trial is an offer, so an Android trial that is not on the product never applies.
 - Never an App Store introductory offer (an iOS free trial or intro price) made in App Store Connect: it applies on its own. A new one you can push (below).
 
-Once the products exist, ask once, naming only the stores the app targets: "Do these products have offers in App Store Connect or Google Play, or should I create one — a free trial, an intro price, a promotional or a win-back offer?" A "no" or an empty answer skips this.
+Once the products exist, ask once, naming only the stores the app targets:
+
+- **Path A or B:** "Do these products have offers in App Store Connect or Google Play, or should I create one — a free trial, an intro price, a promotional or a win-back offer?" A "no" or an empty answer skips this.
+- **Path C:** the pushed products have no offers in the store yet. Use `AskUserQuestion`: "Do you want to create offers in the stores as well?" with "Yes" / "Defer". On "Defer", write one line into `ADAPTY_SETUP.md`: `product-offers push` can later create an offer in the store and on the product in one step, previewed first. Then go on. On "Yes", ask which ones in a multi-select built from the target stores: App Store "Free trial or intro price" and "Promotional offer", Google Play "Free trial or discount". Push each pick as a new offer below.
 
 **An offer that is already in the store** is added with `product-offers create`. Per offer, take the product, its store offer ID in each store, and whether it is win-back. Like a store product ID, an offer ID comes from the user, the code or config, never from a guess: `product-offers update` can correct an ID, but there is no `product-offers delete`.
 

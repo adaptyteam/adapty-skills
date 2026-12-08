@@ -370,7 +370,7 @@ Adapty](https://adapty.io/docs/create-offer.md).
 | Add a plan length | A new subscription in the existing group, created and pushed from Adapty (`pricing.md`, "Adding a plan length"); a lifetime plan is a non-consumable in-app purchase | A new base plan on the existing subscription, pushed from Adapty; a lifetime plan is a one-time product |
 | Add, change or remove a trial | An introductory offer on the product, pushed from Adapty (a push adds one, never changes or removes one). It reaches every eligible buyer of that product, so a test needs a second product with or without it | An offer on the product's base plan with a free phase (at least 3 days), pushed from Adapty; the test is a paywall that sells the product with the offer against one without |
 | A discount for former subscribers | A win-back offer on the existing product, pushed from Adapty and picked on the paywall. Only churned users are eligible; no new product | An offer on the base plan with `developer_determined` eligibility, pushed from Adapty, shown only to the win-back audience |
-| A discount for anyone (a follow-up offer) | A promotional offer on the existing product, pushed from Adapty, or a second product | An offer on the base plan, pushed from Adapty |
+| A discount for new buyers (a follow-up offer) | An introductory offer (an intro price) on a second product, pushed from Adapty: it reaches every eligible new buyer of that product. A promotional offer reaches only current and former subscribers, never someone who has not subscribed | An offer on the base plan, pushed from Adapty |
 
 - **An offer is yours to push** ("Pushing an offer to the store"), an App Store introductory offer
   too; that one applies on its own, with no paywall or flow picking it.
