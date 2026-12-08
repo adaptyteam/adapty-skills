@@ -43,8 +43,7 @@ It does not own:
 - **Deleting a message:** there is no delete. Deactivate it instead.
 - **Audiences, their order, Show to and realtime texts:** dashboard only. Audiences and their
   order are on the Audiences page; Show to is set on the create page of a new promo or realtime
-  text; a realtime
-  text is made from Create message on the Messages page.
+  text; a realtime text is made from Create message on the Messages page.
   The CLI and the tools see only default and promo messages; their list and reads leave realtime
   texts out.
 
@@ -229,9 +228,9 @@ about the plan. "No", silence or a change of plan: send nothing.
   between my read and my write can be lost.
 - **Activate or deactivate.** Card: activation shows the message to subscribers after Apple's
   approval (approved languages do not wait again); deactivation stops future shows and does not
-  undo past ones. In both environments. A promo card adds: **if it has no audience on the
-  Audiences page, it gets one for Everyone at the bottom, just above the Fallback,** so it answers
-  for everyone on its products whom no audience above catches.
+  undo past ones. In both environments. A promo card adds: **when the dashboard shows an
+  Audiences page and the promo has no audience there, it gets one for Everyone at the bottom, just
+  above the Fallback,** so it answers for everyone on its products whom no audience above catches.
 
 Example of a card's shape, not words to copy:
 
