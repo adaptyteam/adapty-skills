@@ -241,6 +241,11 @@ Example of a card's shape, not words to copy:
 >
 > Create it?
 
+A promo card adds its audience line inside the card:
+
+> - **Who sees it: everyone on Annual whom no audience above catches; when your dashboard shows an
+>   Audiences page, it sits there at the bottom, just above the Fallback.**
+
 Then run the command, with `--yes` on a command that takes it (`performance-test start` takes
 none and asks nothing), or call the tool, and read the result back.
 **An unattended run never writes** (a scheduled run, a script, no user to answer): it reads, then
