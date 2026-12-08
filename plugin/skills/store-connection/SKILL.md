@@ -187,7 +187,8 @@ only when the user asks for another key there.
 ## Key files
 
 **Before the first key step, show the user rules that stop an agent's file tools from reading
-the key files.** You suggest them; the user adds them, and you never change the agent's settings
+the key files,** also when the user said "yes to everything" up front: that yes is not an answer
+to a card, and it skips neither the rules nor the cards. You suggest them; the user adds them, and you never change the agent's settings
 yourself. In Claude Code they go in the `permissions.deny` list of `~/.claude/settings.json`
 (every project; a project's `.claude/settings.json` is often committed, and the Google rule names a
 key file). A Claude Code rule path such as `**/*.p8` matches only under the folder the agent runs in, and key files are often in
