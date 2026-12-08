@@ -99,13 +99,15 @@ $ADAPTY stores play-store test-result --app <APP_ID> --requested-at <REQUESTED_A
 - `received`: the test message went from the topic to Adapty. The Play Console setting is still
   unproved, whatever the status shows (below).
 - `pending`: read again in a minute; it stays pending for up to 5 minutes.
-- `not_received`: the message did not reach Adapty from the topic in 5 minutes: check that the
-  Adapty push subscription is on the topic (`stores status`), then test again.
+- `not_received`: the message did not reach Adapty from the topic in 5 minutes: check that
+  `stores status` shows the topic created (`notifications.topic_created`; else `create-topic`,
+  step 4), then test again.
 
 A request that fails gives no result: it is an error of the request, and nothing was sent. 400
 `google_publish_forbidden` (the service account may not publish to the topic),
-`google_push_subscription_not_set` (no key or topic written yet) or `store_key_not_set` name what
-to fix; 503 `store_unavailable` means Google did not answer: send the test again later.
+`google_push_subscription_not_set` (the Adapty topic or push subscription is missing: run
+`create-topic`, step 4) or `store_key_not_set` name what to fix; 503 `store_unavailable` means
+Google did not answer: send the test again later.
 
 **This test proves the delivery from the topic to Adapty, not the Play Console setting**: Adapty
 sends the message, not Google Play. Say that each time, then ask the user to press **Send test
