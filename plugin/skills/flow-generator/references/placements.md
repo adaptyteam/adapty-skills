@@ -56,15 +56,15 @@ app side is **`adapty-integration`**'s, with the developer ID. When `flows metri
 command does not exist, skip this read and send them on the same way.
 
 **The ID needs an explicit yes, and this is the fourth fixed block.** It is irreversible in a way
-the phase-5 write is not: unique across every placement in the app whatever its type, no rename, no
-delete from the CLI.
+the phase-5 write is not: unique across every placement in the app whatever its type, no rename,
+and only a delete of the placement frees it, which cannot be undone.
 
 > Ready to point a placement at **`<flow name>`** (`<flow-id>`, `published`).
 >
 > - Developer ID: **`<id>`** — the string your app will fetch with.
 > - Placement: `<new, titled "…">` / `<existing "…", now pointing at <what>>`
-> - **Permanent.** IDs are unique across every placement in the app whatever its type, cannot be
->   renamed, and there is no delete from the CLI — a wrong one is spent.
+> - **Permanent.** IDs are unique across every placement in the app whatever its type and cannot be
+>   renamed — a wrong one stays until the placement is deleted, which cannot be undone.
 >
 > Create it?
 
@@ -227,8 +227,8 @@ Users** audience → save.
 It is permanent in a way a config write is not. The docs, verbatim: *"Placement IDs are unique
 across every placement in the app, whatever the type, so the same ID can't serve a flow in one
 place and a paywall in another."* ([placements.md](https://adapty.io/docs/placements.md)) There is
-no rename and no delete from the CLI, so a wrong ID is spent — the user has to invent a different
-one and the app code has to change to match.
+no rename, and only a delete of the placement frees the ID, which cannot be undone — so a wrong ID
+usually means the user invents a different one and the app code changes to match.
 
 That is also why a **paywall** placement is not a candidate even when its ID is the one everybody
 wants: attaching a flow to it is refused, and it permanently occupies the string.

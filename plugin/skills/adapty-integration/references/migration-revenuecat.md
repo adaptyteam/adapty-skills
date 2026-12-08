@@ -56,11 +56,11 @@ serves it to whichever customers see the Offering.
 - This is why every offering you are about to turn into a placement belongs in the "Verify against
   your RevenueCat dashboard" checklist below when you worked without account access: the reader must
   confirm in the dashboard that it carries no Published Paywall before treating that placement ID as
-  safe, because creating it first would permanently block the flow placement of the same name later.
+  safe, because creating it first would block the flow placement of the same name until someone deletes it.
 <!-- Note for whoever edits this file, not for the runtime agent and not for any handoff document:
 this section is a hazard guard, not a rule verified in practice. The skill's baseline run had no
 RevenueCat Paywall Builder paywall in its fixture, so the detection path has never been exercised.
-Keep it anyway; the harm it guards against (an irreversibly reserved placement ID) is permanent. -->
+Keep it anyway; the harm it guards against (a reserved placement ID that only a delete frees) is real. -->
 
 ---
 

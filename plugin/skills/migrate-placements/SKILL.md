@@ -438,7 +438,7 @@ there — say what it does and where to look for it, and let them report back.
 
 Never pick for them. The four differ in what users will see, which is not the agent's call. **What
 you may not do is create a flow for a paywall that already has one** without the user having
-declined to reuse it: that is a duplicate the account keeps, since there is no `flows delete`.
+declined to reuse it: that is a duplicate the account keeps until someone archives it.
 
 ### A rehearsal order, when `is_active` is present
 
@@ -450,8 +450,8 @@ call the skill depends on, `placements create` with a published flow, is
 better spent where a mistake costs nobody a purchase. Then repeat for the active ones with the
 mechanics already known-good.
 
-The cost is honest and worth saying: it is two passes, and every placement it creates is permanent
-either way. Offer it; do not impose it. With the field absent there is nothing to order on, so skip
+The cost is honest and worth saying: it is two passes, and every placement it creates stays
+either way until someone deletes it. Offer it; do not impose it. With the field absent there is nothing to order on, so skip
 this entirely rather than guessing which placements are quiet.
 
 > **The premise is that `is_active: false` means nobody is being served, and the field means
@@ -467,7 +467,7 @@ this entirely rather than guessing which placements are quiet.
 nothing to write: re-read `flows get`, and if the status is `published` record it in the ledger and
 move on; if it is not, run the publish and the poll below and nothing else. `flows create` and
 `config update` are for a paywall that has no flow yet — running them over a reused flow is how you
-get the duplicate this whole route exists to avoid, and there is no `flows delete` to undo it. A
+get the duplicate this whole route exists to avoid, and only an archive removes it again. A
 paywall waiting on the user's **Move to new builder** click is not ready for this phase at all:
 leave it out of the ledger, and pick it up on the next `inventory`.
 
@@ -707,7 +707,7 @@ create.
 
 **Only successes go in it.** A key means that placement exists and must never be created again — a
 second create under a proposed ID that is already taken is either refused or, worse, a second
-permanent row. So on re-entry, read `placements.json` and skip every approved entry whose
+row that stays until someone deletes it. So on re-entry, read `placements.json` and skip every approved entry whose
 `developer_id` is already a key. **Failures are deliberately not recorded**: a failed entry has to
 be retried, and a ledger that skipped it would strand it silently.
 
@@ -760,8 +760,11 @@ get <old placement id> --type paywall --based-on audience` over the last seven d
 paywall placements are the rollback.** Until the app ships the call change, users are on the old
 paywalls; if the new flows are wrong, ship nothing and fix the flows in the builder —
 https://adapty.io/docs/adapty-flow-builder.md. **Rollback covers placements, not flows:** every
-flow the run created stays until it is archived, so name the count and offer to archive them. On a
-yes, `$ADAPTY flows archive <flow id> --app "$APP" --yes`, one flow at a time (over MCP
+flow the run created stays until it is archived. **A flow that a new placement of this run shows
+stays:** it is that placement's content, and the backend archives it with no refusal while the
+placement keeps serving it. Offer to archive only the flows that no new placement shows (a failed
+placement, a stop in phase 5 or 7), and name their count. On a yes,
+`$ADAPTY flows archive <flow id> --app "$APP" --yes`, one flow at a time (over MCP
 `flows_archive`). When `flows archive --help` and one `npx --yes adapty@beta flows archive --help`
 say there is no such command, they are removed in the dashboard: https://app.adapty.io/flows.
 

@@ -308,7 +308,7 @@ the ID from the user or the app's code; never invent one silently.
 > - Developer ID: `settings`, the string the app fetches it with.
 > - Everyone sees the Monthly paywall there until the test starts.
 > - No user sees it until the app fetches `settings`: that is a code change and an app release.
-> - **Permanent.** A wrong ID is spent.
+> - **Permanent.** A wrong ID cannot be renamed; it stays until the placement is deleted.
 >
 > Create it?
 

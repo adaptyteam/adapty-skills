@@ -69,8 +69,8 @@ The user reads your messages, not this file. Keep them short.
 
 **Four fixed blocks, and nothing else is fixed:** the approval ask before a write and the closing
 callout after one, both in phase 5; the **missing-assets block**, printed in phase 2 whenever a
-build has assets nobody has a file for; and the **placement ask** in phase 6, before an
-irreversible developer ID is spent. Fill their slots and do not pad them.
+build has assets nobody has a file for; and the **placement ask** in phase 6, before a developer
+ID is taken that only a delete of its placement frees. Fill their slots and do not pad them.
 
 The missing-assets block, when it goes out and its slots: [build.md → The missing-assets block](references/build.md#the-missing-assets-block).
 
@@ -1094,7 +1094,9 @@ moves the flow to the archive, and `flows restore` brings it back
 ([history.md → Bring back an archived flow](references/history.md#bring-back-an-archived-flow)).
 Name the flow and ask, a throwaway you created yourself included, then run
 `$ADAPTY flows archive <FLOW_ID> --app <APP_UUID> --yes`. A refusal names the A/B tests that use
-the flow: say them and archive nothing. When `flows archive --help` and one
+the flow: say them and archive nothing. A flow that is the only content of a placement is archived
+with no refusal, and the SDK keeps serving it from that placement: when you know a placement shows
+the flow, say so before you ask. When `flows archive --help` and one
 `npx --yes adapty@beta flows archive --help` say there is no such command, tell the user where to
 delete it in the dashboard.
 
