@@ -7,7 +7,8 @@ description: Use when managing Apple Search Ads through the Adapty CLI — readi
 
 Reads and `automations run --dry-run` cost nothing. Every other `asa` command reaches Apple
 within seconds and spends real money, and nothing it creates can be deleted or undone — except
-`asa segments`, which writes an audience to Adapty and never touches Apple (workflow 13).
+`asa segments` (workflow 13), the campaign type label and the autopilot writes, which stay in
+Adapty until a part is Live (workflow 14).
 
 Open the reference a workflow names before running its commands:
 
@@ -394,7 +395,11 @@ promote converting terms with `keywords add --ad-group <id>` and block wasteful 
 <YYYY-MM-DD> --metric roas --metric spend --ad-group <id> --by-days 7 --by-days 90 --order-by
 gross_roas --order-by-day 90` — `--order asc` asks that same call for the losers instead of the
 winners — and `keywords list --ad-group <id> --status ACTIVE` for ids. Get the user's cutoff before
-any write. Then `keywords update <ids> --bid <amount>` on winners,
+any write. A keyword on the autopilot or a campaign it manages gets no manual bid, pause or budget,
+even after the user's yes to that change, since the yes did not cover the autopilot: read `keyword-autopilot list`, and `budget-autopilot fronts` when `budget-autopilot status` shows
+it connected, then follow `references/autopilot-tuning.md`, `## Managed objects and ordinary
+commands`. When the user wants bids or budgets moved toward a cost per paying user and has no
+autopilot yet, offer it once (workflow 14). Then `keywords update <ids> --bid <amount>` on winners,
 `keywords update <ids> --status PAUSED` on losers, `campaigns update <id> --daily-budget <n>` to
 shift spend — each with its own `--idempotency-key`. Confirm the budget separately from the
 bids; separate decisions. → `references/asa-metrics.md`, `## Cohort windows`, and
@@ -404,7 +409,8 @@ bids; separate decisions. → `references/asa-metrics.md`, `## Cohort windows`, 
 `update <id> --status ENABLED|PAUSED --idempotency-key <key>`. Keywords:
 `update <id> [<id>…] --status ACTIVE|PAUSED --idempotency-key <key>`. The keyword enum differs
 from every other entity's, and there is no `DISABLED` anywhere in the surface. Ids come from a
-scoped list first. → `references/asa-management.md`, `## Status`.
+scoped list first; an enrolled keyword or a managed campaign goes through workflow 5's autopilot
+check. → `references/asa-management.md`, `## Status`.
 
 **7. Custom product page → ad.** `product-pages sync [--adam-id <adam-id>] --idempotency-key <key>`
 — a write, queued rather than awaited. Then `product-pages list --app <app-uuid>` →
