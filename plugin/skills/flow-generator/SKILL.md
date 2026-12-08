@@ -994,8 +994,9 @@ stop. Do not retry the write another way.
 **Then end with this callout, every time.** A save is not a release, and it takes their word to
 finish it. Fill the slots and keep all three steps plus the closing line — that line is the
 point. **If the user asked you to publish and you did,** the heading becomes "Published — live
-on `<placement>`" (or "Published — not on a placement yet"), step 3 and the closing line go, and
-the rest stays.
+on `<placement>`" (or "Published — not on a placement yet"), step 3 and the closing line go, the
+size line fills from the published version ([publish.md → Running `flows publish`](references/publish.md#running-flows-publish)),
+and the rest stays.
 
 **Asked to publish?** Read [publish.md](references/publish.md) first: the Terms and Privacy URLs, the weigh, the call and its poll.
 
@@ -1014,6 +1015,10 @@ the rest stays.
 >    To measure the change first, I can set up an A/B test of a copy against the live version.
 >    `<only if a product card has no product chosen:>` Publishing is blocked until you choose
 >    the products for `<the cards, by label>` — tell me which, or pick them in the builder.
+>
+> `<only after your publish, when the live version's config_size.is_heavy is true:>`
+> Load time: people download `<884 KB>` on Android before the first screen shows`<, and <369 KB>
+> on Adapty SDK 4.6 and later>`, so it opens late. I can make it lighter — tell me, or keep it.
 >
 > `<one line, only if the phase-2 missing-assets list still has open items:>`
 > `<n>` assets are still placeholders — see the list above.

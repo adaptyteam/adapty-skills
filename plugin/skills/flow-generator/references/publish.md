@@ -69,6 +69,21 @@ belongs): recompute each with `flowkit.flow_product_id`
 ([products.md](products.md#a-price-variable-requires-a-product-element-on-the-screen--even-with-no-plan-card))
 before you call it a support case.
 
+**Once it reads `published`, read what users download.** The server measures it at the end of
+the publish; `flows config get` and `flows get` do not say it, the live row of the history does:
+
+```bash
+$ADAPTY flows versions list "$FLOW" --app "$APP" --json   # the row with "state": "live"
+```
+
+When that row's `config_size.is_heavy` is `true`, fill the size line of the callout
+([SKILL.md, phase 5](../SKILL.md#5-get-approval-then-deliver--a-write-or-a-file)): `gzip_bytes`
+is the Android download, and `single_locale.gzip_bytes` what Adapty SDK 4.6 and later download,
+only when `locales_count` is above 1 and `single_locale` is not null. Write each in KB of 1024
+bytes, rounded, or MB with one decimal from 1024 KB. `is_heavy` is the only verdict: never call a
+flow heavy or light from the bytes yourself. A `null` `config_size` leaves the line out. The fixes
+on their yes, then a publish again: [media.md → Weighing a config](media.md#weighing-a-config-before-a-write-or-a-publish).
+
 **Handle a font save failure before retrying publish.** A failed save stops the command before
 it sends the publish request. If the save response is unreadable or the connection fails during
 the save, the save may have gone through. Run `$ADAPTY flows config get --app "$APP" <FLOW_ID>`

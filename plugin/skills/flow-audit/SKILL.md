@@ -285,6 +285,16 @@ $ADAPTY analytics chart --chart revenue --group-by country --granularity month \
 If this read fails (no analytics access, a new app), leave `--countries` off; nothing else
 depends on it.
 
+Then read the version history, so the audit can say whether the version users get is heavy to
+download. The server measures that download at each publish (`config_size` on the live row) and
+marks a heavy one; `audit-flow.py` reads that mark and nothing else:
+
+```bash
+$ADAPTY flows versions list "$FLOW" --app "$APP" --json > versions.json
+```
+
+If this read fails, leave `--versions` off; nothing else depends on it.
+
 **Read every page of all three lists.** `--page-size` defaults to 20 and stops at 100, and a
 short read gives a wrong finding, not a smaller one: a product on a later page reads as "not in
 the catalog", a blocker; a placement on a later page as "no placement shows this flow"; a flow
@@ -310,7 +320,7 @@ $ADAPTY fonts list --app "$APP" --json > fonts.json   # CLI only: see below
 python3 <skill>/references/audit-flow.py flow.config.json --catalog catalog.json \
   --offers offers.json --placements placements.json --ab-tests ab-tests.json \
   --sibling-locales sibling-locales.json --countries countries.json --fonts fonts.json \
-  --report --name "$NAME" --status "$STATUS" --flow-id "$FLOW"
+  --versions versions.json --report --name "$NAME" --status "$STATUS" --flow-id "$FLOW"
 $ADAPTY flows config validate "$FLOW" --app "$APP" --config-file flow.config.json --json
 ```
 
@@ -322,7 +332,7 @@ admit that.
 `verify-config.py` is `flow-generator`'s structural checker (shapes, invariants,
 referential integrity) — run it and report its output, never reimplement any check it
 already owns. `audit-flow.py` is this skill's own script: the completeness families
-(triggers, products, variables, localization, placeholders, navigation, fonts, layout). Both are
+(triggers, products, variables, localization, placeholders, navigation, fonts, layout, size). Both are
 stdlib-only and take the bare config, never the envelope. Both read the flow's text through its
 localization catalog (`references/localization.py`, shipped beside `audit-flow.py`), so an
 untranslated field is reported as showing the default language, which is what users see.

@@ -22,7 +22,7 @@ Usage:
                 [--placements <placements.json>] [--ab-tests <ab-tests.json>]
                 [--custom-actions id=kind,...] [--offers <offers.json>]
                 [--fonts <fonts.json>] [--countries <countries.json>]
-                [--sdk ios=<version>,android=<version>]
+                [--sdk ios=<version>,android=<version>] [--versions <versions.json>]
   audit-flow.py <config.json> --list-offer-products
   audit-flow.py <config.json> --copy-table
 Exit: 0 no blockers, 1 at least one blocker, 2 usage or unreadable input.
@@ -41,7 +41,8 @@ uses, instead of the copy saved with the flow. `--countries` is the `analytics c
 revenue --group-by country` answer, for `missing-top-country-language`. `--copy-table` prints every
 visible text side by side in each language, for the copy review the agent reads. `--sdk` is
 the Adapty SDK version the app ships per platform, when the user has said it; it decides how
-the app lays out the flow's adaptive containers.
+the app lays out the flow's adaptive containers. `--versions` is the `flows versions list --json`
+answer: the size the server measured when the live version was published, for `heavy-download`.
 """
 import ast, json, os, re, struct, subprocess, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -60,7 +61,7 @@ finally:
 
 SEVERITIES = ('blocker', 'risk', 'question')
 FAMILIES = ('triggers', 'compliance', 'products', 'variables', 'localization',
-            'placeholders', 'placement', 'navigation', 'fonts', 'layout')
+            'placeholders', 'placement', 'navigation', 'fonts', 'layout', 'size')
 
 
 def finding(severity, family, check, message, fix, screen=None, element=None):
@@ -2834,6 +2835,43 @@ def audit(config, catalog=None, stores=None, answers=None, offers=None, store=No
     return findings
 
 
+def _download_size(n):
+    """Bytes as the Flow Builder writes a download: whole KB under 1 MB, else MB with one
+    decimal and no trailing `.0` (1 KB = 1024 bytes)."""
+    if n < 1024 * 1024:
+        return f'{max(1, round(n / 1024))} KB'
+    return f'{round(n * 10 / (1024 * 1024)) / 10:g} MB'
+
+
+def check_download(versions):
+    """Is the published flow heavy to download? `versions` is the `flows versions list`
+    answer, or None when it was not fetched.
+
+    The server measures what the app downloads when a version is published and decides
+    what is heavy (`config_size.is_heavy`: the Android download above the 500 KB the Flow
+    Builder warns about). This reads that verdict and keeps no threshold of its own. Only
+    the live version counts: a draft has no size until it is published, and an older
+    version reaches nobody. SDK 4.6 and later download one language with the default one
+    (`single_locale`), shown when the flow has more than one language, as the builder does.
+    """
+    rows = versions.get('data') if isinstance(versions, dict) else versions
+    live = next((r for r in rows or [] if isinstance(r, dict) and r.get('state') == 'live'), None)
+    size = (live or {}).get('config_size')
+    if not isinstance(size, dict) or size.get('is_heavy') is not True \
+            or not isinstance(size.get('gzip_bytes'), int):
+        return []
+    one = size.get('single_locale') if (size.get('locales_count') or 0) > 1 else None
+    newer = (f' On Adapty SDK 4.6 and later it loads {_download_size(one["gzip_bytes"])}.'
+             if isinstance(one, dict) and isinstance(one.get('gzip_bytes'), int) else '')
+    return [finding(
+        'risk', 'size', 'heavy-download',
+        f'The published version downloads {_download_size(size["gzip_bytes"])} on Android '
+        f'before its first screen shows, so it opens late.{newer}',
+        'Make it lighter, then publish again: one image for every language, smaller images, '
+        'fewer languages. The Flow size line of the Issues panel in the Flow Builder shows '
+        'what weighs most; more in https://adapty.io/docs/flow-size')]
+
+
 def check_meta(meta):
     """Findings about the flow's dashboard metadata rather than its config -- the
     NAME and STATUS live in `flows list` output, not in the config, so neither can be
@@ -2924,6 +2962,7 @@ CHECK_LABELS = {
     'android-font-name': 'wrong Android font names',
     'ios-font-name': 'wrong iOS font names',
     'adaptive-needs-newer-sdk': 'layout that needs a newer SDK',
+    'heavy-download': 'heavy to download',
 }
 
 
@@ -3355,6 +3394,8 @@ CHECK_TO_GROUP = {
     'font-file-unread': GROUP_DASHBOARD,
     # Only a newer SDK in the app changes it; the flow is already right.
     'adaptive-needs-newer-sdk': GROUP_APP,
+    # A flow edit (fewer copies of an image, fewer languages) and a publish.
+    'heavy-download': GROUP_FLOW,
 }
 
 # Checks whose severity for THIS instance is a question that an answer could turn
@@ -3803,7 +3844,7 @@ def _voice(line):
 
 VALUE_FLAGS = ('--catalog', '--stores', '--name', '--flow-id', '--status',
                '--placements', '--ab-tests', '--sibling-locales', '--custom-actions',
-               '--offers', '--fonts', '--countries', '--sdk')
+               '--offers', '--fonts', '--countries', '--sdk', '--versions')
 
 # What the user said each custom action ID does. A flow cannot request a permission,
 # show the rating sheet or sign anyone in: each of those is a `custom` action whose
@@ -3891,6 +3932,8 @@ def main(argv):
             flags.get('--fonts'), str) else None
         countries = json.load(open(flags['--countries'], encoding='utf-8')) if isinstance(
             flags.get('--countries'), str) else None
+        versions = json.load(open(flags['--versions'], encoding='utf-8')) if isinstance(
+            flags.get('--versions'), str) else None
     except (OSError, ValueError) as exc:
         print(f'cannot read input: {exc}', file=sys.stderr)
         return 2
@@ -3925,6 +3968,7 @@ def main(argv):
             'status': flags.get('--status') if isinstance(flags.get('--status'), str)
             else None}
     findings += check_meta(meta)
+    findings += check_download(versions)
     placement_findings, meta['shown_by'] = check_placements(placements, meta['flow_id'],
                                                                 meta['status'], ab_tests)
     findings += placement_findings
