@@ -28,9 +28,10 @@ An app can still be on the old rules: `products suggest` marks a promo's product
 `no_default_message`, or a write is refused with `retention_default_message_missing` (a promo on a
 product with no default) or `retention_dependent_promo_messages` (a default change that leaves a
 promo without one). Then one active promo per product, and a default before any promo on that
-product; tell the user. Its next create or activation can move it onto audiences: each active promo
-then gets an Everyone audience, so who sees what stays the same. Read `products suggest` again
-after it.
+product; tell the user. Keep these rules in every card: never offer a create or an activation that
+puts a second active promo on a product, or a promo on a product with no default. A create or an
+activation of another message can move the app onto audiences: each active promo then gets an
+Everyone audience, so who sees what stays the same. Read `products suggest` again after it.
 
 It does not own:
 
@@ -284,7 +285,7 @@ and **without** `--yes`.
 2. **Pick products:** `products suggest` for the environment and type (with the message id when
    editing). A product with `disabled_reason` `used` cannot be taken: another default message has
    it. A promo message can take any product, also one another promo has. A promo product marked
-   `used` or `no_default_message`: old rules (above). No product at all: the
+   `used` or `no_default_message` cannot be taken: old rules (above). No product at all: the
    app's products come first (`adapty-integration` creates them).
 3. **Create the default message first, then promo ones.** The default is the product's Fallback,
    what a subscriber sees when no audience answers. A promo message links a promotional
