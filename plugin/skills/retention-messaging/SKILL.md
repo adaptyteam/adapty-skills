@@ -24,11 +24,13 @@ product's default message. So a product can carry several promo messages, each s
 own audience. The dashboard also has a third type, the realtime text (a title and a body, no
 offer), shown only through an audience.
 
-An app can still be on the old rules: a promo's products show `used` or `no_default_message` in
-`products suggest`, or a promo write is refused with `retention_default_message_missing` or
-`retention_dependent_promo_messages`. Then it has no audiences: one active promo per product, a
-default before any promo on that product, no Audiences page, and a create or an activation adds no
-audience. Follow those rules and tell the user.
+An app can still be on the old rules: `products suggest` marks a promo's product `used` or
+`no_default_message`, or a write is refused with `retention_default_message_missing` (a promo on a
+product with no default) or `retention_dependent_promo_messages` (a default change that leaves a
+promo without one). Then one active promo per product, and a default before any promo on that
+product; tell the user. Its next create or activation can move it onto audiences: each active promo
+then gets an Everyone audience, so who sees what stays the same. Read `products suggest` again
+after it.
 
 It does not own:
 
@@ -40,7 +42,8 @@ It does not own:
 - **Whether to use it at all, and which products need it** → `growth-advisor`.
 - **Deleting a message:** there is no delete. Deactivate it instead.
 - **Audiences, their order, Show to and realtime texts:** dashboard only. Audiences and their
-  order are on the Audiences page; Show to is set on the create page of a new promo; a realtime
+  order are on the Audiences page; Show to is set on the create page of a new promo or realtime
+  text; a realtime
   text is made from Create message on the Messages page.
   The CLI and the tools see only default and promo messages; their list and reads leave realtime
   texts out.
@@ -218,16 +221,17 @@ about the plan. "No", silence or a change of plan: send nothing.
   replace it, and the CLI exits 6 or the tool refuses with the same warning.
 - **Create.** Card: the message goes to Apple's review now; once approved, subscribers who cancel
   the named products see it (in sandbox, sandbox testers). In both environments. A promo card adds:
-  **it gets an audience for Everyone at the bottom of the Audiences list, just above the
-  Fallback,** so any audience above it that covers the product answers first; the user moves it or
-  narrows it to segments on the Audiences page. Say this again after the create.
+  **it answers for everyone on these products whom no audience above it catches; when the
+  dashboard shows an Audiences page, it sits there at the bottom, just above the Fallback,** and the
+  user can move it or narrow it to segments there. Say this again after the create.
 - **Edit.** Card: **every edit, a name alone too, sends the message to Apple's review again**; an
   inactive message starts showing again once Apple approves it; a change made in the dashboard
   between my read and my write can be lost.
 - **Activate or deactivate.** Card: activation shows the message to subscribers after Apple's
   approval (approved languages do not wait again); deactivation stops future shows and does not
-  undo past ones. In both environments. Activating a promo with no audience adds the create
-  card's bold line: it then answers for everyone on its products whom no audience above catches.
+  undo past ones. In both environments. A promo card adds: **if it has no audience on the
+  Audiences page, it gets one for Everyone at the bottom, just above the Fallback,** so it answers
+  for everyone on its products whom no audience above catches.
 
 Example of a card's shape, not words to copy:
 
@@ -281,7 +285,7 @@ and **without** `--yes`.
 2. **Pick products:** `products suggest` for the environment and type (with the message id when
    editing). A product with `disabled_reason` `used` cannot be taken: another default message has
    it. A promo message can take any product, also one another promo has. A promo product marked
-   `used` or `no_default_message` means the app is still on the old rules (above). No product at all: the
+   `used` or `no_default_message`: old rules (above). No product at all: the
    app's products come first (`adapty-integration` creates them).
 3. **Create the default message first, then promo ones.** The default is the product's Fallback,
    what a subscriber sees when no audience answers. A promo message links a promotional
@@ -300,8 +304,7 @@ and **without** `--yes`.
    a product or the image is only an explicit remove field. A new bullet point needs its text in
    every language of the message.
 6. **Activate or deactivate** with its card. A product holds one default message; activating a
-   default fails when another default took the product meanwhile. A promo activated with no
-   audience gets one for Everyone at the bottom, as on create.
+   default fails when another default took the product meanwhile.
 
 ## A lost answer
 

@@ -31,8 +31,8 @@ turned down at least one language; offer a changed version.
 - A default message takes no offer; a promo message links one offer or plan switch to each
   product and takes no image and no bullet points. `header_position` and `type` never change.
 - A product is in at most one active default message; any number of promo messages can share it,
-  and their audiences' order decides which one a subscriber sees. An app still on the old rules
-  (`SKILL.md`) takes one active promo per product, and only on a product with a default.
+  and their audiences' order decides which one a subscriber sees. An app still on the old rules:
+  `SKILL.md`.
 
 ## Create: the CLI file
 
@@ -141,7 +141,7 @@ https://adapty.io/docs/retention-messaging-analytics
 | `apple_retention_messaging_error` | Apple failed to answer | try a read again later; never repeat a write blindly |
 | `retention_product_claimed` | another default message has the product; on an app still on the old rules, for a promo, another promo has it | pick another product, or deactivate the other |
 | `retention_default_message_missing` | a promo on a product with no default; only on an app still on the old rules | create the default first |
-| `retention_dependent_promo_messages` | a promo needs a product this change takes away; only on an app still on the old rules | change or deactivate the promo first |
+| `retention_dependent_promo_messages` | the change would leave an active promo on a product with no default; only on an app still on the old rules | change or deactivate the promo first |
 | `retention_message_invalid_status_transition` | activate a message that is not inactive, or deactivate one that is not live | read its state; say so |
 | `retention_bullets_not_allowed`, `retention_image_not_allowed` | bullets or an image on a promo | drop them |
 | `retention_default_association_invalid`, `retention_promo_association_invalid`, `retention_message_type_immutable` | the wrong link for the type | fix the links |
