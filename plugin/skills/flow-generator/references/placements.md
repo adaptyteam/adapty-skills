@@ -116,7 +116,7 @@ older or self-hosted deployment, which is why phase 6 routes on it rather than a
 
 **What this does not settle:** whether `flows publish`'s route is live. That needs a `POST`, and
 the cheapest safe probe — `flows create` a throwaway, then publish it — leaves a flow row that
-cannot be deleted. So the publish half stays behind phase 5's probe-and-degrade rule and is not
+stays in the account, in the archive at best. So the publish half stays behind phase 5's probe-and-degrade rule and is not
 claimed here either way.
 
 ## The two write commands
