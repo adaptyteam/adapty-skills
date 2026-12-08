@@ -878,11 +878,10 @@ show. **Identical screenshots do not mean an identical config**
 
 An example of the weight slot's shape, not words to copy:
 
-> Load time: the image on Welcome is a 2.3 MB JPEG, 4× wider than any phone screen shows, and it
-> also has a separate file in 4 languages. On a slow mobile connection people see a blurred
-> placeholder there for about 13 s, while they decide whether to go on. I can convert it to WebP
-> (usually 70-90% smaller, it looks the same), or use one image for every language or split the
-> flow by language: tell me which, or keep it as it is.
+> Load time: the image on Welcome is a 2.3 MB JPEG, 4× wider than any phone screen shows. On a
+> slow mobile connection people see a blurred placeholder there for about 13 s, while they decide
+> whether to go on. I can convert it to WebP (usually 70-90% smaller, it looks the same) if you
+> want.
 >
 > Fix the weight first, or save as is?
 
@@ -994,11 +993,10 @@ stop. Do not retry the write another way.
 **Then end with this callout, every time.** A save is not a release, and it takes their word to
 finish it. Fill the slots and keep all three steps plus the closing line — that line is the
 point. **If the user asked you to publish and you did,** the heading becomes "Published — live
-on `<placement>`" (or "Published — not on a placement yet"), step 3 and the closing line go, the
-size line fills from the published version ([publish.md → Running `flows publish`](references/publish.md#running-flows-publish)),
-and the rest stays.
+on `<placement>`" (or "Published — not on a placement yet"), step 3 and the closing line go, and
+the rest stays.
 
-**Asked to publish?** Read [publish.md](references/publish.md) first: the Terms and Privacy URLs, the weigh, the call, its poll and the size read after it.
+**Asked to publish?** Read [publish.md](references/publish.md) first: the Terms and Privacy URLs, the weigh, the call, its poll and the size read.
 
 > **Saved as a draft — your users can't see this yet.**
 >
@@ -1016,8 +1014,8 @@ and the rest stays.
 >    `<only if a product card has no product chosen:>` Publishing is blocked until you choose
 >    the products for `<the cards, by label>` — tell me which, or pick them in the builder.
 >
-> `<only after your publish, if weigh-config.py live exited 1:>` Load time: <the sentence it printed
-> under "Say this", as it is>.
+> `<only after your publish, if weigh-config.py live exited 1:>` Load time: <what it printed under
+> "Say this", as it is>.
 >
 > `<one line, only if the phase-2 missing-assets list still has open items:>`
 > `<n>` assets are still placeholders — see the list above.

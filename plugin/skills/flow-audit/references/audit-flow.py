@@ -2836,81 +2836,41 @@ def audit(config, catalog=None, stores=None, answers=None, offers=None, store=No
     return findings
 
 
-def _download_size(n):
-    """Bytes as the Flow Builder writes a download (`formatFileSize`): whole KB under 1 MB,
-    else MB with one decimal and no trailing `.0`; 1 KB = 1024 bytes, halves round up."""
-    if n < 1024 * 1024:
-        return f'{max(1, int(n / 1024 + 0.5))} KB'
-    return f'{int(n * 10 / (1024 * 1024) + 0.5) / 10:g} MB'
-
-
-def _download_fix(size, sdk_fix):
-    """What to change, the part that weighs most in the Android download first, as the
-    Flow Builder's Flow size window advises. Images and texts are measured parts; what they
-    leave is the layout. A size measured before the parts were has no split: images first,
-    which is what weighs most in the flows on production."""
-    tips = {'images': ('use one image for every language instead of a copy per language'
-                       if any((i or {}).get('copies', 1) > 1 for i in size.get('heaviest_images') or [])
-                       else 'use smaller images or fewer of them (every element that shows an '
-                            'image carries its own copy of its preview)'),
-            'texts': 'delete the languages you do not need',
-            'layout': 'delete screens and elements you do not use'}
-    total = size['gzip_bytes']
-    parts = {k: (size.get(k) or {}).get('gzip_bytes') for k in ('images', 'texts')}
-    if all(isinstance(v, int) for v in parts.values()):
-        parts['layout'] = max(0, total - parts['images'] - parts['texts'])
-        order = sorted((k for k in parts if parts[k] > 0), key=lambda k: -parts[k])
-    else:
-        order = ['images', 'texts', 'layout']
-    first = 'Update your app to Adapty SDK 4.6 or later: it loads one language and nothing in ' \
-            'the flow changes. For the app versions people still run, ' if sdk_fix else ''
-    edit = tips[order[0]] if order else tips['images']
-    return f'{first}{edit if sdk_fix else edit[0].upper() + edit[1:]}, then publish again.'
+# The download size of the live version is the server's verdict, read by `flow-generator`'s
+# `weigh-config.py` (`measure`), loaded from the sibling skill directory like `store-check.py`.
+WEIGH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), 'flow-generator', 'references', 'weigh-config.py')
 
 
 def check_download(versions, status=None):
     """Is the published flow heavy to download? `versions` is the `flows versions list`
     answer, or None when it was not read. Returns `(findings, note)`: `note` is a line for
-    "Check these yourself" when the size users will get is not known here.
-
-    The server measures what the app downloads when a version is published and decides
-    what is heavy (`config_size.is_heavy`: the Android download above the 500 KB the Flow
-    Builder warns about today). This reads that verdict and keeps no threshold of its own.
-    Only the live version counts: a draft has no size until it is published, and an older
-    version reaches nobody. SDK 4.6 and later download one language with the default one
-    (`single_locale`), given for a flow with more than one language, with "also heavy" when
-    the server marks that download too; when it does not, updating the SDK is the fix that
-    changes nothing in the flow, which is the Flow Builder's own hint for such a flow.
-    """
-    unpublished = ('Its download size: the server measures it when the flow is published. '
-                   'After the publish, the Flow Builder\'s Issues panel says when the flow is '
-                   'heavy to download, or ask me to audit it again.')
+    "Check these yourself" when the size users get is not known here."""
+    panel = 'the Flow Builder\'s Issues panel says when the published flow is heavy to download.'
     rows = versions.get('data') if isinstance(versions, dict) else versions
-    rows = rows if isinstance(rows, list) else None
-    if rows is None:
-        return [], ('Its download size: I could not read the version history. The Flow '
-                    'Builder\'s Issues panel says when the published flow is heavy to download.')
-    live = next((r for r in rows if isinstance(r, dict) and r.get('state') == 'live'), None)
-    size = (live or {}).get('config_size')
-    if not isinstance(size, dict) or not isinstance(size.get('gzip_bytes'), int):
-        return [], unpublished
+    if not isinstance(rows, list):
+        return [], f'Its download size: I could not read the version history; {panel}'
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('weigh_config', WEIGH)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        m = mod.measure(versions)
+    except (OSError, ImportError, AttributeError):
+        return [], (f'Its download size: the flow-generator skill is not installed beside this '
+                    f'one, so I could not read it; {panel}')
+    if m is None:
+        return [], ('Its download size: the server measures it when the flow is published; '
+                    'after the publish, ' + panel)
     note = ('The download size of your unpublished changes: the server measures it when you '
             'publish them, and the Flow Builder\'s Issues panel then says if the flow is heavy.'
             if status == 'dirty' else None)
-    if size.get('is_heavy') is not True:
+    if not m['heavy']:
         return [], note
-    one = size.get('single_locale') if (size.get('locales_count') or 0) > 1 else None
-    one = one if isinstance(one, dict) and isinstance(one.get('gzip_bytes'), int) else None
-    newer = '' if one is None else (
-        f' On Adapty SDK 4.6 and later it loads {_download_size(one["gzip_bytes"])}'
-        f'{", also heavy" if one.get("is_heavy") is True else ""}.')
-    draft = (' Your unpublished changes are measured when you publish them.'
-             if status == 'dirty' else '')
-    return [finding(
-        'risk', 'size', 'heavy-download',
-        f'The published version downloads {_download_size(size["gzip_bytes"])} on Android '
-        f'before its first screen shows, so it opens late.{newer}{draft}',
-        _download_fix(size, one is not None and one.get('is_heavy') is not True))], None
+    draft = ' Your unpublished changes are measured when you publish them.' if status == 'dirty' else ''
+    return [finding('risk', 'size', 'heavy-download',
+                    m['say'].replace('People download', 'The published version downloads', 1) + draft,
+                    m['fix'])], None
 
 
 def check_meta(meta):

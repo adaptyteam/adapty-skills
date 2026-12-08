@@ -7,10 +7,10 @@ this suite starts, so nothing reaches the network.
     FIRES   -- an image file over the threshold, named by its screen, with the WebP fix
             -- an image stored one byte over 1 MiB; a video stored at 5 MiB
             -- the default's image copied into other locales
-            -- an image with its own file in three or more locales, with both fixes
             -- a three-sentence summary: what is heavy, what it does, what I can do
-            -- a config over the threshold, with its preview share
-    SILENT  -- every real export, offline (their config bytes are all under the threshold)
+    SILENT  -- every real export, offline
+            -- a config over 1 MB and an image with its own file in three locales: the config's
+               own download is the server's to measure, read by `live` after a publish
             -- an image bound in the default locale only, a small file
             -- one locale with its own file in a light config
             -- an image stored at 700 KB, 900 KB or exactly 1 MiB; a video one byte under 5 MiB
@@ -132,17 +132,14 @@ check('FIRES on the default copied into another locale', code == 1 and 'stored a
 code, out = weigh(flow({'en': img('/small.png'), 'es': img('/es.png')}, ('en', 'es')))
 check('SILENT on one locale with its own file in a light config', code == 0, out)
 
+# The config's own download is the server's to measure (`live`): the weigh never estimates it.
 locs = ('en', 'es', 'fr', 'de')
 code, out = weigh(flow({l: img('/small.png' if l == 'en' else f'/{l}.png') for l in locs}, locs))
-check('FIRES on an image with its own file in three locales', code == 1 and
-      'own file in 3 languages' in out, out)
-check('OFFERS one image for every language', 'one image for every language' in out, out)
-check('OFFERS a flow per language group', 'split the flow by language' in out, out)
+check('SILENT on an image with its own small file in three locales', code == 0, out)
 
 heavy = flow({'en': img('/small.png', PREVIEW * 600)})
 code, out = weigh(heavy, '--offline')
-check('FIRES on a config over 1 MB, with the preview share', code == 1 and
-      'The flow itself is' in out and 'of it image previews' in out, out)
+check('SILENT on a config over 1 MB (the server measures it at the publish)', code == 0, out)
 
 with tempfile.TemporaryDirectory() as tmp:
     doc = flow({'en': img('/big.png'), 'es': img('/big.png')}, ('en', 'es'))
@@ -204,7 +201,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')
           (r.returncode, kept, r.stdout + r.stderr))
 
 # --- live: the size the server measured at the publish (`flows versions list --json`) ---
-# Shapes from production: a published 5-language flow, 905 221 bytes gzip, 377 655 in one language.
+# The shape of a published 5-language flow's answer: 905 221 bytes gzip, 377 655 in one language.
 def _live(rows, raw=None):
     with tempfile.TemporaryDirectory() as tmp:
         p = os.path.join(tmp, 'versions.json')
@@ -224,7 +221,7 @@ def _size(heavy=True, gzip=905_221, locales=5, one=377_655, one_heavy=False):
 code, out = _live([{'state': 'draft', 'config_size': None}, {'state': 'live', 'config_size': _size()}])
 check('LIVE fires on a heavy live version with the line to relay', code == 1 and
       'People download 884 KB on Android before the first screen shows, so it opens late. '
-      'On Adapty SDK 4.6 and later it loads 369 KB, so updating the SDK in your app fixes it' in out, out)
+      'On Adapty SDK 4.6 and later it loads 369 KB. Updating the SDK in your app fixes it' in out, out)
 check('LIVE names what weighs most and the fix, under Details', 'Details, only if the user asks:' in out
       and '- What weighs most: images' in out, out)
 code, out = _live([{'state': 'live', 'config_size': _size(one=528_384, one_heavy=True)}])
@@ -239,10 +236,10 @@ check('LIVE rounds halves up, as the Flow Builder does (514.5 KB -> 515 KB)', '5
 code, out = _live([{'state': 'live', 'config_size': dict(_size(one=None), images={'gzip_bytes': 50_000},
                                                          texts={'gzip_bytes': 800_000})}])
 check('LIVE follows the heaviest part: texts', 'What weighs most: texts' in out
-      and 'delete the languages you do not need' in out, out)
+      and 'delete the languages you do not need' in out.lower(), out)
 code, out = _live([{'state': 'live', 'config_size': dict(_size(one=None), heaviest_images=[{'copies': 1}])}])
-check('LIVE: one copy of each image -> smaller or fewer images, and why the weigh missed it',
-      'smaller images or fewer of them' in out and 'The weigh does not see this' in out, out)
+check('LIVE: one copy of each image -> smaller or fewer images',
+      'smaller images or fewer of them' in out, out)
 code, out = _live([{'state': 'live', 'config_size': _size(heavy=False, gzip=1_200_000)}])
 check('LIVE follows the server: light at 1.2 MB is silent (exit 0)', code == 0 and 'Say this' not in out, out)
 code, out = _live([{'state': 'live', 'config_size': _size(gzip=100_000)}])

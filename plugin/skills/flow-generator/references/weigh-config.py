@@ -9,15 +9,15 @@ SCOPE: this SHIPS. Stdlib only. Run it on the exact bytes you are about to write
     python3 references/weigh-config.py swap draft.json <old-url> media/hero.json -o draft.json
     python3 references/weigh-config.py live versions.json     # after a publish: what users download
 
-Two things decide how fast a flow loads on a phone, and this reports both:
+Two things decide how fast a flow loads on a phone:
 
-- the CONFIG itself. The app downloads all of it before the first screen shows, and almost all
-  of its weight is `previewValue` -- a base64 thumbnail stored once per image per locale that has
-  its own value. So a per-locale image, or a copy of the default's image in another locale, adds
-  a whole preview to every download;
-- the FILES the config points at. Their size is read from the asset host's `Content-Length`
-  (one HEAD request per distinct URL, nothing downloaded). A 6 MB PNG behind one image element
-  costs the user more than the rest of the flow together.
+- the FILES the config points at, which the weigh reports. Their size is read from the asset
+  host's `Content-Length` (one HEAD request per distinct URL, nothing downloaded). A 6 MB PNG
+  behind one image element costs the user more than the rest of the flow together. A copy of the
+  default's image in another locale is reported too: it adds weight and changes nothing on screen;
+- the CONFIG the app downloads before the first screen shows. Only the server knows its size: it
+  measures it at each publish and marks it heavy (`config_size.is_heavy`), which `live` reads. The
+  file on disk is not what the app downloads, so the weigh does not guess.
 
 The weigh prints the findings in plain words, ready to relay, and the fix for each. Exit 0 when
 nothing is over a threshold, 1 when there is something to tell the user, 2 when the file could
@@ -34,10 +34,9 @@ mp4 or webm clip (`flows media upload-video`).
 the result. Nothing is guessed: it refuses an upload file without an id and a url.
 
 `live` reads the `flows versions list --json` answer (or the `flows_versions_list` tool's answer,
-saved to a file) after a publish. The server measures the live version's download at the publish
-and marks it heavy (`config_size.is_heavy`, the Android download above the 500 KB the Flow Builder
-warns about); `live` reads that mark and no threshold of its own. Exit 1 and the size line to relay
-when the live version is heavy, 0 when it is light or not measured, 2 when the file is unreadable.
+saved to a file) after a publish, and reads the server's mark on the live row, no threshold of its
+own. Exit 1 and the size line to relay when the live version is heavy, 0 when it is light or not
+measured, 2 when the file is unreadable. `flow-audit` calls `measure` for the same verdict.
 """
 import json, os, subprocess, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -47,15 +46,8 @@ KB, MB = 1024, 1024 * 1024
 # a publish blocker, and the save goes ahead on the user's word either way.
 IMAGE_HEAVY = 1 * MB        # one image file, heavy when it is more than this
 VIDEO_HEAVY = 5 * MB        # one video file, heavy from this size on
-CONFIG_HEAVY = 1 * MB       # the config JSON the app downloads before the first screen
 MEDIA_HEAVY = 3 * MB        # every distinct file the flow shows, added up
-LOCALE_FILES = 3            # an image with its own file in this many locales or more
 SLOW_LINK = 1.5e6 / 8       # bytes per second on a slow mobile connection (1.5 Mbit/s)
-# The SDK's default `loadTimeout` for a flow's config is 5 s and the backend fetch gets 0.5 s less;
-# past it, the SDK fetches again from Adapty's fallback server and throws if that fails too
-# (AdaptySDK-iOS 4.3.1, Sources/Placements/UIBuilder/Adapty+UIBuilder.swift). Images are not part
-# of that fetch: the screen opens and each image paints its preview until the file arrives.
-SDK_WINDOW = 4.5            # seconds
 MAX_WIDTH = 1290
 
 MEDIA_KINDS = ('image', 'video')
@@ -194,7 +186,6 @@ def pixels(url):
 def weigh(path, offline):
     raw = json.load(open(path))
     d = unwrap(raw)
-    config_bytes = len(json.dumps(d, separators=(',', ':'), ensure_ascii=False).encode())
     lz = d.get('localization') or {}
     dflt = lz.get('defaultLocale') or d.get('defaultLocale')
     names = {l.get('id'): l.get('name') or l.get('code') or l.get('id')
@@ -202,15 +193,11 @@ def weigh(path, offline):
     used = where_used(d)
 
     files = {}            # url -> {kind, screens, locales}
-    preview_bytes = 0
     copies = []           # (screen, locale) holding the default's own file again
-    own_files = []        # (screen, [locales]) where a locale has a different file
     for key, kind, vals in media_entries(d):
         screen = used.get(key, 'a shared component')
         base = urls_in(vals.get(dflt))
-        own, own_preview = [], 0
         for loc, v in vals.items():
-            preview_bytes += len((v or {}).get('previewValue') or '') if isinstance(v, dict) else 0
             for u in urls_in(v):
                 f = files.setdefault(u, {'kind': kind, 'screens': set(), 'locales': set()})
                 f['screens'].add(screen)
@@ -219,13 +206,7 @@ def weigh(path, offline):
             if loc != dflt and base:
                 if urls_in(v) == base:
                     copies.append((screen, loc))
-                elif urls_in(v):
-                    own.append(loc)
-                    own_preview += len(v.get('previewValue') or '')
-        if own:
-            own_files.append((screen, own, own_preview))
     for kind, v, where in placed_fills(d):
-        preview_bytes += len(v.get('previewValue') or '')
         for u in urls_in(v):
             f = files.setdefault(u, {'kind': kind, 'screens': set(), 'locales': set()})
             f['screens'].add(where)
@@ -239,30 +220,7 @@ def weigh(path, offline):
     lines, fixes = [], []
     # the three sentences the user reads: what is heavy, what it does to them, what I can do
     what, effects, offers = [], [], []
-    loc_screen = None
-    r_w = lambda w: next(r for r, x in what if x == w)
     lang = lambda l: names.get(l, l)
-    if config_bytes >= CONFIG_HEAVY:
-        share = f', {size(preview_bytes)} of it image previews' if preview_bytes >= KB else ''
-        t = config_bytes / SLOW_LINK
-        if t > SDK_WINDOW:
-            then = (f'On a slow mobile connection it needs about {t:.0f} s, past the 5 s the Adapty '
-                    f'SDK allows by default: the SDK then downloads it again from Adapty\'s '
-                    f'fallback server, and if that fails too, your app gets an error instead of '
-                    f'the flow.')
-        else:
-            then = (f'On a slow mobile connection that takes about {t:.0f} s of the 5 s the Adapty '
-                    f'SDK allows by default; past 5 s the app gets an error instead of the flow '
-                    f'unless Adapty\'s fallback server answers.')
-        lines.append(f'The flow itself is {size(config_bytes)}{share}. Someone opening it for the '
-                     f'first time downloads all of it before its first screen shows. {then}')
-        what.append((0 if t > SDK_WINDOW else 5, f'the flow itself is {size(config_bytes)}'
-                     + (', mostly image previews' if preview_bytes * 2 > config_bytes else '')))
-        effects.append((3, 'On a slow mobile connection it can miss the 5 s the Adapty SDK allows '
-                           'for loading a flow, and then your app may get an error instead of it.')
-                       if t > SDK_WINDOW else
-                       (1, f'On a slow mobile connection it takes about {t:.0f} s of the 5 s the '
-                           f'Adapty SDK allows for loading a flow before its first screen.'))
     if copies:
         locs = sorted({lang(l) for _, l in copies})
         lines.append(f'{len(copies)} image(s) are stored again in {", ".join(locs)} with the same '
@@ -274,26 +232,6 @@ def weigh(path, offline):
         effects.append((1, 'Each copy makes the flow every user downloads heavier and changes '
                            'nothing on screen.'))
         offers.append('delete the repeated copies')
-    many = [x for x in own_files if len(x[1]) >= LOCALE_FILES]
-    if many or (own_files and config_bytes >= CONFIG_HEAVY):
-        for s, o, pv in (many or own_files):
-            lines.append(f'An image on {s} has its own file in {len(o)} languages '
-                         f'({", ".join(lang(l) for l in sorted(o)[:6])}'
-                         f'{", …" if len(o) > 6 else ""}). Each user downloads only their own '
-                         f'language\'s file, but the flow carries a small preview of every '
-                         f'version ({size(pv)} for the other languages). That grows with each '
-                         f'language you add, and the whole flow has to download within the 5 s '
-                         f'the Adapty SDK allows by default before its first screen shows.')
-        s0, o0 = (many or own_files)[0][:2]
-        what.append((3, f'the image on {s0} has a separate file in {len(o0)} languages'))
-        loc_screen = s0
-        effects.append((1, 'The flow carries a preview of every version, so it gets heavier with '
-                           'every language you add, and all of it loads before the first screen.'))
-        offers.append(f'use one image on {s0} for every language or split the flow by language')
-        fixes.append('For the per-language image, I can do either: use one image for every '
-                     'language, with its words moved into a text element, or split the flow '
-                     'into one flow per language group, each shown to its own audience. Tell me '
-                     'which, or keep it as it is.')
     heavy = [(u, f) for u, f in files.items() if f.get('bytes') and (
         f['bytes'] >= VIDEO_HEAVY if f['kind'] == 'video' else f['bytes'] > IMAGE_HEAVY)]
     heavy_top = max((f for _, f in heavy), key=lambda f: f['bytes'], default=None)
@@ -361,15 +299,11 @@ def weigh(path, offline):
                      f'comes out of their mobile data.')
     unknown = [u for u, f in files.items() if f.get('bytes') is None]
 
-    print(f'config: {size(config_bytes)} ({size(preview_bytes)} previews); '
-          f'{len(files)} distinct file(s)' + ('' if offline else
+    print(f'{len(files)} distinct file(s)' + ('' if offline else
           f', {size(known)} measured, {len(unknown)} not measurable'))
     if lines:
         both = lambda xs: xs[0] if len(xs) == 1 else ', '.join(xs[:-1]) + ' and ' + xs[-1]
         parts = [w for _, w in sorted(what)[:3]]
-        top = next((w for r, w in what if r == 1), '')
-        parts = [w.replace(f'the image on {loc_screen} has', f'the {loc_screen} image also has')
-                 if r_w(w) == 3 and f' on {loc_screen} ' in top + ' ' else w for w in parts]
         if any(',' in w for w in parts) and len(parts) > 2:
             first = '; '.join(parts[:-1]) + '; and ' + parts[-1]
         elif len(parts) == 2 and ',' in parts[0]:
@@ -450,45 +384,62 @@ def heaviest_part(size):
     return kind, round(100 * parts[kind] / max(1, size['gzip_bytes']))
 
 
-def live(path):
-    try:
-        doc = json.load(open(path, encoding='utf-8'))
-    except ValueError:
-        doc = None
+def measure(doc):
+    """The server's verdict on the live version's download, from a `flows versions list` answer.
+    None when there is no measured live row; else {heavy, say, fix, part}: `say` is what the user
+    reads, `fix` the change on their yes, `part` what weighs most. `flow-audit` calls this too."""
     rows = doc.get('data') if isinstance(doc, dict) else doc
     rows = rows if isinstance(rows, list) else []
     row = next((r for r in rows if isinstance(r, dict) and r.get('state') == 'live'), None)
     size = (row or {}).get('config_size')
     if not isinstance(size, dict) or not isinstance(size.get('gzip_bytes'), int):
-        print('not measured: no live version in the answer, or one published before sizes were measured')
-        return 0
+        return None
     android = download(size['gzip_bytes'])
     if size.get('is_heavy') is not True:
-        print(f'light: {android} on Android')
-        return 0
+        return {'heavy': False, 'say': f'{android} on Android', 'fix': None, 'part': None}
     one = size.get('single_locale') if (size.get('locales_count') or 0) > 1 else None
     one = one if isinstance(one, dict) and isinstance(one.get('gzip_bytes'), int) else None
     sdk_fix = one is not None and one.get('is_heavy') is not True
     newer = '' if one is None else (
         f' On Adapty SDK 4.6 and later it loads {download(one["gzip_bytes"])}'
-        + (', so updating the SDK in your app fixes it without a change to the flow.' if sdk_fix
-           else ', also heavy.'))
+        + ('.' if sdk_fix else ', also heavy.'))
     copies = any(isinstance(i, dict) and (i.get('copies') or 1) > 1 for i in size.get('heaviest_images') or [])
     kind, share = heaviest_part(size)
-    fix = {'images': ('use one image for every language instead of a copy per language' if copies
-                      else 'use smaller images or fewer of them (every element that shows an image '
-                           'carries its own copy of its preview)'),
-           'texts': 'delete the languages you do not need',
-           'layout': 'delete screens and elements you do not use'}[kind]
+    edit = {'images': ('use one image for every language instead of a copy per language' if copies
+                       else 'use smaller images or fewer of them (every element that shows an image '
+                            'carries its own copy of its preview)'),
+            'texts': 'delete the languages you do not need',
+            'layout': 'delete screens and elements you do not use'}[kind]
+    fix = ('Update your app to Adapty SDK 4.6 or later; for the app versions people still run, '
+           if sdk_fix else '') + edit
+    return {'heavy': True,
+            'say': f'People download {android} on Android before the first screen shows, so it '
+                   f'opens late.{newer}',
+            'fix': f'{fix[0].upper()}{fix[1:]}, then publish again.',
+            'part': f'{kind}' + (f', {share}% of the Android download' if share is not None else ''),
+            'sdk_fix': sdk_fix}
+
+
+def live(path):
+    try:
+        doc = json.load(open(path, encoding='utf-8'))
+    except ValueError:
+        doc = None
+    m = measure(doc)
+    if m is None:
+        print('not measured: no live version in the answer, or one published before sizes were measured')
+        return 0
+    if not m['heavy']:
+        print(f'light: {m["say"]}')
+        return 0
     print('Say this, as the Load time line:')
-    print(f'People download {android} on Android before the first screen shows, so it opens late.'
-          f'{newer} I can {"also " if sdk_fix else ""}make the flow lighter'
-          f'{" for app versions that do not update" if sdk_fix else ""}: tell me, or keep it as it is.')
+    sdk = ' Updating the SDK in your app fixes it without a change to the flow.' if m['sdk_fix'] else ''
+    print(f'{m["say"]}{sdk} I can {"also " if m["sdk_fix"] else ""}make the flow lighter'
+          f'{" for app versions that do not update" if m["sdk_fix"] else ""}: tell me, or keep it as it is.')
     print()
     print('Details, only if the user asks:')
-    print(f'- What weighs most: {kind}' + (f', {share}% of the Android download.' if share is not None else '.'))
-    print(f'- The fix on their yes: {fix}, then publish again. The weigh does not see this: it '
-          'counts the config on disk, the server counts what the app downloads.')
+    print(f'- What weighs most: {m["part"]}.')
+    print(f'- The fix on their yes: {m["fix"]}')
     return 1
 
 

@@ -260,21 +260,19 @@ versions for each platform it ships on, from the same constants, and no finding.
 ## Download size
 
 The app downloads the whole SDK config of a flow before its first screen shows. The server
-measures that download when a version is published and marks it heavy above the 500 KB the Flow
-Builder warns about (`config_size.is_heavy`, gzip, the Android download); the audit reads the mark
-from `--versions` (the `flows versions list` answer) and keeps no threshold of its own. The config
-on disk cannot answer this: the server's config repeats an image's preview for each element that
-shows it, so the builder config and the download differ.
+measures that download at each publish and marks it heavy (`config_size.is_heavy`); the audit reads
+the mark through `flow-generator`'s `weigh-config.py` (`measure`), the one owner of the size
+sentence and its fix, and keeps no threshold of its own.
 
 | Check | Severity | Why | Calibration |
 | :--- | :--- | :--- | :--- |
-| `heavy-download` — the `live` row's `config_size.is_heavy` is true. The message gives the Android download (`gzip_bytes`) and, for a flow with more than one language, what Adapty SDK 4.6 and later download (`single_locale.gzip_bytes`, "also heavy" when the server marks that one too), in the Flow Builder's units (KB of 1024, halves up; MB with one decimal); on a `dirty` flow it says the unpublished changes are measured at their publish. The fix names the part that weighs most (`images`, `texts`, or the layout they leave), and the SDK update first when only the older SDKs' download is heavy | risk | the flow works and opens late; a publish is never refused for it, so it is never a blocker or a question | **fires** on the numbers production returned for a published 5-language test flow (905 221 bytes, 377 655 with one language: "884 KB … 369 KB", SDK update first) and on `is_heavy` true at 100 KB. **silent** on the numbers of a light published flow (1 134 bytes), on `is_heavy` false at 1.2 MB, on a heavy `previous` row, a draft, a `null` size and an empty history, and without `--versions`. A draft, a `dirty` flow and an unreadable or empty history file get a "Check these yourself" line instead, and the audit still runs |
+| `heavy-download` — the `live` row's `config_size.is_heavy` is true. The message and fix are `measure`'s; on a `dirty` flow it adds that the unpublished changes are measured at their publish | risk | the flow works and opens late; a publish is never refused for it, so it is never a blocker or a question | **fires** on a heavy 5-language live row (SDK update first) and on `is_heavy` true at 100 KB. **silent** on `is_heavy` false at 1.2 MB, a heavy `previous` row, a draft, a `null` size, an empty history, and without `--versions`. A draft, a `dirty` flow, an unreadable history and a copy without `flow-generator` get a "Check these yourself" line instead, and the audit still runs |
 
 ### Traps — Download size
 
 | Trap | What would have shipped |
 | :--- | :--- |
-| Weighing the builder config instead | A flow that shows one image on several screens downloads one preview per element; a weigh of the file on disk would call it light while the app waits on hundreds of KB. |
+| Weighing the builder config instead | The download repeats an image's preview for each element that shows it; a weigh of the file on disk would call it light while the app waits on hundreds of KB. |
 | Reporting the draft or an older version | The draft has no size until it is published, and an older version reaches nobody; only the live row is what users download now. On a `dirty` flow the finding is about the published version, and the draft's own size is known at its publish. |
 | A threshold in the script | The server and the Flow Builder would move one day and the audit would not; `is_heavy` is the only verdict. |
 

@@ -11,7 +11,7 @@ Every case asserts a direction, because both halves matter equally:
 
 Usage: python3 tests/test-audit-flow.py     # 0 all pass, 1 a case regressed
 """
-import copy, json, os, re, subprocess, sys, tempfile, urllib.request
+import shutil, copy, json, os, re, subprocess, sys, tempfile, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from v13 import localization  # noqa: E402
 
@@ -3251,6 +3251,17 @@ for _bad in ('', 'not json', '5', json.dumps({'error': {'status_code': 403}})):
     _rc, _rep = _report(_bad, config=CLEAN)
     check(f'an unreadable history ({_bad[:12]!r}) runs the audit and says the size was not checked',
           _rc == 0 and 'could not read the version history' in _rep.replace("couldn't", 'could not'), _rep[-600:])
+
+# A copy of flow-audit alone: the size reading belongs to flow-generator's `weigh-config.py`.
+with tempfile.TemporaryDirectory() as _tmp:
+    _alone = os.path.join(_tmp, 'skills', 'flow-audit', 'references')
+    shutil.copytree(os.path.dirname(AUDIT), _alone)
+    _vp = os.path.join(_tmp, 'versions.json')
+    json.dump(LIVE(), open(_vp, 'w'))
+    _r = subprocess.run([sys.executable, os.path.join(_alone, 'audit-flow.py'), CLEAN, '--catalog',
+                         CATALOG, '--versions', _vp, '--report'], capture_output=True, text=True)
+check('flow-audit copied without flow-generator: the audit runs and says the size was not read',
+      _r.returncode == 0 and 'flow-generator skill is not installed' in _r.stdout.replace("isn't", 'is not'), _r.stdout[-600:] + _r.stderr)
 
 if fails:
     print(f'\n{len(fails)} FAILED')
