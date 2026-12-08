@@ -305,7 +305,8 @@ def text_gradient(angle, *stops, theme=None):
     the element's whole box, so a short title takes `width='hug'` to show every stop. The stops
     are drawn opaque, so a stop takes no alpha. A `text` element only, and the whole element:
     an accent word in a gradient is its own `text`. An SDK older than 4.4 draws the first stop
-    as a solid colour.
+    as a solid colour: at 3:1 contrast or more with what it sits on, tell the user in one line
+    that apps on an older SDK show the text in it; below 3:1, add the `sdk.version` pair.
     """
     if isinstance(angle, bool) or not isinstance(angle, (int, float)):
         raise TypeError(f'text_gradient(angle={angle!r}): the angle is a number of degrees, as in '
