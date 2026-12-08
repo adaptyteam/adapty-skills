@@ -7,19 +7,27 @@ The examples show the shape, not words to copy.
 
 - **P2BB** is the chance, in percent, that the arm is the best by revenue per viewer. The arms of
   a test add up to 100.
-- **P2BB 0 on every arm** means it is not computed: the arms have purchases but no views, more
-  payers than viewers, or the model failed. P2BB 0 on one arm beside an arm above 0 is a real value.
+- **P2BB empty (`null`) on every arm** means it is not computed: an arm has more payers than
+  viewers (purchases came in where no view was logged, so an arm can have purchases and no views),
+  or the model gave no number. The p-value is empty too; revenue per 1,000 viewers and its range
+  stay. P2BB 0 on one arm beside an arm above 0 is a real value.
 - **The same P2BB on every arm with no purchase on any arm** means it is not computed.
 - **No views on any arm:** there is no result, whatever the P2BB says. The dashboard may still
   preselect an arm there; this skill names none.
 - **P2BB of a period** (`metrics get`): for a paywall test a running total from the start of the
   window, so it holds on a day with no views and never equals the arm's P2BB; for a flow test only
-  the value of that period. Neither is a trend and neither names a leader.
-- **The interval** is the 99 percent range of revenue per 1,000 unique viewers (`low_boundary`,
-  `average_per_1000`, `upper_boundary`). The 50-payer rule is per arm: with fewer than 50 paying
-  users in that arm, its range is 0, the mean and two times the mean; with no payers 0, 0 and 0.
-  Say it is not modelled, not that the arm earns nothing. Another arm of the same test can have
-  a full range.
+  the value of that period. A period can have P2BB empty on its own. Neither is a trend and neither
+  names a leader.
+- **Revenue per 1,000 viewers** (`average_per_1000`) is revenue net of refunds per 1,000 unique
+  viewers, so it is negative where refunds outweigh purchases (a period with refunds of earlier
+  purchases).
+- **The interval** is its 99 percent range (`low_boundary`, `average_per_1000`, `upper_boundary`),
+  always in that order and always holding the mean. The 50-payer rule is per arm (a payer: revenue
+  net of refunds of at least 0.01 USD): with 50 payers or more it is the model's range, stretched
+  to the mean when the mean falls outside it; with fewer, 0, the mean and two times the mean (for a
+  negative mean: two times the mean, the mean and 0); with no payers 0, 0 and 0. Under 50 payers
+  say it is not modelled, not that the arm earns nothing. Another arm of the same test can have a
+  full range.
   A paywall test in `metrics list` carries only the mean: no low and no high.
 - **The p-value** is a number only for a flow test with exactly two arms. It is empty for a
   paywall test, for a flow test with three or more arms, and when it is not computed.

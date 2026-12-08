@@ -184,9 +184,26 @@ check('says once that the CLI lacks the results commands', text.count('This CLI 
 text, word = paywall_case('unclear', (3.0, 97.0), (240, 260), after=A)
 check('kept an arm the numbers do not back: UNCLEAR', word == 'UNCLEAR', text)
 
-# 8. P2BB not computed
-text, word = paywall_case('zero', (0.0, 0.0), (240, 260))
-check('P2BB 0 on every arm: NOT COMPUTED', word == 'NOT COMPUTED', text)
+# 8. P2BB not computed: a read that succeeds gives null P2BB on every arm; a failed read leaves the arm unread
+text, word = paywall_case('null', (None, None), (240, 260))
+check('P2BB null on every arm of a read test: NOT COMPUTED, never NOT READ', word == 'NOT COMPUTED', text)
+check('says why from the API\'s causes', 'more paying users than viewers or the model gave no number' in text, text)
+check('the arms still print their purchases, P2BB said as not computed',
+      "'Annual first' purchases 260, P2BB not computed" in text and 'P2BB 0%' not in text, text)
+t = test_row(5)
+row = metrics_row(5, (None, None), (240, 260))
+row['items'][1]['views'] = 0
+text = run('blind', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
+           [row])
+check('an arm with purchases and no views names it as the reason',
+      outcome(text, 'Plan order') == 'NOT COMPUTED' and "as 'Annual first' has purchases and no views" in text, text)
+row = metrics_row(6, (3.0, 97.0), (240, 260))
+row['items'].pop()
+t = test_row(6)
+text = run('onearm', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
+           [row])
+check('an arm missing from the read: NOT READ, the read arm still printed',
+      outcome(text, 'Plan order') == 'NOT READ' and "'Annual first' not read" in text and 'did not return every arm' in text and "'Monthly first' purchases 240, P2BB 3%" in text, text)
 
 # 9. the test was the first thing the audience showed: neither arm is the old version
 text, word = paywall_case('first', (3.0, 97.0), (240, 260), before=None)

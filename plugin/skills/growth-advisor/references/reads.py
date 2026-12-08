@@ -1651,18 +1651,22 @@ def around(tree, x):
 
 
 def outcome(days, rows, ids, kept, before, label, missing):
-    """A finished test's OUTCOME word and its sentence. The first that holds: too short; no numbers; P2BB not
-    computed (the ab-tests skill's "Results and the leader", 1-3); an arm under ENOUGH purchases; a tie at the top;
-    a leader under CLEAR (not settled); then the leader against what the audience showed before the test and what
-    it kept. The leader is the arm with the highest P2BB above 0."""
+    """A finished test's OUTCOME word and its sentence. The first that holds: too short; an arm's numbers not read;
+    P2BB not computed (the ab-tests skill's "Results and the leader", 1-3); an arm under ENOUGH purchases; a tie at
+    the top; a leader under CLEAR (not settled); then the leader against what the audience showed before the test
+    and what it kept. The leader is the arm with the highest P2BB above 0. A read arm with P2BB null is the API's
+    "not computed", never a failed read: a read that failed leaves the arm without numbers."""
     if days < 7:
         return 'SHORT', f'not a result: it ran {days} days, under a week'
+    if not rows or not all(r.get('read') for r in rows):
+        return 'NOT READ', f'its arms\' numbers were not read: {missing}; the dashboard\'s test page has them'
     p = [r.get('p2bb') for r in rows]
-    if not rows or any(v is None for v in p):
-        return 'NOT READ', f'its arms\' P2BB was not read: {missing}; the dashboard\'s test page has it'
     buys, views = [r.get('purchases') or 0 for r in rows], [r.get('views') or 0 for r in rows]
-    if not any(p):
-        return 'NOT COMPUTED', 'not a result: P2BB is 0 on every arm, so it was not computed'
+    if any(v is None for v in p):
+        blind = next((r for r, b, v in zip(rows, buys, views) if b and not v), None)
+        return 'NOT COMPUTED', ('not a result: P2BB was not computed, ' + (
+            f"as {label(blind['id'])} has purchases and no views (purchases came in where no view was logged)" if blind
+            else 'as an arm has more paying users than viewers or the model gave no number'))
     if not any(buys) and len(set(p)) == 1:
         return 'NOT COMPUTED', 'not a result: no arm had a purchase'
     if not any(views):
@@ -1719,7 +1723,7 @@ def past_test(x, arms, days, kept_now, tree, metrics, label):
              'plans': {p.get('product_set') for p in nodes(tarms.get(cid) or {})
                        if 'product_id' in p and p.get('product_set') in PLAN_DAYS}}
         src = read.get(cid) or (arm_numbers(tarms[cid]) if flow and cid in tarms else {})
-        r.update({k: src.get(k) for k in ('purchases', 'views', 'p2bb')})
+        r.update({k: src.get(k) for k in ('purchases', 'views', 'p2bb')}, read=bool(src))
         rows.append(r)
 
     def shown(n):
@@ -1742,11 +1746,16 @@ def past_test(x, arms, days, kept_now, tree, metrics, label):
             kept = of(after) if of(after) in ids and not test_of(after) else None
     kind, products = what_changed(rows, label)
     print(f'      {products}')
-    if any(r.get('p2bb') is not None for r in rows):
-        print('      arms over the test\'s life: ' + '; '.join(
-            f"{label(r['id'])} purchases {num(r.get('purchases') or 0)}, P2BB {r.get('p2bb') or 0:.0f}%" for r in rows))
-    missing = ('the placement\'s metrics did not carry it' if flow else 'a paywall test\'s needs a CLI with '
-               '`ab-tests metrics`' if metrics is None else '`ab-tests metrics list` did not return this test')
+    def arm_said(r):
+        if not r['read']:
+            return f"{label(r['id'])} not read"
+        p2bb = 'P2BB not computed' if r.get('p2bb') is None else f"P2BB {r['p2bb']:.0f}%"
+        return f"{label(r['id'])} purchases {num(r.get('purchases') or 0)}, {p2bb}"
+    if any(r['read'] for r in rows):
+        print('      arms over the test\'s life: ' + '; '.join(arm_said(r) for r in rows))
+    missing = ('the placement\'s metrics did not carry them' if flow else 'a paywall test\'s need a CLI with '
+               '`ab-tests metrics`' if metrics is None else '`ab-tests metrics list` did not return every arm' if read
+               else '`ab-tests metrics list` did not return this test')
     word, sentence = outcome(days, rows, ids, kept, before_id, label, missing)
     print(f'      OUTCOME {word}: {sentence}')
     plan_length_note(x, rows, word, label)

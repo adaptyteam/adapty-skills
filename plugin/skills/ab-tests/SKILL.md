@@ -274,7 +274,7 @@ flow test when it is a number. What each number means and when it is not compute
 The leader is the first of these that holds, from the lifetime P2BB of the arms in `total` or
 `list`:
 
-1. P2BB 0 on every arm: "P2BB is not computed". No arm.
+1. P2BB empty (`null`) on every arm: "P2BB is not computed". No arm.
 2. No `purchases` on any arm and the same P2BB on every arm: "not computed: no purchase". No arm.
 3. No `views` on any arm, whatever the P2BB: "not computed: no views". No arm.
 4. Paywall test: the arm with the highest P2BB above 0, said as the arm the dashboard highlights.
