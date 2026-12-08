@@ -256,10 +256,10 @@ After a weekly run read `fronts` and `decisions` (fix the end of the window when
 
 Live only when all hold:
 
-1. The user has seen at least one weekly run of Preview decisions and read them with you.
+1. The user has seen at least one weekly run of Preview decisions and read them with you, or asks
+   for Live without one after you said once that none was read.
 2. `live_available` is true; if false, Live is refused with nothing sent; do not retry.
-3. The user says yes to exactly this change, in a message after the proposal, not the one that
-   enabled Preview.
+3. The user says yes to this change, after the proposal or up front in their own words.
 4. Rule automations are settled: `asa automations list` for an active rule that changes budgets or
    statuses of a managed campaign, directly or through its app or organization. It is a conflict the
    user resolves (stop or rescope the rule) before Live; the autopilot does not protect against it.

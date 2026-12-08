@@ -122,7 +122,7 @@ Never combine an autopilot change with a manual bid or budget change in one conf
 1. An explicit yes for exactly this entity and change. `--yes` only on a command you run yourself.
 2. A fresh idempotency key per distinct write, one write per confirmation. Re-enrolling is unenroll
    then enroll; bringing back a paused keyword is unenroll, resume, enroll: each step has its own yes
-   and key, and the next starts only after the previous read back. After the resume, read
+   (an OK to all of them up front counts for each) and key, and the next starts only after the previous read back. After the resume, read
    `apple_status` in `keyword-autopilot list` (a synced copy, it can lag) and enroll only when it shows
    the keyword active; otherwise the enrollment waits as `awaiting_activation` and can stay there.
 3. Use the right id: `enroll` takes the targeting keyword id from `asa keywords list`; `get`,
