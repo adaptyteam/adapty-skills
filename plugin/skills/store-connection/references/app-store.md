@@ -6,7 +6,7 @@ stay where the user saved them: ask for the path, or find the file by its name (
 the skill), never ask for the content.
 
 Only an **Admin or the Account Holder** of the Apple developer account can make the In-App
-Purchase key and the App Store Connect API key (steps 3 and 6). A user with another role stops
+Purchase key and the App Store Connect API key (steps 3 and 7). A user with another role stops
 there: they ask one of them to make the key and send the file. Each key file downloads only once:
 the user keeps it safe.
 
@@ -43,7 +43,24 @@ $ADAPTY stores app-store set --app <APP_ID> --in-app-purchase-key-file <path> \
 
 Adapty checks the key with Apple before it saves it; `store_key_rejected` means Apple refused it.
 
-## 4. The notification URL in App Store Connect
+## 4. The shared secret
+
+It lets Adapty validate older App Store receipts. `next_step` `shared_secret`.
+
+1. App Store Connect → the app → **General → App Information → App-Specific Shared Secret →
+   Manage**.
+2. **Generate**, or copy the one there. It is 32 lowercase hex characters (0-9, a-f).
+3. The user saves it alone in a text file named `app-store-shared-secret.txt`, which the deny
+   rule `Read(//**/app-store-shared-secret*)` covers, and gives the path, or you find the file by
+   its name.
+
+Then:
+
+```bash
+$ADAPTY stores app-store set --app <APP_ID> --shared-secret-file <path> --yes
+```
+
+## 5. The notification URL in App Store Connect
 
 Apple sends renewals, refunds and cancellations only to the URL set in App Store Connect.
 `next_step` `app_store_server_notification_url` until Adapty sees a test notification.
@@ -57,14 +74,14 @@ Apple sends renewals, refunds and cancellations only to the URL set in App Store
 Only the user can set this: no command writes to App Store Connect. A URL that is already there
 points to another system: say that the change moves the notifications to Adapty.
 
-## 5. The test notification and its result
+## 6. The test notification and its result
 
 ```bash
 $ADAPTY stores app-store test-notification --app <APP_ID> --json
 ```
 
 The answer is `pending` with a `test_notification_token` and `requested_at`, or `not_received`
-at once with its `cause` (no Production Server URL in App Store Connect: back to step 4, and set
+at once with its `cause` (no Production Server URL in App Store Connect: back to step 5, and set
 the Adapty URL as both the Production and the Sandbox Server URL, Version 2). After a minute,
 read the result with both values as the answer gave them:
 
@@ -72,11 +89,11 @@ read the result with both values as the answer gave them:
 $ADAPTY stores app-store test-result --app <APP_ID> --token <TOKEN> --requested-at <REQUESTED_AT> --json
 ```
 
-- `received`: Apple's test reached Adapty: the notifications work. Go on with step 6, the last
+- `received`: Apple's test reached Adapty: the notifications work. Go on with step 7, the last
   App Store step of `next_step`.
 - `pending`: read the result again in a minute; it stays pending for up to 5 minutes.
 - `not_received`: say the `cause` in plain words. A Production Server URL that is not the Adapty
-  URL: back to step 4, both URLs. Apple could not send to the URL: show Apple's result and check
+  URL: back to step 5, both URLs. Apple could not send to the URL: show Apple's result and check
   the URL.
 
 A request that fails gives no result: it is an error of the request. 400 `store_key_not_set` or
@@ -87,7 +104,7 @@ The test proves the **Production** Server URL. The Sandbox Server URL gets no te
 the user checks it in App Store Connect, or sees a sandbox purchase reach Adapty
 (`purchase-testing`).
 
-## 6. The App Store Connect API key
+## 7. The App Store Connect API key
 
 The last App Store step: `next_step` `app_store_connect_key`. It lets Adapty write products to
 App Store Connect (a push from Adapty), read prices, and show the plans in Retention Messaging.
@@ -105,22 +122,17 @@ Write it with
 `stores app-store connect-key --key-file <path> --issuer-id <ISSUER_ID> --key-id <KEY_ID> --yes`.
 Then `next_step` is null.
 
-## 7. When the user needs them
+## 8. The promotional offers key, when the user needs it
 
-- **The shared secret** lets Adapty validate older App Store receipts. App Store Connect → the
-  app → **General → App Information → App-Specific Shared Secret → Manage**, **Generate** or copy
-  the one there. The user saves it alone in a text file named `app-store-shared-secret.txt`,
-  which the deny rule `Read(//**/app-store-shared-secret*)` covers, and gives the path:
-  `stores app-store set --shared-secret-file <path> --yes`.
-  It is 32 lowercase hex characters (0-9, a-f).
-- **The promotional offers key** signs promotional offers. It is an In-App Purchase key too (step
-  3): the same `.p8` file and key ID work. Write it with
-  `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <KEY_ID> --yes`.
+It signs promotional offers and is never a `next_step`. It is an In-App Purchase key too (step
+3): the same `.p8` file and key ID work. Write it with
+`stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <KEY_ID> --yes`.
 
 ## Without the CLI
 
 In the dashboard, App settings → iOS SDK: https://app.adapty.io/settings/ios-sdk. The Bundle ID
-and Apple app ID fields, the In-App Purchase key (Issuer ID, Key ID, the `.p8` file), and the
+and Apple app ID fields, the In-App Purchase key (Issuer ID, Key ID, the `.p8` file), the
+**App Store Connect shared secret**, and the
 **URL for App Store server notification** to copy into App Store Connect. The full steps:
 https://adapty.io/docs/app-store-connection-configuration and
 https://adapty.io/docs/enable-app-store-server-notifications
