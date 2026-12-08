@@ -1662,7 +1662,7 @@ def outcome(days, rows, ids, kept, before, label, missing):
     if not rows or not all(r.get('read') for r in rows):
         return 'NOT READ', f'its arms\' numbers were not read: {missing}; the dashboard\'s test page has them'
     p = [r.get('p2bb') for r in rows]
-    buys, views = [r.get('purchases') or 0 for r in rows], [r.get('views') or 0 for r in rows]
+    buys = [r.get('purchases') or 0 for r in rows]
     if any(v is None for v in p):
         # the API's causes: fewer than two arms with viewers, an arm with more payers than viewers, or no number from
         # the model; payers are never more than purchases, so the second is named only where purchases outnumber viewers
@@ -1680,8 +1680,6 @@ def outcome(days, rows, ids, kept, before, label, missing):
         return 'NOT COMPUTED', f'not a result: P2BB was not computed: {why}'
     if not any(buys) and len(set(p)) == 1:
         return 'NOT COMPUTED', 'not a result: no arm had a purchase'
-    if not any(views):
-        return 'NOT COMPUTED', 'not a result: no arm had views'
     few = min(rows, key=lambda r: r.get('purchases') or 0)
     if (few.get('purchases') or 0) < ENOUGH:
         return 'FEW', (f"not a result: {label(few['id'])} had {num(few.get('purchases') or 0)} purchases, under about "

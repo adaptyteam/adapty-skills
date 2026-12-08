@@ -325,7 +325,8 @@ and what the tests say together.
 
 `reads.py` gives each finished test one OUTCOME, the first that holds: under a week (SHORT); an
 arm's numbers not read (NOT READ); P2BB not computed, which the read gives as P2BB empty on every
-arm, or no purchase or no views on any arm (NOT COMPUTED); an arm under about 200 purchases (FEW);
+arm (no views on any arm among its causes) or the same P2BB on every arm with no purchase (NOT
+COMPUTED); an arm under about 200 purchases (FEW);
 a tie at the top (EVEN); a leader under 95% P2BB (NOT SETTLED); then the leader, set against what
 the audience saw before the test and what it showed right after. The leader is the arm that the
 `ab-tests` skill names ("Results and the leader"); the 95% bar is this skill's own line for a lead

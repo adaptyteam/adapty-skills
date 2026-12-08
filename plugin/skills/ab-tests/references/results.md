@@ -8,14 +8,12 @@ The examples show the shape, not words to copy.
 - **P2BB** is the chance, in percent, that the arm is the best by revenue per viewer. The arms of
   a test add up to 100.
 - **P2BB empty (`null`) on every arm** means it is not computed: fewer than two arms have viewers
-  (a lone arm, as in a period or filter where only one arm has rows, or an arm with no viewers
-  next to one with viewers), an arm has more payers than viewers (purchases came in where no view
-  was logged, so an arm can have purchases and no views), or the model gave no number. The p-value
-  is empty too; revenue per 1,000 viewers and its range stay. P2BB 0 on one arm beside an arm
-  above 0 is a real value.
+  (none at all, a lone arm, as in a period or filter where only one arm has rows, or an arm with no
+  viewers next to one with viewers), an arm has more payers than viewers (purchases came in where
+  no view was logged, so an arm can have purchases and no views), or the model gave no number. The
+  p-value is empty too; revenue per 1,000 viewers and its range stay. P2BB 0 on one arm beside an
+  arm above 0 is a real value.
 - **The same P2BB on every arm with no purchase on any arm** means it is not computed.
-- **No views on any arm:** there is no result, whatever the P2BB says. The dashboard may still
-  preselect an arm there; this skill names none.
 - **P2BB of a period** (`metrics get`): for a paywall test a running total from the start of the
   window, so it holds on a day with no views and never equals the arm's P2BB; for a flow test only
   the value of that period. A period can have P2BB empty on its own. Neither is a trend and neither
