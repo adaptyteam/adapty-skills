@@ -118,10 +118,10 @@ flags from the command's `--help`.
 | `stores notification-urls` | the App Store notification URL and the Google push URL | no |
 | `apps update <app> --apple-bundle-id <id>` or `--google-bundle-id <id>` | the bundle ID (package name) of a store | yes card |
 | `stores app-store set --apple-app-id <id>` | the Apple App ID | yes card |
-| `stores app-store set --in-app-purchase-key-file <path> --in-app-purchase-issuer-id <id> --in-app-purchase-key-id <id>` | the In-App Purchase key | yes card |
+| `stores app-store set --in-app-purchase-key-file <path> --in-app-purchase-issuer-id <id> --in-app-purchase-key-id <id>` | the In-App Purchase key, and the same key as the promotional offers key when the app has none, in one request | yes card |
 | `stores app-store set --shared-secret-file <path>` | the shared secret | yes card |
 | `stores app-store connect-key --key-file <path> --issuer-id <id> --key-id <id>` | the App Store Connect API key | yes card |
-| `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <id>` | the promotional offers key | yes card |
+| `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <id>` | a separate promotional offers key, only when the user wants another key there | yes card |
 | `stores play-store set --service-account-key-file <path>` | the Google service account key; Adapty also makes the topic | yes card |
 | `stores play-store create-topic` | asks Adapty to create the topic and its push subscription again, as the dashboard does | yes card |
 | `stores app-store check`, `stores play-store check` | asks Apple or Google whether each stored key that has a check works (not the App Store Connect API key); writes nothing | no |
@@ -165,9 +165,22 @@ Example of a card's shape, not words to copy:
 > Write the In-App Purchase key to Adapty for Atlas.
 > - File: SubscriptionKey_ABC123DEFG.p8 (I pass the path; I do not open it)
 > - Key ID ABC123DEFG, issuer ID 57246542-…
+> - Two places in Adapty get this key: the In-App Purchase key, and the promotional offers key
+>   (the same key, so Adapty can also sign promotional offers).
 > - From now Adapty validates the app's App Store purchases with this key.
 >
 > Write it?
+
+**One In-App Purchase key file serves both places.** The In-App Purchase key write also saves the
+same file and key ID as the promotional offers key, in the same request. When `stores status`
+shows a promotional offers key already: with another key ID, the write keeps it and writes only
+the In-App Purchase key, and the card says that the other promotional offers key (its key ID)
+stays; with the same key ID, it is this key already. **After the write, tell the user each
+place:** read `written` of the answer (`saved` or `kept`, with the key ID) and say, for example,
+"The In-App Purchase key and the promotional offers key are both saved, with the same key
+ABC123DEFG", or that the In-App Purchase key is saved and the other promotional offers key
+(its key ID) was kept. Write a separate promotional offers key only when the user asks for
+another key there.
 
 ## Key files
 
@@ -217,8 +230,7 @@ yes that Apple and Google let you download each `.p8` file and service account k
 once: a deleted file cannot be downloaded again. The same offer covers the shared secret file
 after the shared secret is saved (App Store Connect shows the secret again, and can make a new
 one), and the App Store Connect API key file right after its save (Adapty does not check that
-key). The In-App Purchase key file is also the promotional offers key: offer that write first
-when the user needs it. **Change the file only on the user's yes,** with `rm <path>` or
+key). **Change the file only on the user's yes,** with `rm <path>` or
 `mv <path> <new path>`, which do not read it; when a permission rule refuses the command, give
 the user the command to run. No answer, a no or an unattended run: the file
 stays as it is.
@@ -235,8 +247,9 @@ stays as it is.
    ID, the In-App Purchase key, the shared secret, the notification URL in App Store Connect
    (Production and Sandbox, Version 2), the test notification and its result, then the App Store
    Connect API key, the last step. The shared secret is required: do not skip it. Do not call the
-   App Store connected before the App Store Connect API key is set. Only when the user needs it:
-   the promotional offers key (it is not a step of this order).
+   App Store connected before the App Store Connect API key is set. The In-App Purchase key write
+   fills the promotional offers key too: it is no separate step. Only when the user wants
+   another key there: a separate promotional offers key write.
 3. **Google Play** — the console steps and the test:
    [references/google-play.md](references/google-play.md). In order: the package name, the
    Google Cloud service account and its key, the Play Console permissions, the key write, the
