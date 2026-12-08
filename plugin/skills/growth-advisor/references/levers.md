@@ -422,15 +422,31 @@ applies on its own.
    one is lowercase letters, digits and hyphens; the reference name is one no other offer of the
    app has used, a deleted one included, because Apple keeps it reserved; an introductory offer
    has neither), the title in Adapty, the terms, the regions and the price in each. The discount
-   and the prices are the user's: never name one. Nothing is converted or rounded: an App Store
+   is the user's: never name one. Nothing is converted or rounded: an App Store
    price must be one of Apple's price points in that region, and below the subscription price for
    the periods it pays for; a Google Play offer takes a share off the base plan price or a price
-   in the base plan's currency of each region. Each region's price comes from the user, against
-   the product's prices from step 1. When `product-prices list` has no price for a region, ask the
-   user for that region's price or leave the region out.
-   A discount given as a share ("half price", "30% off") is not a price: show each region's exact
-   result, such as 4.995 for half of 9.99, and ask the user for the price there; never pick the
-   nearest price point yourself, and preview only prices the user gave.
+   in the base plan's currency of each region. When `product-prices list` has no price for a
+   region, ask the user for that region's price or leave the region out.
+   On the App Store, the discount or target price the user gave becomes price points in one read,
+   which writes nothing:
+
+   ```bash
+   $ADAPTY product-offers price-points --app <APP_ID> --product <PRODUCT_ID> --relative-price 0.5 --json
+   ```
+
+   `--relative-price` is the share the offer costs (0.5 for half price, 0.7 for 30% off) and, with
+   no `--region`, prices every region where the subscription has a price; `--region <CODE>`
+   (repeated) keeps only the regions the user named; `--price <TARGET>` with `--region` is a
+   target price in that region's App Store currency instead of a share; `--billing-plan monthly`
+   takes the prices of the monthly plan. Over MCP it is `product_offers_price_points`. Each region
+   gets the highest price point at or below its target (`price`) and the lowest one above it
+   (`next_price`), and the answer's `rows` are request rows as they are: put them in the request.
+   A region error (`no_price_point_at_or_below`: the target is below the region's lowest price
+   point) has no row, and the CLI then exits 4 after printing the whole answer: ask the user for that region's price or leave it out. The read is the price
+   point search: never pick or round a price point yourself, never price a region with previews.
+   If `$ADAPTY product-offers price-points --help` does not describe it, try one
+   `npx --yes adapty@beta product-offers price-points --help` and use that form if it works; if it
+   does not either, show each region's exact result instead, such as 4.995 for half of 9.99, and ask the user for the price there.
 3. **Write the request** in the temporary directory: the file holds only the request body,
    `offer_type` in it; the app, the product and the store go only in the command's required
    `--app`, `--product` and `--store`, and there is no `--type`. A key the request does not take,
@@ -490,10 +506,11 @@ applies on its own.
    which previews again and stops on any error. Errors push nothing (the CLI exits 4; over MCP the
    answer is `pushed` false with `reason` `preview_errors`); each names its region and code,
    such as `price_is_not_a_price_point`: fix the rows with the user and preview again, never work
-   around an error. On `price_is_not_a_price_point`, ask the user for that region's price or leave
-   the region out. Never search for a price point with repeated previews: each preview reads
-   Apple's price points, and Apple then refuses requests (429). Never send the user to App Store
-   Connect to read prices or to create the offer there instead. A store offer listed with `same_terms` yes is skipped by the push. On the
+   around an error. On `price_is_not_a_price_point`, put that region's row of the price point read
+   in the request, or ask the user for its price or leave the region out. Never search for a price
+   point with repeated previews: each preview reads Apple's price points, and Apple then refuses
+   requests (429). Never send the user to App Store Connect to read prices or to create the offer
+   there instead. A store offer listed with `same_terms` yes is skipped by the push. On the
    App Store a territory keeps one introductory offer at a time for each billing plan (one of the
    other plan is no overlap): any other one of the same plan there that has not ended (only one with the same terms and no end date is equal, and skipped) is
    `introductory_offer_overlap`; the user ends it in App Store Connect or leaves that
@@ -503,6 +520,11 @@ applies on its own.
    > I'll create the promotional offer **Spring** (`spring_promo`) on **Annual** in the App Store,
    > in 175 regions: <PRICE> a month for 3 months in the US, <PRICE> in Germany, … Buyers can get it
    > once a paywall or flow shows it. Shall I go ahead?
+
+   Prices from the price point read are the user's to approve in this ask: say that each is
+   Apple's highest price point at or below the target, and that the next one above (`next_price`)
+   can take its place in any region. A price the user changes goes into the request, and the
+   request is previewed again before the push.
 
    A Google Play offer is active as soon as it is created, and an active one cannot be deleted,
    only deactivated: say so in the ask. An introductory offer reaches every eligible new buyer of
