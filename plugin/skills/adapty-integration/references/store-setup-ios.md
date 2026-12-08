@@ -53,7 +53,7 @@ Dashboard fallback: [Adapty Dashboard → App settings → iOS SDK](https://app.
 4. Click **Download In-App Purchase Key**. Save the `.p8` file — it can only be downloaded once.
 5. Back in the same In-App Purchase list, note the **Key ID** for the key you just created.
 6. Note the **Issuer ID** shown above the key list.
-7. Write it by the file's path: `$ADAPTY stores app-store set --app <APP_ID> --in-app-purchase-key-file <PATH> --in-app-purchase-issuer-id <ISSUER_ID> --in-app-purchase-key-id <KEY_ID> --yes`.
+7. Write it by the file's path: `$ADAPTY stores app-store set --app <APP_ID> --in-app-purchase-key-file <PATH> --in-app-purchase-issuer-id <ISSUER_ID> --in-app-purchase-key-id <KEY_ID> --yes`. The same write also saves the key as the promotional offers key when the app has none (a promotional offers key with another key ID is kept); tell the user each place that the answer names as saved or kept.
 
 Dashboard fallback: in [Adapty Dashboard → App settings → iOS SDK](https://app.adapty.io/settings/ios-sdk), paste the **Issuer ID** and the **Key ID**, upload the `.p8` file, and click **Save**.
 

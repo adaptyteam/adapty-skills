@@ -42,7 +42,22 @@ $ADAPTY stores app-store set --app <APP_ID> --in-app-purchase-key-file <path> \
   --in-app-purchase-issuer-id <ISSUER_ID> --in-app-purchase-key-id <KEY_ID> --yes
 ```
 
-Adapty checks the key with Apple before it saves it; `store_key_rejected` means Apple refused it.
+Adapty checks the key with Apple before it saves it; `store_key_rejected` means Apple refused it,
+and nothing is saved.
+
+The same write also saves this key as the promotional offers key (it signs promotional offers),
+with the same key ID, in the same request: one In-App Purchase key file serves both places. When
+the app has a promotional offers key with another key ID already, the write keeps that key and
+writes only the In-App Purchase key. The answer names each place, and so does `written` in
+`--json`:
+
+```text
+In-App Purchase key: saved (key id ABC123DEFG)
+Promotional offers key: saved, the same key as the In-App Purchase key (key id ABC123DEFG)
+```
+
+Tell the user that both were saved, or that the other promotional offers key (its key ID) was
+kept.
 
 ## 4. The shared secret
 
@@ -126,11 +141,13 @@ Adapty saves it as the dashboard does, with no check with Apple, and `stores app
 has no result for it: a wrong key shows only when Adapty uses it (a product push, a price read).
 So check the key ID and the issuer ID on the card against the Team Keys tab before the write.
 
-## 8. The promotional offers key, when the user needs it
+## 8. A separate promotional offers key, only when the user wants one
 
-It signs promotional offers and is not a step of the order. It is an In-App Purchase key too (step
-3): the same `.p8` file and key ID work. Write it with
+The In-App Purchase key write (step 3) fills the promotional offers key with the same key: no
+step of the order. Only when the user wants another key there (another In-App Purchase key file
+of the same team), write it with
 `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <KEY_ID> --yes`.
+Over a stored promotional offers key, this is a replacement: its own yes, then `--replace`.
 
 ## Without the CLI
 
