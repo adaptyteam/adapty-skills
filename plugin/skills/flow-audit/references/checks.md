@@ -257,6 +257,27 @@ versions for each platform it ships on, from the same constants, and no finding.
 | Guessing which footers the Android 4.3.0 rule hits | The schema names a hug footer of a flat or hero screen; the config does not say how the transform service lays out a screen. A footer block between `ADAPTIVE_TURNS` and `ADAPTIVE_AS_DESIGNED` on Android is reported as "may lay it out differently", which is true whether it keeps the phone layout or not; only `fixed` and `absolute` positions, which the config shows, are reported as the phone layout. |
 | Asking for the "turns" minimum | The fix would leave the block laid out differently; it names the "as designed" version. |
 
+## Download size
+
+The app downloads the whole SDK config of a flow before its first screen shows. The server
+measures that download when a version is published and marks it heavy above the 500 KB the Flow
+Builder warns about (`config_size.is_heavy`, gzip, the Android download); the audit reads the mark
+from `--versions` (the `flows versions list` answer) and keeps no threshold of its own. The config
+on disk cannot answer this: the server's config repeats an image's preview for each element that
+shows it, so the builder config and the download differ.
+
+| Check | Severity | Why | Calibration |
+| :--- | :--- | :--- | :--- |
+| `heavy-download` — the `live` row's `config_size.is_heavy` is true. The message gives the Android download (`gzip_bytes`) and, for a flow with more than one language, what Adapty SDK 4.6 and later download (`single_locale.gzip_bytes`, "also heavy" when the server marks that one too), in the Flow Builder's units (KB of 1024, halves up; MB with one decimal); on a `dirty` flow it says the unpublished changes are measured at their publish. The fix names the part that weighs most (`images`, `texts`, or the layout they leave), and the SDK update first when only the older SDKs' download is heavy | risk | the flow works and opens late; a publish is never refused for it, so it is never a blocker or a question | **fires** on the numbers production returned for a published 5-language test flow (905 221 bytes, 377 655 with one language: "884 KB … 369 KB", SDK update first) and on `is_heavy` true at 100 KB. **silent** on the numbers of a light published flow (1 134 bytes), on `is_heavy` false at 1.2 MB, on a heavy `previous` row, a draft, a `null` size and an empty history, and without `--versions`. A draft, a `dirty` flow and an unreadable or empty history file get a "Check these yourself" line instead, and the audit still runs |
+
+### Traps — Download size
+
+| Trap | What would have shipped |
+| :--- | :--- |
+| Weighing the builder config instead | A flow that shows one image on several screens downloads one preview per element; a weigh of the file on disk would call it light while the app waits on hundreds of KB. |
+| Reporting the draft or an older version | The draft has no size until it is published, and an older version reaches nobody; only the live row is what users download now. On a `dirty` flow the finding is about the published version, and the draft's own size is known at its publish. |
+| A threshold in the script | The server and the Flow Builder would move one day and the audit would not; `is_heavy` is the only verdict. |
+
 ## Delegated, not reimplemented
 
 These already live in `skills/flow-generator/references/verify-config.py`. `flow-audit`

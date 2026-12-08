@@ -196,7 +196,7 @@ variable checks `flowkit` and `verify-config.py` run), `sdk_version.py` (the
 `validate-with-schema.mjs` (phase 3), `diff-config.py` (phases 2, 4 and 5), `montage.py`,
 `render-measure.py` and `canvas.py` (phase 4, and whenever someone asks how screens connect), `preview-with-playwright.mjs` (phase 4, through `shoot.sh`),
 `mobile-preview.mjs` (phase 5, the device-preview QR), `weigh-config.py` (phase 2 before an
-upload, phase 5 before a write or a publish).
+upload, phase 5 before a write or a publish, and `live` after one).
 
 ## CLI or MCP
 
@@ -994,10 +994,11 @@ stop. Do not retry the write another way.
 **Then end with this callout, every time.** A save is not a release, and it takes their word to
 finish it. Fill the slots and keep all three steps plus the closing line — that line is the
 point. **If the user asked you to publish and you did,** the heading becomes "Published — live
-on `<placement>`" (or "Published — not on a placement yet"), step 3 and the closing line go, and
-the rest stays.
+on `<placement>`" (or "Published — not on a placement yet"), step 3 and the closing line go, the
+size line fills from the published version ([publish.md → Running `flows publish`](references/publish.md#running-flows-publish)),
+and the rest stays.
 
-**Asked to publish?** Read [publish.md](references/publish.md) first: the Terms and Privacy URLs, the weigh, the call and its poll.
+**Asked to publish?** Read [publish.md](references/publish.md) first: the Terms and Privacy URLs, the weigh, the call, its poll and the size read after it.
 
 > **Saved as a draft — your users can't see this yet.**
 >
@@ -1014,6 +1015,9 @@ the rest stays.
 >    To measure the change first, I can set up an A/B test of a copy against the live version.
 >    `<only if a product card has no product chosen:>` Publishing is blocked until you choose
 >    the products for `<the cards, by label>` — tell me which, or pick them in the builder.
+>
+> `<only after your publish, if weigh-config.py live exited 1:>` Load time: <the sentence it printed
+> under "Say this", as it is>.
 >
 > `<one line, only if the phase-2 missing-assets list still has open items:>`
 > `<n>` assets are still placeholders — see the list above.

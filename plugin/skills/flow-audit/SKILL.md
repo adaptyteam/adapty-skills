@@ -285,6 +285,17 @@ $ADAPTY analytics chart --chart revenue --group-by country --granularity month \
 If this read fails (no analytics access, a new app), leave `--countries` off; nothing else
 depends on it.
 
+Then read the version history, so the audit can say whether the version users get is heavy to
+download. The server measures that download at each publish (`config_size` on the live row) and
+marks a heavy one; `audit-flow.py` reads that mark and nothing else:
+
+```bash
+$ADAPTY flows versions list "$FLOW" --app "$APP" --json > versions.json   # one answer, no pages
+```
+
+Pass `--versions` even when this read fails: the report then says the size was not checked
+instead of staying silent about it.
+
 **Read every page of all three lists.** `--page-size` defaults to 20 and stops at 100, and a
 short read gives a wrong finding, not a smaller one: a product on a later page reads as "not in
 the catalog", a blocker; a placement on a later page as "no placement shows this flow"; a flow
@@ -310,7 +321,7 @@ $ADAPTY fonts list --app "$APP" --json > fonts.json   # CLI only: see below
 python3 <skill>/references/audit-flow.py flow.config.json --catalog catalog.json \
   --offers offers.json --placements placements.json --ab-tests ab-tests.json \
   --sibling-locales sibling-locales.json --countries countries.json --fonts fonts.json \
-  --report --name "$NAME" --status "$STATUS" --flow-id "$FLOW"
+  --versions versions.json --report --name "$NAME" --status "$STATUS" --flow-id "$FLOW"
 $ADAPTY flows config validate "$FLOW" --app "$APP" --config-file flow.config.json --json
 ```
 
@@ -322,7 +333,7 @@ admit that.
 `verify-config.py` is `flow-generator`'s structural checker (shapes, invariants,
 referential integrity) — run it and report its output, never reimplement any check it
 already owns. `audit-flow.py` is this skill's own script: the completeness families
-(triggers, products, variables, localization, placeholders, navigation, fonts, layout). Both are
+(triggers, products, variables, localization, placeholders, navigation, fonts, layout, size). Both are
 stdlib-only and take the bare config, never the envelope. Both read the flow's text through its
 localization catalog (`references/localization.py`, shipped beside `audit-flow.py`), so an
 untranslated field is reported as showing the default language, which is what users see.
@@ -487,6 +498,8 @@ that gates a release. Its checks and the reason they are advisory belong to the
 `https://adapty.io/docs/prepare-your-app-for-store-review` — as the page to read next.
 Every finding in the section cites its own guideline number, which is what a developer
 pastes into an appeal, but a bare guideline number sends them to a wall of policy text.
+**A `heavy-download` finding gets its link the same way:** `https://adapty.io/docs/flow-size`,
+beside the finding, as the page on making a flow lighter.
 The link lives here rather than inside the findings' own `fix` strings on purpose:
 `scripts/lint-links.mjs` walks `.md` files only, so a URL written into `audit-flow.py`
 would be unlinted and would rot silently.
@@ -541,6 +554,10 @@ user how to check it themselves.
   `purchase` is fine if the app presents the flow modally with a system dismiss — the
   audit cannot see the host app, so this is a `question`, not a blocker, unless no
   `closeFlow`/`navigateBack` is reachable from that screen at all.
+- **The download size of anything not published yet.** The server measures it when a version
+  is published; the audit reads the live version's size and never estimates one from the
+  config. A draft, a `dirty` flow's unpublished changes and an unreadable history get a line
+  under "Check these yourself".
 - **Why a flow is `publication_failed`.** Both gates can pass clean over the exact bytes
   of a flow sitting in that status — **no check in this audit explains it**.
   `check_meta` turns `--status publication_failed` into its own numbered `question`

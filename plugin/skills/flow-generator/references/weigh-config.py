@@ -7,6 +7,7 @@ SCOPE: this SHIPS. Stdlib only. Run it on the exact bytes you are about to write
     python3 references/weigh-config.py --offline draft.json   # the config's own bytes only
     python3 references/weigh-config.py webp hero.png hero.webp [--max-width 1290] [--quality 82]
     python3 references/weigh-config.py swap draft.json <old-url> media/hero.json -o draft.json
+    python3 references/weigh-config.py live versions.json     # after a publish: what users download
 
 Two things decide how fast a flow loads on a phone, and this reports both:
 
@@ -31,6 +32,12 @@ mp4 or webm clip (`flows media upload-video`).
 `swap` rebinds every place the config uses <old-url> (each locale, each fill) to the asset a
 `flows media upload --json` call returned, with its id as a string and its preview, and writes
 the result. Nothing is guessed: it refuses an upload file without an id and a url.
+
+`live` reads the `flows versions list --json` answer (or the `flows_versions_list` tool's answer,
+saved to a file) after a publish. The server measures the live version's download at the publish
+and marks it heavy (`config_size.is_heavy`, the Android download above the 500 KB the Flow Builder
+warns about); `live` reads that mark and no threshold of its own. Exit 1 and the size line to relay
+when the live version is heavy, 0 when it is light or not measured, 2 when the file is unreadable.
 """
 import json, os, subprocess, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -425,6 +432,66 @@ def webp(src, dst, max_width, quality):
     return 0
 
 
+def download(n):
+    """A download as the Flow Builder writes it: whole KB under 1 MB, else MB with one decimal and
+    no `.0`; halves round up."""
+    return f'{max(1, int(n / KB + 0.5))} KB' if n < MB else f'{int(n * 10 / MB + 0.5) / 10:g} MB'
+
+
+def heaviest_part(size):
+    """The part that weighs most in the Android download: images and texts are measured, the
+    layout is what they leave. A size measured before the parts were: images, which weigh most in
+    the flows on production."""
+    parts = {k: (size.get(k) or {}).get('gzip_bytes') for k in ('images', 'texts')}
+    if not all(isinstance(v, int) for v in parts.values()):
+        return 'images', None
+    parts['layout'] = max(0, size['gzip_bytes'] - parts['images'] - parts['texts'])
+    kind = max(parts, key=parts.get)
+    return kind, round(100 * parts[kind] / max(1, size['gzip_bytes']))
+
+
+def live(path):
+    try:
+        doc = json.load(open(path, encoding='utf-8'))
+    except ValueError:
+        doc = None
+    rows = doc.get('data') if isinstance(doc, dict) else doc
+    rows = rows if isinstance(rows, list) else []
+    row = next((r for r in rows if isinstance(r, dict) and r.get('state') == 'live'), None)
+    size = (row or {}).get('config_size')
+    if not isinstance(size, dict) or not isinstance(size.get('gzip_bytes'), int):
+        print('not measured: no live version in the answer, or one published before sizes were measured')
+        return 0
+    android = download(size['gzip_bytes'])
+    if size.get('is_heavy') is not True:
+        print(f'light: {android} on Android')
+        return 0
+    one = size.get('single_locale') if (size.get('locales_count') or 0) > 1 else None
+    one = one if isinstance(one, dict) and isinstance(one.get('gzip_bytes'), int) else None
+    sdk_fix = one is not None and one.get('is_heavy') is not True
+    newer = '' if one is None else (
+        f' On Adapty SDK 4.6 and later it loads {download(one["gzip_bytes"])}'
+        + (', so updating the SDK in your app fixes it without a change to the flow.' if sdk_fix
+           else ', also heavy.'))
+    copies = any(isinstance(i, dict) and (i.get('copies') or 1) > 1 for i in size.get('heaviest_images') or [])
+    kind, share = heaviest_part(size)
+    fix = {'images': ('use one image for every language instead of a copy per language' if copies
+                      else 'use smaller images or fewer of them (every element that shows an image '
+                           'carries its own copy of its preview)'),
+           'texts': 'delete the languages you do not need',
+           'layout': 'delete screens and elements you do not use'}[kind]
+    print('Say this, as the Load time line:')
+    print(f'People download {android} on Android before the first screen shows, so it opens late.'
+          f'{newer} I can {"also " if sdk_fix else ""}make the flow lighter'
+          f'{" for app versions that do not update" if sdk_fix else ""}: tell me, or keep it as it is.')
+    print()
+    print('Details, only if the user asks:')
+    print(f'- What weighs most: {kind}' + (f', {share}% of the Android download.' if share is not None else '.'))
+    print(f'- The fix on their yes: {fix}, then publish again. The weigh does not see this: it '
+          'counts the config on disk, the server counts what the app downloads.')
+    return 1
+
+
 def swap(path, old, upload, out):
     up = json.load(open(upload))
     if not up.get('id') or not up.get('url'):
@@ -462,6 +529,8 @@ def main(a):
             w = int(a[a.index('--max-width') + 1]) if '--max-width' in a else MAX_WIDTH
             q = int(a[a.index('--quality') + 1]) if '--quality' in a else 82
             return webp(a[1], a[2], w, q)
+        if a[:1] == ['live'] and len(a) == 2:
+            return live(a[1])
         if a[:1] == ['swap'] and len(a) >= 4:
             out = a[a.index('-o') + 1] if '-o' in a else a[1]
             return swap(a[1], a[2], a[3], out)
@@ -470,7 +539,7 @@ def main(a):
             print(__doc__.split('\n\n')[1])
             return 2
         return weigh(files[0], '--offline' in a)
-    except (OSError, ValueError, subprocess.CalledProcessError) as e:
+    except (OSError, ValueError, AttributeError, subprocess.CalledProcessError) as e:
         print(f'weigh-config: {e}', file=sys.stderr)
         return 2
 
