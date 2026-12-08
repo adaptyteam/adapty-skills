@@ -345,7 +345,7 @@ Four transforms:
 - **Screens** — add, remove, or reorder, repairing the navigation that a deletion breaks
 - **Branching and conditions** — selectable groups, option IDs, and the conditional actions that route on them
 
-**It saves to a draft; publishing is a separate word from you.** A newer CLI has a publish command, but the skill never folds it into a save — it asks first. And the publish endpoint isn't in production yet, on any account, so for now it hands you the editor's publish button instead. There is no delete command at all, so removing a flow stays yours. Every write after the first carries the flow's `updated_at` as an optimistic lock, so a save can't quietly overwrite an edit someone else made in the meantime — it fails instead. It asks before creating a product. And because a config can save cleanly and still not render, the agent screenshots the preview and looks at it before telling you it's done.
+**It saves to a draft; publishing is a separate word from you.** A newer CLI has a publish command, but the skill never folds it into a save — it asks first. And the publish endpoint isn't in production yet, on any account, so for now it hands you the editor's publish button instead. It removes a flow only by archiving it, after your yes to that flow, and it brings an archived flow back when you ask. Every write after the first carries the flow's `updated_at` as an optimistic lock, so a save can't quietly overwrite an edit someone else made in the meantime — it fails instead. It asks before creating a product. And because a config can save cleanly and still not render, the agent screenshots the preview and looks at it before telling you it's done.
 
 ## Targeting who sees what
 

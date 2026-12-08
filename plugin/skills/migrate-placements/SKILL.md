@@ -594,7 +594,7 @@ Everything else in the block is unconditional: the permanence line, the untouche
 and the call-change line hold on all three paths.
 
 Proposed IDs come from `migrate.py`'s `propose_developer_id` — `<original-id>-flow`, pre-checked
-against every `developer_id` in the inventory, because a collision is permanent. Show the full list;
+against every `developer_id` in the inventory, because a taken ID stays taken until its placement is deleted. Show the full list;
 never abbreviate it to a count.
 
 **If the flow content is a stub, print this too and get a separate yes.** A stub-backed placement is
@@ -765,7 +765,8 @@ stays:** it is that placement's content, and the backend archives it with no ref
 placement keeps serving it. Offer to archive only the flows that no new placement shows (a failed
 placement, a stop in phase 5 or 7), and name their count. On a yes,
 `$ADAPTY flows archive <flow id> --app "$APP" --yes`, one flow at a time (over MCP
-`flows_archive`). When `flows archive --help` and one `npx --yes adapty@beta flows archive --help`
+`flows_archive`). `Flow can not be removed while it is in use.` names the A/B tests that use the
+flow: say them and leave that flow; `This flow is already archived.` needs nothing. When `$ADAPTY flows archive --help` and one `npx --yes adapty@beta flows archive --help`
 say there is no such command, they are removed in the dashboard: https://app.adapty.io/flows.
 
 Close by naming what is still outstanding, once: flows still holding a stub, placements that failed,

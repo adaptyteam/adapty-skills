@@ -231,7 +231,7 @@ no rename, and only a delete of the placement frees the ID, which cannot be undo
 usually means the user invents a different one and the app code changes to match.
 
 That is also why a **paywall** placement is not a candidate even when its ID is the one everybody
-wants: attaching a flow to it is refused, and it permanently occupies the string.
+wants: attaching a flow to it is refused, and it occupies the string until it is deleted.
 
 ## The handoff, and where this skill stops
 

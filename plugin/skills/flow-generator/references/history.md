@@ -232,7 +232,9 @@ history do not change. Go on with the edit on the new flow: phase 2 as an existi
 new flow's `id` from the answer (the flow object, with its `name`).
 
 `flow_version_products_deleted` means that version sells a product that was deleted: say so and
-offer another version. `flow_archived` is the same as for a restore.
+offer another version. `flow_archived` means the source flow is in the archive, and an archived flow
+cannot be copied: ask whether to bring it back ([Bring back an archived flow](#bring-back-an-archived-flow)),
+because the user asked for a copy, not for the source; copy after the restore.
 
 ## Copy a flow to another app
 
@@ -273,7 +275,7 @@ $ADAPTY flows duplicate <FLOW_ID> --app <SOURCE_APP_UUID> --to-app <TARGET_APP_U
   --json` shows them.
 - **Errors:** `target_app_not_available` (a wrong id, no access, or another account: say so, never
   pick another app yourself); `target_app_is_source_app` (use `flows duplicate` with no `--to-app`); `flow_archived`
-  as for a restore; `flow_not_found` (the flow is not in `--app`: check both ids);
+  as for a duplicate (ask before you bring the source back); `flow_not_found` (the flow is not in `--app`: check both ids);
   `flow_version_not_found` (the flow has no version yet: there is nothing to copy).
 
 Then go on with the edit on the new flow: phase 2 as an existing flow, with `--app` the target app.

@@ -396,7 +396,7 @@ loss. `diff-config.py` reports all three directions (dropped, emptied, reordered
 Adapty's dashboard converts a Paywall Builder paywall into a flow in one click
 (**Move to new builder**), leaving a **draft** flow that carries the real layout, copy and
 products. So `migrate-placements` must assume some paywalls already have a flow, or it creates a
-second, emptier one for them — permanently, since there is no `flows delete`.
+second, emptier one for them, which stays until someone archives it.
 
 `inventory` reads `flows list` and `paywalls list` (the paywalls for their **titles**: an audience
 carries `paywall_id` and no name), and `plan` proposes candidates per paywall.
