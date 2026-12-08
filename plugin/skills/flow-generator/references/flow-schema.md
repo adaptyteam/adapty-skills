@@ -1225,8 +1225,9 @@ layered style for the surfaces behind them.
 or typography preset already named that way is refused (`duplicate_appearance_asset_id`). Do
 not name a colour `surface_fill_1` beside a layered `surface`.
 
-`flows config preview` draws the **light** version only; check a dark stack by reading it, or
-ask the user to switch the theme preview in the Flow Builder.
+The render page draws the **light** version only, whatever the browser's colour scheme;
+`APPEARANCE=dark references/shoot.sh draft.json <screen>` renders a copy with each colour's
+`dark` in place of its `light`.
 
 `flowkit.config(colors=...)` takes a stack as `light`/`dark` — `gradient(...)`,
 `image_fill(...)`, `fill(hexval=..., opacity=...)`, concatenated — and raises on every refusal

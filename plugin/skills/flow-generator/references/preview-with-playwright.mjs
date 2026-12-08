@@ -28,6 +28,8 @@
  *
  *   --locale <code>     render that language: a copy where it is the default and only language;
  *                       a value it lacks (usually an image) shows the default language's value
+ *   --appearance dark   render the dark appearance: a copy where each theme colour with a dark
+ *                       version shows it; the page itself always draws light
  *   --no-previews       drop every image `previewValue` (shoot.sh uses it to shorten a URL)
  *   --preview-values <p> render with the sample values in this JSON object, laid over the config's
  *                       own `previewValues`; `system.region` and `system.language` replace that
@@ -70,14 +72,15 @@ const REVIEW = {device: 'iphone-14', height: 2532, orientation: 'portrait', scal
 const USAGE =
   'Usage: node preview-with-playwright.mjs --config <flow.json> [--screen <id> ...]\n' +
   '         [--out shot.png | --out <dir>/shot-{screen}.png] [--device iphone-14] [--orientation portrait]\n' +
-  '         [--locale <code>] [--no-previews] [--preview-values <samples.json>] [--save-config <path>]\n' +
+  '         [--locale <code>] [--appearance light|dark] [--no-previews] [--preview-values <samples.json>] [--save-config <path>]\n' +
   '         [--time-limit <s>] [--app-url <url>]\n' +
   '         [--review-screenshot]  (iPhone 14 portrait at 3x, JPEG; --out defaults to review.jpg)'
 
 class UsageError extends Error {}
 
 // ---------------------------------------------------------------------------------------------
-// The config: read, normalise, and the copies (--locale, --no-previews, --preview-values). No
+// The config: read, normalise, and the copies (--locale, --appearance, --no-previews,
+// --preview-values). No
 // browser needed.
 
 /**
@@ -162,6 +165,22 @@ export function localeCopy(flow, code) {
   if ('locales' in flow) out.locales = [entry]
   if ('defaultLocale' in flow) out.defaultLocale = entry.id
   return {flow: out, fellBack, code: entry.code ?? entry.id, from}
+}
+
+/**
+ * A copy that draws the dark appearance. The render page always draws each theme colour's `light`
+ * version, whatever the browser's colour scheme, and a colour with no `dark` shows its `light` on a
+ * device too; so the copy puts every `dark` in place of its `light`. Returns how many it swapped.
+ */
+export function darkCopy(flow) {
+  const colors = Array.isArray(flow?.theme?.colors) ? flow.theme.colors : []
+  let swapped = 0
+  const out = colors.map((c) => {
+    if (!isRecord(c) || c.dark === undefined || c.dark === null) return c
+    swapped += 1
+    return {...c, light: c.dark}
+  })
+  return {flow: swapped ? {...flow, theme: {...flow.theme, colors: out}} : flow, swapped}
 }
 
 /**
@@ -533,6 +552,7 @@ async function main() {
     ;({values: args} = parseArgs({
       options: {
         'app-url': {type: 'string'},
+        appearance: {default: 'light', type: 'string'},
         config: {type: 'string'},
         device: {default: 'iphone-14', type: 'string'},
         locale: {type: 'string'},
@@ -577,6 +597,15 @@ async function main() {
       if (error instanceof UsageError) fail(error.message)
       throw error
     }
+  }
+
+  if (!['light', 'dark'].includes(args.appearance)) fail(`--appearance takes light or dark, not ${args.appearance}.`)
+  if (args.appearance === 'dark') {
+    const copy = darkCopy(payload.flow)
+    payload = {...payload, flow: copy.flow}
+    console.error(copy.swapped
+      ? `rendering the dark appearance: ${copy.swapped} theme colour${copy.swapped === 1 ? '' : 's'} with a dark version`
+      : 'no theme colour has a dark version, so the dark appearance looks like the light one')
   }
 
   if (args['preview-values']) {

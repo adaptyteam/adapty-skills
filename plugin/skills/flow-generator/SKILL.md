@@ -321,6 +321,7 @@ below fails with `command not found: npx --yes adapty@latest`. Run `setopt shwor
 same shell (verified), or call `npx --yes adapty@latest` in full. That error is a shell problem,
 never evidence the command or the CLI is missing. A letter after `$VAR:` is a zsh modifier too
 (`$FLOW:l` lowercases the value), so a colon that follows a variable gets braces: `${FLOW}:`.
+`status` is read-only in zsh, so a publish poll keeps the flow's status under another name.
 `gates.sh` and `shoot.sh` run in `bash` and split it themselves, so hand them the command as a
 prefix: `ADAPTY='npx --yes adapty@latest' references/gates.sh …`.
 
@@ -693,7 +694,7 @@ reference image file, re-opened, not remembered.
 **Run a batch of three or more screens in the background and wait for it.** A screen takes a few
 seconds and can take minutes on a slow host. Each prints a line when it lands, and at
 `TIME_LIMIT` seconds (default 300) the run stops and says what to re-run. A screen that scrolls comes back as every scroll position,
-left to right, and `LOCALE=<code>` renders another language
+left to right, `LOCALE=<code>` renders another language and `APPEARANCE=dark` the dark appearance
 ([preview.md](references/preview.md#what-a-render-costs-and-which-knobs-do-nothing)).
 
 **A screen that ends in a button bar is rendered twice more, on a short and a tall phone:**

@@ -8,6 +8,7 @@
 #   DEVICE=google-pixel-9 shoot.sh draft.json scr_a      # a tall phone (412x924)
 #   DEVICE=iphone-duo ORIENTATION=landscape shoot.sh draft.json scr_a   # turned (default portrait)
 #   LOCALE=de shoot.sh draft.json scr_a                  # another language (the page draws one)
+#   APPEARANCE=dark shoot.sh draft.json scr_a            # the dark appearance (the page draws light)
 #   SAMPLES=samples.json shoot.sh draft.json scr_a       # sample prices, inputs, region, language; render only
 #   APP=<app uuid> shoot.sh draft.json scr_a             # draw fonts the publish has not copied in yet
 #   CHROME=/path/to/browser shoot.sh draft.json scr_a    # any Chromium-based browser
@@ -59,7 +60,10 @@ elif [ -n "$DEVICE" ]; then WINDOW="${WINDOW:-520,1100}"; else WINDOW="${WINDOW:
 DEVFLAG="${DEVICE:+--device $DEVICE}"; DEVTAG="${DEVICE:+-$DEVICE}"
 ORIFLAG=""; ORITAG=""
 [ "$ORIENTATION" = landscape ] && { ORIFLAG="--orientation landscape"; ORITAG="-landscape"; }
-LOCALE="${LOCALE:-}"; LOCTAG="${LOCALE:+-$LOCALE}"
+LOCALE="${LOCALE:-}"
+case "${APPEARANCE:-light}" in light) DARK="" ;; dark) DARK=1 ;;
+  *) echo "shoot: APPEARANCE takes light or dark, not $APPEARANCE" >&2; exit 2 ;; esac
+LOCTAG="${LOCALE:+-$LOCALE}${DARK:+-dark}"
 # SAMPLES: a JSON object of sample values (`previewValues` keys), laid over the config's own map in
 # the render only, so the file the user saves never holds a price a phone would not show.
 SAMPLES="${SAMPLES:-}"
@@ -183,6 +187,7 @@ if [ "${PLAYWRIGHT:-1}" != 0 ] && command -v node >/dev/null 2>&1; then
     args=(--config "$ABS_CFG" --time-limit "$TIME_LIMIT")
     [ -n "$DEVICE" ] && args+=(--device "$DEVICE")
     [ -n "$LOCALE" ] && args+=(--locale "$LOCALE")
+    [ -n "$DARK" ] && args+=(--appearance dark)
     [ -n "$SAMPLES" ] && args+=(--preview-values "$SAMPLES")
     [ "$ORIENTATION" = landscape ] && args+=(--orientation landscape)
     if [ "$SCREENS" = "__default__" ]; then
@@ -293,9 +298,10 @@ copy_config() {  # $1 = source, $2 = dest, rest = options
 COPYDIR="$OUT"
 [ -n "$SAMPLES" ] && COPYDIR="$(mktemp -d "${TMPDIR:-/tmp}/adapty-shoot-samples.XXXXXX")"
 RCFG="$ABS_CFG"
-if [ -n "$LOCALE$SAMPLES" ]; then
+if [ -n "$LOCALE$SAMPLES$DARK" ]; then
   RCFG="$COPYDIR/render-$CFGSIG$LOCTAG.json"
-  copy_config "$ABS_CFG" "$RCFG" ${LOCALE:+--locale "$LOCALE"} ${SAMPLES:+--preview-values "$SAMPLES"} || exit 2
+  copy_config "$ABS_CFG" "$RCFG" ${LOCALE:+--locale "$LOCALE"} ${DARK:+--appearance dark} \
+    ${SAMPLES:+--preview-values "$SAMPLES"} || exit 2
 fi
 
 # An uploaded font draws only from its `_meta.fonts` entry, which the publish fills. Before that the
