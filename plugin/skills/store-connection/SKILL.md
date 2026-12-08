@@ -179,8 +179,10 @@ stays; with the same key ID, it is this key already. **After the write, tell the
 place:** read `written` of the answer (`saved` or `kept`, with the key ID) and say, for example,
 "The In-App Purchase key and the promotional offers key are both saved, with the same key
 ABC123DEFG", or that the In-App Purchase key is saved and the other promotional offers key
-(its key ID) was kept. Write a separate promotional offers key only when the user asks for
-another key there.
+(its key ID) was kept. When the kept key ID is the ID of the In-App Purchase key that this
+write replaced, tell the user that the promotional offers key is still that old key, and offer to
+write the new file there too (a replacement: its own yes). Write a separate promotional offers key
+only when the user asks for another key there.
 
 ## Key files
 
