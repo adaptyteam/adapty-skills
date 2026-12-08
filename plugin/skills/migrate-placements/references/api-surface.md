@@ -92,12 +92,12 @@ Two consequences worth stating separately:
 - **Anything promising in-place conversion is wrong, including test plans.** `placements update`
   into a different content type is refused by the backend; do not design around it as though a
   future flag will land, and report it if you find it documented as working.
-- **A wrongly-created placement is permanent.** The docs, verbatim: *"Placement IDs are unique
-  across every placement in the app, whatever the type, so the same ID can't serve a flow in one
-  place and a paywall in another."* ([placements.md](https://adapty.io/docs/placements.md)) So a
-  new flow placement cannot reuse the paywall placement's ID, and placement delete is out of
-  scope — there is no undo for a created placement. Every proposed ID is pre-checked against
-  `placements list` and approved before anything is created.
+- **A wrongly-created placement stays until it is deleted.** The docs, verbatim: *"Placement IDs
+  are unique across every placement in the app, whatever the type, so the same ID can't serve a
+  flow in one place and a paywall in another."* ([placements.md](https://adapty.io/docs/placements.md))
+  So a new flow placement cannot reuse the ID of the paywall placement, which keeps serving during
+  the migration. A delete has no undo ([Deleting a placement](#deleting-a-placement)), so every
+  proposed ID is pre-checked against `placements list` and approved before anything is created.
 
 ## Finding a flow the user already has
 
@@ -423,14 +423,38 @@ reject at the one irreversible command in the skill. `migrate.py` detects `len(s
 emits **no `command`** for that placement, and reports it as work the user must resolve in the
 dashboard — it does not split or drop a segment, because that is a targeting decision.
 
+## Deleting a placement
+
+`SKILL.md` → "Retiring an old placement" owns when to delete and the two user statements before it.
+
+```bash
+$ADAPTY placements delete <PLACEMENT_UUID> --app <APP_UUID> --yes --json
+```
+
+Over MCP it is `placements_delete`. The argument is the placement's `id` from `placements list`,
+not its developer ID. Without a terminal and with no `--yes` the CLI stops with exit 6
+`confirm_required` and deletes nothing; the yes is the user's, asked before the call.
+
+- **Effect:** the SDK stops returning the placement. An app that requests its developer ID gets an
+  error or its fallback, and SDK answers can stay in caches for up to 20 minutes. There is no
+  restore.
+- **`Placement contains cross ab tests. Complete them before deleting the Placement.`** A test across
+  several placements uses it. Nothing was deleted; the user completes that test in the dashboard
+  first.
+- **`This placement is already deleted.`** Nothing to do; say so.
+- **`Placement does not exist.`** The id is not in `--app`: check both ids.
+- **No such command:** only after `$ADAPTY placements delete --help` and one
+  `npx --yes adapty@beta placements delete --help` say so. Then say that this CLI cannot delete a
+  placement yet, and the user deletes it on the placement's page in the dashboard.
+
 ## What is still unverified
 
 Stated as open rather than smoothed over, because the skill's phases rest on it. Each one needs a
 **write** to settle, which is why none of them has been.
 
 - **A successful `placements create` with a published flow.** It is the one call the whole migration
-  depends on, and testing it is a real production write that leaves a permanent, undeletable
-  placement. Unknown until then: the success payload shape, whether `content_type` comes back on the
+  depends on, and testing it is a real production write that leaves a placement in the app
+  until someone deletes it. Unknown until then: the success payload shape, whether `content_type` comes back on the
   *response to a create* — it does come back on every audience entry a `placements get` returns, but
   that is a different call — and whether a duplicate `developer_id` is refused client-side or by the
   backend.
@@ -438,7 +462,7 @@ Stated as open rather than smoothed over, because the skill's phases rest on it.
   placement-audience capability landed — and since that capability *has* landed, the 404 is a
   plausible casualty of the same deployment. So it must not be assumed in either direction. It
   cannot be settled by a read: publishing is a `POST`, and even the cheapest probe — `flows create`
-  a throwaway, then publish it — leaves a flow row that **cannot be deleted**. So phase 1 probes
+  a throwaway, then publish it — leaves a flow row that **stays until it is archived**. So phase 1 probes
   with `--help` and phase 5 degrades, and a 404 there is something you **observed**, never something
   you expected.
 - **Whether `flows update --name` works.** Last observed `Method "PUT" not allowed`

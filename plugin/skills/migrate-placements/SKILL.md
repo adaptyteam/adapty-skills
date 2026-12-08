@@ -1,6 +1,6 @@
 ---
 name: migrate-placements
-description: Use when someone wants to move an app from paywall placements to Flow Builder flows — "migrate my placements to flows", "switch my paywalls to flows", "we have 40 placements on paywalls and want flows", or a bulk request across many apps or paywalls. Creates NEW flow placements alongside the existing paywall ones and hands back the old→new mapping plus the SDK call change. Never converts a placement in place — the backend refuses a type change. Complements `flow-generator` (which builds and publishes flows) and `adapty-integration` (which owns the app-side call sites).
+description: Use when someone wants to move an app from paywall placements to Flow Builder flows — "migrate my placements to flows", "switch my paywalls to flows", "we have 40 placements on paywalls and want flows", or a bulk request across many apps or paywalls. Creates NEW flow placements alongside the existing paywall ones and hands back the old→new mapping plus the SDK call change. Never converts a placement in place — the backend refuses a type change. Later retires an old placement on request ("delete the old placement", "retire main_paywall"), only after the user says no released app version requests it. Complements `flow-generator` (which builds and publishes flows) and `adapty-integration` (which owns the app-side call sites).
 ---
 
 # migrate-placements
@@ -39,9 +39,10 @@ existing paywall placement stays exactly as it is.
 
 **A placement ID is permanent.** The docs, verbatim: *"Placement IDs are unique across every
 placement in the app, whatever the type, so the same ID can't serve a flow in one place and a
-paywall in another."* ([placements.md](https://adapty.io/docs/placements.md)) Placement delete is
-out of scope, so a new placement cannot reuse the old ID and **a wrongly-created placement stays in
-the app forever**. Every ID is shown in full and approved before anything is created.
+paywall in another."* ([placements.md](https://adapty.io/docs/placements.md)) The old placement
+keeps serving during the migration, so a new placement cannot reuse its ID, and **a wrong ID stays
+until the placement is deleted, which cannot be undone**. Every ID is shown in full and approved
+before anything is created.
 
 **So the deliverable is placements plus a code-change handoff, and it does not complete in the
 dashboard.** This skill produces new flow placements and a table of
@@ -51,7 +52,7 @@ serving until then, so shipping nothing is the rollback.
 
 **And some of the work may already be done, so look before you build.** A user part-way through
 migrating already has flows for some of their paywalls, and a run that does not look creates a
-second, emptier one — permanently, since there is no `flows delete`. Phase 2 reads them; phase 4
+second, emptier one that stays until someone archives it. Phase 2 reads them; phase 4
 decides what to do with each.
 
 Boundaries. This skill does not design or build flow content — that is `flow-generator`, which owns
@@ -60,8 +61,9 @@ that is the dashboard button above, the user's click, with no CLI equivalent; th
 to find the flow it produced and put a placement on it. It does not implement the app-side call
 sites — that is `adapty-integration`. It does not judge whether a migration worked ("did the
 migration to flows work?", "how do the flows do against the old paywalls?") — that is
-`growth-advisor`, which compares the old paywalls with the flows. It does not delete or modify any
-existing placement, paywall or flow.
+`growth-advisor`, which compares the old paywalls with the flows. The migration does not delete or
+modify any existing placement, paywall or flow; retiring an old placement later is a separate
+request ([Retiring an old placement](#retiring-an-old-placement)).
 
 ## CLI or MCP
 
@@ -225,8 +227,8 @@ third is not the second:**
 That signal is a correlation, not a proof, so the same finding can arrive late — and **the late
 stops protect placements, not flows.** If `flows publish` returns `http_404` in phase 5 — its route
 is unverified, so run it rather than assuming either way —
-`flows create` has already run once per distinct paywall, and there is **no `flows delete`**: those
-flow rows survive and have to be removed from the dashboard. A phase-7
+`flows create` has already run once per distinct paywall, and **those flow rows survive** until
+they are archived ([phase 8](#phase-8--report-and-handoff)). A phase-7
 `audiences.0.paywall_id: Field required` lands later still, with those flows created *and*
 published. What both stops do preserve is the thing that cannot be undone at all: **no placement has
 been created**, and the paywall placements are untouched.
@@ -499,8 +501,8 @@ failure diagnosis — delegate to it rather than re-deriving them.
 
 **A `http_404` from `flows publish` stops the run here, and it is not a clean stop.** The route is
 not live on this deployment, so switching accounts does not help; but `flows create` has already run for this
-paywall and there is no `flows delete`, so **say how many flow rows exist and that they have to be
-removed from the dashboard** — https://app.adapty.io/flows. Do not keep creating flows for the
+paywall, so **say how many flow rows exist and offer to archive them**
+([phase 8](#phase-8--report-and-handoff)). Do not keep creating flows for the
 remaining paywalls once publish has 404'd.
 
 **Use `references/stub-flow.json` as shipped; do not hand-write a smaller one.** It is known to
@@ -521,10 +523,9 @@ the end:
 }
 ```
 
-**Incremental is the whole point.** `flows create` does **not** deduplicate and there is no
-`flows delete`, so a run that dies between flow 3 and flow 4 must leave 3 recorded — otherwise a
-re-run creates a second flow per paywall and every duplicate is a permanent row somebody removes by
-hand. Write it after the `flows get` that confirmed `published`, so a line in the file means a flow
+**Incremental is the whole point.** `flows create` does **not** deduplicate, so a run that dies
+between flow 3 and flow 4 must leave 3 recorded — otherwise a re-run creates a second flow per
+paywall and every duplicate is a row somebody has to archive. Write it after the `flows get` that confirmed `published`, so a line in the file means a flow
 that can actually be attached.
 
 **A reused or converted flow is an entry like any other.** The ledger records what phase 7 will
@@ -558,8 +559,8 @@ not happened rather than claiming nothing has.
 >
 > <test line, only if `plan` skipped a test>
 >
-> Permanent: a placement cannot be deleted. If one of these IDs is wrong,
-> it stays in the app forever — read the middle column before saying yes.
+> Permanent: an ID cannot be changed. A wrong one stays until its placement
+> is deleted, and a delete cannot be undone — read the middle column before saying yes.
 >
 > Your paywall placements are not touched. They keep serving until your app
 > ships the change below, which is also how you roll back: ship nothing.
@@ -574,15 +575,15 @@ not happened rather than claiming nothing has.
 
 **Those two slots turn on one fact: did *this run* create the flows?** Stub and build did;
 **existing** did not — the user handed over flows that were already published, so this run created
-nothing, and "on your account now, removable only in the dashboard" would be a false claim about
+nothing, and "on your account now, until you archive them" would be a false claim about
 what the run did.
 
 - **Stub or build.** Flow line, and the undo line verbatim:
 
-  > <n> already created and published, one per distinct paywall — on your account now, and
-  > removable only in the dashboard
+  > <n> already created and published, one per distinct paywall — on your account now, until
+  > you archive them
 
-  > Saying no does not undo the flows. Those <n> stay either way; no CLI command deletes a flow.
+  > Saying no does not undo the flows. Those <n> stay either way until you archive them.
 
 - **Existing.** Flow line, and the undo slot is **omitted entirely** — saying no leaves the account
   exactly as this run found it, and there is nothing to warn about:
@@ -716,7 +717,7 @@ entry, and report every failure with its reason in phase 8.
 **One error is the exception to that: `audiences.0.paywall_id: Field required` aborts everything.**
 It is not this entry's problem — it is the phase-1 probe's answer arriving late, so every remaining
 entry will fail identically. Stop, and report the position honestly: no placement was created, and
-the flows from phase 5 exist, are published, and cannot be deleted from the CLI.
+the flows from phase 5 exist, are published, and stay until they are archived.
 
 ## Phase 8 — Report and handoff
 
@@ -736,7 +737,8 @@ do not write app code here.
 **Say that the old placement stays live, and why.** Users on already-shipped versions have the old
 placement ID compiled in and cannot reach the flow until they update, so retiring the paywall
 placement early takes the paywall away from everyone who has not updated. Both placements run side
-by side, each measured on its own metrics, until v4 adoption is high enough.
+by side, each measured on its own metrics, until v4 adoption is high enough. Retiring it later is
+a separate request ([Retiring an old placement](#retiring-an-old-placement)).
 
 **Tell them how to see the release reach the new placements.** Once the app ships the call change,
 one read shows how many users started each new flow placement; a placement with none is not fetched
@@ -758,12 +760,40 @@ get <old placement id> --type paywall --based-on audience` over the last seven d
 paywall placements are the rollback.** Until the app ships the call change, users are on the old
 paywalls; if the new flows are wrong, ship nothing and fix the flows in the builder —
 https://adapty.io/docs/adapty-flow-builder.md. **Rollback covers placements, not flows:** every
-flow the run created **cannot be deleted from the CLI**, so name the count and where to remove them,
-https://app.adapty.io/flows.
+flow the run created stays until it is archived, so name the count and offer to archive them. On a
+yes, `$ADAPTY flows archive <flow id> --app "$APP" --yes`, one flow at a time (over MCP
+`flows_archive`). When `flows archive --help` and one `npx --yes adapty@beta flows archive --help`
+say there is no such command, they are removed in the dashboard: https://app.adapty.io/flows.
 
 Close by naming what is still outstanding, once: flows still holding a stub, placements that failed,
 and flows to clean up. That nobody sees any of this until the app ships is said once in the whole
 report — with the call change above — not again here.
+
+## Retiring an old placement
+
+Only when the user asks to retire or delete an old placement, never in the run that creates the new
+ones: until no released app version requests the old ID, the old placement serves those users and
+is the rollback.
+
+1. **Read it.** `$ADAPTY placements list --app "$APP" --json` gives its `id`;
+   `$ADAPTY placements get --app "$APP" <id> --json` gives its audiences and A/B tests. Show its
+   views of the last seven days ([phase 8](#phase-8--report-and-handoff)). Few views, or a high
+   share of users on the new version, is a number to show, not a permission.
+2. **Ask whether any released app version still requests this ID,** and wait. Go on only when the
+   user says that none does. An unattended run never deletes a placement.
+3. **Show the effect and wait for a separate yes:**
+
+   > Delete placement `<developer_id>`?
+   > The SDK stops returning it: an app version that still requests `<developer_id>` gets an
+   > error or its fallback, and SDK answers can stay in caches for up to 20 minutes.
+   > <A/B test line, only if a test runs on it>
+   > A deleted placement cannot be restored.
+
+   That is the shape, not words to copy. The test line names each regular A/B test on it, which
+   stops reaching users with the placement.
+4. **On that yes,** `$ADAPTY placements delete <id> --app "$APP" --yes --json` (over MCP
+   `placements_delete`), then say that it is deleted. Refusals and the missing-command check:
+   [api-surface.md → Deleting a placement](references/api-surface.md#deleting-a-placement).
 
 ## What you print
 
