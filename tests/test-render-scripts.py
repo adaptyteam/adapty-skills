@@ -155,6 +155,24 @@ try:
         r, got = save(quiz, '--no-previews', name='quiz.json')
         check('--no-previews strips every previewValue, keeps a bare config bare',
               r.returncode == 0 and 'previewValue' not in json.dumps(got) and 'screens' in got, r.stderr)
+        # --appearance dark: the page draws `light` only, so the copy puts each `dark` in its place.
+        themed = copy.deepcopy(flow_of(load('onboarding-quiz-paywall.json')))
+        cols = themed['theme']['colors']
+        cols.append({'id': 'only_light', 'name': 'only light', 'light': {'hex': '#123456'}})
+        n_dark = sum(1 for c in cols if c.get('dark') is not None)
+        r, got = save(themed, '--appearance', 'dark', name='dark.json')
+        gc = {c['id']: c for c in (got or {}).get('theme', {}).get('colors', [])}
+        check('--appearance dark: every colour with a dark version shows it as light',
+              r.returncode == 0 and n_dark > 0
+              and all(gc[c['id']]['light'] == c['dark'] for c in cols if c.get('dark') is not None)
+              and f'{n_dark} theme colours' in r.stderr, r.stderr)
+        check('--appearance dark: a colour with no dark version keeps its light one',
+              gc.get('only_light', {}).get('light') == {'hex': '#123456'})
+        check('--appearance dark: the config file is unchanged',
+              json.load(open(os.path.join(tmp, 'dark.json'), encoding='utf-8')) == themed)
+        r, _ = save(themed, '--appearance', 'dim', name='dim.json')
+        check('--appearance takes light or dark only: exit 2', r.returncode == 2 and 'light or dark' in r.stderr,
+              r.stderr)
         env = {'config': flow_of(multi), 'remote_configs': [], 'id': 'x'}
         r, got = save(env, '--locale', 'en', name='env.json')
         check('--save-config keeps an envelope an envelope',

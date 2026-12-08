@@ -281,6 +281,8 @@ let flow = try await Adapty.getFlow(AppConstants.placementId)
 
 **Gotcha:** Blank flow or `getFlow` returns error → placement ID doesn't match the dashboard exactly (case-sensitive), or the placement has no audience assigned.
 
+**Gotcha:** `didFailLoadingProductsWith` with `noProductIDsFound` on a flow that sells nothing (an onboarding with no products) → expected: the SDK has no product to fetch. Return `false` (no retry); on a flow with products it is a real configuration error.
+
 ### Custom paywall (manual)
 
 Read before writing code:
