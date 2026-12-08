@@ -24,6 +24,12 @@ product's default message. So a product can carry several promo messages, each s
 own audience. The dashboard also has a third type, the realtime text (a title and a body, no
 offer), shown only through an audience.
 
+An app can still be on the old rules: a promo's products show `used` or `no_default_message` in
+`products suggest`, or a promo write is refused with `retention_default_message_missing` or
+`retention_dependent_promo_messages`. Then it has no audiences: one active promo per product, a
+default before any promo on that product, no Audiences page, and a create or an activation adds no
+audience. Follow those rules and tell the user.
+
 It does not own:
 
 - **Apple's approval of the app** and the App Store keys: the user requests access from Apple
@@ -33,7 +39,9 @@ It does not own:
   for a plan switch is made in App Store Connect and added to Adapty first.
 - **Whether to use it at all, and which products need it** → `growth-advisor`.
 - **Deleting a message:** there is no delete. Deactivate it instead.
-- **Audiences, their order, Show to and realtime texts:** dashboard only, on the Audiences page.
+- **Audiences, their order, Show to and realtime texts:** dashboard only. Audiences and their
+  order are on the Audiences page; Show to is set on the create page of a new promo; a realtime
+  text is made from Create message on the Messages page.
   The CLI and the tools see only default and promo messages; their list and reads leave realtime
   texts out.
 
@@ -218,7 +226,8 @@ about the plan. "No", silence or a change of plan: send nothing.
   between my read and my write can be lost.
 - **Activate or deactivate.** Card: activation shows the message to subscribers after Apple's
   approval (approved languages do not wait again); deactivation stops future shows and does not
-  undo past ones. In both environments.
+  undo past ones. In both environments. Activating a promo with no audience adds the create
+  card's bold line: it then answers for everyone on its products whom no audience above catches.
 
 Example of a card's shape, not words to copy:
 
@@ -271,7 +280,8 @@ and **without** `--yes`.
      and the production URL status is different from `configured_to_adapty`.
 2. **Pick products:** `products suggest` for the environment and type (with the message id when
    editing). A product with `disabled_reason` `used` cannot be taken: another default message has
-   it. A promo message can take any product, also one another promo has. No product at all: the
+   it. A promo message can take any product, also one another promo has. A promo product marked
+   `used` or `no_default_message` means the app is still on the old rules (above). No product at all: the
    app's products come first (`adapty-integration` creates them).
 3. **Create the default message first, then promo ones.** The default is the product's Fallback,
    what a subscriber sees when no audience answers. A promo message links a promotional

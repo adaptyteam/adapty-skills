@@ -31,7 +31,8 @@ turned down at least one language; offer a changed version.
 - A default message takes no offer; a promo message links one offer or plan switch to each
   product and takes no image and no bullet points. `header_position` and `type` never change.
 - A product is in at most one active default message; any number of promo messages can share it,
-  and their audiences' order decides which one a subscriber sees.
+  and their audiences' order decides which one a subscriber sees. An app still on the old rules
+  (`SKILL.md`) takes one active promo per product, and only on a product with a default.
 
 ## Create: the CLI file
 
@@ -120,7 +121,7 @@ numbers are on the dashboard's Messages page.
 
 Rates have one decimal and are `0.0` when nothing is counted yet. Saved users above retained is
 normal: a saved subscriber whose next payment has not come is not retained yet. A default message
-shows fewer views than a promo one on the same product, because it is the Fallback; a promo with
+often shows fewer views than an Everyone promo on the same product, because it is the Fallback; a promo with
 few or no views can sit below an audience that answers first. The
 dashboard table counts the period selected above it (Last 30 days by default), so its numbers
 can differ from the list's. More:
@@ -138,7 +139,9 @@ https://adapty.io/docs/retention-messaging-analytics
 | `active_sandbox_transaction_missing` | no active sandbox subscription | the user buys the longest plan in sandbox, then start again |
 | `performance_test_request_rejected` | Apple refused the test | a new sandbox purchase, then try again |
 | `apple_retention_messaging_error` | Apple failed to answer | try a read again later; never repeat a write blindly |
-| `retention_product_claimed` | another default message has the product | pick another product, or deactivate the other |
+| `retention_product_claimed` | another default message has the product; on an app still on the old rules, for a promo, another promo has it | pick another product, or deactivate the other |
+| `retention_default_message_missing` | a promo on a product with no default; only on an app still on the old rules | create the default first |
+| `retention_dependent_promo_messages` | a promo needs a product this change takes away; only on an app still on the old rules | change or deactivate the promo first |
 | `retention_message_invalid_status_transition` | activate a message that is not inactive, or deactivate one that is not live | read its state; say so |
 | `retention_bullets_not_allowed`, `retention_image_not_allowed` | bullets or an image on a promo | drop them |
 | `retention_default_association_invalid`, `retention_promo_association_invalid`, `retention_message_type_immutable` | the wrong link for the type | fix the links |
