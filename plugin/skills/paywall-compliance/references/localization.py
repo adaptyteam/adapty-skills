@@ -131,6 +131,17 @@ def _is_const(v):
     return _rec(v) and v.get('type') == 'const'
 
 
+def _outcome_lists(action):
+    """`(result, actions)` for each list in a purchase, restore or permission request's
+    `payload.onResult`: the actions that run on that answer, an alert among them. The builder's
+    catalog reads them as it reads a conditional action's results."""
+    p = action.get('payload') if _rec(action) else None
+    o = p.get('onResult') if _rec(p) else None
+    for result, actions in (o.items() if _rec(o) else ()):
+        if isinstance(actions, list):
+            yield result, actions
+
+
 def _empty_text_node(n):
     return _rec(n) and n.get('type') == 'text' and n.get('text') == ''
 
@@ -400,6 +411,9 @@ def _migrate_action(action, owner, path, cat):
                     _migrate_result(c[1], owner, f'{path}.payload.cases[{i}][1]', cat)
         _migrate_result(p.get('default'), owner, f'{path}.payload.default', cat)
         return
+    for result, actions in _outcome_lists(action):
+        for i, a in enumerate(actions):
+            _migrate_action(a, owner, f'{path}.payload.onResult.{result}[{i}]', cat)
     table = LOCALIZABLE_ACTION_FIELDS.get(action['type'])
     if table and _rec(action.get('payload')):
         own = dict(owner, actionId=action['id']) if isinstance(action.get('id'), str) else owner
@@ -570,7 +584,11 @@ def resolve(flow):
                 if isinstance(c, list) and len(c) > 1:
                     walk_result(c[1])
             walk_result(p.get('default'))
-        elif a.get('type') in LOCALIZABLE_ACTION_FIELDS and _rec(a.get('payload')):
+            return
+        for _, actions in _outcome_lists(a):
+            for x in actions:
+                walk_action(x)
+        if a.get('type') in LOCALIZABLE_ACTION_FIELDS and _rec(a.get('payload')):
             walk_fields(a['payload'], LOCALIZABLE_ACTION_FIELDS[a['type']])
 
     def walk_result(r):
@@ -605,7 +623,9 @@ def iter_fields(flow):
     """Yield `(where, kind, holder, key)` for every localizable field in the document, where
     `holder[key]` is the stored value (a ref, a switch of refs, or -- before `catalog()` -- an
     inline value). `where` names the element or action, for messages. Walks what migration 013
-    walks: screen and component element maps, their interactions, and conditional actions."""
+    walks: screen and component element maps, their interactions, and conditional actions; and,
+    as the builder's catalog reader does, the `onResult` lists of a purchase, restore or permission
+    request."""
     def fields(holder, table, where):
         for key, kind in table.items():
             if key in holder:
@@ -620,7 +640,11 @@ def iter_fields(flow):
                 if isinstance(c, list) and len(c) > 1:
                     yield from result(c[1], where)
             yield from result(p.get('default'), where)
-        elif a.get('type') in LOCALIZABLE_ACTION_FIELDS and _rec(a.get('payload')):
+            return
+        for name, actions in _outcome_lists(a):
+            for x in actions:
+                yield from action(x, f'{where} {a["type"]} on {name}')
+        if a.get('type') in LOCALIZABLE_ACTION_FIELDS and _rec(a.get('payload')):
             yield from fields(a['payload'], LOCALIZABLE_ACTION_FIELDS[a['type']],
                               f'{where} {a["type"]} {a.get("id") or ""}'.rstrip())
 

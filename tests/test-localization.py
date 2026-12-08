@@ -290,6 +290,45 @@ d['localization']['content'][url_entries(d)[0]['_lid']]['values'] = {
     'en': [{'type': 'text', 'text': 'https://x/'}, {'type': 'text', 'text': 'terms'}]}
 check('text nodes are an address', 'openUrl' not in verify(d) and 'address' not in verify(d))
 
+print('\nan alert inside a purchase, restore or permission outcome is catalogued')
+# The builder's catalog reader walks each `payload.onResult` list as it walks a conditional
+# action's results, so an inline alert there is a value the catalog must take too.
+def _alert(t):
+    return {'id': 'al_' + t, 'type': 'alert',
+            'payload': {'title': {'_localizable': True, 'values': {'en': t}},
+                        'message': {'_localizable': True, 'values': {'en': t + ' body'}}}}
+
+
+outcomes = {'schemaVersion': 12, 'locales': [{'id': 'en', 'code': 'en', 'name': 'English'}],
+            'defaultLocale': 'en',
+            'screens': [{'id': 's', 'elements': {'map': {'b': {'id': 'b', 'type': 'button',
+                'interactions': [{'actions': [
+                    {'id': 'p', 'type': 'purchase',
+                     'payload': {'product': 'x', 'onResult': {'failed': [_alert('Failed')]}}},
+                    {'id': 'r', 'type': 'restorePurchases',
+                     'payload': {'onResult': {'restored': [_alert('Restored')]}}},
+                    {'id': 'q', 'type': 'requestPermission',
+                     'payload': {'permission': 'push',
+                                 'onResult': {'denied': [_alert('Denied')]}}}]}]}},
+                'hierarchy': {'id': 'root', 'children': [{'id': 'b'}]}}}]}
+_cat, _ = L.catalog(copy.deepcopy(outcomes))
+_acts = _cat['screens'][0]['elements']['map']['b']['interactions'][0]['actions']
+_nested = [a['payload']['onResult'][k][0]['payload'] for a, k in
+           zip(_acts, ('failed', 'restored', 'denied'))]
+check('catalog() turns every outcome alert title and message into a ref',
+      all(L.is_ref(p['title']) and L.is_ref(p['message']) for p in _nested), _nested)
+check('...each naming an entry that holds the text',
+      [L.entry_for(_cat, p['title'])['kind'] for p in _nested] == ['rich-string'] * 3)
+_view = L.resolve(_cat)
+_vacts = _view['screens'][0]['elements']['map']['b']['interactions'][0]['actions']
+check('resolve() inlines them again',
+      _vacts[0]['payload']['onResult']['failed'][0]['payload']['title']['values']['en'] == 'Failed',
+      _vacts[0])
+_fields = [w for w, kind, h, k in L.iter_fields(_cat)]
+check('iter_fields() names the action that owns each outcome',
+      sum('on failed' in w or 'on restored' in w or 'on denied' in w for w in _fields) == 6,
+      _fields)
+
 print('\nrename_locale(): rename a locale everywhere it is keyed')
 # A real multi-locale export with a lowercase-region locale added the way a dashboard language
 # list has served it: declared, translated in a few entries, and the default of nothing.
