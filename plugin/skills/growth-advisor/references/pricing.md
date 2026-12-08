@@ -247,9 +247,10 @@ user's yes.
 
    - **The user's yes to the new ID is the confirmation,** so the push carries `--yes`: without
      it the CLI stops with exit 6 and pushes nothing.
-   - **The copy has no trial or offer:** the push sets none. When the original has one, the user
-     adds the same one to the copy in the store after the push (`levers.md`, "By store"), or the
-     test changes two things at once.
+   - **The copy has no trial or offer:** the push sets none. When the original has one, the copy
+     gets the same one after the push, from you (`levers.md`, "Pushing an offer to the store"), or
+     the test changes two things at once. A win-back offer waits until the copy is approved: the
+     App Store takes one only on an approved subscription.
    - **App Store:** a new subscription in the original's group, from `$ADAPTY product-groups
      list --app <APP_ID> --store app_store --page-size 100` (ask which when there are several). Every App Store
      push carries a review screenshot (below).
@@ -341,8 +342,8 @@ refusals and `store_status`), with these differences:
   new subscription ID only when the app has none.
 - **A lifetime plan** is a one-time purchase: a new store product ID in each store, with neither
   `--group-id` nor `--android-base-plan-id`.
-- **A trial on it is the user's,** in the store after the push (`levers.md`, "By store"): the
-  push sets no offer.
+- **The push sets no trial or offer.** You push one after it (`levers.md`, "Pushing an offer to
+  the store").
 
 Then the flow copy that sells it, through `flow-generator` (a copy of the live version, for an A/B
 test), and the A/B test as for any hypothesis.
