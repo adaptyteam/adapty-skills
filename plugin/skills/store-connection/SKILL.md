@@ -216,7 +216,8 @@ once for each file: delete it, move it to a place the user names, or keep it. Sa
 yes that Apple and Google let you download each `.p8` file and service account key file only
 once: a deleted file cannot be downloaded again. The same offer covers the shared secret file
 after the shared secret is saved (App Store Connect shows the secret again, and can make a new
-one). The In-App Purchase key file is also the promotional offers key: offer that write first
+one), and the App Store Connect API key file right after its save (Adapty does not check that
+key). The In-App Purchase key file is also the promotional offers key: offer that write first
 when the user needs it. **Change the file only on the user's yes,** with `rm <path>` or
 `mv <path> <new path>`, which do not read it; when a permission rule refuses the command, give
 the user the command to run. No answer, a no or an unattended run: the file
@@ -245,8 +246,8 @@ stays as it is.
    proves the Play Console setting.
 4. **Check the keys** with `check` when the user asks whether the connection works, or after a
    write: each key is `valid`, `not_valid`, `not_set` or `unavailable` (no answer from the store:
-   retry later). After a key write whose check is `valid`, offer to delete or move its file
-   ("Key files").
+   retry later). After a key write whose check is `valid`, and right after the App Store Connect
+   API key save, offer to delete or move its file ("Key files").
 5. **End** with each store's state in one line and one next step: a purchase test →
    `purchase-testing`.
 
