@@ -2007,9 +2007,12 @@ gives a selected look one:
 - **Stops are drawn opaque.** A stop's alpha is ignored, and the Flow Builder offers none; fade
   the whole text with the element's `opacity`. A stop may be a theme colour that is one solid
   colour in each appearance, as in a fill gradient.
-- **An SDK older than 4.4 draws the first stop** (the lowest `position`) as a solid colour, so
-  pick a first stop that reads on its own. A different fallback goes under
-  [`sdk.version`](#older-and-newer-sdks-sdkversion).
+- **An SDK older than 4.4 draws the first stop** (the lowest `position`) as a solid colour.
+  When that colour alone has at least 3:1 contrast with the background, it is the fallback:
+  tell the user in one line that apps on an SDK older than 4.4 show the text in it. Below 3:1,
+  branch on [`sdk.version`](#older-and-newer-sdks-sdkversion): the gradient `text` under
+  `when(sdk_version_at_least('4.4'))` and a copy in one solid colour that reads under
+  `when(sdk_version_below('4.4'))`.
 - **Out of reach:** letters filled with a texture or an image, an outline round the letters, a
   radial gradient. Those stay an asset ([fidelity.md](fidelity.md#where-each-kind-of-graphic-goes)).
 
