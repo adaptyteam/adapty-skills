@@ -1,7 +1,9 @@
 # App Store: keys, notification URL and the test
 
-The App Store connection, step by step. Give the user the console steps of one step at a time,
-wait for the file or the ID, show the card, write, then read `stores status` again. The key files
+The App Store connection, step by step. The step numbers are the order: the status gives no
+order, so take the first step that the status shows as not set. Give the user the console steps
+of one step at a time, wait for the file or the ID, show the card, write, then read
+`stores status` again. The key files
 stay where the user saved them: ask for the path, or find the file by its name ("Key files" of
 the skill), never ask for the content.
 
@@ -12,8 +14,7 @@ the user keeps it safe.
 
 ## 1. The bundle ID
 
-`stores status` shows it as the App Store `bundle_id`. Not set (`next_step` `apple_bundle_id`):
-the user copies the **Bundle ID** in App Store Connect → the app → **General → App Information**.
+`stores status` shows it as the App Store `bundle_id`. Not set: the user copies the **Bundle ID** in App Store Connect → the app → **General → App Information**.
 Write it with `apps update <app> --apple-bundle-id <id>` after its card.
 
 ## 2. The Apple App ID
@@ -24,7 +25,7 @@ already has one, the card shows the old and the new value.
 
 ## 3. The In-App Purchase key
 
-It lets Adapty validate purchases and read transactions. `next_step` `in_app_purchase_key`.
+It lets Adapty validate purchases and read transactions.
 
 1. App Store Connect → **Users and Access → Integrations → In-App Purchase**:
    https://appstoreconnect.apple.com/access/integrations/api/subs
@@ -45,7 +46,8 @@ Adapty checks the key with Apple before it saves it; `store_key_rejected` means 
 
 ## 4. The shared secret
 
-It lets Adapty validate older App Store receipts. `next_step` `shared_secret`.
+It lets Adapty validate older App Store receipts. It is required: do not skip it, also when the
+In-App Purchase key is set.
 
 1. App Store Connect → the app → **General → App Information → App-Specific Shared Secret →
    Manage**.
@@ -62,8 +64,8 @@ $ADAPTY stores app-store set --app <APP_ID> --shared-secret-file <path> --yes
 
 ## 5. The notification URL in App Store Connect
 
-Apple sends renewals, refunds and cancellations only to the URL set in App Store Connect.
-`next_step` `app_store_server_notification_url` until Adapty sees a test notification.
+Apple sends renewals, refunds and cancellations only to the URL set in App Store Connect. The
+step is done when Adapty sees a test notification (step 6).
 
 1. Read the URL: `stores notification-urls`, the App Store
    `url`. It is the same as `notifications.url` in the status.
@@ -90,7 +92,7 @@ $ADAPTY stores app-store test-result --app <APP_ID> --token <TOKEN> --requested-
 ```
 
 - `received`: Apple's test reached Adapty: the notifications work. Go on with step 7, the last
-  App Store step of `next_step`.
+  App Store step.
 - `pending`: read the result again in a minute; it stays pending for up to 5 minutes.
 - `not_received`: say the `cause` in plain words. A Production Server URL that is not the Adapty
   URL: back to step 5, both URLs. Apple could not send to the URL: show Apple's result and check
@@ -106,7 +108,7 @@ the user checks it in App Store Connect, or sees a sandbox purchase reach Adapty
 
 ## 7. The App Store Connect API key
 
-The last App Store step: `next_step` `app_store_connect_key`. It lets Adapty write products to
+The last App Store step. It lets Adapty write products to
 App Store Connect (a push from Adapty), read prices, and show the plans in Retention Messaging.
 **It is a different key from the In-App Purchase key,** though both have a key ID and an issuer
 ID. The steps: https://adapty.io/docs/app-store-connect-api-key
@@ -120,11 +122,13 @@ ID. The steps: https://adapty.io/docs/app-store-connect-api-key
 
 Write it with
 `stores app-store connect-key --key-file <path> --issuer-id <ISSUER_ID> --key-id <KEY_ID> --yes`.
-Then `next_step` is null.
+Adapty saves it as the dashboard does, with no check with Apple, and `stores app-store check`
+has no result for it: a wrong key shows only when Adapty uses it (a product push, a price read).
+So check the key ID and the issuer ID on the card against the Team Keys tab before the write.
 
 ## 8. The promotional offers key, when the user needs it
 
-It signs promotional offers and is never a `next_step`. It is an In-App Purchase key too (step
+It signs promotional offers and is not a step of the order. It is an In-App Purchase key too (step
 3): the same `.p8` file and key ID work. Write it with
 `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <KEY_ID> --yes`.
 

@@ -44,7 +44,7 @@ Adapty products need matching products in Google Play Console before purchases w
 
 This is required for Adapty to validate purchases and receive subscription events. Complete both sub-steps.
 
-**When the `store-connection` skill is installed, invoke it for this part:** it reads the connection status, gives the user each Google Cloud and Play Console step, writes the key from its file path through the CLI's `stores` topic, and sends a test notification. Without it, run the steps below yourself. Start with `$ADAPTY stores status --app <APP_ID>`: its `next_step` names the first missing step. **A key goes to Adapty only as a file path: never open, print or paste the key file, and never ask the user to paste a key.** Each write runs after the user's yes to what it changes: a `stores` write with `--yes` (`apps update` takes the app ID as its argument, has no `--yes` and asks nothing); a key that is already set is replaced only after a separate yes, with `--replace --yes`, because the stored key cannot be restored. If `$ADAPTY stores --help` reports no such topic, try `npx --yes adapty@latest stores --help` once, then `npx --yes adapty@beta stores --help` once (use the first form that works); if both fail, or a `stores` command exits 4 with `stores_not_supported`, use the dashboard steps under each sub-step.
+**When the `store-connection` skill is installed, invoke it for this part:** it reads the connection status, gives the user each Google Cloud and Play Console step, writes the key from its file path through the CLI's `stores` topic, and sends a test notification. Without it, run the steps below yourself. Start with `$ADAPTY stores status --app <APP_ID>`: it shows what is set and gives no order. The sub-steps below are the order: begin at the first one that the status shows as not set, and read the status again after each write. **A key goes to Adapty only as a file path: never open, print or paste the key file, and never ask the user to paste a key.** Each write runs after the user's yes to what it changes: a `stores` write with `--yes` (`apps update` takes the app ID as its argument, has no `--yes` and asks nothing); a key that is already set is replaced only after a separate yes, with `--replace --yes`, because the stored key cannot be restored. If `$ADAPTY stores --help` reports no such topic, try `npx --yes adapty@latest stores --help` once, then `npx --yes adapty@beta stores --help` once (use the first form that works); if both fail, or a `stores` command exits 4 with `stores_not_supported`, use the dashboard steps under each sub-step.
 
 ### Step 2a: Upload a Google Play Service Account key
 
@@ -53,7 +53,7 @@ Adapty uses a Service Account key to communicate with Google Play. The key write
 1. Open [Google Cloud Console](https://console.cloud.google.com) → select or create the project linked to your Google Play account.
 2. In **APIs & Services → Library**, turn on the **Google Play Android Developer API**, the **Google Play Developer Reporting API** and the **Cloud Pub/Sub API** ([Enable Developer APIs](https://adapty.io/docs/enabling-of-devepoler-api.md)). Then go to **IAM & Admin → Service Accounts → Create Service Account**.
 3. Give it a name (e.g. "Adapty"), click **Create and Continue**.
-4. Give it the **Pub/Sub Admin** role → click **Done**. Adapty uses it to make the Pub/Sub topic for Step 2b and its push subscription in this project when the key is written; without it, or with the Cloud Pub/Sub API off, the write is refused with `google_pubsub_permission_denied`.
+4. Give it the **Pub/Sub Admin** role → click **Done**. Adapty uses it to make the Pub/Sub topic for Step 2b and its push subscription in this project when the key is written; without it, or with the Cloud Pub/Sub API off, the key is saved but the topic is not created (`stores status` shows `notifications.topic_created` false): fix the role or the API, then run `$ADAPTY stores play-store create-topic --app <APP_ID> --yes` after the user's yes.
 5. In the service account list, click the account you just created → **Keys → Add Key → Create new key → JSON → Create**.
 6. The `.json` file downloads automatically. Save it — you'll write it to Adapty by its path.
 7. In [Google Play Console → Setup → API access](https://play.google.com/console/developers/api-access):
@@ -71,16 +71,16 @@ Dashboard fallback: in [Adapty Dashboard → App settings → Android SDK](https
 
 RTDN is required for subscription events (renewals, cancellations, refunds) to reach Adapty.
 
-1. Get the topic: `$ADAPTY stores status --app <APP_ID>`, the Google Play topic ("Topic for Play Console"; `notifications.topic` in `--json`). Dashboard fallback: copy the **Google Cloud Pub/Sub topic** value in [App settings → Android SDK](https://app.adapty.io/settings/android-sdk).
+1. Get the topic: `$ADAPTY stores status --app <APP_ID>`, the Google Play topic ("Topic for Play Console"; `notifications.topic` in `--json`), when the status shows it created (`notifications.topic_created`). Dashboard fallback: copy the **Google Cloud Pub/Sub topic** value in [App settings → Android SDK](https://app.adapty.io/settings/android-sdk).
 2. In [Google Play Console → Monetize → Monetization setup](https://play.google.com/console/developers/app/monetize-setup):
    - Paste the topic into the **Real-time developer notifications** field
    - Click **Send test notification** to verify the connection → you should see a success message
    - Click **Save**
 3. Prove the delivery to Adapty: `$ADAPTY stores play-store test-notification --app <APP_ID> --json`, then, after a minute, `$ADAPTY stores play-store test-result --app <APP_ID> --requested-at <REQUESTED_AT> --json` with the `requested_at` it answered. `received` means the message reached Adapty. **This test proves only that messages reach Adapty from the topic; the Play Console button in step 2 proves the Play Console setting.**
 
-If the app already sends RTDN to a topic of its own, keep it in Play Console and subscribe Adapty to it instead: `$ADAPTY stores play-store topic --app <APP_ID> --topic projects/<PROJECT>/topics/<TOPIC> --yes`, after the user's yes.
+Adapty does not subscribe to a topic of the app's own: if Play Console already has another topic (another system reads it), tell the user that the Adapty topic replaces it there, and wait for the user's choice.
 
-> If "Send test notification" returns an error, check that the topic in Play Console is exactly the one `stores status` gives. Adapty's own topic already lets Google Play publish to it. For a topic of your own, Google Play's account `google-play-developer-notifications@system.gserviceaccount.com` needs the `Pub/Sub Publisher` role on that topic.
+> If "Send test notification" returns an error, check that the topic in Play Console is exactly the one `stores status` gives, and that the status shows it created. Adapty's own topic already lets Google Play publish to it.
 
 ### Step 2c: What the push-to-stores path needs *(only if products are pushed from Adapty)*
 
