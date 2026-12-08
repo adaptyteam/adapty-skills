@@ -217,7 +217,7 @@ Integrate Adapty into my app
 The skill takes over from there. It will:
 
 1. **Detect the platform** from the project structure
-2. **Ask three questions** — paywall approach, third-party integrations, and whether to use an existing Adapty app or create a new one
+2. **Ask the setup questions** — paywall approach, third-party integrations, whether to use an existing Adapty app or create a new one, and which stores the app ships to; for a new app, then its bundle IDs
 3. **Configure the Adapty dashboard** via the Adapty CLI
 4. **Implement the SDK** stage by stage, fetching the latest docs before writing each piece of code
 5. **Verify each step** with build checks and visual checkpoints before moving on

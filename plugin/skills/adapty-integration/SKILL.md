@@ -119,6 +119,8 @@ Maintain these variables in your context throughout the session. Update them as 
 | `paywallApproach` | string | `""` | Phase 2 questions |
 | `integrations` | array | `[]` | Phase 2 questions |
 | `appPreference` | string | `""` | Phase 2 questions (`existing` or `new`) |
+| `stores` | array | `[]` | Phase 2 questions (`ios`, `android`, or both) |
+| `bundleIds` | object | `{}` | Phase 2 follow-up (`{ios: "...", android: "..."}`), new app only |
 | `appId` | string | `""` | Phase 3 app selection |
 
 ## Phase 0: Setup
@@ -170,9 +172,9 @@ If a launcher (for example the Adapty CLI) already told you the source, take it 
 
 Load the platform-specific reference file from the `references/` subdirectory (`references/ios.md`, `references/android.md`, etc.).
 
-## Phase 2: Ask three questions
+## Phase 2: Ask the setup questions
 
-Use `AskUserQuestion` for all three together in one call:
+Use `AskUserQuestion` for all four together in one call:
 
 1. **Paywall approach** — which do they want?
    - **Flow Builder** (recommended): Adapty renders paywalls and onboarding flows from a no-code visual editor; no paywall UI to build. It is the v4 successor to Paywall Builder — present it by this name on every platform. The `paywallApproach` state value for this choice is `flow_builder`. **Every platform installs SDK v4 and only v4 — the floor is not conditional on this answer**, because Stage 2 fetches with `getFlow` on all three approaches. See Stage 1 in `references/<platform>.md` for that platform's resolve command and its build requirements, which on Unity and Capacitor changed in v4 (Swift Package Manager instead of CocoaPods on iOS).
@@ -195,11 +197,17 @@ Use `AskUserQuestion` for all three together in one call:
    - **I already have an app** — you'll fetch the list in Phase 3 and ask them to pick one
    - **Create a new app** — you'll create one in Phase 3
 
+4. **Stores** — which stores does the app ship to? Multi-select; they pick one or both:
+   - **App Store (iOS)**
+   - **Google Play (Android)**
+
+**Then, only when they chose to create a new app, ask for the bundle ID of each store they picked** in a second `AskUserQuestion` call, one question per store. Offer the ID read from the project as the first option — `PRODUCT_BUNDLE_IDENTIFIER` in the Xcode project for iOS, `applicationId` in the app's `build.gradle(.kts)` for Android — and let them type another. No ID in the project: ask them to type it. An existing app already carries its bundle IDs, so ask nothing.
+
 **Some apps show no paywall at all.** If the app only ever *reads* entitlement state — access is bought on the user's website, granted by their backend, or sold through a channel outside the app — then none of the three approaches applies, and forcing one produces a placement and paywall nobody will ever fetch. Set `paywallApproach` to `none` in that case, skip the paywall and placement work in Phase 3 (Steps 4 and 5) and the paywall stage in Phase 4, and record in `ADAPTY_SETUP.md` that no paywall was set up and why. Everything else still applies — activation, identity, entitlement checks, and the store connections. Confirm it with the user before concluding it rather than inferring it from an absent paywall screen, since a paywall that simply has not been built yet is a different situation. On a migration run this is also a signal to read `references/migration.md` section 5 subsection 8: an app that sells outside the stores usually has a backend granting access through the source's API, and that path does not move itself.
 
-**State update:** Set `paywallApproach` to `flow_builder` (the value on every platform for the builder-rendered choice; `paywall_builder` survives only as the state value a run that predates Flow Builder support may still carry), `custom`, `observer`, or `none`. Set `integrations` to the array of selected integration keys (e.g. `["amplitude", "appsflyer"]`), or `[]` if none. Set `appPreference` to `existing` or `new`.
+**State update:** Set `paywallApproach` to `flow_builder` (the value on every platform for the builder-rendered choice; `paywall_builder` survives only as the state value a run that predates Flow Builder support may still carry), `custom`, `observer`, or `none`. Set `integrations` to the array of selected integration keys (e.g. `["amplitude", "appsflyer"]`), or `[]` if none. Set `appPreference` to `existing` or `new`. Set `stores` to the stores they picked, and `bundleIds` to the IDs they confirmed.
 
-**Nobody to answer (an unattended run):** take these defaults and list each one in `ADAPTY_SETUP.md` as a decision made without the user. Paywall approach: **custom** on a migration, because it keeps the app's working paywall screen and changes only the purchase code under it; **Flow Builder** on a new integration. Integrations: none. Adapty app: the one the request names, otherwise a new one.
+**Nobody to answer (an unattended run):** take these defaults and list each one in `ADAPTY_SETUP.md` as a decision made without the user. Paywall approach: **custom** on a migration, because it keeps the app's working paywall screen and changes only the purchase code under it; **Flow Builder** on a new integration. Integrations: none. Adapty app: the one the request names, otherwise a new one. Stores: those the project builds for (`ios` and `android` for a cross-platform project). Bundle IDs: the ones in the project.
 
 Use `AskUserQuestion` for any other quick clarifications throughout the integration (e.g., "Did the build succeed?", "What's your App Store product ID?"). Never ask for values that can be retrieved via CLI.
 
@@ -360,10 +368,12 @@ Then act based on `appPreference` (from Phase 2) and what the list returns:
 To create a new app:
 
 ```bash
-$ADAPTY apps create --title "Your App Name" --platform ios --apple-bundle-id <bundle-id>
+$ADAPTY apps create --title "Your App Name" \
+  --platform ios --apple-bundle-id <bundleIds.ios> \
+  --platform android --google-bundle-id <bundleIds.android>
 ```
 
-`--platform` is required: repeat it for each store the app ships to, each with its bundle ID read from the project (`--apple-bundle-id` from `PRODUCT_BUNDLE_IDENTIFIER`, `--google-bundle-id` from `applicationId`). A cross-platform app usually takes both.
+Pass one `--platform` with its bundle ID flag for each entry in `stores` (from Phase 2), and leave out the pair for a store they did not pick: `--platform` is required.
 
 Note the **app ID** and **Public SDK key** from the output. Both `apps list` and `apps create` return the Public SDK key.
 
@@ -495,7 +505,7 @@ After an App Store push, tell the user what it named the product: the display na
 
 **Collecting store product IDs — a staged conversation, skippable at every step:**
 
-1. **Which stores?** This runs on path A only — the user has said the products exist, and you are finding out where. Use `AskUserQuestion` with mutually exclusive options built from the app's target stores — never show an irrelevant store (iOS-only app → no Google Play option), and never mix a multi-select with a "No" option:
+1. **Which stores?** This runs on path A only — the user has said the products exist, and you are finding out where. Use `AskUserQuestion` with mutually exclusive options built from `stores` — never show an irrelevant store (iOS-only app → no Google Play option), and never mix a multi-select with a "No" option:
    - Cross-platform: "Yes, in both stores" / "Yes, in the App Store only" / "Yes, in Google Play only" / "Actually, not yet"
    - Single-store app: "Yes, in the App Store" / "Actually, not yet" (or the Google Play pair)
    **"Actually, not yet" goes back to the A/B/C choice above — it does not mean defer.** The products can still be made now, in the console or from the dashboard; deferring without offering that leaves the user stuck for no reason.
