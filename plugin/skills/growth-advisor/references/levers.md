@@ -441,6 +441,8 @@ applies on its own.
    takes the prices of the monthly plan. Over MCP it is `product_offers_price_points`. Each region
    gets the highest price point at or below its target (`price`) and the lowest one above it
    (`next_price`), and the answer's `rows` are request rows as they are: put them in the request.
+   Run the read once, with its output saved to a file in the temporary directory, and take the
+   rows, the prices and any exit code from that file, never from the same read run again.
    A region error (`no_price_point_at_or_below`: the target is below the region's lowest price
    point) has no row, and the CLI then exits 4 after printing the whole answer: ask the user for that region's price or leave it out. The read is the price
    point search: never pick or round a price point yourself, never price a region with previews.
@@ -501,6 +503,8 @@ applies on its own.
    $ADAPTY product-offers push --app <APP_ID> --product <PRODUCT_ID> --store <app_store|play_store> --file <FILE> --dry-run
    ```
 
+   Run it once, with its output saved to a file, and read that file for the prices and errors you
+   show; the same preview run again only to see its output is a second preview.
    Over MCP the preview is `product_offers_push` with `dry_run: true`, the request's keys and the
    app, product and store as parameters; the push in step 6 is the same call with `dry_run: false`,
    which previews again and stops on any error. Errors push nothing (the CLI exits 4; over MCP the
