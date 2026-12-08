@@ -1605,7 +1605,8 @@ def history_args(a, pid, kind, tests):
 
 
 def arm_numbers(r):
-    return {'purchases': r.get('purchases'), 'views': r.get('views'), 'p2bb': r.get('probability')}
+    return {'purchases': r.get('purchases'), 'views': r.get('views'), 'p2bb': r.get('probability'),
+            'viewers': r.get('unique_profiles_views', r.get('views'))}
 
 
 def test_metrics(a, tests):
@@ -1663,10 +1664,20 @@ def outcome(days, rows, ids, kept, before, label, missing):
     p = [r.get('p2bb') for r in rows]
     buys, views = [r.get('purchases') or 0 for r in rows], [r.get('views') or 0 for r in rows]
     if any(v is None for v in p):
-        blind = next((r for r, b, v in zip(rows, buys, views) if b and not v), None)
-        return 'NOT COMPUTED', ('not a result: P2BB was not computed, ' + (
-            f"as {label(blind['id'])} has purchases and no views (purchases came in where no view was logged)" if blind
-            else 'as an arm has more paying users than viewers or the model gave no number'))
+        # the API's causes: fewer than two arms with viewers, an arm with more payers than viewers, or no number from
+        # the model; payers are never more than purchases, so the second is named only where purchases outnumber viewers
+        viewers = [r.get('viewers') or 0 for r in rows]
+        seen = [r for r, v in zip(rows, viewers) if v]
+        over = next((r for r, b, v in zip(rows, buys, viewers) if b > v), None)
+        if over:
+            more = (f"{label(over['id'])} has {'purchases and no viewers' if not over.get('viewers') else 'more purchases than viewers'}"
+                    ' (purchases came in where no view was logged)')
+        if len(seen) < 2:
+            why = ('no arm had viewers' if not seen else
+                   f"only {label(seen[0]['id'])} had viewers, and P2BB needs two arms with viewers") + (f'; {more}' if over else '')
+        else:
+            why = f'{more}, or the model gave no number' if over else 'the model gave no number'
+        return 'NOT COMPUTED', f'not a result: P2BB was not computed: {why}'
     if not any(buys) and len(set(p)) == 1:
         return 'NOT COMPUTED', 'not a result: no arm had a purchase'
     if not any(views):
@@ -1729,7 +1740,7 @@ def past_test(x, arms, days, kept_now, tree, metrics, label):
             src, got = arm_numbers(tarms[cid]), 'probability' in tarms[cid]
         else:
             src, got = {}, False
-        r.update({k: src.get(k) for k in ('purchases', 'views', 'p2bb')}, read=got)
+        r.update({k: src.get(k) for k in ('purchases', 'views', 'viewers', 'p2bb')}, read=got)
         rows.append(r)
 
     def shown(n):

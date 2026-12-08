@@ -187,7 +187,8 @@ check('kept an arm the numbers do not back: UNCLEAR', word == 'UNCLEAR', text)
 # 8. P2BB not computed: a read that succeeds gives null P2BB on every arm; a failed read leaves the arm unread
 text, word = paywall_case('null', (None, None), (240, 260))
 check('P2BB null on every arm of a read test: NOT COMPUTED, never NOT READ', word == 'NOT COMPUTED', text)
-check('says why from the API\'s causes', 'more paying users than viewers or the model gave no number' in text, text)
+check('every arm has viewers and fewer purchases than viewers: the model, never "more payers than viewers"',
+      'P2BB was not computed: the model gave no number' in text and 'more' not in text.split('OUTCOME')[1], text)
 check('the arms still print their purchases, P2BB said as not computed',
       "'Annual first' purchases 260, P2BB not computed" in text and 'P2BB 0%' not in text, text)
 t = test_row(5)
@@ -195,8 +196,25 @@ row = metrics_row(5, (None, None), (240, 260))
 row['items'][1]['views'] = 0
 text = run('blind', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
            [row])
-check('an arm with purchases and no views names it as the reason',
-      outcome(text, 'Plan order') == 'NOT COMPUTED' and "as 'Annual first' has purchases and no views" in text, text)
+check('an arm with purchases and no viewers: only one arm had viewers, and that arm named',
+      outcome(text, 'Plan order') == 'NOT COMPUTED' and "only 'Monthly first' had viewers, and P2BB needs two arms with viewers" in text
+      and "'Annual first' has purchases and no viewers" in text, text)
+t = test_row(7)
+row = metrics_row(7, (None, None), (240, 0))
+row['items'][1]['views'] = 0
+text = run('lone', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
+           [row])
+check('an arm with no viewers and no purchases next to one with viewers: NOT COMPUTED, no claim of more payers',
+      outcome(text, 'Plan order') == 'NOT COMPUTED' and "only 'Monthly first' had viewers" in text
+      and 'more purchases' not in text and 'no view was logged' not in text, text)
+t = test_row(8)
+row = metrics_row(8, (None, None), (240, 260))
+row['items'][1].update(views=5000, unique_profiles_views=200)
+text = run('over', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
+           [row])
+check('purchases above unique viewers on an arm: named as a possible cause beside the model, counted by unique viewers',
+      outcome(text, 'Plan order') == 'NOT COMPUTED'
+      and "'Annual first' has more purchases than viewers (purchases came in where no view was logged), or the model gave no number" in text, text)
 row = metrics_row(6, (3.0, 97.0), (240, 260))
 row['items'].pop()
 t = test_row(6)
