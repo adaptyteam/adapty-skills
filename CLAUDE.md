@@ -158,8 +158,9 @@ template, not the rule.
   until re-measured, unless the correction only makes agents more careful.
 - **Docs URLs must literally exist.** Never assemble a slug; take URLs from the skill or a fetched
   `llms.txt` index.
-- **When a fact is superseded, grep every reference and `component-catalog.json` for the old rule
-  in the same change.**
+- **When a fact or a capability is superseded, grep every skill's `SKILL.md` and references, and
+  `component-catalog.json`, for the old rule in the same change;** a workflow that does the job the
+  old way changes too, or routes to the skill that now does it.
 - **Commit with explicit paths during test rounds,** never `git add -A`.
 - **An agent's report is not an artifact:** score the files it wrote.
 
