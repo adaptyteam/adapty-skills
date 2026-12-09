@@ -2435,7 +2435,7 @@ def catalog_data(doc, *, issues=None):
                     continue
                 values = val.get('values') or {}
                 fw = f'{where}: field {f["name"]!r}'
-                if not localization.has_custom_element_default(kind, values.get(default)):
+                if not localization.has_custom_element_value(kind, values.get(default)):
                     report(f'{fw} has no {default!r} value — the default language is '
                            f'what every other language falls back to, and the publish '
                            f'stops without it')

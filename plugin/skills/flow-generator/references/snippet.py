@@ -872,7 +872,8 @@ def resolve_locales(snippet, config, payload):
                 del vals[code]
         kind, localized = fixed_values.get(id(o), (None, True))
         needs_default = dest_default not in vals or (
-            kind is not None and not _loc.has_custom_element_default(kind, vals[dest_default]))
+            kind is not None and not _loc.has_custom_element_value(
+                kind, vals[dest_default], translation=dest_default != src_default))
         if dest_default and needs_default:
             vals[dest_default] = json.loads(json.dumps(base))
             filled.add(dest_default)

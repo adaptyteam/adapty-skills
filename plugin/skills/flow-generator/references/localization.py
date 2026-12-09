@@ -190,17 +190,21 @@ def _custom_fixed_value_slots(element):
             yield index, 'image', field
 
 
-def has_custom_element_default(kind, value):
-    """Whether a Fixed value has the Default content that publish requires."""
+def has_custom_element_value(kind, value, *, translation=False):
+    """Whether a Fixed value has publishable content. Blank translations fall back."""
+    def has_nonblank_text(text):
+        return isinstance(text, str) and bool(re.search(r'[^\s\ufeff]', text))
+
+    def has_text(text):
+        return has_nonblank_text(text) if translation else isinstance(text, str) and bool(text)
+
     if kind == 'image':
-        url = value.get('url') if _rec(value) else value
-        return isinstance(url, str) and bool(re.search(r'[^\s\ufeff]', url))
+        return has_nonblank_text(value.get('url') if _rec(value) else value)
     if isinstance(value, str):
-        return value != ''
+        return has_text(value)
     return isinstance(value, list) and any(
         _rec(node) and (node.get('type') in ('variable', 'token') or
-                        (node.get('type') == 'text' and isinstance(node.get('text'), str)
-                         and node['text'] != ''))
+                        (node.get('type') == 'text' and has_text(node.get('text'))))
         for node in value)
 
 

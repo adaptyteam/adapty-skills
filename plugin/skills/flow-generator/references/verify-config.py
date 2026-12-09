@@ -1427,7 +1427,7 @@ def catalog_findings(raw):
         for loc in others:
             v = vals.get(loc)
             if lid in custom_text:
-                if not _loc.has_custom_element_default(kind, v):
+                if not _loc.has_custom_element_value(kind, v, translation=True):
                     untranslated.setdefault(loc, []).append(label)
                 elif Counter(_var_ids(v)) != Counter(src_vars):
                     bad.append(f'{used[lid][0]}: custom element Text in locale {loc}: variable nodes '
@@ -1559,7 +1559,7 @@ def custom_element_data_findings(raw, where, eid, props, in_component, bad):
                        f'{kind} entry')
             continue
         vals = e.get('values') if isinstance(e.get('values'), dict) else {}
-        if not _loc.has_custom_element_default(kind, vals.get(dflt)):
+        if not _loc.has_custom_element_value(kind, vals.get(dflt)):
             bad.append(f'{at}: field {name!r} has no {dflt!r} value — the default language is '
                        f'what every other language falls back to, and the publish stops')
         if vt == 'text' and not all(_is_data_text(v) for v in vals.values()):

@@ -481,7 +481,8 @@ with tempfile.TemporaryDirectory() as tmp:
     # A screen snippet carries its mounted components, including their localized Data.
     # An empty text node can survive in the catalog and needs the same fill as a missing value.
     german = build([fk.text('Hallo')], v, locales=(('de', 'German'),), default_locale='de')
-    for target, german_text in ((french, 'Karte'), (german, ['']), (german, 'Karte')):
+    for target, german_text in ((french, 'Karte'), (german, ['']), (german, ['  ']),
+                                (german, 'Karte')):
         target_locale = target['localization']['defaultLocale']
         fixed = [fk.data_field('title', 'text', {'en': 'Map', 'de': german_text},
                                include_in_localizations=True),
