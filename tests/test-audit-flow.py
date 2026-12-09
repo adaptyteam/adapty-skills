@@ -1256,6 +1256,36 @@ check('empty-translation FIRES on a value that is present and shows nothing',
 check('empty-translation is a blocker',
       bool(_empty_tr) and _empty_tr[0]['severity'] == 'blocker')
 
+# A per-locale VIDEO value is `{previewUrl, videoUrl}`: a filled one shows its video, so it
+# is never a blank field. A blank-looking address (whitespace only) still shows nothing.
+def _video(url):
+    return {'previewUrl': 'https://x/p.jpg', 'videoUrl': url}
+
+
+def _set_first_pair(o, en, sr):
+    if isinstance(o, dict):
+        if 'values' in o and isinstance(o['values'], dict) and {'en', 'sr'} <= set(o['values']):
+            o['values']['en'], o['values']['sr'] = en, sr
+            return True
+        return any(_set_first_pair(v, en, sr) for v in o.values())
+    if isinstance(o, list):
+        return any(_set_first_pair(v, en, sr) for v in o)
+    return False
+
+
+c = load()
+check('fixture setup: a filled video value was actually injected',
+      _set_first_pair(c, _video('https://x/v.mp4'), _video('https://x/v-sr.mp4')))
+check('a filled video value is SILENT on empty-translation',
+      len(of(run(c)[1], 'empty-translation')) == 0,
+      f'got {len(of(run(c)[1], "empty-translation"))}')
+c = load()
+check('fixture setup: a whitespace video address was actually injected',
+      _set_first_pair(c, _video('https://x/v.mp4'), _video('   ')))
+check('a video value with a whitespace-only address still FIRES',
+      len(of(run(c)[1], 'empty-translation')) == 1,
+      f'got {len(of(run(c)[1], "empty-translation"))}')
+
 # SILENT: a price element has no literal text by construction -- a variable-only
 # field must never be reported as an empty translation.
 check('a variable-only field is not reported empty',

@@ -1005,7 +1005,8 @@ def _has_content(value, locale):
     NO `type` discriminator at all (`verify-config.py`'s own image check reads the
     same shape), so `node_kinds`/`flat_text` -- which only understand richtext-shaped
     nodes (`type` + `content`) -- see nothing and call it empty. A truthy `url` is
-    the signal; an unfilled slot is `{}` and stays correctly empty.
+    the signal; an unfilled slot is `{}` and stays correctly empty. A video value is
+    `{'previewUrl': ..., 'videoUrl': ...}`, so a non-blank `videoUrl` is its signal.
 
     A CONDITIONAL-TEXT `switch` is the third trap of the same shape, and it was measured
     firing an `empty-translation` BLOCKER on three legitimate, service-approved fields in
@@ -1036,7 +1037,8 @@ def _has_content(value, locale):
             branches.append(value['default'])
         return any(_has_content(b.get('value'), locale)
                    for b in branches if isinstance(b, dict))
-    return isinstance(value, dict) and bool(value.get('url'))
+    return isinstance(value, dict) and any(
+        isinstance(value.get(k), str) and value[k].strip() for k in ('url', 'videoUrl'))
 
 
 def _is_media_field(vals, base):

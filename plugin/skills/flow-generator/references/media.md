@@ -373,6 +373,10 @@ image layer holds only `type`, `image` and `customMediaID`; a colour is a layer 
                     "previewValue": "UklGRhQJAABXRUJQVlA4…"}}]
 ```
 
+**An image the app swaps at runtime carries `customMediaID`** on its fill layer: the SDK shows the
+asset the app supplies under that ID and falls back to the uploaded file. The app code belongs to the
+developer ([Custom media ID](https://adapty.io/docs/custom-media#custom-media-id)).
+
 **Upload an opaque file for a background fill.** On a device, the transparent part of a fill's
 image shows black, and an opaque file fixes it. Whether a colour layer under the
 image shows through instead is not verified: the preview draws it, a device may not. So with a
