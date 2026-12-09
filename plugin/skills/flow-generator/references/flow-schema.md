@@ -61,10 +61,9 @@ and `caption`, `interactions`, `propsByState` optionally. `props` content varies
 
 An optional top-level map from a variable id to the value a preview shows for it, for the values
 only a device has: a price, an offer, what the user types, the SDK version, a value the app sets.
-It is saved with the draft, the Flow Builder canvas and `flows config preview` draw it, and the
-phone preview (`/flow-preview`) also draws app-set values from it. The transform service never
-reads it: a phone always shows the store's price, the user's own text and the value the app
-sends. A samples file for `shoot.sh` (`SAMPLES=`) takes the same keys and values and reaches only
+It is saved with the draft, and the Flow Builder canvas and `flows config preview` draw it. The
+phone preview (Test on Device) and the transform service never read it: a phone always shows the
+store's price, the user's own text and the value the app sends, else the Initial value. A samples file for `shoot.sh` (`SAMPLES=`) takes the same keys and values and reaches only
 the render.
 
 ```json
@@ -117,8 +116,8 @@ the render.
   Write the map only when the user asks what the builder preview should show, with
   `flowkit.set_preview_values(doc, {...})`: it merges, `None` removes a key, and it refuses what
   `verify-config.py` warns on. Say it shows on the canvas unmarked and never on a device. For an
-  app-set value, also say that text and conditions can be tested on the canvas or in the phone
-  preview, and On app value routes only in the app.
+  app-set value, also say that the phone preview shows its Initial value, so text and conditions
+  with the preview value are tested on the canvas, and On app value routes only in the app.
   Renaming an input's `customId` leaves its value under the old id, unused: move the key with it.
 
 ## Localization: the catalog
@@ -2640,7 +2639,7 @@ style error: you will search for an element type that does not exist, or invent 
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | An **app-set variable**: a `variables[]` entry with `appSet: true` whose `name` the app's code sends (`flowkit.app_value()`), shown by a rich-text `variable` node and read by logic like any variable. It needs app code — [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |
-| set what the Flow Builder preview shows ("show $9.99 in the builder", "preview the yearly plan with its trial", "preview as Anna", "preview an older SDK") | `previewValues`, only on the user's word: `flowkit.set_preview_values(doc, {...})`, keys from [Preview values](#preview-values-previewvalues), all three payment flags for a product. Say it shows on the builder canvas unmarked and never on a device; an app-set value also shows in the phone preview. Region, language and platform follow the builder's Preview settings. |
+| set what the Flow Builder preview shows ("show $9.99 in the builder", "preview the yearly plan with its trial", "preview as Anna", "preview an older SDK") | `previewValues`, only on the user's word: `flowkit.set_preview_values(doc, {...})`, keys from [Preview values](#preview-values-previewvalues), all three payment flags for a product. Say it shows on the builder canvas unmarked and never on a device, the phone preview included (an app-set value shows its Initial value there). Region, language and platform follow the builder's Preview settings. |
 | show, hide or route by the phone's region or language ("miles in the US", "German speakers see the German offer") | A condition on `system.region` or `system.language`: `flowkit.when(flowkit.region_is([...]))` or `language_is(...)`, the fallback on the negated or default branch: [Device region and language](#device-region-and-language-systemregion-systemlanguage). It reads the phone's settings, not the store country or where the user is; for those, the row below. |
 | show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | A condition on an **app-set variable** (trap 25). It reads the value the app sends (SDK 4.4+); an older SDK uses the Initial value. The first screen always shows: on it, use an On app value route, not an On Appear condition. |
 | move on when the app answers: the account is created, the sign-in failed, the server replied | An **On app value** route on the waiting screen: `flowkit.on_app_value(var, conditional_action([...]))` in `screen(..., on_app_value=[...])`, one case per answer (trap 25). `config()` refuses a screen that moves on only this way: give it a button or a timer too, for an app that never answers. |
