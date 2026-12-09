@@ -13,6 +13,8 @@ The examples show the shape, not words to copy.
   no view was logged, so an arm can have purchases and no views), or the model gave no number. The
   p-value is empty too; revenue per 1,000 viewers and its range stay. P2BB 0 on one arm beside an
   arm above 0 is a real value.
+- **P2BB 0 on every arm** means it is not computed too: an older API sends that instead of empty. A
+  computed P2BB adds up to 100 over the arms, so it is never 0 on all of them.
 - **The same P2BB on every arm with no purchase on any arm** means it is not computed.
 - **P2BB of a period** (`metrics get`): for a paywall test a running total from the start of the
   window, so it holds on a day with no views and never equals the arm's P2BB; for a flow test only

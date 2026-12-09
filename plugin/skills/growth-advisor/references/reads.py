@@ -1653,7 +1653,7 @@ def around(tree, x):
 
 def outcome(days, rows, ids, kept, before, label, missing):
     """A finished test's OUTCOME word and its sentence. The first that holds: too short; an arm's numbers not read;
-    P2BB not computed (the ab-tests skill's "Results and the leader", 1-3); an arm under ENOUGH purchases; a tie at
+    P2BB not computed (the ab-tests skill's "Results and the leader", 1-4); an arm under ENOUGH purchases; a tie at
     the top; a leader under CLEAR (not settled); then the leader against what the audience showed before the test
     and what it kept. The leader is the arm with the highest P2BB above 0. A read arm with P2BB null is the API's
     "not computed", never a failed read: a read that failed leaves the arm without numbers."""

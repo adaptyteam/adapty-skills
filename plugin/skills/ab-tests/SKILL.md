@@ -276,10 +276,11 @@ The leader is the first of these that holds, from the lifetime P2BB of the arms 
 
 1. No `views` on any arm (P2BB is empty then): "not computed: no views". No arm.
 2. P2BB empty (`null`) on every arm: "P2BB is not computed". No arm.
-3. No `purchases` on any arm and the same P2BB on every arm: "not computed: no purchase". No arm.
-4. Paywall test: the arm with the highest P2BB above 0, said as the arm the dashboard highlights.
+3. P2BB 0 on every arm: "P2BB is not computed". No arm.
+4. No `purchases` on any arm and the same P2BB on every arm: "not computed: no purchase". No arm.
+5. Paywall test: the arm with the highest P2BB above 0, said as the arm the dashboard highlights.
    A tie above 0: the arms are level and the dashboard preselects the first arm of the total.
-5. Flow test: the arm with a strict top P2BB above 0, said the same way. A tie: the arms are level,
+6. Flow test: the arm with a strict top P2BB above 0, said the same way. A tie: the arms are level,
    no arm.
 
 The leader is not a winner. Take it only from `total` or `list`, never from the P2BB of a period
