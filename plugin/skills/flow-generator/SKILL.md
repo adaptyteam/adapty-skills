@@ -37,6 +37,7 @@ write `"products": []`: absent and empty mean opposite things to the builder. Of
 plan and the rest: [products.md](references/products.md).
 When you do author, [`references/flowkit.py`](references/flowkit.py) owns the mechanical parts —
 the `hierarchy`/`map` split above all — and [patterns.md](references/patterns.md) owns the shapes.
+Run scripts that import `flowkit` with `python3 -B` to keep bytecode out of the installed skill.
 
 It also covers conditions (`when`/`ref`/`all_`/`not_empty`, and `platform_is` for one flow
 across iOS and Android, `region_is`/`language_is` for the device locale), `set_preview_values` for

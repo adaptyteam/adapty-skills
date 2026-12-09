@@ -127,7 +127,8 @@ fk.custom_element('lottie_animation', 'streak_plant', fixed_h=220,
 Give the element Data when the view needs a value the flow decides (a title, a zoom level, a
 mascot's picture, an answer from an earlier screen) or sends a value the flow uses (a picker's
 choice, a slider's position). It has two parts, built with `flowkit` and passed to
-`custom_element()`:
+`custom_element()`. Run the authoring script with `python3 -B edit.py` so the import leaves no
+bytecode in the installed skill directory.
 
 ```python
 name = fk.app_value('user_name', fallback='there')
@@ -166,9 +167,9 @@ fk.custom_element('map', 'gyms', fixed_h=240, fallback=[...],
 - **A Text or Image field needs its default-language value**, also with the switch off, or the
   publish stops. Without the file for an Image field, ask for it ([media.md](media.md)).
 - **A row the message writes** cannot sit in a reusable component, and its box's Type and ID are
-  unique on the screen. When two such rows write one variable and both keys arrive, the lower row
-  wins. With `both`, the value the view writes comes back to it at the next redraw: the view
-  ignores an equal value.
+  unique on the screen. When two rows for one variable receive valid values in the same message,
+  the lower row wins. With `both`, the value the view writes comes back to it at the next redraw.
+  The view ignores an equal value.
 - **The message only writes.** To move the flow on what the view sent, add an On app value route
   for that variable to the screen. A value that app code outside the view sends (a balance, the
   layer of a cross-platform framework) stays an app message

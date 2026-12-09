@@ -2378,7 +2378,7 @@ def _data_holders(doc):
         yield f'component {cid}', ((c or {}).get('map') or {}), True
 
 
-def catalog_data(doc):
+def catalog_data(doc, *, issues=None):
     """Check the Data of every custom element in `doc` and move each inline Text and Image value
     into a catalog entry of its own. In place; returns `doc` (a config or the `flows config get`
     envelope). `config()` runs it. Run it yourself after you add Data to a FETCHED config:
@@ -2389,7 +2389,13 @@ def catalog_data(doc):
     component; two boxes with one Type and ID on a screen when one of them has a message row; a
     new Text or Image with no default-language value; a language the flow does not declare. A
     switch-off field keeps the other languages it carries (a grafted copy), unshipped.
+    Graft passes an issues list to disclose publish errors in its plan and still save the draft.
     """
+    def report(message):
+        if issues is None:
+            raise ValueError(message)
+        issues.append(message)
+
     cfg = doc['config'] if 'screens' not in doc and isinstance(doc.get('config'), dict) else doc
     variables = {v.get('id'): v for v in cfg.get('variables') or [] if isinstance(v, dict)}
     lz = cfg.get('localization') or {}
@@ -2408,15 +2414,19 @@ def catalog_data(doc):
             pairs.setdefault((pr.get('customType'), pr.get('customElementId')), []).append(
                 (eid_, bool(sends)))
             if sends and in_component:
-                raise ValueError(f'{where}: a row the view\'s message writes '
-                                 f'({sends[0]["fieldName"]!r}) cannot sit in a reusable component '
-                                 f'— the publish stops. Put the element on the screen')
+                report(f'{where}: a row the view\'s message writes '
+                       f'({sends[0]["fieldName"]!r}) cannot sit in a reusable component '
+                       f'— the publish stops. Put the element on the screen')
             for r in rows:
                 v = variables.get(r['variableId'])
                 if v is None:
-                    raise ValueError(f'{where}: row {r["fieldName"]!r} names variable '
-                                     f'{r["variableId"]!r}, which the flow does not declare')
-                _check_data_variable(v, r['direction'], f'{where}: row {r["fieldName"]!r}')
+                    report(f'{where}: row {r["fieldName"]!r} names variable '
+                           f'{r["variableId"]!r}, which the flow does not declare')
+                    continue
+                try:
+                    _check_data_variable(v, r['direction'], f'{where}: row {r["fieldName"]!r}')
+                except ValueError as exc:
+                    report(str(exc))
             for f in fields:
                 kind = DATA_ENTRY_KINDS.get(f['valueType'])
                 val = f.get('value')
@@ -2424,21 +2434,21 @@ def catalog_data(doc):
                     continue
                 values = val.get('values') or {}
                 fw = f'{where}: field {f["name"]!r}'
-                if localization.is_empty(kind, values.get(default)):
-                    raise ValueError(f'{fw} has no {default!r} value — the default language is '
-                                     f'what every other language falls back to, and the publish '
-                                     f'stops without it')
+                if not localization.has_custom_element_default(kind, values.get(default)):
+                    report(f'{fw} has no {default!r} value — the default language is '
+                           f'what every other language falls back to, and the publish '
+                           f'stops without it')
                 stray = sorted(set(values) - declared)
                 if stray:
-                    raise ValueError(f'{fw} has values for {stray}, which the flow does not '
-                                     f'declare as languages')
+                    report(f'{fw} has values for {stray}, which the flow does not '
+                           f'declare as languages')
                 f['value'] = localization.new_entry(cfg, kind, values)
         for (ctype, cid_), boxes in pairs.items():
             if len(boxes) > 1 and any(s for _, s in boxes):
-                raise ValueError(f'{holder}: custom elements {[b for b, _ in boxes]} share Type '
-                                 f'{ctype!r} and ID {cid_!r}, and one has a row the view\'s '
-                                 f'message writes — the flow cannot tell which box sent it, so '
-                                 f'the publish stops. Give each its own ID')
+                report(f'{holder}: custom elements {[b for b, _ in boxes]} share Type '
+                       f'{ctype!r} and ID {cid_!r}, and one has a row the view\'s message writes '
+                       f'— the flow cannot tell which box sent it, so the publish stops. '
+                       f'Give each its own ID')
     return doc
 
 

@@ -108,8 +108,9 @@ def element(v, *, fixed=None, rows=None, type_='map', id_='gyms'):
                              fixed_values=fixed, variable_rows=rows)
 
 
-def build(nodes, v, components=None):
-    return fk.config(screens=[fk.screen('scr_main', nodes)], locales=LOCALES,
+def build(nodes, v, components=None, *, locales=LOCALES, default_locale='en'):
+    return fk.config(screens=[fk.screen('scr_main', nodes)], locales=locales,
+                     default_locale=default_locale,
                      variables=list(v.values()), components=components,
                      colors=[('ink', 'Ink', '#111114', '#F5F5F7')],
                      typography=[('body', 'Body', 16, 'regular')])
@@ -154,6 +155,8 @@ check('an element with no Data carries neither prop',
       not {'fixedValues', 'variableRows'} & set(fk.custom_element(
           'map', 'x', fixed_h=200, fallback=[fk.text('Map')])['props']))
 silent('valid Data of every value type and direction', good)
+token_only = build([element(v, fixed=[fk.data_field('title', 'text', [fk.Var(v['name'])])])], v)
+silent('a Default Text can consist of a variable token', token_only)
 
 # ---- flowkit refuses what the publish stops ------------------------------------------------
 
@@ -185,6 +188,9 @@ for name, fn, needle in [
     ('a Text with no default-language value',
      lambda: build([element(v, fixed=[fk.data_field('t', 'text', {'de': 'Hallo'},
                                                     include_in_localizations=True)])], v),
+     "no 'en' value"),
+    ('an empty Default Text part',
+     lambda: build([element(v, fixed=[fk.data_field('t', 'text', [''])])], v),
      "no 'en' value"),
     ('a switch-off Text with a second language',
      lambda: fk.data_field('t', 'text', {'en': 'Hi', 'de': 'Hallo'}), 'off'),
@@ -239,6 +245,12 @@ for name, fn, needle in [
         value=_field(p, 'title')['value']), 'needs a image entry'),
     ('an Image with no default-language file',
      lambda c, p, k: k[_field(p, 'avatar')['value']['_lid']].update(values={}), "no 'en' value"),
+    ('a Default Image with metadata and no URL',
+     lambda c, p, k: k[_field(p, 'avatar')['value']['_lid']]['values'].update(en={'id': '123'}),
+     "no 'en' value"),
+    ('an empty Default Text node',
+     lambda c, p, k: k[_field(p, 'title')['value']['_lid']]['values'].update(
+         en=[{'type': 'text', 'text': ''}]), "no 'en' value"),
     ('a Text entry with paragraphs',
      lambda c, p, k: k[_field(p, 'title')['value']['_lid']]['values'].update(
          de=[{'type': 'paragraph', 'content': []}]), 'not plain text'),
@@ -336,6 +348,40 @@ with tempfile.TemporaryDirectory() as tmp:
           len(refs) == 2 and all(fk.localization.is_ref(x) for x in refs), r.stdout + r.stderr)
     if grafted:
         silent('the grafted config, a switch-off Text keeping its second language', grafted)
+
+    def plan_and_graft(destination):
+        with open(dest, 'w') as fh:
+            json.dump(destination, fh)
+        if os.path.exists(out):
+            os.unlink(out)
+        args = ('--config', dest, '--snippet', snip, '--screen', 'scr_main')
+        return run('plan', *args), run('graft', *args, '--out', out)
+
+    plan, graft = plan_and_graft(build([element(v, fixed=[], rows=[])], v))
+    check('plan and graft disclose duplicate sender identity while graft still writes',
+          plan.returncode == graft.returncode == 1
+          and all('NEEDS YOU' in r.stdout and 'share Type' in r.stdout for r in (plan, graft))
+          and os.path.exists(out), plan.stdout + plan.stderr + graft.stdout + graft.stderr)
+    if os.path.exists(out):
+        with open(out) as fh:
+            fires('a graft with a disclosed duplicate remains a publish error', json.load(fh),
+                  'share Type')
+
+    french = build([fk.text('Bonjour')], v, locales=(('fr', 'French'),), default_locale='fr')
+    plan, graft = plan_and_graft(french)
+    check('plan and graft report filling the Default when the locale sets are disjoint',
+          plan.returncode == graft.returncode == 0
+          and all('WILL FILL     locales fr' in r.stdout for r in (plan, graft))
+          and os.path.exists(out), plan.stdout + plan.stderr + graft.stdout + graft.stderr)
+    if os.path.exists(out):
+        with open(out) as fh:
+            landed = json.load(fh)
+        landed_title = _field(the_element(landed)['props'], 'title')
+        source_title = _field(the_element(kept)['props'], 'title')
+        expected = fk.localization.entry_for(kept, source_title['value'])['values']['en']
+        check('graft retains the source Default in the destination catalog',
+              fk.localization.entry_for(landed, landed_title['value'])['values'] == {'fr': expected})
+        silent('the grafted config with a filled Default', landed)
 
 print()
 if fails:

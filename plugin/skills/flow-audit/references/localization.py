@@ -174,6 +174,20 @@ def is_empty(kind, value):
     return False
 
 
+def has_custom_element_default(kind, value):
+    """Whether a Fixed value has the Default content that publish requires."""
+    if kind == 'image':
+        url = value.get('url') if _rec(value) else value
+        return isinstance(url, str) and bool(re.search(r'[^\s\ufeff]', url))
+    if isinstance(value, str):
+        return value != ''
+    return isinstance(value, list) and any(
+        _rec(node) and (node.get('type') in ('variable', 'token') or
+                        (node.get('type') == 'text' and isinstance(node.get('text'), str)
+                         and node['text'] != ''))
+        for node in value)
+
+
 def is_catalog(flow):
     """The document keeps its locales under `localization`."""
     return _rec(flow) and _rec(flow.get('localization'))

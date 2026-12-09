@@ -860,16 +860,14 @@ def resolve_locales(snippet, config, payload):
         if not (isinstance(o, dict) and o.get('_localizable') is True):
             return
         vals = o.get('values')
-        if not isinstance(vals, dict):
+        if not isinstance(vals, dict) or not vals:
             return
+        base = vals.get(src_default) or vals[sorted(vals)[0]]
         for code in list(vals):
             if code not in dest:
                 dropped.add(code)
                 del vals[code]
-        if not vals:
-            return
         if dest_default and dest_default not in vals:
-            base = vals.get(src_default) or vals[sorted(vals)[0]]
             vals[dest_default] = json.loads(json.dumps(base))
             filled.add(dest_default)
         if not _has_words(vals.get(dest_default)):
@@ -1031,6 +1029,8 @@ def resolve_identity(snippet, config, screen_id, catalog_path, will_declare=()):
                           f'Flow Builder after the write, or the flow will not publish.'})
 
     have = _producers_in(config) | set(dep.get('producesInternally') or [])
+    for variables in (config.get('variables'), dep.get('variables')):
+        have.update(v['id'] for v in variables or [])
     for c in dep.get('consumes') or []:
         head = c.split('.')[0]
         if head in product_ids:
@@ -1469,7 +1469,7 @@ def apply_plan(config, snippet, plan):
     for cid, cdef in plan['carry']['components'].items():
         comps.setdefault(cid, cdef)
 
-    payload = plan['_payload']
+    payload = json.loads(json.dumps(plan['_payload']))
     kind = snippet['kind']
 
     # Product bindings the resolver rebound. PATH-KEYED, for the same reason the id
@@ -1698,6 +1698,16 @@ def main(argv):
         if a2.screen:
             _screen_by_id(cfg, a2.screen)
         pl = build_plan(snip, cfg, a2.screen, a2.parent, a2.index, a2.catalog)
+        # A catalogued plan reports the publish problems of the same draft that graft writes.
+        # Keep legacy plans read-only even when their source version cannot be catalogued here.
+        if args.cmd == 'graft' or _loc.is_catalog(stored):
+            try:
+                out, lost = _loc.catalog(apply_plan(stored, snip, pl))
+                issues = []
+                _fk.catalog_data(out, issues=issues)
+                pl['needs'].extend({'level': '!', 'text': issue} for issue in issues)
+            except (_loc.MigrationError, ValueError) as exc:
+                die(f'cannot {args.cmd} into {a2.config}: {exc}')
         if a2.json:
             print(json.dumps(pl))   # `_payload` included: it is how the suite checks
                                     # the rewriter without needing a graft
@@ -1705,14 +1715,6 @@ def main(argv):
             print(render_plan(pl, snip, cfg, a2.screen))
         if args.cmd == 'plan':
             return 1 if pl['needs'] else 0
-        # Written into the STORED destination, then catalogued: only the grafted values are
-        # promoted, under fresh ids, and every existing ref and translation stays as it was. A
-        # custom element's Data values are not 013 fields: `catalog_data` gives each its entry.
-        try:
-            out, lost = _loc.catalog(apply_plan(stored, snip, pl))
-            _fk.catalog_data(out)
-        except (_loc.MigrationError, ValueError) as exc:
-            die(f'cannot graft into {a2.config}: {exc}')
         for w in lost:
             print(f'DROPPED  {w["path"]}: {w["message"]}')
         with open(a2.out, 'w', encoding='utf-8') as fh:

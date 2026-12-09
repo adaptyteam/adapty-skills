@@ -1545,7 +1545,7 @@ def custom_element_data_findings(raw, where, eid, props, in_component, bad):
                        f'{kind} entry')
             continue
         vals = e.get('values') if isinstance(e.get('values'), dict) else {}
-        if _loc.is_empty(kind, vals.get(dflt)):
+        if not _loc.has_custom_element_default(kind, vals.get(dflt)):
             bad.append(f'{at}: field {name!r} has no {dflt!r} value — the default language is '
                        f'what every other language falls back to, and the publish stops')
         if vt == 'text' and not all(_is_data_text(v) for v in vals.values()):
