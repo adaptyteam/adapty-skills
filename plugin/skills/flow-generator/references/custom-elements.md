@@ -151,11 +151,11 @@ fk.custom_element('map', 'gyms', fixed_h=240, fallback=[...],
 - **Fixed values** (`props.fixedValues`) are fields the view reads from the published flow:
   `text` (plain text with flow variable tokens, no colour, font or link), `number`, `boolean` or
   `image` (a still image from `flows media upload`). A Text or Image field has its own catalog
-  entry, `rich-string` or `image`, shared with nothing.
+  entry, `rich-string` or `image`, shared with nothing. Use a Text element to show Loader progress.
 - **"Include in Localizations"** (`includeInLocalizations`, off when absent) is on a Text or Image
   field only. On, the field is a row of the Localizations panel and each language reaches the view;
   a language with no value shows the default one. Off, the view gets the default language only.
-  So a field in two languages needs it on.
+  Keep the saved translations when you turn the switch off.
 - **Variables rows** (`props.variableRows`) tie a field name to a flow variable, String, Number or
   Boolean, and never create one. The receiver is on the left: `toView` is `field = variable`, the
   view reads the live value; `toVariable` is `variable = field`, the view's message writes the
@@ -177,7 +177,7 @@ fk.custom_element('map', 'gyms', fixed_h=240, fallback=[...],
 
 `flowkit.config()` moves each Text and Image value into the catalog. In a fetched config, set the
 two props on the element and run `fk.catalog_data(doc)`: `localization.py catalog` does not move
-them. Both refuse what the publish stops, and `verify-config.py` reports it.
+them. Run `verify-config.py` and the server validation in Phase 3 before saving the draft.
 
 ## What you tell the user
 

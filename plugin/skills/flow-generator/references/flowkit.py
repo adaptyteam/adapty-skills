@@ -2443,8 +2443,8 @@ def catalog_data(doc, *, issues=None):
                 if stray:
                     report(f'{fw} has values for {stray}, which the flow does not '
                            f'declare as languages')
-                # Each element owns this field's ref even if the caller reused its input dict.
-                fields[index] = {**f, 'value': localization.new_entry(cfg, kind, values)}
+                # Each element owns this field's ref and values, including nested text and image data.
+                fields[index] = {**f, 'value': localization.new_entry(cfg, kind, copy.deepcopy(values))}
         if in_component or not senders:
             continue
         for (ctype, cid_), boxes in rendered_custom_element_pairs(content, components).items():

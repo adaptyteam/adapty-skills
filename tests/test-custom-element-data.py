@@ -152,14 +152,17 @@ check('variableRows keep the order and name the variable by id',
           ('zoom', 'var_map_zoom', 'toView'), ('age', 'var_user_age', 'toVariable'),
           ('level', 'var_app_level', 'both')])
 # external: reusing authoring input gives each element an independent stored value.
-shared = fk.data_field('title', 'text', 'Map')
+shared = fk.data_field('title', 'text', ['Map'])
 reused = build([element(v, fixed=[shared], rows=[], id_=name)
                 for name in ('first', 'second')], v)
 reused_refs = [e['props']['fixedValues'][0]['value']['_lid']
                for e in reused['screens'][0]['elements']['map'].values()
                if e['type'] == 'custom-element']
+first, second = (reused['localization']['content'][ref] for ref in reused_refs)
+first['values']['en'][0]['text'] = 'Changed'
 check('reusing a field object mints two independent catalog entries',
-      len(set(reused_refs)) == 2, repr(reused_refs))
+      len(set(reused_refs)) == 2 and second['values']['en'][0]['text'] == 'Map',
+      repr(reused_refs))
 
 check('an element with no Data carries neither prop',
       not {'fixedValues', 'variableRows'} & set(fk.custom_element(
@@ -377,6 +380,7 @@ silent('a fetched config with Data added through catalog_data()', fetched)
 # ---- a graft: a saved custom element lands with an entry of its own for each Text and Image ---
 
 SNIPPET = os.path.join(REFS, 'snippet.py')
+AUDIT = os.path.join(ROOT, 'plugin', 'skills', 'flow-audit', 'references', 'audit-flow.py')
 with tempfile.TemporaryDirectory() as tmp:
     src, snip, dest, out = (os.path.join(tmp, n) for n in ('src.json', 's.json', 'dest.json',
                                                          'out.json'))
@@ -440,6 +444,66 @@ with tempfile.TemporaryDirectory() as tmp:
         check('graft retains the source Default in the destination catalog',
               fk.localization.entry_for(landed, landed_title['value'])['values'] == {'fr': expected})
         silent('the grafted config with a filled Default', landed)
+
+    # A field with the switch off keeps its Default without asking for a translation.
+    source = copy.deepcopy(kept)
+    field = _field(the_element(source)['props'], 'title')
+    entries = source['localization']['content']
+    del entries[field['value']['_lid']]['values']['de']
+    for entry in entries.values():
+        if entry['kind'] == 'rich-text':
+            entry['values']['de'] = entry['values']['en']
+    for switch in (None, False, True):
+        if switch is not None:
+            field['includeInLocalizations'] = switch
+        with open(src, 'w') as fh:
+            json.dump(source, fh)
+        run('extract', '--config', src, '--element', f'{eid}@scr_main', '--name', 'Map',
+            '--out', snip)
+        plan, graft = plan_and_graft(destination)
+        check(f'plan and graft report the missing German Fixed Text only with switch on ({switch})',
+              all(r.returncode == 0 and ('UNTRANSLATED  locales de' in r.stdout) is (switch is True)
+                  for r in (plan, graft)), plan.stdout + plan.stderr + graft.stdout + graft.stderr)
+        audit = subprocess.run([sys.executable, '-B', AUDIT, src, '--json'],
+                               capture_output=True, text=True)
+        missing = any(f['check'] == 'missing-translation'
+                      for f in json.loads(audit.stdout)['findings'])
+        check(f'flow audit counts the missing German Fixed Text only with switch on ({switch})',
+              audit.returncode in (0, 1) and missing is (switch is True), audit.stdout)
+
+    # A screen snippet carries its mounted components, including their localized Data.
+    fixed = [fk.data_field('title', 'text', {'en': 'Map', 'de': 'Karte'},
+                           include_in_localizations=True),
+             fk.data_field('avatar', 'image', UPLOAD)]
+    source = build([element(v, fixed=fixed, rows=[]), fk.text('Welcome')], v)
+    screen_content = source['screens'][0]['elements']
+    node = screen_content['hierarchy']['children'].pop(0)
+    ids = [node['id']] + [child['id'] for child in node['children']]
+    source['components']['pb_map'] = {
+        'map': {eid: screen_content['map'].pop(eid) for eid in ids},
+        'hierarchy': {'id': 'root', 'children': [node]},
+    }
+    screen_content['hierarchy']['children'].insert(0, {'type': 'global', 'id': 'pb_map'})
+    with open(src, 'w') as fh:
+        json.dump(source, fh)
+    extract = run('extract', '--config', src, '--screen', 'scr_main', '--name', 'Map', '--out', snip)
+    plan, graft = plan_and_graft(french)
+    check('plan and graft fill the destination Default of a carried component',
+          extract.returncode == plan.returncode == graft.returncode == 0
+          and all('WILL FILL     locales fr' in r.stdout for r in (plan, graft))
+          and os.path.exists(out), extract.stdout + extract.stderr + plan.stdout + plan.stderr
+          + graft.stdout + graft.stderr)
+    if os.path.exists(out):
+        with open(out) as fh:
+            landed = json.load(fh)
+        landed_props = landed['components']['pb_map']['map'][node['id']]['props']
+        source_props = source['components']['pb_map']['map'][node['id']]['props']
+        for name in ('title', 'avatar'):
+            actual = fk.localization.entry_for(landed, _field(landed_props, name)['value'])
+            original = fk.localization.entry_for(source, _field(source_props, name)['value'])
+            check(f'graft uses the source {name} Default in the carried component',
+                  actual['values'] == {'fr': original['values']['en']})
+        silent('the grafted config with Data inside a carried component', landed)
 
 print()
 if fails:

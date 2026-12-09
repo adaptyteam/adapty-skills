@@ -976,11 +976,17 @@ SUBSTANTIVE_NODES = ('variable', 'token', 'image')
 
 
 def _localizable_values(config, locales):
-    """Every localizable `values` map keyed by at least one declared locale."""
+    """The `values` maps that contribute to locale coverage."""
     found = []
+    default_only = set()
 
     def walk(o):
         if isinstance(o, dict):
+            if id(o) in default_only:
+                return
+            for _, _, field in _loc._custom_fixed_value_slots(o):
+                if field.get('includeInLocalizations') is not True:
+                    default_only.add(id(field['value']))
             vals = o.get('values')
             if isinstance(vals, dict) and set(vals) & set(locales):
                 found.append(vals)

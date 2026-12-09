@@ -855,8 +855,12 @@ def resolve_locales(snippet, config, payload):
     dest_default = config.get('defaultLocale') or (dest[0] if dest else None)
     src_default = snippet['dependencies'].get('defaultLocale') or dest_default
     dropped, filled, untranslated = set(), set(), set()
+    default_only = set()
 
     def visit(o):
+        for _, _, field in _loc._custom_fixed_value_slots(o):
+            if field.get('includeInLocalizations') is not True:
+                default_only.add(id(field['value']))
         if not (isinstance(o, dict) and o.get('_localizable') is True):
             return
         vals = o.get('values')
@@ -870,7 +874,7 @@ def resolve_locales(snippet, config, payload):
         if dest_default and dest_default not in vals:
             vals[dest_default] = json.loads(json.dumps(base))
             filled.add(dest_default)
-        if not _has_words(vals.get(dest_default)):
+        if id(o) in default_only or not _has_words(vals.get(dest_default)):
             return
         for code in dest:
             if code not in vals:
@@ -1281,7 +1285,10 @@ def build_plan(snippet, config, screen_id, parent, index, catalog):
     # which strands every `navigate` naming it.
     if ren['screens'] and (payload.get('screen') or {}).get('id') in ren['screens']:
         payload['screen']['id'] = ren['screens'][payload['screen']['id']]
-    locales = resolve_locales(snippet, config, payload)
+    # Resolve the component definitions the graft will write, leaving reused ones alone.
+    carried = theme['carry']
+    carried['components'] = json.loads(json.dumps(carried['components']))
+    locales = resolve_locales(snippet, config, [payload, carried['components']])
     declares = plan_declarations(snippet, payload, screen_id)
     same_app = snippet.get('intendedScope', 'same-app') != 'any-app'
     ident = resolve_identity(snippet, config, screen_id, catalog,
