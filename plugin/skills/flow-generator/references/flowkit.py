@@ -1104,7 +1104,10 @@ def on_app_value(variable, *actions):
     with only conditional actions and no matching case or fallback lets later routes run.
     A value that arrives during a transition is checked once when the next screen shows. A Set
     Variable in the flow does not fire it. Screens only: the publish refuses a route in a reusable
-    component.
+    component. An SDK below 4.4 never sends, so enter the waiting screen from a
+    `conditional_action()` with a `sdk_version_at_least('4.4')` case and a
+    `sdk_version_below('4.4')` case that skips the path without claiming its result, never to a
+    screen the answer leads to (flow-schema.md, trap 25).
     """
     vid = variable.get('id') if isinstance(variable, dict) else variable
     if not (isinstance(vid, str) and vid):

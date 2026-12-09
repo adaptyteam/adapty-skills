@@ -1124,7 +1124,13 @@ name or type changes nothing. A message that arrives during a transition waits f
 screen. **App messages and custom action arguments need SDK 4.4+.** On an older SDK a Number or
 Boolean keeps its Initial value and a custom action reaches the app with its id only; a String
 shows a value only in text, alerts and URLs, from the tag resolver, and logic reads its
-Initial value.
+Initial value. **So a path that waits for the app's answer gets an SDK branch whenever you build
+one:** the action that enters it (a button with the custom action, then the navigate to the waiting
+screen) goes in a conditional action under `sdk_version_at_least('4.4')`, with a
+`sdk_version_below('4.4')` case that skips the path without claiming its result: never to a screen
+the answer leads to, but to the screen after them, or a close so the app does that step itself
+([Older and newer SDKs](#older-and-newer-sdks-sdkversion)). Without it, an older build waits,
+reaches the error screen, and Retry loops back to it. Say in the reply what older builds see.
 
 **On app value moves the flow when the value arrives.** An interaction `{"trigger": "app-value",
 "variableId": "<app-set id>", "actions": [...]}` on an element of a **screen**
@@ -2654,7 +2660,7 @@ style error: you will search for an element type that does not exist, or invent 
 | set what the Flow Builder preview shows ("show $9.99 in the builder", "preview the yearly plan with its trial", "preview as Anna", "preview an older SDK") | `previewValues`, only on the user's word: `flowkit.set_preview_values(doc, {...})`, keys from [Preview values](#preview-values-previewvalues), all three payment flags for a product. Say it shows on the builder canvas unmarked and never on a device, the phone preview included (an app-set value shows its Initial value there). Region, language and platform follow the builder's Preview settings. |
 | show, hide or route by the phone's region or language ("miles in the US", "German speakers see the German offer") | A condition on `system.region` or `system.language`: `flowkit.when(flowkit.region_is([...]))` or `language_is(...)`, the fallback on the negated or default branch: [Device region and language](#device-region-and-language-systemregion-systemlanguage). It reads the phone's settings, not the store country or where the user is; for those, the row below. |
 | show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | A condition on an **app-set variable** (trap 25). It reads the value the app sends (SDK 4.4+); an older SDK uses the Initial value. The first screen always shows: on it, use an On app value route, not an On Appear condition. |
-| move on when the app answers: the account is created, the sign-in failed, the server replied | An **On app value** route on the waiting screen: `flowkit.on_app_value(var, conditional_action([...]))` in `screen(..., on_app_value=[...])`, one case per answer (trap 25). `config()` refuses a screen that moves on only this way: give it a button or a timer too, for an app that never answers. |
+| move on when the app answers: the account is created, the sign-in failed, the server replied | An **On app value** route on the waiting screen: `flowkit.on_app_value(var, conditional_action([...]))` in `screen(..., on_app_value=[...])`, one case per answer (trap 25). `config()` refuses a screen that moves on only this way: give it a button or a timer too, for an app that never answers, and enter it under the SDK 4.4 branch of trap 25. |
 | send what the user typed or chose to the app (register with an email, save a goal) | A `custom` action with `arguments`: `fk.custom_action('register', arguments={'email': fk.ref('email.value')})` (trap 25). |
 | ask for a permission: push notifications, location, camera, tracking (a screen with an "Enable" or "Continue" button) | A `requestPermission` action on the button (`fk.request_permission(permission=...)`), and the app answers it: [trap 28](#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it). A screen per answer goes in `granted` and `denied`, with `response` as the way on for every other answer. |
 | a thank-you or welcome screen once they subscribe, more onboarding after the paywall, an upsell after a purchase, "my paywall has to be the last screen" | `onResult.success` on the `purchase`: [patterns.md](patterns.md#what-the-user-sees-after-they-buy). Never a `navigate` beside the purchase (trap 16). |

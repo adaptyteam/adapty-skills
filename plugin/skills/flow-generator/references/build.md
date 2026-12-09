@@ -139,8 +139,10 @@ being created) moves on with `on_app_value()` routes, and a button hands the use
 app with `custom_action(..., arguments=...)`
 ([flow-schema.md → trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable)).
 A String's name is also its tag name, so the builder refuses one the SDK resolves itself (`PRICE`,
-`TITLE`, `TIMER_*`, ...). App messages need SDK 4.4+: an older SDK keeps the Initial value (a
-String can still get text from the tag resolver), so a waiting screen also needs a way on. A
+`TITLE`, `TIMER_*`, ...). App messages and action arguments need SDK 4.4+ (Kotlin Multiplatform
+has no release with them yet): an older SDK keeps the Initial value (a String can still get text
+from the tag resolver), so a waiting screen also needs a way on, and the path into it an SDK
+branch ([trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable)). A
 custom tag a fetched flow already carries (`external: true`) is app-set too: logic and On app
 value can read it; keep its fields as read. A value shown only in text is a String the app
 formats, so the tag resolver fills it on any SDK, and an app message changes it on the open
