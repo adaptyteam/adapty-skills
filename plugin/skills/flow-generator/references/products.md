@@ -88,8 +88,11 @@ apply, the iOS SDK applies the product's introductory offer to anyone eligible (
 Adapty offer; it lives in App Store Connect, and whether the product has one is a question for the
 user.
 
-**No matching offer:** the user creates it in the store first; then link it on their yes, with
-the store offer id they give you, behind the same confirmation as `products create`:
+**No matching offer:** ask whether the store already has it. Not yet: offer to create it there
+through `adapty-integration`, whose `product-offers push` makes the store offer and its Adapty
+offer in one step, and bind it once `product-offers list` shows it. Already in the store: link it
+on their yes, with the store offer id they give you, behind the same confirmation as
+`products create`:
 
 ```
 $ADAPTY product-offers create --app <UUID> --product <PRODUCT_UUID> --title "<title>" \
