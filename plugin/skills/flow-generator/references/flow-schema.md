@@ -1127,8 +1127,9 @@ shows a value only in text, alerts and URLs, from the tag resolver, and logic re
 Initial value. **So a path that waits for the app's answer gets an SDK branch whenever you build
 one:** the action that enters it (a button with the custom action, then the navigate to the waiting
 screen) goes in a conditional action under `sdk_version_at_least('4.4')`, with a
-`sdk_version_below('4.4')` case that goes on without the answer, such as to the screen after the
-path ([Older and newer SDKs](#older-and-newer-sdks-sdkversion)). Without it, an older build waits,
+`sdk_version_below('4.4')` case that skips the path without claiming its result: never to a screen
+the answer leads to, but to the screen after them, or a close so the app does that step itself
+([Older and newer SDKs](#older-and-newer-sdks-sdkversion)). Without it, an older build waits,
 reaches the error screen, and Retry loops back to it. Say in the reply what older builds see.
 
 **On app value moves the flow when the value arrives.** An interaction `{"trigger": "app-value",

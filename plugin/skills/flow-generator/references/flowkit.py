@@ -1106,7 +1106,8 @@ def on_app_value(variable, *actions):
     Variable in the flow does not fire it. Screens only: the publish refuses a route in a reusable
     component. An SDK below 4.4 never sends, so enter the waiting screen from a
     `conditional_action()` with a `sdk_version_at_least('4.4')` case and a
-    `sdk_version_below('4.4')` case that goes on without the answer (flow-schema.md, trap 25).
+    `sdk_version_below('4.4')` case that skips the path without claiming its result, never to a
+    screen the answer leads to (flow-schema.md, trap 25).
     """
     vid = variable.get('id') if isinstance(variable, dict) else variable
     if not (isinstance(vid, str) and vid):
