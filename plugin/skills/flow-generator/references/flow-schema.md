@@ -1767,7 +1767,7 @@ will see it. What is known, type by type, comes from real exports and device che
 |---|---|---|---|
 | `selectProduct` | action | 0 | takes `{element}`, see the toggle table above; no export or device check shows it |
 | `old-price` | element | 0 | **draws in preview and not on device** — see its own section |
-| `header` | element | 0 | unused in every real export; no device evidence either way. Verify before relying on it |
+| `header` | element | 0 | **refused at save**: `flows config validate` answers `unsupported_element_type` ("not supported yet"). Use a `stack` |
 | `progress-bar`, `progress-bar-loader`, `progress-bar-segment` | element | 2 of 7 flows | real builder output; a flow-level component, not a per-screen element |
 
 `verify-config.py` warns on `old-price`, the one type where the corpus and a device
@@ -2127,7 +2127,7 @@ element, it does not qualify as evidence — a device does.
 - **34 element types**, not the handful these exports use: `bottom-sheet`, `carousel`,
   `date-picker`, `date-time-picker`, `divider`, `email-input`, `footer` (**pinned** — see
   [patterns.md](patterns.md); its props are the plain container set, so the schema cannot tell you
-  it behaves differently from a `stack`), `header` ⚠, `icon`, `image`,
+  it behaves differently from a `stack`), `header` (refused, see below), `icon`, `image`,
   `loader`, `number-input`, `old-price` ⚠, `password-input`, `phone-input`, `product`, `progress-bar`,
   `progress-bar-loader`, `progress-bar-segment`, `selectable`, `sliding-sheet` (a screen-root
   panel that rides up over a fixed hero — see [patterns.md](patterns.md)), `spinner`, `stack`, `tab-bar`,

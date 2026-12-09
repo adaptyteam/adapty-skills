@@ -1668,9 +1668,9 @@ restore = fk.stack([fk.text('Restore')],
  "interactions": [{"id":"int_…","trigger":"tap","actions":[{"id":"act_…","type":"navigateBack"}]}]}
 ```
 
-There is no `header` shortcut for this: `header` is a plain container with a stack's props and no
-built-in navigation. (`footer` shares that prop set but **not** that inertness — it is pinned out
-of the flow; see [`footer`](#a-bar-that-stays-at-the-bottom-use-footer).)
+There is no `header` shortcut for this: the schema lists a `header`, but the server refuses it as
+not supported yet. Build the bar as a `stack`. (`footer` has a stack's props too, but it is pinned
+out of the flow; see [`footer`](#a-bar-that-stays-at-the-bottom-use-footer).)
 
 **If the arrow glyph is not in `_meta.icons`, resolve it — do not author it.**
 
