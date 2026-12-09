@@ -1111,11 +1111,14 @@ variable; an On app value route runs when the app sends it.
 
 **An app-set String is also a custom tag in text.** On any SDK the app's tag resolver can fill it
 by its name, and the resolver's answer comes first. With no answer the text shows the value the
-app sent, else the Initial value. A Number or Boolean gets values from app messages only. So a
-value shown in text, a number too (a balance, a streak), is a String the app formats, also when
-it changes on the open screen: an app build on SDK 4.4+ sends each new value and returns no value
-for that tag from its resolver, and an older build fills it from the resolver as the flow opens. A
-Number or Boolean is for a value logic reads; on an older SDK it keeps its Initial value.
+app sent, else the Initial value — except in a text whose only other variables are product
+fields (a price, a period): it publishes as a product string, where the value the app sent never
+shows. Give the app-set String a text of its own beside the price (`verify-config.py` warns).
+A Number or Boolean gets values from app messages only. So a value shown in text, a number too (a
+balance, a streak), is a String the app formats, also when it changes on the open screen: an app
+build on SDK 4.4+ sends each new value and returns no value for that tag from its resolver, and an
+older build fills it from the resolver as the flow opens. A Number or Boolean is for a value logic
+reads; on an older SDK it keeps its Initial value.
 
 **How the app sends it.** One app message, `{"type": "set_variables", "values": {"<name>": <value>}}`,
 through the flow view's [send-app-message call](custom-tags-code.md#writing-the-code-that-passes-an-app-value).

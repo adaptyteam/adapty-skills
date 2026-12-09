@@ -23,7 +23,9 @@ none. The names in parentheses are the transform service's issue codes:
                undeclared variable
     WARNING -- `external` on a non-string and `appSet` on another type (ignored); a word
                fallback of a text tag on a multi-locale flow; an empty fallback between two
-               spaces; a screen that moves on only through On app value routes (flowkit raises)
+               spaces; a screen that moves on only through On app value routes (flowkit raises);
+               a text whose only variables are product fields and app-set strings (the value
+               the app sends does not show there)
     SILENT  -- all real exports; a tag in plain text; a dotted and a hyphenated name; two regular
                variables sharing a name (out of scope, as in the service); an app-set variable or
                a legacy custom tag in a condition, conditional text, Set Variable, an alert or an
@@ -363,6 +365,45 @@ def app_set_cases():
            mutate(input_in_component), expect_success=True)
 
 
+def product_text_cases():
+    """A text whose only variables are native product fields and app-set strings publishes as a
+    product string: the tag resolver alone fills the tag there, and a value the app sends does not
+    show. Another variable, or an intro field, binds the tags to the flow script, and the value
+    shows."""
+    name = fk.app_value('user_name', fallback='friend')
+    legacy = {'id': 'var_nick', 'name': 'nick', 'valueType': 'string', 'value': 'pal',
+              'external': True}
+    price = fk.Var('plans.selectedProduct.prod_price')
+    needle = 'tag resolver'
+
+    def lines_of(parts, variables, extra=()):
+        return [l for l in report(build(parts, variables, extra))[1] if needle in l]
+
+    hit = lines_of([price, ' for ', fk.Var(name)], [name])
+    check('an app-set string next to a price warns', len(hit) == 1
+          and hit[0].lstrip().lower().startswith('warning:') and 'user_name' in hit[0], hit)
+    hit = lines_of(['Hi ', fk.Var(legacy), ', ', price], [legacy])
+    check('...also a legacy custom tag', len(hit) == 1 and 'nick' in hit[0], hit)
+    bare = fk.Var('prod_price')
+    check('...also a bare product field of a card',
+          len(lines_of([bare, ' for ', fk.Var(name)], [name])) == 1)
+    check('...one warning per text, with two app-set strings in it',
+          len(lines_of([fk.Var(legacy), ' ', fk.Var(name), ' ', price], [name, legacy])) == 1)
+
+    other = {'id': 'var_plan_word', 'name': 'plan_word', 'valueType': 'string', 'value': 'plan'}
+    check('silent with another variable in the text: it binds the tags to the script',
+          not lines_of([price, ' ', fk.Var(other), ' for ', fk.Var(name)], [name, other]))
+    count = fk.app_value('coins', value_type='number', fallback=0)
+    check('silent with an app-set number in the text: it is no custom tag, so it binds too',
+          not lines_of([price, ' ', fk.Var(count), ' for ', fk.Var(name)], [name, count]))
+    intro = fk.Var('plans.selectedProduct.intro_price')
+    check('silent with an intro field in the text: no SDK resolves it natively',
+          not lines_of([price, ' then ', intro, ' for ', fk.Var(name)], [name]))
+    check('silent with the app-set string in a text of its own',
+          not lines_of(['Hi ', fk.Var(name)], [name], [fk.text(fk.rich(price), color_id='ink')]))
+    check('silent with a price and no app-set string', not lines_of([price, ' a year'], []))
+
+
 def main():
     # Legacy custom tags (`external: true`), the shape a fetched flow carries: app-set, and the
     # service still checks their names.
@@ -560,6 +601,7 @@ def main():
           any('variable nodes differ' in l for l in all_lines(price)))
 
     app_set_cases()
+    product_text_cases()
 
     # --- the two reserved lists are one list ----------------------------------------------------
     src = open(VERIFY).read()

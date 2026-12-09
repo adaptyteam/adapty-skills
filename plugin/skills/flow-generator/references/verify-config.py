@@ -135,6 +135,8 @@ PRODUCT_FIELDS = {
     'is_free_trial', 'is_pay_up_front', 'is_pay_as_you_go', 'is_monthly_plan',
     'intro_price', 'intro_billing_period', 'intro_full_duration', 'has_intro_price',
 }
+# The product fields no SDK resolves natively: a text that shows one is bound to the flow script.
+SCRIPT_PRODUCT_FIELDS = {'intro_price', 'intro_billing_period', 'intro_full_duration'}
 
 # ---- prices, discounts and durations written as literal text -----------------------------
 # The failure this exists for is the one this repo already shipped: `patterns.md` carried a
@@ -3950,6 +3952,43 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         for where, eid, e in iter_elements(d):
             for para in _paragraphs(e.get('props') or {}):
                 _gap(para, eid, where)
+    # A text whose only variables are native product fields and app-set strings publishes as a
+    # product string, which binds no tag: the tag resolver alone fills the tag, and a value the
+    # app sends does not show. Another variable, or an intro field, binds the tags to the script.
+    declared = {v.get('id') for v in (d.get('variables') or []) if isinstance(v, dict)}
+
+    def _product_field(i):
+        return (isinstance(i, str) and i not in declared
+                and i.rsplit('.', 1)[-1] in PRODUCT_FIELDS)
+
+    def _text_values(o):
+        if isinstance(o, dict):
+            if o.get('_localizable') is True and isinstance(o.get('values'), dict):
+                yield from o['values'].values()
+                return
+            for x in o.values():
+                yield from _text_values(x)
+        elif isinstance(o, list):
+            for x in o:
+                yield from _text_values(x)
+    if text_tag_name:
+        for where, eid, e in iter_elements(d):
+            if e.get('type') != 'text':
+                continue
+            for val in _text_values(e.get('props') or {}):
+                ids = [i for i in _var_ids(val) if i is not None]
+                tags = sorted({text_tag_name[i] for i in ids if i in text_tag_name})
+                fields = [i for i in ids if _product_field(i)]
+                if (tags and fields
+                        and all(i in text_tag_name or _product_field(i) for i in ids)
+                        and not any(f.rsplit('.', 1)[-1] in SCRIPT_PRODUCT_FIELDS for f in fields)):
+                    warn.append(f'{where}: {eid} shows the app-set string(s) '
+                                f'{", ".join(map(repr, tags))} next to a product field, so the '
+                                f'text publishes as a product string: there only the tag resolver '
+                                f'fills a custom tag, and a value the app sends does not show '
+                                f'(the Initial value does). Put the app-set string in a text of its '
+                                f'own, or answer it from the app\'s tag resolver')
+                    break
     # ---- On app value routes and custom action arguments. Each is a publish refusal.
     var_by_id = {v.get('id'): v for v in (d.get('variables') or []) if isinstance(v, dict)}
     for where, eid, e in iter_elements(d):
