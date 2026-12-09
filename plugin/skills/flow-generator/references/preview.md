@@ -329,6 +329,8 @@ one it shows that is not there:
   settles it.
 - **Only the first slide of a carousel.** The page draws the carousel at rest, so a later slide is
   not checked here: say so, and leave it to the device check.
+- **A carousel's `padding` and `gap`.** The page squeezes padded slides together, while a phone
+  lays them out as [patterns.md](patterns.md#a-carousel--the-real-carousel-element-never-a-static-card-with-dots) says: check the slide spacing on a device.
 - **What the safe area looks like.** Its margin draws as a plain band at the top or bottom of the
   screen, which can read as a border: it is not one, so do not style it away.
 - **A `footer`'s overflow gradient or scroll shadow** is not sent to the device at all: the

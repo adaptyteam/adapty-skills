@@ -87,6 +87,49 @@ _few = run(per_screen(1, 3))
 check('FIRES: one segment per screen, 1 segment for 3 screens',
       '1 segment(s) for 3 screens' in _few, _few[:400])
 
+# flowkit.progress_bar() and screen(progress_bar=...): the helper builds the shape above and the
+# screen wires it (segment, and the global reference first in the screen).
+sys.path.insert(0, os.path.dirname(VERIFY))
+import flowkit as fk  # noqa: E402
+
+_pb = fk.progress_bar(track_color_id='gray-200', color_id='accent')
+_scrs = [fk.screen(f'scr_{i}', [fk.text('Hi', node_id=f'el_t{i}')], progress_bar='pb_progress',
+                   on_appear=fk.on_appear(fk.navigate_next()) if i == 0 else None)
+         for i in range(2)]
+_scrs.append(fk.screen('scr_end', [fk.text('End', node_id='el_tend')]))
+_d = fk.config(screens=_scrs, components=_pb,
+               colors=[('gray-200', 'Track', '#E0E0E0', '#E0E0E0'),
+                       ('accent', 'Accent', '#3355FF', '#3355FF')])
+_out = run(_d)
+check('flowkit.progress_bar: SILENT on the progress-bar checks', PB not in _out, _out[:400])
+check('screen(progress_bar=id) points the screen at the segment',
+      _scrs[0]['props']['progressBar'] == {'enabled': True, 'segment': 'progress'})
+check('...puts the global reference first in the screen',
+      _scrs[0]['elements']['hierarchy']['children'][0] == {'id': 'pb_progress', 'type': 'global'})
+check('...and an On Appear still lands on the first real element',
+      any(i.get('trigger') == 'screen-appear'
+          for i in _scrs[0]['elements']['map']['el_t0'].get('interactions', [])))
+check('a screen without it switches the bar off and has no reference',
+      _scrs[2]['props']['progressBar'] == {'enabled': False}
+      and all(n.get('type') != 'global' for n in _scrs[2]['elements']['hierarchy']['children']))
+check('no position on the bar or the segment, only on the loader',
+      [k for k, e in _pb['pb_progress']['map'].items() if 'position' in e['props']]
+      == ['el_progress_load'])
+
+def _raises(fn):
+    try:
+        fn()
+    except (ValueError, TypeError):
+        return True
+    return False
+
+check('progress_bar refuses the same colour for track and progress',
+      _raises(lambda: fk.progress_bar(track_color_id='accent', color_id='accent')))
+check('progress_bar refuses a missing track',
+      _raises(lambda: fk.progress_bar(color_id='accent')))
+check('screen(progress_bar=True) is refused: it would switch on a bar that draws nothing',
+      _raises(lambda: fk.screen('scr_x', [fk.text('x', node_id='el_x')], progress_bar=True)))
+
 for f in sorted(glob.glob(os.path.join(ROOT, 'tests', 'fixtures*', '*.json'))):
     out = run(json.load(open(f)))
     check(f'SILENT on real export {os.path.relpath(f, ROOT)}', PB not in out, out[:200])

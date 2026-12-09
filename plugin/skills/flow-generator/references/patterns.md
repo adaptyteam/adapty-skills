@@ -282,7 +282,9 @@ stacks — but only the linear shape below has been verified on a device. `verif
 
 **One bar per flow.** `components` holds a single progress bar, and every screen that shows it
 points at the same segment. It advances on its own as the user moves through the screens that
-have it switched on; nothing per screen says how far along they are. Device-verified shape:
+have it switched on; nothing per screen says how far along they are. Build it with
+`config(components=flowkit.progress_bar(track_color_id=…, color_id=…))` and switch it on per
+screen with `screen(..., progress_bar='pb_progress')`. The device-verified shape it emits:
 
 ```json
 "components": {"pb_…": {
@@ -308,9 +310,10 @@ have it switched on; nothing per screen says how far along they are. Device-veri
     {"id": "el_bar", "children": [{"id": "el_seg", "children": [{"id": "el_load"}]}]}]}}}
 ```
 
-Then, per screen: reference it in `hierarchy` as `{"id": "pb_…", "type": "global"}`, and set
-`props.progressBar: {"enabled": true, "segment": "progress"}` — `segment` matches the segment's
-`customId`. Screens that should not show it set `{"enabled": false}`.
+Per screen, `screen(progress_bar=…)` puts `{"id": "pb_…", "type": "global"}` first in `hierarchy` and
+sets `props.progressBar: {"enabled": true, "segment": "progress"}` — `segment` matches the segment's
+`customId`. Screens that should not show it set `{"enabled": false}`. Only the loader takes a
+`position`: the schema refuses one on the bar or the segment.
 
 - **On the loader, `fill` is the empty track and `color` is the progress.** Set both to the same
   colour and the bar looks full on every screen. `verify-config.py` warns on that.
@@ -370,7 +373,9 @@ seconds, a headline that rises in) starts `visibility: hidden`, and On Appear sh
   whole ms, 0 to 60000; a `duration` of 0 is no motion. `easing` is `linear`, `ease-in`,
   `ease-out` or `ease-in-out`. The builder starts each at 300 ms, ease out.
 - **The same `animation` works on `hideElement`,** and on a tap: a hint that fades out, a block
-  that pops in when a plan is picked. A hide plays the motion backwards.
+  that pops in when a plan is picked. A hide plays the motion backwards and keeps the element's
+  space until it ends; then the content below jumps up, on iOS up to a second late. A show takes
+  its space at once. So when hiding one block makes room for another, hide it with no `animation`.
 - **A delayed reveal waits once per run of the flow, and may end up to a second late on iOS,**
   so steps less than a second apart can land together there. Back to the screen before the wait
   ends waits for the rest; after it, the element is there at once. While it animates in, it does not
@@ -786,18 +791,16 @@ heights fixed; the CTA may stay `Fill`. With a padding, each card is
 content is a 52px gap you did not author), and slides have no auto-height — fix the carousel height
 to the tallest slide or cut the copy.
 
-**On an iPhone, four device behaviours the local preview does not show:**
+**On an iPhone, three device behaviours the local preview does not show:**
 
-- a `fixed` element on the same screen stops the whole screen from scrolling;
 - a `product` element inside a slide swallows the sideways swipe, so the carousel does not move;
 - a drag that starts on the carousel never scrolls the page, so a carousel that fills the viewport
   traps the user;
 - carousel `padding` and `gap` lay fixed-width slides out differently on the phone than in the
   preview.
 
-So a carousel screen carries no `fixed` element (a bottom bar is a `footer`), no slide holds a
-`product` (plan cards go below the carousel), some of the page outside the carousel stays free to
-scroll by, and the slide spacing is checked on a device.
+So no slide holds a `product` (plan cards go below the carousel), some of the page outside the
+carousel stays free to scroll by, and the slide spacing is checked on a device.
 
 ### A video — the real element, bound to the uploaded clip or left empty
 
