@@ -7,19 +7,20 @@ is particular to coins (any virtual currency: gems, credits, energy).
 current while the flow is open, a button that spends coins on something with a spinner and a
 result, and a top-up flow that sells coin packs when the balance is too low.
 
-**First ask whether the balance changes while the screen is open:** a spend on that screen, or a
-purchase after which the flow stays open. When it never does (the screen only shows the balance,
-and a spend or a purchase closes the flow), the balance is a custom tag the app passes when it
-opens the flow (`build.md`, "Something only the app knows: a custom tag"), with no app view to
-write and no app release. Only a balance that changes on the open screen needs the
-`currency_balance` box below.
+**First ask whether the balance changes while the screen is open:** a spend on that screen, or
+a purchase after which the flow stays open. When it never does, the balance is an
+[app-set String](../flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable) the app
+formats: the tag resolver fills it on any SDK, and an app message on 4.4+. A balance that changes
+on the open screen is an app-set Number the app sends again after each change (SDK 4.4+). Use the
+`currency_balance` box below when the app must draw a native wallet widget or handle an in-view
+spend or top-up control.
 
 ## The usual shape: two flows
 
 1. **A spend flow** on its own placement (out of energy, unlock a level): the balance box and one
    spend button box per option, plus a Close button outside the boxes.
 2. **A top-up flow** on a second placement: the same balance box, a line "You need
-   `<coins_needed>` more gems" with a custom tag the app fills when it opens the flow (fallback a
+   `<coins_needed>` more gems" with an app-set value the app sends once the flow shows (fallback a
    dash), the packs in a product group whose cards each start the purchase, the coin subscription
    on a purchase button when there is one, a Close button and the footer links.
 3. **The app** opens the spend flow, spends through its own server, and on a too-low balance closes

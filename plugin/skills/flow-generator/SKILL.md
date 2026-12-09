@@ -77,7 +77,8 @@ The missing-assets block, when it goes out and its slots: [build.md → The miss
 **Name what the builder cannot do yet, beside it**: for each behaviour or effect in the design the
 flow does not perform (creating an account, a location or camera prompt, a blur), say what the screen really
 does ("sends `create_account` to your app; the flow creates no account") and the routes that fit — a
-custom action your app answers with its own screen, a second flow on its own placement if the
+custom action your app answers with its own screen or with an app value the flow moves on by
+([trap 25](references/flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable)), a second flow on its own placement if the
 onboarding continues after it, or an image or a video of an effect — and
 call it "not in the builder yet", never impossible.
 When any route is a custom action, list the action IDs and offer to write their handlers in the
@@ -172,9 +173,9 @@ Each file **owns** its facts; link rather than restate, or the copies drift.
 | [validate.md](references/validate.md) | `validate` says no, or you want to know what a green run does *not* prove |
 | the `adapty-docs` skill | You need an Adapty docs page nothing here links — a dashboard behaviour, a CLI or API detail. It routes to the right docs index instead of guessing a URL |
 | [preview.md](references/preview.md) | A render surprises you: what it cannot show, what it costs, the four disagreeing surfaces, and what to do when it fails. Also the fidelity and teardown passes, the flow map and the device-preview QR |
-| [build.md](references/build.md) | **Phase 2** for a new flow or a screen you design: creating it, the design modes, the teardown, products, custom tags, assets, the missing-assets block |
+| [build.md](references/build.md) | **Phase 2** for a new flow or a screen you design: creating it, the design modes, the teardown, products, app values, assets, the missing-assets block |
 | [publish.md](references/publish.md) | Before a publish, and before the callout of a flow a placement shows: reach, Terms and Privacy, the weigh, `flows publish` itself |
-| [custom-tags-code.md](references/custom-tags-code.md) | The user said yes to passing the flow's custom tags from their app's code |
+| [custom-tags-code.md](references/custom-tags-code.md) | The user said yes to passing the flow's app values from their app's code |
 | [fidelity.md](references/fidelity.md) | A reference image was given — the per-element inventory, the gap-closing ladder, and what becomes a user ask |
 | [media.md](references/media.md) | The screen has an image: the upload's limits, element-versus-`fill` shapes, geometry, and when to rasterize |
 | [custom-elements.md](references/custom-elements.md) | The user wants something the builder has no element for that the app could draw — a Lottie or Rive animation, a map, a chart, a camera, a live coin balance or a spend button, a view from the app — and the templates in [custom-elements/](references/custom-elements/) |
@@ -579,7 +580,7 @@ the analytics break goes in the phase-5 ask, and element ids are never renamed t
 
 **Were you given a design, or are you choosing it?** Decide the mode, and the teardown that is the reference when you choose: [build.md → Were you given a design](references/build.md#were-you-given-a-design-and-whose-is-it).
 
-**A screen that sells resolves its products before the design; a value only the app knows is a custom tag; every image or clip is resolved before you write its element.** Read [build.md → Products](references/build.md#products-catalog-first-store-ids-second-create-last), [Custom tags](references/build.md#something-only-the-app-knows-a-custom-tag) and [Assets](references/build.md#assets-upload-the-file-then-build-with-its-url) at that moment.
+**A screen that sells resolves its products before the design; a value only the app knows is an app-set variable; every image or clip is resolved before you write its element.** Read [build.md → Products](references/build.md#products-catalog-first-store-ids-second-create-last), [App values](references/build.md#something-only-the-app-knows-an-app-set-variable) and [Assets](references/build.md#assets-upload-the-file-then-build-with-its-url) at that moment.
 
 **Before you author a construct you have not seen in a real document, count it** in the config you
 fetched and in `references/component-catalog.json`; a count of zero is a finding to say out loud
@@ -1022,9 +1023,11 @@ and the rest stays.
 > `<one line, only if the phase-2 missing-assets list still has open items:>`
 > `<n>` assets are still placeholders — see the list above.
 >
-> `<only if the flow has custom tags:>`
-> It shows `<n>` values only your app knows — `<name>`, `<name>` — and everyone sees the fallback
-> text until your app passes them. Want me to update your app code to pass them now?
+> `<only if the flow has app-set values:>`
+> It uses `<n>` values only your app knows — `<name>`, `<name>` — and everyone sees the fallback
+> until your app passes them. `<only with an On app value route:>` `<screen>` waits for
+> `<name>`; until your app sends it, users move on only with `<the button or timer>`.
+> Want me to update your app code to pass them now?
 >
 > `<only if the flow has custom elements:>`
 > `<n>` boxes are drawn by your app — `<Type>`/`<ID>`, … — and everyone sees their fallback until
@@ -1044,7 +1047,7 @@ generic instruction gets skipped; three named things get tapped, and the defects
 this slot exists to hand over
 ([preview.md](references/preview.md)).
 
-**A custom tag is not done until the app passes it:** on a yes to the callout's offer, write that code as [custom-tags-code.md](references/custom-tags-code.md#writing-the-code-that-passes-a-custom-tag) says.
+**An app value is not done until the app passes it:** on a yes to the callout's offer, write that code as [custom-tags-code.md](references/custom-tags-code.md#writing-the-code-that-passes-an-app-value) says.
 
 **A custom element is not done until the app draws it, so offer the view, and on a yes write
 it** — the callout line above, then the steps in
