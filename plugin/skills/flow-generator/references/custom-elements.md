@@ -1,10 +1,11 @@
 # Custom elements: a view from the app, inside a flow screen
 
 A **custom element** is a box on a flow screen that the app fills with its own native view. The
-flow carries the box, a **Type** and an **ID**; the app's code matches the pair and draws whatever
-it wants there: a Lottie or Rive animation, a map, an interactive chart, a camera preview, any
-view the app already has. When the app does not draw it, the flow shows the box's own children,
-the **fallback**.
+flow carries the box, a **Type**, an **ID** and, when the view needs them, its **Data**: values the
+flow passes to the view and variables the view's message writes. The app's code matches the pair
+and draws whatever it wants there: a Lottie or Rive animation, a map, an interactive chart, a
+camera preview, any view the app already has. When the app does not draw it, the flow shows the
+box's own children, the **fallback**.
 
 Users rarely say "custom element". They ask for a thing the builder has no element for. This
 file owns when that thing becomes a custom element, how to build one, and what to tell the user.
@@ -24,6 +25,7 @@ first row that fits wins.
 | a chart of the user's data, a chart the user drags along or taps | a custom element: [chart.md](custom-elements/chart.md) |
 | the camera: a live preview, a scanner, a mirror | a custom element: [camera.md](custom-elements/camera.md) |
 | any other view the app already has or can build: a 3D model, a native wheel, a game, a widget preview | a custom element with the generic shape below; no template |
+| a native control whose value the flow uses: a picker, a slider, a scanner's result | a custom element with a `variable = field` row ([Data](#data-what-the-flow-passes-and-what-the-view-sends-back)), not an app message |
 | something a button **does**: sign in, create an account, open the app's own screen | a custom action, not a custom element (a system permission: a `requestPermission` action). The element cannot run an action (below) |
 | a native balance widget, spend button with a spinner, or native top-up control | a custom element: [coins.md](custom-elements/coins.md) |
 | balance text that updates when the app reports a spend or purchase | an app-set String (a Number only for a condition that compares it): [trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable) |
@@ -36,14 +38,16 @@ and the plant that grows to it as a custom element below.
 
 What it is, read from the builder, the transformer and the SDKs:
 
-- **The app draws everything inside the box.** The flow sends the app only the Type and the ID.
-  The data the view shows (the streak, the weights, the location) comes from the app's own code,
-  never from the config. Nothing in the flow, not a variable, a quiz answer or an input value,
-  reaches the view.
-- **It cannot act on the flow.** The element has no interactions: a tap inside the native view
-  does not navigate, purchase, close or set a variable. The builder offers no Interactions tab
-  for it, and the transformer deletes any it finds. Keep every button with a flow action
-  **outside** the box.
+- **The app draws everything inside the box.** The view reads the Type, the ID and the element's
+  [Data](#data-what-the-flow-passes-and-what-the-view-sends-back): a text, a number, a true or
+  false or an image set in the flow, and the live value of a flow variable. What the flow does not
+  hold (a chart's series, the user's location) comes from the app's own code.
+- **It acts on the flow only by writing a variable.** The element has no interactions: a tap
+  inside the native view does not navigate, purchase or close. The builder offers no Interactions
+  tab for it, and the transformer deletes any it finds. The view sends a value with the element's
+  message, a `variable = field` row writes it to an app-set variable, and an On app value route on
+  that variable ([trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable))
+  moves the flow. Keep every button with a flow action **outside** the box.
 - **Taps inside the view stay inside the view.** A map pans, a chart answers a drag, a Rive
   mascot reacts. A link the view opens goes to the system browser.
 - **The builder canvas shows the fallback, never the native view.** No render does, nor the
@@ -57,8 +61,9 @@ What it is, read from the builder, the transformer and the SDKs:
   React Native, Flutter, Unity, Kotlin Multiplatform or Capacitor app writes its views in its iOS
   and Android code, never as a component of its own framework
   ([Cross-platform apps](#cross-platform-apps)).
-- **The native view changes only with an app release.** The fallback, the Type, the ID and the
-  box's size change with a flow publish.
+- **The native view changes only with an app release.** The fallback, the Type, the ID, the
+  box's size and the Data values change with a flow publish; a field name the view reads is in the
+  app's code, so a new name needs an app release.
 
 ## The shape
 
@@ -117,6 +122,62 @@ fk.custom_element('lottie_animation', 'streak_plant', fixed_h=220,
 
 `verify-config.py` reports each of these.
 
+## Data: what the flow passes, and what the view sends back
+
+Give the element Data when the view needs a value the flow decides (a title, a zoom level, a
+mascot's picture, an answer from an earlier screen) or sends a value the flow uses (a picker's
+choice, a slider's position). It has two parts, built with `flowkit` and passed to
+`custom_element()`:
+
+```python
+name = fk.app_value('user_name', fallback='there')
+age = fk.app_value('user_age', value_type='number', fallback=0)
+zoom = fk.number_variable('map_zoom', 5)
+fk.custom_element('map', 'gyms', fixed_h=240, fallback=[...],
+    fixed_values=[
+        fk.data_field('title', 'text', {'en': ['Gyms near ', fk.Var(name)],
+                                        'de': ['Fitnessstudios bei ', fk.Var(name)]},
+                      include_in_localizations=True),
+        fk.data_field('pin', 'image', 'media/pin.json'),    # the upload's --json record
+        fk.data_field('radius_km', 'number', 5),
+        fk.data_field('dark', 'boolean', False)],
+    variable_rows=[
+        fk.data_row('zoom', zoom, 'toView'),                # zoom = map_zoom
+        fk.data_row('age', age, 'toVariable'),              # user_age = age
+    ])
+```
+
+- **Fixed values** (`props.fixedValues`) are fields the view reads from the published flow:
+  `text` (plain text with flow variable tokens, no colour, font or link), `number`, `boolean` or
+  `image` (a still image from `flows media upload`). A Text or Image field has its own catalog
+  entry, `rich-string` or `image`, shared with nothing.
+- **"Include in Localizations"** (`includeInLocalizations`, off when absent) is on a Text or Image
+  field only. On, the field is a row of the Localizations panel and each language reaches the view;
+  a language with no value shows the default one. Off, the view gets the default language only.
+  So a field in two languages needs it on.
+- **Variables rows** (`props.variableRows`) tie a field name to a flow variable, String, Number or
+  Boolean, and never create one. The receiver is on the left: `toView` is `field = variable`, the
+  view reads the live value; `toVariable` is `variable = field`, the view's message writes the
+  variable; `both` is `field <-> variable`, one name for both. A row the message writes needs an
+  app-set variable (`app_value()`), since the write goes through the variable's name.
+- **Names are the contract with the app's code.** Take each name from the developer, character for
+  character: never empty, no space at either end. A field name is unique in the element across
+  all value types; a row name is read by one row and written by one row.
+- **A Text or Image field needs its default-language value**, also with the switch off, or the
+  publish stops. Without the file for an Image field, ask for it ([media.md](media.md)).
+- **A row the message writes** cannot sit in a reusable component, and its box's Type and ID are
+  unique on the screen. When two such rows write one variable and both keys arrive, the lower row
+  wins. With `both`, the value the view writes comes back to it at the next redraw: the view
+  ignores an equal value.
+- **The message only writes.** To move the flow on what the view sent, add an On app value route
+  for that variable to the screen. A value that app code outside the view sends (a balance, the
+  layer of a cross-platform framework) stays an app message
+  ([trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable)).
+
+`flowkit.config()` moves each Text and Image value into the catalog. In a fetched config, set the
+two props on the element and run `fk.catalog_data(doc)`: `localization.py catalog` does not move
+them. Both refuse what the publish stops, and `verify-config.py` reports it.
+
 ## What you tell the user
 
 A custom element is a route the user takes **with an app release**, so the reply says so once,
@@ -135,6 +196,7 @@ in this shape. The shape to follow, not words to copy:
 > I can add that view to your app. Want me to?
 
 - Name the **Type and ID** exactly: the user types them into code or sees them in the builder.
+  With Data, also name each field the view reads and each field it sends, with its variable.
 - Say what users see until the app draws it (the fallback), and that it ships with an **app
   release**.
 - Name the app's own SDK in the "In your app" line.
@@ -184,10 +246,11 @@ jq -r '[.screens[], (.components // {} | .[])] | .[] | (.elements.map // .map) |
    letter, return no view for any other pair and whenever the view's file or data is missing, so users see the fallback. A permission
    returns no view only when it was denied before the screen opened; when it is not answered
    yet, the view asks for it, and when the user denies it on the screen, the view stays and says
-   how to allow it in Settings. Data that comes from the app (the streak, the level) is read
-   where the app already holds it, and the view observes it, so the screen shows the current
-   value each time it opens; a value copied in at registration stays as it was. Ask when you
-   cannot find the data, never pass a sample value.
+   how to allow it in Settings. The element's Data is read, and its message sent, as the setup
+   page shows, under the field names of the flow. Data that comes from the app (the streak, the
+   level) is read where the app already holds it, and the view observes it, so the screen shows
+   the current value each time it opens; a value copied in at registration stays as it was. Ask
+   when you cannot find the data, never pass a sample value.
 6. **Build if the project lets you,** and show the diff in one line per file. Add any
    permission declaration the pages name.
 

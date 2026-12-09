@@ -150,6 +150,7 @@ these, on a screen element or inside `components`:
 | an `image` or `video` layer in a `fill` or a theme colour | `image` / `video` | the same objects; the flat value is also accepted |
 | `alert` action `payload.title` / `payload.message` | `rich-string` | a plain string |
 | `openUrl` action `payload.url` | `rich-string` | a plain string, or text, variable and token nodes — never paragraphs |
+| a `custom-element`'s `props.fixedValues[].value` of a `text` / `image` field | `rich-string` / `image` | a plain string or text and variable nodes / the `{id, url, previewValue?}` object; one entry per field. `localization.py catalog` does not move it: `flowkit.catalog_data()` does ([custom-elements.md](custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back)) |
 
 Actions count wherever they sit, including inside a `conditional` action. A per-locale URL is
 how a flow sends each language to its own Terms or Privacy page; the default locale's value is
@@ -1115,7 +1116,7 @@ by its name, and the resolver's answer comes first. With no answer the text show
 app sent, else the Initial value — except in a text whose only other variables are product
 fields (a price, a period): it publishes as a product string, where the value the app sent never
 shows. Give the app-set String a text of its own beside the price (`verify-config.py` warns).
-A Number or Boolean gets values from app messages only. So a value shown in text, a number too (a
+A Number or Boolean gets values from messages only: the app's, or a custom element's. So a value shown in text, a number too (a
 balance, a streak), is a String the app formats, also when it changes on the open screen: an app
 build on SDK 4.4+ sends each new value and returns no value for that tag from its resolver, and an
 older build fills it from the resolver as the flow opens. A Number or Boolean is for a value logic
@@ -1125,7 +1126,9 @@ reads; on an older SDK it keeps its Initial value.
 through the flow view's [send-app-message call](custom-tags-code.md#writing-the-code-that-passes-an-app-value).
 The flow writes each value whose name is an app-set variable and whose type matches; any other
 name or type changes nothing. A message that arrives during a transition waits for the next
-screen. **App messages and custom action arguments need SDK 4.4+.** On an older SDK a Number or
+screen. A value a custom element's native view sends goes through its `variable = field` row
+instead, with the same write and On app value
+([custom-elements.md](custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back)). **App messages and custom action arguments need SDK 4.4+.** On an older SDK a Number or
 Boolean keeps its Initial value and a custom action reaches the app with its id only; a String
 shows a value only in text, alerts and URLs, from the tag resolver, and logic reads its
 Initial value. **So a path that waits for the app's answer gets an SDK branch whenever you build
@@ -2686,6 +2689,8 @@ never treat its absence here as evidence the file is invalid.
 | `layout.adaptive` (a `stack`) | `{condition: [{metric: "available_width", min: 600}], direction}`, `direction` the other one than `layout.direction` | not in the tracked exports: the shape the builder's Adaptive direction checkbox writes, read from the builder's source and the published schema's `$defs.LayoutAdaptive`. `flowkit.stack(..., adaptive=True)`; [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk) |
 | screen `props.fillRules`, `props.fillTransition` | `[{when, fill}]`; `{type: none\|fade, duration, easing}` | not in the tracked exports: the published schema and the builder's Fill → Conditional. [Trap 30](#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label) |
 | `timer.props.behavior` | `start_at_every_appear` | `timer` only. The schema also has `start_at_first_appear`, `start_at_first_appear_persisted`, `until_date` (counts down to `props.endDate` `{date, time, timeZone}` and ignores `duration`: [patterns.md](patterns.md#a-countdown)) and `developer_defined` (Flow Builder's "Developer defined": the app sets the end date through the SDK, keyed by the Timer ID, which is the timer's `customId`; `duration` is ignored. The publish refuses it with an empty Timer ID, `missing_timer_id`, or one with a line break, an internal timer prefix or another timer's element id, `invalid_timer_id`) |
+| `custom-element.props.fixedValues` | a list of `{id, name, valueType, value, includeInLocalizations?}`; `valueType` `text`, `number`, `boolean` or `image`; `value` a finite number, a boolean, or for `text` and `image` a `{"_lid"}` ref to a `rich-string` or `image` entry of its own; `includeInLocalizations` (off when absent) on `text` and `image` only | not in the tracked exports: the builder's published schema. `flowkit.data_field()` and `custom_element(fixed_values=...)`; [custom-elements.md](custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back) |
+| `custom-element.props.variableRows` | a list of `{id, fieldName, variableId, direction}`; `direction` `toView` (field = variable), `toVariable` (variable = field) or `both` (field <-> variable); the variable a String, Number or Boolean, app-set for `toVariable` and `both` | not in the tracked exports: the builder's published schema. `flowkit.data_row()` and `custom_element(variable_rows=...)`; [custom-elements.md](custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back) |
 | locale `id` | `en` | the only locale in all three; `localization.locales[].id`, and the key of every catalog `values` map. For how locales are added in the builder, see [Add locale](https://adapty.io/docs/add-paywall-locale-in-adapty-paywall-builder.md) |
 
 ### From what the user asks for to what the JSON calls it
@@ -2734,6 +2739,7 @@ style error: you will search for an element type that does not exist, or invent 
 | an element that fades, rises or pops in — by itself, or on a tap | A `showElement` (or `hideElement`) with `payload.animation`: `fade`, `rise` or `pop`, with `duration`, `delay` and `easing`. By itself means On Appear, the element starting `visibility: hidden`, so the editor draws the screen without it: an accent, never the screen's content ([patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later)). An element's own `animation` prop is a loop, not an entrance (next row). A motion none of these makes is a `video` element (a GIF does not upload, and an animated WebP plays one frame). |
 | a button that pulses, ripples, glows, shakes, bounces, flashes or shimmers to draw the eye | The element's own `props.animation`, one per element, looping from the screen's appearance: `pulse`, `wave-fill`, `wave-outline`, `glow`, `shake`, `wiggle`, `bounce`, `breathe`, `color-shift`, `border-flash`, `shimmer`. `fk.animate(node, fk.loop_animation(kind))`; waves need a fixed width and height: [patterns.md](patterns.md#an-element-that-keeps-moving-pulse-waves-and-effects). |
 | a Lottie or Rive animation that follows the user, a map, a chart of the user's data, a camera preview, "a view from my app" | A **`custom-element`**: a fixed-height box with `customType` and `customElementId` that the app fills with its own native view; its hierarchy children are the fallback. No interactions. [custom-elements.md](custom-elements.md) and its templates. An animation that plays the same for everyone is an `image` or a `video` instead |
+| pass a text, a number, an image or a flow variable to the app's view; a native picker or slider whose value the flow uses | The `custom-element`'s Data: `fixedValues` for values set in the flow, and a `variableRows` row per variable: `toView` to pass it, `toVariable` for a value the view sends in its message (an app-set variable), `both` for both. [custom-elements.md](custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back) |
 | a close button, "dismiss" | A tappable `stack` whose action is `{"type": "closeFlow"}` (no payload). |
 | something that appears after a few seconds — a close button, a skip link | The element starts `visibility: hidden`, and On Appear shows it with `payload.animation` carrying the `delay` (a `fade`; `none` with a delay fails the publish check): [patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later). **Not** the `animation` field's `showAfterDelay`: that delays the element's own loop, and the element shows at once. |
 | a hero image the content slides up over, an overlay hero, a panel over a background | A **`sliding-sheet`** at the screen root holding the content, with the hero as the screen `fill` or as a root sibling of the sheet (the cover band). **Not a `bottom-sheet`**: that one is a hidden modal an action opens. See [`patterns.md`](patterns.md). |

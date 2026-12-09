@@ -9,9 +9,12 @@ level, a rewards counter with their coins. Two things drive it: the file's **sta
 answers touches inside the box, and **data binding** carries the app's values into the file (a
 number, a text, a choice from a list, an image), so it reacts to the user's own data.
 
-**Does not fit** a one-way animation that plays the same for everyone: that is a `video`. And not a control the **flow** has to read: a tap inside the Rive view never selects
-an answer, navigates or sets a variable. A choice the flow branches on stays a flow element
-(`selectable`, a button), and the animation beside it only illustrates.
+**Does not fit** a one-way animation that plays the same for everyone: that is a `video`. A value
+the **flow** reads from the view (a knob's level, a chosen item) goes back in the element's
+message through a `variable = field` row
+([Data](../custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back)); the view
+itself never navigates or selects an answer, so a flow step on that value is an On app value
+route on the variable.
 
 ## The box
 

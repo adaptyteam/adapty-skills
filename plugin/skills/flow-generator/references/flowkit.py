@@ -11,7 +11,8 @@ Scope is deliberately narrow. This owns the parts that are *error-prone but not 
     moves every such value into `localization.content` and leaves a `{"_lid": ...}` ref in its
     place, through `localization.catalog()`, a port of the builder's own migration 013. A
     fragment you graft into a FETCHED config is still inline: run `localization.py catalog` over
-    the document before you validate or write it. Build such a fragment after
+    the document before you validate or write it, and `catalog_data()` when it adds a custom
+    element's Data. Build such a fragment after
     `ids_after(fetched)`, so its element ids miss the live ones.
   * one canonical rich-text builder, with the span kinds named instead of guessed.
 
@@ -2165,16 +2166,298 @@ def _check_fallback(nodes, where):
         _check_fallback(n.get('_children') or [], where)
 
 
+# --- the Data of a custom element: Fixed values and Variables rows ---------------------------
+#
+# `props.fixedValues` is the list of fields the native view reads from the published flow, each
+# `{id, name, valueType, value[, includeInLocalizations]}`: a Number or Boolean `value` is the
+# value itself, a Text or Image `value` is a `{_lid}` ref to a catalog entry of its own
+# (`rich-string` or `image`) that no other field shares. `props.variableRows` ties a field name to a
+# flow variable, `{id, fieldName, variableId, direction}`: `toView` (field = variable, the view
+# reads the live value), `toVariable` (variable = field, the view's message writes the variable)
+# or `both`. Both lists keep the authored order. `catalog_data()` moves the inline Text and Image
+# values `data_field()` writes into the catalog; `config()` calls it.
+
+DATA_VALUE_TYPES = ('text', 'number', 'boolean', 'image')
+#: direction -> how the builder shows the row, the receiver on the left.
+DATA_DIRECTIONS = {'toView': 'field = variable', 'toVariable': 'variable = field',
+                   'both': 'field <-> variable'}
+#: The entry kind of a Text and an Image field.
+DATA_ENTRY_KINDS = {'text': 'rich-string', 'image': 'image'}
+_DATA_VARIABLE_TYPES = ('string', 'number', 'boolean')
+_DATA_FIELD_KEYS = {'id', 'name', 'valueType', 'value', 'includeInLocalizations'}
+_DATA_ROW_KEYS = {'id', 'fieldName', 'variableId', 'direction'}
+
+
+def _data_name_issue(name):
+    """Why `name` cannot be a field name, or None. Names are never trimmed and compare exactly."""
+    if not isinstance(name, str):
+        return 'not a string'
+    if not name:
+        return 'empty'
+    if name != name.strip(_JS_TRIM_WHITESPACE):
+        return 'padded with spaces'
+    return None
+
+
+def _data_text(value, where):
+    """One language of a Text field: plain text, or text with flow variable tokens."""
+    if isinstance(value, str):
+        return value
+    parts = value if isinstance(value, (list, tuple)) else [value]
+    out = []
+    for p in parts:
+        if isinstance(p, str):
+            out.append({'type': 'text', 'text': p})
+        elif isinstance(p, Var):
+            if _split_product_var(p.variable_id) or _SELECTED_PRODUCT in p.variable_id.split('.'):
+                raise ValueError(f'{where}: {p.variable_id!r} is a product variable — a Text field '
+                                 f'has no product, so it takes flow variables only')
+            out.append({'type': 'variable', 'attrs': {'variableId': p.variable_id}})
+        else:
+            raise TypeError(f'{where}: a Text field is plain text with flow variable tokens — '
+                            f'pass str and Var parts, not {type(p).__name__}: no colour, font, '
+                            f'link or inline image')
+    return out
+
+
+def _data_image(value, where):
+    """One language of an Image field, from the record of one `flows media upload --json`."""
+    rec = value
+    if isinstance(value, str):
+        if value.startswith(('http://', 'https://')):
+            raise TypeError(f'{where}: pass the record `flows media upload --json` wrote (its '
+                            f'path or its dict), not a bare URL — the record carries the preview')
+        try:
+            with open(value) as fh:
+                rec = json.load(fh)
+        except (OSError, ValueError) as e:
+            raise TypeError(f'{where}: wants the file `flows media upload --json` wrote; it does '
+                            f'not read: {e}')
+    if not (isinstance(rec, dict) and isinstance(rec.get('url'), str) and rec['url'].strip()):
+        raise TypeError(f'{where}: wants the record of one `flows media upload --json` call '
+                        f'(url, id, preview_base64), or an image value read from a config, '
+                        f'not {value!r}')
+    preview = rec.get('previewValue', rec.get('preview_base64'))
+    return _image_value(rec['url'], rec.get('id'),
+                        preview if isinstance(preview, str) and preview.strip() else NO_PREVIEW)
+
+
+def data_field(name, value_type, value, *, include_in_localizations=False, locale='en',
+               field_id=None):
+    """One Fixed values field of a custom element: what the native view reads from the flow.
+
+        fk.data_field('zoom', 'number', 5)
+        fk.data_field('dark_map', 'boolean', False)
+        fk.data_field('title', 'text', {'en': ['Hi, ', fk.Var(name)], 'de': ['Hallo, ', fk.Var(name)]},
+                      include_in_localizations=True)
+        fk.data_field('avatar', 'image', 'media/avatar.json')   # the upload's --json record
+
+    `name` is the key the app's view reads, typed exactly as the developer gave it: never empty,
+    no space at either end, unique in the element across all value types. A Number is a finite
+    number, a Boolean is True or False. A Text is plain text with flow variable tokens (str and
+    `Var` parts); an Image is a still image from `flows media upload --json`. A Text or Image value
+    is one language (`locale`) or a `{localeId: value}` map; the default language must have it,
+    or the publish stops. `include_in_localizations=True` puts a Text or Image into the
+    Localizations panel and ships every language; off, the view gets the default language only,
+    so a second language needs the switch on.
+    """
+    if value_type not in DATA_VALUE_TYPES:
+        raise ValueError(f'data_field() value_type is one of {DATA_VALUE_TYPES}, not '
+                         f'{value_type!r}; a style, a video or an animation file is not a field')
+    issue = _data_name_issue(name)
+    if issue:
+        raise ValueError(f'data_field() name {name!r} is {issue}: it is the key the app\'s view '
+                         f'reads, typed exactly as the developer gave it')
+    where = f'data_field({name!r})'
+    field = {'id': field_id or eid('F'), 'name': name, 'valueType': value_type}
+    if value_type == 'number':
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or value != value or value in (float('inf'), float('-inf'))):
+            raise TypeError(f'{where}: a Number field holds a finite number, not {value!r}')
+        field['value'] = value
+    elif value_type == 'boolean':
+        if not isinstance(value, bool):
+            raise TypeError(f'{where}: a Boolean field holds True or False, not {value!r}')
+        field['value'] = value
+    else:
+        per_locale = (value if isinstance(value, dict) and 'url' not in value
+                      and 'previewValue' not in value else {locale: value})
+        if not per_locale:
+            raise ValueError(f'{where}: a {value_type.capitalize()} field needs a value in the '
+                             f'default language, or the publish stops')
+        if len(per_locale) > 1 and not include_in_localizations:
+            raise ValueError(f'{where} has {len(per_locale)} languages with "Include in '
+                             f'Localizations" off — the view gets the default language only. '
+                             f'Pass include_in_localizations=True, or one language')
+        read = _data_text if value_type == 'text' else _data_image
+        field['value'] = {'values': {loc: read(v, f'{where}[{loc}]')
+                                     for loc, v in per_locale.items()},
+                          '_localizable': True}
+        if include_in_localizations:
+            field['includeInLocalizations'] = True
+    if include_in_localizations and value_type not in DATA_ENTRY_KINDS:
+        raise ValueError(f'{where}: "Include in Localizations" is on Text and Image fields only')
+    return field
+
+
+def data_row(field_name, variable, direction, *, row_id=None):
+    """One Variables row of a custom element: a field name tied to a flow variable.
+
+        fk.data_row('zoom', zoom_var, 'toView')        # zoom = map_zoom: the view reads it live
+        fk.data_row('age', age, 'toVariable')          # user_age = age: the view's message writes it
+        fk.data_row('level', level, 'both')            # level <-> app_level
+
+    `variable` is the `variables[]` entry (or its id) of a String, Number or Boolean flow variable;
+    the row never creates one. `toVariable` and `both` make `field_name` a key of the element's
+    message, so their variable must be app-set (`app_value()`): the message writes it under its
+    name. A `toView` row reads any String, Number or Boolean variable. `field_name` is typed
+    exactly as the developer gave it, never empty and with no space at either end.
+    """
+    if direction not in DATA_DIRECTIONS:
+        raise ValueError(f'data_row() direction is one of {sorted(DATA_DIRECTIONS)} '
+                         f'({", ".join(f"{k}: {v}" for k, v in DATA_DIRECTIONS.items())}), '
+                         f'not {direction!r}')
+    issue = _data_name_issue(field_name)
+    if issue:
+        raise ValueError(f'data_row() field name {field_name!r} is {issue}: it is the key the '
+                         f'app\'s view reads or sends, typed exactly as the developer gave it')
+    vid = variable.get('id') if isinstance(variable, dict) else variable
+    if not (isinstance(vid, str) and vid):
+        raise ValueError(f'data_row() needs a variables[] entry or its id, not {variable!r}')
+    if isinstance(variable, dict):
+        _check_data_variable(variable, direction, f'data_row({field_name!r})')
+    return {'id': row_id or eid('R'), 'fieldName': field_name, 'variableId': vid,
+            'direction': direction}
+
+
+def _check_data_variable(variable, direction, where):
+    if variable.get('valueType') not in _DATA_VARIABLE_TYPES:
+        raise ValueError(f'{where}: variable {variable.get("name")!r} is a '
+                         f'{variable.get("valueType")}; a row takes a String, Number or Boolean')
+    if direction != 'toView' and not is_app_set(variable):
+        raise ValueError(f'{where}: the {DATA_DIRECTIONS[direction]} row writes variable '
+                         f'{variable.get("name")!r}, so it must be app-set: build it with '
+                         f'app_value(). A toView row reads any variable')
+
+
+def _check_data_lists(fields, rows, where):
+    """The list rules the builder and the transformer both check, for one element."""
+    names, ids = set(), set()
+    for f in fields:
+        if not (isinstance(f, dict) and {'id', 'name', 'valueType', 'value'} <= set(f)
+                and set(f) <= _DATA_FIELD_KEYS):
+            raise TypeError(f'{where}: fixed_values takes data_field() results, not {f!r}')
+        if f['name'] in names:
+            raise ValueError(f'{where}: two fields are named {f["name"]!r}; a name is one key '
+                             f'for the view across all value types')
+        names.add(f['name'])
+        if f['id'] in ids:
+            raise ValueError(f'{where}: field id {f["id"]!r} repeats')
+        ids.add(f['id'])
+    reads, writes, ids = set(), set(), set()
+    for r in rows:
+        if not (isinstance(r, dict) and set(r) == _DATA_ROW_KEYS):
+            raise TypeError(f'{where}: variable_rows takes data_row() results, not {r!r}')
+        for seen, sides, what in ((reads, ('toView', 'both'), 'read'),
+                                  (writes, ('toVariable', 'both'), 'written')):
+            if r['direction'] in sides:
+                if r['fieldName'] in seen:
+                    raise ValueError(f'{where}: field {r["fieldName"]!r} is {what} by two rows; '
+                                     f'a name is read by one row and written by one row')
+                seen.add(r['fieldName'])
+        if r['id'] in ids:
+            raise ValueError(f'{where}: row id {r["id"]!r} repeats')
+        ids.add(r['id'])
+
+
+def _data_holders(doc):
+    """`(where, element_map, is_component)` for every screen and component of `doc`."""
+    for s in doc.get('screens') or []:
+        yield f'screen {s.get("id")}', ((s.get('elements') or {}).get('map') or {}), False
+    for cid, c in (doc.get('components') or {}).items():
+        yield f'component {cid}', ((c or {}).get('map') or {}), True
+
+
+def catalog_data(doc):
+    """Check the Data of every custom element in `doc` and move each inline Text and Image value
+    into a catalog entry of its own. In place; returns `doc` (a config or the `flows config get`
+    envelope). `config()` runs it. Run it yourself after you add Data to a FETCHED config:
+    `localization.py catalog` does not move these values.
+
+    It refuses what the publish stops: a row whose variable is missing, is not a String, Number or
+    Boolean, or (for a row the message writes) is not app-set; a message row in a reusable
+    component; two boxes with one Type and ID on a screen when one of them has a message row; a
+    new Text or Image with no default-language value; a language the flow does not declare. A
+    switch-off field keeps the other languages it carries (a grafted copy), unshipped.
+    """
+    cfg = doc['config'] if 'screens' not in doc and isinstance(doc.get('config'), dict) else doc
+    variables = {v.get('id'): v for v in cfg.get('variables') or [] if isinstance(v, dict)}
+    lz = cfg.get('localization') or {}
+    default = lz.get('defaultLocale')
+    declared = {l.get('id') for l in lz.get('locales') or [] if isinstance(l, dict)}
+    for holder, m, in_component in _data_holders(cfg):
+        pairs = {}
+        for eid_, e in m.items():
+            if not (isinstance(e, dict) and e.get('type') == 'custom-element'):
+                continue
+            pr = e.get('props') or {}
+            where = f'{holder}: custom element {eid_}'
+            fields, rows = pr.get('fixedValues') or [], pr.get('variableRows') or []
+            _check_data_lists(fields, rows, where)
+            sends = [r for r in rows if r['direction'] != 'toView']
+            pairs.setdefault((pr.get('customType'), pr.get('customElementId')), []).append(
+                (eid_, bool(sends)))
+            if sends and in_component:
+                raise ValueError(f'{where}: a row the view\'s message writes '
+                                 f'({sends[0]["fieldName"]!r}) cannot sit in a reusable component '
+                                 f'— the publish stops. Put the element on the screen')
+            for r in rows:
+                v = variables.get(r['variableId'])
+                if v is None:
+                    raise ValueError(f'{where}: row {r["fieldName"]!r} names variable '
+                                     f'{r["variableId"]!r}, which the flow does not declare')
+                _check_data_variable(v, r['direction'], f'{where}: row {r["fieldName"]!r}')
+            for f in fields:
+                kind = DATA_ENTRY_KINDS.get(f['valueType'])
+                val = f.get('value')
+                if not (kind and isinstance(val, dict) and val.get('_localizable')):
+                    continue
+                values = val.get('values') or {}
+                fw = f'{where}: field {f["name"]!r}'
+                if localization.is_empty(kind, values.get(default)):
+                    raise ValueError(f'{fw} has no {default!r} value — the default language is '
+                                     f'what every other language falls back to, and the publish '
+                                     f'stops without it')
+                stray = sorted(set(values) - declared)
+                if stray:
+                    raise ValueError(f'{fw} has values for {stray}, which the flow does not '
+                                     f'declare as languages')
+                f['value'] = localization.new_entry(cfg, kind, values)
+        for (ctype, cid_), boxes in pairs.items():
+            if len(boxes) > 1 and any(s for _, s in boxes):
+                raise ValueError(f'{holder}: custom elements {[b for b, _ in boxes]} share Type '
+                                 f'{ctype!r} and ID {cid_!r}, and one has a row the view\'s '
+                                 f'message writes — the flow cannot tell which box sent it, so '
+                                 f'the publish stops. Give each its own ID')
+    return doc
+
+
 def custom_element(custom_type, element_id, *, fallback, fixed_h=None, hug=False, width=None,
                    align_h='center',
                    align_v='center', gap=0, corner=None, clip=False, padding=None, fill_=None,
-                   margin=None, position=None, visibility=None, **kw):
+                   margin=None, position=None, visibility=None, fixed_values=(),
+                   variable_rows=(), **kw):
     """A box the app fills with its own native view: Lottie, Rive, a map, a chart, a camera.
 
-    The flow sends the app `custom_type` and `element_id` and nothing else; the app's code
-    matches the pair and draws. Where it does not (an app version or a platform without the
-    view, an older SDK, a missing file, a denied permission), the box shows `fallback`, its
-    hierarchy children. The builder canvas draws only the fallback; no render draws the view.
+    The flow sends the app `custom_type` and `element_id`; the app's code matches the pair and
+    draws. Where it does not (an app version or a platform without the view, an older SDK, a
+    missing file, a denied permission), the box shows `fallback`, its hierarchy children. The
+    builder canvas draws only the fallback; no render draws the view.
+
+    `fixed_values` (`data_field()` results) are the fields the view reads from the published
+    flow; `variable_rows` (`data_row()` results) tie a field to a flow variable, read live by the
+    view, written by the view's message, or both. Names are unique in the element; a field name
+    is read by one row and written by one row.
 
     Enforced, each one from the builder's publish rules or the transformer's refusals
     (custom-elements.md):
@@ -2227,6 +2510,11 @@ def custom_element(custom_type, element_id, *, fallback, fixed_h=None, hug=False
     if fill_ is not None:      props['fill'] = _check_fill(fill_, 'custom_element')
     if margin is not None:     props['margin'] = margin
     if visibility is not None: props['visibility'] = _check_visibility(visibility, 'custom_element')
+    fixed_values, variable_rows = list(fixed_values or []), list(variable_rows or [])
+    _check_data_lists(fixed_values, variable_rows, f'custom_element({custom_type!r}, '
+                                                   f'{element_id!r})')
+    if fixed_values:  props['fixedValues'] = fixed_values
+    if variable_rows: props['variableRows'] = variable_rows
     return _node('custom-element', props, children=fallback, **kw)
 
 
@@ -5081,7 +5369,7 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
             'the localization catalog would DROP values you wrote: '
             + '; '.join(f'{w["path"]}: {w["message"]}' for w in dropped)
             + ' Give every locale of a conditional text the same cases, in the same order.')
-    return out
+    return catalog_data(out)
 
 
 def _declare_formula_products(doc):

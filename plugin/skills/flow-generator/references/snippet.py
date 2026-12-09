@@ -1706,10 +1706,12 @@ def main(argv):
         if args.cmd == 'plan':
             return 1 if pl['needs'] else 0
         # Written into the STORED destination, then catalogued: only the grafted values are
-        # promoted, under fresh ids, and every existing ref and translation stays as it was.
+        # promoted, under fresh ids, and every existing ref and translation stays as it was. A
+        # custom element's Data values are not 013 fields: `catalog_data` gives each its entry.
         try:
             out, lost = _loc.catalog(apply_plan(stored, snip, pl))
-        except _loc.MigrationError as exc:
+            _fk.catalog_data(out)
+        except (_loc.MigrationError, ValueError) as exc:
             die(f'cannot graft into {a2.config}: {exc}')
         for w in lost:
             print(f'DROPPED  {w["path"]}: {w["message"]}')

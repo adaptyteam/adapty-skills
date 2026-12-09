@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""Calibration for the Data of a custom element — `flowkit.data_field()`, `data_row()`,
+`custom_element(fixed_values=, variable_rows=)`, `catalog_data()` and their checks in
+`references/verify-config.py`.
+
+Repo-only. Runs the shipped checker as a subprocess, so nothing writes a `__pycache__` into
+`references/`; imports flowkit with bytecode writing off, as `test-flowkit.py` does.
+
+`props.fixedValues` is the list of fields the native view reads, `{id, name, valueType, value
+[, includeInLocalizations]}`: a Number or Boolean holds its value, a Text or Image holds a `{_lid}`
+ref to a `rich-string` or `image` entry of its own. `props.variableRows` ties a field to a flow
+variable, `{id, fieldName, variableId, direction}` with `toView`, `toVariable` or `both`.
+
+    ERROR   -- a field or row that is not the strict shape; an unknown value type or direction; a
+               Number that is not finite; a Boolean that is not true or false; a Text or Image
+               value that is not a ref, names no entry or an entry of another kind, or has no
+               default-language value; a Text entry with paragraphs; a field name that is empty,
+               padded or repeated; a row field name read or written by two rows; a row with no
+               declared variable, a variable that is not a String, Number or Boolean, or a
+               message row on a variable that is not app-set; a message row in a reusable
+               component; one Type and ID twice on a screen when one box has a message row
+    SILENT  -- every real export; valid Data of every value type and direction; a switch-off
+               Text that keeps a second language in the catalog; one Type and ID twice with no
+               message row (the old warning stays)
+
+flowkit raises on every ERROR shape it can be asked to build.
+
+Usage: python3 tests/test-custom-element-data.py    # 0 all pass, 1 a case regressed
+"""
+import copy, glob, json, os, subprocess, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REFS = os.path.join(ROOT, 'plugin', 'skills', 'flow-generator', 'references')
+VERIFY = os.path.join(REFS, 'verify-config.py')
+sys.dont_write_bytecode = True
+sys.path.insert(0, REFS)
+import flowkit as fk  # noqa: E402
+
+fails = []
+
+
+def check(name, cond, detail=''):
+    if cond:
+        print(f'ok    {name}')
+    else:
+        fails.append(name)
+        print(f'FAIL  {name} {detail}')
+
+
+def report(cfg):
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
+        json.dump(cfg, f)
+    try:
+        r = subprocess.run([sys.executable, '-B', VERIFY, f.name], capture_output=True, text=True)
+    finally:
+        os.unlink(f.name)
+    if r.returncode == 2:
+        raise RuntimeError(f'checker could not read the document:\n{r.stdout}{r.stderr}')
+    return r.returncode, [l.strip() for l in r.stdout.splitlines() if 'custom element' in l]
+
+
+def fires(name, cfg, needle):
+    code, lines = report(cfg)
+    check(name, code == 1 and any(l.startswith('ERROR:') and needle in l for l in lines),
+          f'expected ERROR {needle!r}, got exit {code} and {lines}')
+
+
+def silent(name, cfg):
+    code, lines = report(cfg)
+    check(name, code == 0 and not [l for l in lines if l.startswith('ERROR:')],
+          f'expected no error, got exit {code} and {lines}')
+
+
+def raises(name, fn, needle):
+    try:
+        fn()
+    except (ValueError, TypeError) as e:
+        check(name, needle in str(e), f'raised without {needle!r}: {e}')
+        return
+    check(name, False, 'did not raise')
+
+
+UPLOAD = {'id': 516395, 'url': 'https://media.example.com/avatar.png', 'name': 'avatar.png',
+          'preview_base64': 'UklGRhQJAABXRUJQVlA4'}
+LOCALES = (('en', 'English'), ('de', 'German'))
+
+
+def variables():
+    return {'name': fk.app_value('user_name', fallback='there'),
+            'age': fk.app_value('user_age', value_type='number', fallback=0),
+            'zoom': fk.number_variable('map_zoom', 5),
+            'level': fk.app_value('app_level', value_type='number', fallback=1)}
+
+
+def element(v, *, fixed=None, rows=None, type_='map', id_='gyms'):
+    if fixed is None:
+        fixed = [fk.data_field('title', 'text', {'en': ['Hi, ', fk.Var(v['name'])],
+                                                 'de': ['Hallo, ', fk.Var(v['name'])]},
+                               include_in_localizations=True),
+                 fk.data_field('avatar', 'image', UPLOAD),
+                 fk.data_field('radius_km', 'number', 2.5),
+                 fk.data_field('dark', 'boolean', False)]
+    if rows is None:
+        rows = [fk.data_row('zoom', v['zoom'], 'toView'),
+                fk.data_row('age', v['age'], 'toVariable'),
+                fk.data_row('level', v['level'], 'both')]
+    return fk.custom_element(type_, id_, fixed_h=240, fallback=[fk.text('Map')],
+                             fixed_values=fixed, variable_rows=rows)
+
+
+def build(nodes, v, components=None):
+    return fk.config(screens=[fk.screen('scr_main', nodes)], locales=LOCALES,
+                     variables=list(v.values()), components=components,
+                     colors=[('ink', 'Ink', '#111114', '#F5F5F7')],
+                     typography=[('body', 'Body', 16, 'regular')])
+
+
+def the_element(cfg):
+    return next(e for e in cfg['screens'][0]['elements']['map'].values()
+                if e['type'] == 'custom-element')
+
+
+# ---- what flowkit emits ------------------------------------------------------------------
+
+v = variables()
+good = build([element(v)], v)
+props = the_element(good)['props']
+content = good['localization']['content']
+by_name = {f['name']: f for f in props['fixedValues']}
+check('fixedValues keep the authored order with the strict keys',
+      [f['name'] for f in props['fixedValues']] == ['title', 'avatar', 'radius_km', 'dark']
+      and all(set(f) <= {'id', 'name', 'valueType', 'value', 'includeInLocalizations'}
+              for f in props['fixedValues']))
+check('a Number and a Boolean hold their value',
+      by_name['radius_km']['value'] == 2.5 and by_name['dark']['value'] is False)
+check('a Text is a ref to its own rich-string entry with every language and its token',
+      content[by_name['title']['value']['_lid']] == {
+          'kind': 'rich-string',
+          'values': {'en': [{'type': 'text', 'text': 'Hi, '},
+                            {'type': 'variable', 'attrs': {'variableId': 'var_user_name'}}],
+                     'de': [{'type': 'text', 'text': 'Hallo, '},
+                            {'type': 'variable', 'attrs': {'variableId': 'var_user_name'}}]}})
+check('an Image is a ref to its own image entry from the upload record, switch off by omission',
+      content[by_name['avatar']['value']['_lid']] == {
+          'kind': 'image', 'values': {'en': {'url': UPLOAD['url'], 'id': '516395',
+                                             'previewValue': UPLOAD['preview_base64']}}}
+      and 'includeInLocalizations' not in by_name['avatar']
+      and by_name['title']['includeInLocalizations'] is True)
+check('variableRows keep the order and name the variable by id',
+      [(r['fieldName'], r['variableId'], r['direction']) for r in props['variableRows']] == [
+          ('zoom', 'var_map_zoom', 'toView'), ('age', 'var_user_age', 'toVariable'),
+          ('level', 'var_app_level', 'both')])
+check('an element with no Data carries neither prop',
+      not {'fixedValues', 'variableRows'} & set(fk.custom_element(
+          'map', 'x', fixed_h=200, fallback=[fk.text('Map')])['props']))
+silent('valid Data of every value type and direction', good)
+
+# ---- flowkit refuses what the publish stops ------------------------------------------------
+
+for name, fn, needle in [
+    ('a value type outside the four', lambda: fk.data_field('x', 'video', 1), 'value_type'),
+    ('an empty field name', lambda: fk.data_field('', 'number', 1), 'empty'),
+    ('a padded field name', lambda: fk.data_field(' zoom', 'number', 1), 'padded'),
+    ('a Number that is not finite', lambda: fk.data_field('x', 'number', float('inf')), 'finite'),
+    ('a Boolean that is a number', lambda: fk.data_field('x', 'boolean', 1), 'True or False'),
+    ('a Number that is a Boolean', lambda: fk.data_field('x', 'number', True), 'finite'),
+    ('a Text with a formatted span',
+     lambda: fk.data_field('x', 'text', [fk.Span('Hi', bold=True)]), 'plain text'),
+    ('a Text with a product price token',
+     lambda: fk.data_field('x', 'text', [fk.Var('p1.prod_price')]), 'product variable'),
+    ('an Image from a bare URL', lambda: fk.data_field('x', 'image', UPLOAD['url']), 'record'),
+    ('the switch on a Number',
+     lambda: fk.data_field('x', 'number', 1, include_in_localizations=True), 'Text and Image'),
+    ('a direction outside the three', lambda: fk.data_row('x', v['age'], 'in'), 'direction'),
+    ('a message row on a variable that is not app-set',
+     lambda: fk.data_row('zoom', v['zoom'], 'toVariable'), 'app-set'),
+    ('a row on a Date variable',
+     lambda: fk.data_row('d', fk.date_variable('d', '2026-01-01'), 'toView'), 'String, Number'),
+    ('two fields with one name across value types',
+     lambda: element(v, fixed=[fk.data_field('a', 'number', 1),
+                               fk.data_field('a', 'boolean', True)]), 'two fields'),
+    ('one field name read by two rows',
+     lambda: element(v, rows=[fk.data_row('a', v['zoom'], 'toView'),
+                              fk.data_row('a', v['age'], 'both')]), 'read by two rows'),
+    ('a Text with no default-language value',
+     lambda: build([element(v, fixed=[fk.data_field('t', 'text', {'de': 'Hallo'},
+                                                    include_in_localizations=True)])], v),
+     "no 'en' value"),
+    ('a switch-off Text with a second language',
+     lambda: fk.data_field('t', 'text', {'en': 'Hi', 'de': 'Hallo'}), 'off'),
+    ('a row whose variable the flow does not declare',
+     lambda: build([element(v, rows=[fk.data_row('a', 'var_nope', 'toView')])], v),
+     'does not declare'),
+    ('one Type and ID twice on a screen when one has a message row',
+     lambda: build([element(v), element(v, fixed=[], rows=[])], v), 'share Type'),
+    ('a message row in a reusable component',
+     lambda: fk.config(screens=[fk.screen('scr_main', [fk.text('x')])], variables=list(v.values()),
+                       components={'cmp_map': {'map': {'ce': {
+                           'id': 'ce', 'type': 'custom-element', 'props': {
+                               'customType': 'map', 'customElementId': 'gyms',
+                               'variableRows': [fk.data_row('age', v['age'], 'toVariable')]}}},
+                           'hierarchy': {'id': 'root', 'children': [{'id': 'ce'}]}}},
+                       colors=[('ink', 'Ink', '#111114', '#F5F5F7')],
+                       typography=[('body', 'Body', 16, 'regular')]), 'reusable component'),
+]:
+    raises(f'flowkit refuses {name}', fn, needle)
+
+# ---- the checker: one injected defect per row ----------------------------------------------
+
+
+def mutated(fn):
+    cfg = copy.deepcopy(good)
+    fn(cfg, the_element(cfg)['props'], cfg['localization']['content'])
+    return cfg
+
+
+def _field(p, name):
+    return next(f for f in p['fixedValues'] if f['name'] == name)
+
+
+def _row(p, name):
+    return next(r for r in p['variableRows'] if r['fieldName'] == name)
+
+
+for name, fn, needle in [
+    ('an unknown key on a field', lambda c, p, k: _field(p, 'dark').update(extra=1),
+     'is not {id, name'),
+    ('a field with no id', lambda c, p, k: _field(p, 'dark').pop('id'), 'is not {id, name'),
+    ('an unknown value type', lambda c, p, k: _field(p, 'dark').update(valueType='style'),
+     'valueType'),
+    ('a Number held as a string', lambda c, p, k: _field(p, 'radius_km').update(value='2'),
+     'finite number'),
+    ('a Boolean held as 0', lambda c, p, k: _field(p, 'dark').update(value=0), 'true or false'),
+    ('a Text written inline', lambda c, p, k: _field(p, 'title').update(value='Hi'),
+     'ref to a rich-string'),
+    ('a Text ref that names no entry', lambda c, p, k: _field(p, 'title').update(
+        value={'_lid': 'lc_999'}), 'names no catalog entry'),
+    ('an Image ref to a rich-string entry', lambda c, p, k: _field(p, 'avatar').update(
+        value=_field(p, 'title')['value']), 'needs a image entry'),
+    ('an Image with no default-language file',
+     lambda c, p, k: k[_field(p, 'avatar')['value']['_lid']].update(values={}), "no 'en' value"),
+    ('a Text entry with paragraphs',
+     lambda c, p, k: k[_field(p, 'title')['value']['_lid']]['values'].update(
+         de=[{'type': 'paragraph', 'content': []}]), 'not plain text'),
+    ('the switch on a Boolean', lambda c, p, k: _field(p, 'dark').update(
+        includeInLocalizations=True), 'Text or Image field only'),
+    ('a padded field name', lambda c, p, k: _field(p, 'dark').update(name='dark '), 'padded'),
+    ('two fields with one name', lambda c, p, k: _field(p, 'dark').update(name='title'),
+     'two fields are named'),
+    ('an unknown direction', lambda c, p, k: _row(p, 'zoom').update(direction='in'),
+     'direction'),
+    ('a row with no variable id', lambda c, p, k: _row(p, 'zoom').pop('variableId'),
+     'is not {id, fieldName'),
+    ('a row on an undeclared variable', lambda c, p, k: _row(p, 'zoom').update(
+        variableId='var_gone'), 'not declared'),
+    ('a message row on a variable that is not app-set',
+     lambda c, p, k: _row(p, 'zoom').update(direction='toVariable'), 'not app-set'),
+    ('a row on an array variable', lambda c, p, k: c['variables'].append(
+        {'id': 'var_list', 'name': 'list', 'valueType': 'string-array', 'value': []})
+     or _row(p, 'zoom').update(variableId='var_list'), 'String, Number or Boolean'),
+    ('one field name written by two rows', lambda c, p, k: _row(p, 'level').update(
+        fieldName='age'), 'written by two rows'),
+    ('fixedValues that is not a list', lambda c, p, k: p.update(fixedValues={}), 'is a list'),
+]:
+    fires(f'checker refuses {name}', mutated(fn), needle)
+
+
+twin = build([element(v, rows=[fk.data_row('zoom', v['zoom'], 'toView')]),
+              element(v, fixed=[], rows=[])], v)
+silent('one Type and ID twice with no message row stays a warning', twin)
+twin_sends = copy.deepcopy(twin)
+next(e for e in twin_sends['screens'][0]['elements']['map'].values()
+     if e['type'] == 'custom-element' and e['props'].get('variableRows'))['props'][
+    'variableRows'].append(fk.data_row('age', v['age'], 'toVariable'))
+fires('checker refuses one Type and ID twice when one box has a message row', twin_sends,
+      'share Type')
+
+
+def _in_component(cfg):
+    scr = cfg['screens'][0]
+    eid = next(k for k, e in scr['elements']['map'].items() if e['type'] == 'custom-element')
+    cfg['components'] = {'cmp_map': {'map': {eid: scr['elements']['map'].pop(eid)},
+                                     'hierarchy': {'id': 'root', 'children': [{'id': eid}]}}}
+    scr['elements']['hierarchy']['children'] = [
+        {'id': 'cmp_map'} if c['id'] == eid else c
+        for c in scr['elements']['hierarchy']['children']]
+    return cfg
+
+
+fires('checker refuses a message row in a reusable component',
+      _in_component(copy.deepcopy(good)), 'reusable component')
+
+kept = mutated(lambda c, p, k: _field(p, 'title').pop('includeInLocalizations'))
+silent('a switch-off Text keeps its second language in the catalog', kept)
+
+for path in sorted(glob.glob(os.path.join(ROOT, 'tests', 'fixtures*', '*.json'))):
+    with open(path) as fh:
+        code, lines = report(json.load(fh))
+    check(f'silent on {os.path.relpath(path, ROOT)}', not lines, f'{lines}')
+
+# ---- a fetched config: catalog_data() moves Data the localization catalog leaves inline ---
+
+fetched = build([element(v, fixed=[], rows=[])], v)
+target = the_element(fetched)
+target['props']['fixedValues'] = [fk.data_field('note', 'text', 'Near you')]
+before = len(fetched['localization']['content'])
+fk.catalog_data(fetched)
+check('catalog_data() gives a Text added to a fetched config its own entry',
+      fk.localization.is_ref(target['props']['fixedValues'][0]['value'])
+      and len(fetched['localization']['content']) == before + 1)
+silent('a fetched config with Data added through catalog_data()', fetched)
+
+# ---- a graft: a saved custom element lands with an entry of its own for each Text and Image ---
+
+SNIPPET = os.path.join(REFS, 'snippet.py')
+with tempfile.TemporaryDirectory() as tmp:
+    src, snip, dest, out = (os.path.join(tmp, n) for n in ('src.json', 's.json', 'dest.json',
+                                                         'out.json'))
+    with open(src, 'w') as fh:
+        json.dump(kept, fh)
+    with open(dest, 'w') as fh:
+        json.dump(build([fk.text('Hello')], v), fh)
+    eid = next(k for k, e in kept['screens'][0]['elements']['map'].items()
+               if e['type'] == 'custom-element')
+    run = lambda *a: subprocess.run([sys.executable, '-B', SNIPPET, *a], capture_output=True,
+                                    text=True)
+    run('extract', '--config', src, '--element', f'{eid}@scr_main', '--name', 'Map',
+        '--out', snip)
+    r = run('graft', '--config', dest, '--snippet', snip, '--screen', 'scr_main', '--out', out)
+    grafted = json.load(open(out)) if os.path.exists(out) else {}
+    ge = next((e for s in grafted.get('screens') or [] for e in s['elements']['map'].values()
+               if e['type'] == 'custom-element'), None)
+    refs = [f['value'] for f in (ge or {}).get('props', {}).get('fixedValues', [])
+            if f['valueType'] in ('text', 'image')]
+    check('a graft gives each Text and Image field of the element a catalog entry',
+          len(refs) == 2 and all(fk.localization.is_ref(x) for x in refs), r.stdout + r.stderr)
+    if grafted:
+        silent('the grafted config, a switch-off Text keeping its second language', grafted)
+
+print()
+if fails:
+    print(f'{len(fails)} failed')
+    sys.exit(1)
+print('all passed')
