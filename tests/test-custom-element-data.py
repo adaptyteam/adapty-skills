@@ -34,7 +34,7 @@ REFS = os.path.join(ROOT, 'plugin', 'skills', 'flow-generator', 'references')
 VERIFY = os.path.join(REFS, 'verify-config.py')
 sys.dont_write_bytecode = True
 sys.path.insert(0, REFS)
-import flowkit as fk  # noqa: E402
+import flowkit as fk
 
 fails = []
 
