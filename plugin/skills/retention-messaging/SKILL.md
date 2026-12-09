@@ -20,8 +20,9 @@ It does not own:
 
 - **Apple's approval of the app** and the App Store keys: the user requests access from Apple
   and sets the keys in the dashboard (step 1 of the Workflow names the page).
-- **A promotional offer or a plan** for a promo message: made in App Store Connect and added to
-  Adapty first. Adding an existing store offer to a product → `growth-advisor`.
+- **A promotional offer** for a promo message: a new one created in the App Store and on the
+  product, or one already in the store added to the product → `adapty-integration`. **A plan**
+  for a plan switch is made in App Store Connect and added to Adapty first.
 - **Whether to use it at all, and which products need it** → `growth-advisor`.
 - **Deleting a message:** there is no delete. Deactivate it instead.
 
@@ -260,9 +261,9 @@ and **without** `--yes`.
    product at all: the app's products come first (`adapty-integration` creates them).
 3. **Create the default message first, then promo ones.** A promo message links a promotional
    offer or a plan switch to each product (`promo-offers suggest`, `plan-switches suggest`); it has
-   no image and no bullet points. An empty offer list: the promotional offer is made in App Store
-   Connect and added to the product in Adapty
-   (https://adapty.io/docs/app-store-offers#promotional-offers). An empty plan list: the other
+   no image and no bullet points. An empty offer list: offer to create the promotional offer in
+   the App Store and on the product, previewed before anything is pushed, or to add one the store
+   already has; on a yes invoke `adapty-integration`, then suggest again. An empty plan list: the other
    products of the subscription group are added to Adapty, each with an App Store status, and the
    App Store Connect API key is set
    (https://adapty.io/docs/troubleshoot-app-store-integration#products-dont-appear-or-show-no-app-store-status). Write the English texts and each language yourself, within the
