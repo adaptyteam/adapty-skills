@@ -369,7 +369,7 @@ Adapty](https://adapty.io/docs/create-offer.md).
 |---|---|---|
 | Add a plan length | A new subscription in the existing group, created and pushed from Adapty (`pricing.md`, "Adding a plan length"); a lifetime plan is a non-consumable in-app purchase | A new base plan on the existing subscription, pushed from Adapty; a lifetime plan is a one-time product |
 | Add, change or remove a trial | An introductory offer on the product, pushed from Adapty (a push adds one, never changes or removes one). It reaches every eligible buyer of that product, so a test needs a second product with or without it | An offer on the product's base plan with a free phase (at least 3 days), pushed from Adapty; the test is a paywall that sells the product with the offer against one without |
-| A discount for former subscribers | A win-back offer on the existing product, pushed from Adapty and picked on the paywall. Only churned users are eligible; no new product | An offer on the base plan with `developer_determined` eligibility, pushed from Adapty, shown only to the win-back audience |
+| A discount for former subscribers | A win-back offer on the existing product, pushed from Adapty. Only churned users are eligible, and Apple also shows it to them outside the app, so the test's control arm gets it too; no new product | An offer on the base plan with `developer_determined` eligibility, pushed from Adapty, shown only to the win-back audience |
 | A discount for new buyers (a follow-up offer) | An introductory offer (an intro price) on a second product, pushed from Adapty: it reaches every eligible new buyer of that product. A promotional offer reaches only current and former subscribers, never someone who has not subscribed | An offer on the base plan, pushed from Adapty |
 
 - **An offer is yours to push** ("Pushing an offer to the store"), an App Store introductory offer
@@ -507,7 +507,10 @@ applies on its own.
    A Google Play offer is active as soon as it is created, and an active one cannot be deleted,
    only deactivated: say so in the ask. An introductory offer reaches every eligible new buyer of
    the product's billing plan from that day (of the monthly plan only where a paywall or flow
-   sells that plan), with no paywall or flow picking it: say so too.
+   sells that plan), with no paywall or flow picking it: say so too. An App Store win-back offer
+   also reaches every eligible former subscriber from its start date with no paywall or flow
+   picking it (Apple shows it in Manage Subscriptions and, from iOS 18, in a sheet over the app),
+   so a test's control arm gets it too: say so.
 6. **On a yes:** the same command without `--dry-run` and with `--yes`. The user's yes is the
    confirmation: without `--yes` the CLI stops with exit 6 and pushes nothing. Never repeat a push
    whose answer was lost: read `product-offers list` and preview again first.
@@ -525,7 +528,7 @@ applies on its own.
    same push on the same yes activates it. Repeat on no other failure. Then `product-offers list`
    shows the offer on the product.
 
-A promotional, win-back or Google Play offer reaches buyers only once a paywall or flow picks it for that product: a flow copy
+A promotional or Google Play offer reaches buyers only once a paywall or flow picks it for that product (a win-back offer also without one, as step 5 says): a flow copy
 through `flow-generator`, a paywall copy in the dashboard. An offer of the monthly plan applies only
 where the paywall or flow puts it on the product's monthly plan row, never on the upfront one. An App Store trial is never picked:
 with no promotional offer on the card, iPhone buyers get the product's introductory offer, and a
