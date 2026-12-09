@@ -293,8 +293,10 @@ export function pageIsBlank(selector) {
 
 /**
  * Hides everything the page draws over the screen that is not part of it: a toast, a maintenance
- * banner, any notice. Only the branches BESIDE the screen's own subtree are touched, so nothing the
- * flow draws can be hidden. Returns a short label for each thing hidden.
+ * banner, any notice. Only the branches BESIDE the screen's own subtree are touched, and only one
+ * painted ABOVE the screen, so nothing the flow draws can be hidden: the page draws a screen's
+ * conditional background in a layer beside the content and under it. Returns a short label for
+ * each thing hidden.
  */
 export function pageHideOverlays(selector) {
   const content = document.querySelector(selector)
@@ -305,12 +307,26 @@ export function pageHideOverlays(selector) {
     const s = getComputedStyle(el)
     return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && overlaps(el.getBoundingClientRect())
   }
+  // Above the screen: the browser's own paint order at the middle of the overlap. A layer that
+  // takes no hit test (`pointer-events: none`) is not in that list; then a later sibling paints
+  // over an earlier one.
+  const above = (node, sibling, el) => {
+    const b = el.getBoundingClientRect()
+    const x = (Math.max(b.left, r.left) + Math.min(b.right, r.right)) / 2
+    const y = (Math.max(b.top, r.top) + Math.min(b.bottom, r.bottom)) / 2
+    const stack = document.elementsFromPoint(x, y)
+    const mine = stack.findIndex((e) => sibling.contains(e))
+    if (mine === -1) return Boolean(node.compareDocumentPosition(sibling) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const screen = stack.findIndex((e) => content.contains(e))
+    return screen === -1 || mine < screen
+  }
 
   const hidden = []
   for (let node = content; node.parentElement; node = node.parentElement) {
     for (const sibling of node.parentElement.children) {
       if (sibling === node || /^(SCRIPT|STYLE|LINK|META|TEMPLATE)$/.test(sibling.tagName)) continue
-      if (![sibling, ...sibling.querySelectorAll('*')].some(drawn)) continue
+      const first = [sibling, ...sibling.querySelectorAll('*')].find(drawn)
+      if (!first || !above(node, sibling, first)) continue
       sibling.style.setProperty('opacity', '0', 'important')
       hidden.push((sibling.innerText ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) || `a ${sibling.tagName.toLowerCase()} with no text`)
     }
