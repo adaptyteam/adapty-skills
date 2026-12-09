@@ -1112,8 +1112,10 @@ variable; an On app value route runs when the app sends it.
 **An app-set String is also a custom tag in text.** On any SDK the app's tag resolver can fill it
 by its name, and the resolver's answer comes first. With no answer the text shows the value the
 app sent, else the Initial value. A Number or Boolean gets values from app messages only. So a
-value shown only in text, a number too (a balance, a streak), is a String the app formats; a
-Number or Boolean is for a value logic reads, or text that must change on the open screen.
+value shown in text, a number too (a balance, a streak), is a String the app formats, also when
+it changes on the open screen: an app build on SDK 4.4+ sends each new value and returns no value
+for that tag from its resolver, and an older build fills it from the resolver as the flow opens. A
+Number or Boolean is for a value logic reads; on an older SDK it keeps its Initial value.
 
 **How the app sends it.** One app message, `{"type": "set_variables", "values": {"<name>": <value>}}`,
 through the flow view's [send-app-message call](custom-tags-code.md#writing-the-code-that-passes-an-app-value).
@@ -1161,8 +1163,10 @@ fallback on a multi-locale flow, and an empty fallback between two spaces.
 
 **An empty value does not remove its text.** Both SDKs draw a tag with no value as empty text, so
 a `text` holding only the tag keeps its place and its line's height on a device. Keep the tag
-inside a line that has words of its own, or hide the element with a visibility condition on the
-value, which reads the sent value and never the resolver's.
+inside a line that has words of its own. A visibility condition on the value reads the sent value
+and never the resolver's, so on an app build older than SDK 4.4, which fills a String only from its
+resolver, the line stays hidden: keep a String shown in text, a balance too, visible, with a
+fallback that reads as copy until the value arrives.
 
 **A fallback in each locale's own words takes a tag per locale:** `user_name_en` in the English
 text with "there", `user_name_sr` in the Serbian text with its own word. Each string shows its own

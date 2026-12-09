@@ -7,11 +7,12 @@ is particular to coins (any virtual currency: gems, credits, energy).
 current while the flow is open, a button that spends coins on something with a spinner and a
 result, and a top-up flow that sells coin packs when the balance is too low.
 
-**First ask whether the balance changes while the screen is open:** a spend on that screen, or
-a purchase after which the flow stays open. When it never does, the balance is an
+**The balance shown as text is an
 [app-set String](../flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable) the app
-formats: the tag resolver fills it on any SDK, and an app message on 4.4+. A balance that changes
-on the open screen is an app-set Number the app sends again after each change (SDK 4.4+). Use the
+formats:** the tag resolver fills it on any SDK, and when it changes on the open screen (a spend,
+or a purchase after which the flow stays open) an app build on SDK 4.4+ sends the new value and
+returns no value for that tag from its resolver. A Number only when a condition compares the
+balance. Use the
 `currency_balance` box below when the app must draw a native wallet widget or handle an in-view
 spend or top-up control.
 
