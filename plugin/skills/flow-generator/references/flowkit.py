@@ -1792,6 +1792,66 @@ def loader(variant, *, duration_ms=3000, easing='ease-in-out', color_id=None, he
     return node
 
 
+PROGRESS_SEGMENT = 'progress'
+
+
+def progress_bar(*, track_color_id=None, track_hexval=None, color_id=None, hexval=None,
+                 height_pt=8, bar_height_pt=20, padding_top=0, padding_h=12, duration_ms=300,
+                 easing='ease-in-out', comp_id='pb_progress'):
+    """The flow's one progress bar, as a `components` entry: `config(components=progress_bar(...))`.
+
+    It emits patterns.md's linear shape: a `progress-bar`, its one `progress-bar-segment`
+    (`customId` 'progress') and a `progress-bar-loader`. `track_*` is the empty track (the
+    loader's `fill`), `color_id`/`hexval` the progress; the two must differ, or the bar looks
+    full on every screen. Only the loader takes a `position`: the bar and the segment refuse one.
+
+    Switch it on per screen with `screen(..., progress_bar=<comp_id>)`, which sets
+    `props.progressBar` and puts the `global` reference first in the screen. It fills by the
+    screen's place among the screens that show it; the preview draws that fill too.
+    """
+    if color_id is not None and hexval is not None:
+        raise TypeError('progress_bar(): pass color_id or hexval, not both')
+    if track_color_id is not None and track_hexval is not None:
+        raise TypeError('progress_bar(): pass track_color_id or track_hexval, not both')
+    progress = color_id if color_id is not None else hexval
+    track = track_color_id if track_color_id is not None else track_hexval
+    if progress is None or track is None:
+        raise ValueError('progress_bar(): give both the progress colour (color_id or hexval) '
+                         'and the empty track (track_color_id or track_hexval)')
+    if str(progress).lower() == str(track).lower():
+        raise ValueError(f'progress_bar(): the track and the progress are both {progress!r}, '
+                         'so the bar looks full on every screen. Give the track its own colour.')
+    if easing not in LOADER_EASINGS:
+        raise ValueError(f'progress_bar(easing={easing!r}): one of {LOADER_EASINGS}')
+    if not str(comp_id).startswith('pb_'):
+        raise ValueError(f'progress_bar(comp_id={comp_id!r}): start it with pb_')
+    load = {'fill': fill(track_color_id) if track_color_id is not None
+            else fill(hexval=track_hexval),
+            'color': color(color_id) if color_id is not None else hex_color(hexval),
+            'width': size('fill'), 'height': size('fixed', height_pt),
+            'borderRadius': radius(tl=9999, tr=9999, bl=9999, br=9999),
+            'duration': duration_ms, 'easing': easing, 'position': {'type': 'relative'}}
+    hug = {'width': size('fill'), 'height': size('hug')}
+    bar_id, seg_id, load_id = 'el' + comp_id[2:], 'el' + comp_id[2:] + '_seg', \
+        'el' + comp_id[2:] + '_load'
+    node_map = {
+        bar_id: {'id': bar_id, 'type': 'progress-bar',
+                 'props': {'type': 'single-segment', 'template': 'linear',
+                           'oneSegmentPerScreen': False,
+                           'width': size('fill'),
+                           'height': size('fixed', max(bar_height_pt, height_pt)),
+                           'padding': pad(padding_top, padding_h, padding_h, 0),
+                           'layout': layout('horizontal', 8, 'start', 'center')}},
+        seg_id: {'id': seg_id, 'type': 'progress-bar-segment',
+                 'props': {'customId': PROGRESS_SEGMENT, **hug,
+                           'layout': layout('horizontal', 0, 'start', 'center')},
+                 'propsByState': {k: dict(hug) for k in ('completed', 'current', 'upcoming')}},
+        load_id: {'id': load_id, 'type': 'progress-bar-loader', 'props': load},
+    }
+    return {comp_id: {'map': node_map, 'hierarchy': {'id': 'root', 'children': [
+        {'id': bar_id, 'children': [{'id': seg_id, 'children': [{'id': load_id}]}]}]}}}
+
+
 def start_loader(loader_ids, action_id='act_start_loader'):
     """`startLoader`: start loaders that wait at 0 (`loader(..., autostart=False)`).
 
@@ -3027,7 +3087,8 @@ def show_elements(element_ids, action_id='act_show', animation=None):
 
 def hide_elements(element_ids, action_id='act_hide', animation=None):
     """`hideElement`, the inverse of `show_elements()`: same list payload, same refusals, same
-    `animation`. Hiding collapses the space the element took (trap 14)."""
+    `animation`. Hiding collapses the space the element took (trap 14); with an `animation` it
+    collapses only when the motion ends, on iOS up to a second late, so the content below jumps."""
     return {'id': action_id, 'type': 'hideElement',
             'payload': _with_animation(
                 {'elements': _element_targets(element_ids, 'hide_elements')}, animation)}
@@ -4205,8 +4266,17 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
     props = {
         'layout': layout(direction, gap, align_h, align_v, distribution),
         'safeArea': safe_area, 'statusBar': status_bar, 'scrollable': scrollable,
-        'progressBar': {'enabled': progress_bar}, 'statusBarTheme': status_bar_theme,
+        'progressBar': {'enabled': False}, 'statusBarTheme': status_bar_theme,
     }
+    if progress_bar is True:
+        raise ValueError(f'screen {screen_id!r}: progress_bar takes the bar\'s component id from '
+                         'progress_bar(...), not True: a bar switched on with no segment and no '
+                         'global reference draws nothing.')
+    if progress_bar:
+        if not str(progress_bar).startswith('pb_'):
+            raise ValueError(f'screen {screen_id!r}: progress_bar={progress_bar!r} is not a '
+                             'progress_bar(...) component id (pb_...)')
+        props['progressBar'] = {'enabled': True, 'segment': PROGRESS_SEGMENT}
     if fill_ is not None:
         props['fill'] = _check_fill(fill_, 'screen')
     if padding is not None:
@@ -4238,6 +4308,9 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
         host = node_map[hierarchy['children'][0]['id']]
         host.setdefault('interactions', []).append(
             {'id': f'int_appval{n}' + host['id'][2:], **route})
+    if progress_bar:
+        # Last, so an On Appear host above is still the first real element.
+        hierarchy['children'].insert(0, {'id': progress_bar, 'type': 'global'})
     out = {'id': screen_id, 'props': props,
            'elements': {'map': node_map, 'hierarchy': hierarchy},
            'selectableGroups': [dict(g) for g in selectable_groups]}

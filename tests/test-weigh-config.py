@@ -6,6 +6,8 @@ this suite starts, so nothing reaches the network.
 
     FIRES   -- an image file over the threshold, named by its screen, with the WebP fix
             -- an image stored one byte over 1 MiB; a video stored at 5 MiB
+            -- an HLS video whose largest version is 5 MiB, weighed by its segments, naming
+               both versions and timing the slow link by the smallest
             -- the default's image copied into other locales
             -- a three-sentence summary: what is heavy, what it does, what I can do
     SILENT  -- every real export, offline
@@ -14,6 +16,7 @@ this suite starts, so nothing reaches the network.
             -- an image bound in the default locale only, a small file
             -- one locale with its own file in a light config
             -- an image stored at 700 KB, 900 KB or exactly 1 MiB; a video one byte under 5 MiB
+            -- an HLS video whose largest version is one byte under 5 MiB (its playlist is tiny)
     SWAP    -- rebinds every place an old URL is used, id as a string, preview included
             -- refuses an upload result with no url
     WEBP    -- converts a PNG and does not enlarge it
@@ -35,7 +38,24 @@ MIB = 1024 * 1024
 SIZES = {'/big.png': 1536 * 1024, '/small.png': 20 * 1024, '/es.png': 20 * 1024,
          '/fr.png': 20 * 1024, '/de.png': 20 * 1024, '/700k.png': 700 * 1024,
          '/900k.png': 900 * 1024, '/edge.png': MIB, '/over.png': MIB + 1,
-         '/under.mp4': 5 * MIB - 1, '/at.mp4': 5 * MIB}
+         '/under.mp4': 5 * MIB - 1, '/at.mp4': 5 * MIB,
+         # HLS versions as the video host serves them: an init segment and media segments
+         '/hls/v/1/init.mp4': 3000, '/hls/v/1/seg-1.m4s': 600 * 1024,
+         '/hls/v/2/init.mp4': 3000, '/hls/v/2/seg-1.m4s': 2 * MIB - 3000,
+         '/hls/v/3/init.mp4': 3000, '/hls/v/3/seg-1.m4s': 3 * MIB,
+         '/hls/v/3/seg-2.m4s': 2 * MIB - 3000, '/hls/v/4/init.mp4': 3000,
+         '/hls/v/4/seg-1.m4s': 5 * MIB - 3001}
+MASTER = '#EXTM3U\n' + ''.join(
+    f'#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION={w}x{h}\nv/{n}/media.m3u8\n'
+    for n, w, h in ((1, 480, 854), (2, 720, 1280), (3, 1080, 1920)))
+PLAYLISTS = {'/hls/master.m3u8': MASTER,
+             '/under/master.m3u8': '#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=480x854\n'
+                                   '../hls/v/1/media.m3u8\n#EXT-X-STREAM-INF:RESOLUTION=720x1280'
+                                   '\n../hls/v/4/media.m3u8\n'}
+for n in (1, 2, 3, 4):
+    segs = sorted(k.rsplit('/', 1)[1] for k in SIZES if k.startswith(f'/hls/v/{n}/seg'))
+    PLAYLISTS[f'/hls/v/{n}/media.m3u8'] = ('#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n' + ''.join(
+        f'#EXTINF:5.0,\n{x}\n' for x in segs) + '#EXT-X-ENDLIST\n')
 
 
 class Sized(http.server.BaseHTTPRequestHandler):
@@ -46,6 +66,13 @@ class Sized(http.server.BaseHTTPRequestHandler):
                              else 'image/png')
             self.send_header('Content-Length', str(SIZES[self.path]))
         self.end_headers()
+
+    def do_GET(self):
+        body = PLAYLISTS.get(self.path, '').encode()
+        self.send_response(200 if body else 404)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def log_message(self, *a):
         pass
@@ -116,6 +143,15 @@ check('SILENT on a video one byte under 5 MiB', 'The video on' not in out, out)
 code, out = weigh(video('/at.mp4'))
 check('FIRES on a video stored at 5 MiB', code == 1 and 'The video on Welcome is a 5.0 MB' in out,
       out)
+code, out = weigh(video('/under/master.m3u8'))
+check('SILENT on an HLS video whose largest version is one byte under 5 MiB',
+      'The video on' not in out, out)
+code, out = weigh(video('/hls/master.m3u8'))
+check('FIRES on an HLS video whose largest version is 5 MiB, weighed by its segments',
+      code == 1 and 'The video on Welcome is a 5.0 MB download at its 1080 px version' in out, out)
+check('NAMES the version a slow connection gets', 'its 480 px version, 603 KB' in out, out)
+check('TIMES the slow link by the smallest version', 'for about 3 s' in out and 'about 3 s on a slow' in out, out)
+check('ASKS for a smaller upload, not a codec', 'about 720 px' in out and 'H.264' not in out, out)
 
 code, out = weigh(flow({'en': img('/big.png')}))
 check('FIRES on a 1.5 MB image', code == 1 and '1.5 MB PNG' in out, out)

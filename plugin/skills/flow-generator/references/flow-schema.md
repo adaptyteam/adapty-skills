@@ -678,6 +678,10 @@ analytics: `<groupId>.selectedOptionId` keys on the option id, not the customId.
 Product groups and tab bars are exempt — product selections and tab switches raise no event —
 and so is `password-input`, which the transformer's input-type map omits by name.
 
+**A tap that selects an option and also moves on records the answer first:** the selection is set
+and the event sent before the navigate runs, so the next screen sees the answer. Auto-advance on a
+quiz answer is safe.
+
 ### 8. Custom fonts do not ship with the flow
 
 Per [Save & publish](https://adapty.io/docs/builder-save-publish.md), a custom font file must
@@ -1930,7 +1934,10 @@ does not fit ends in "…". Omitted or `false`, a text past its box is cut off w
 the height it is offered and Android never grows back a size it once shrank to, so check a
 shrinking text on a device. A render also shrinks a text that fits when its preset's `lineHeight`
 is under about 1.16× its `size` (at 1× a 50pt line draws near 10pt), while a phone draws it at
-full size. Keep the preset as designed and judge that text's size on a device.
+full size. Keep the preset as designed and judge that text's size on a device. On iOS a shrinking
+text can also draw smaller than a box it fits at full size, because a row shares its width out
+evenly: for a short text that fits as written, such as a price, `maxLines: 1` without
+`autoShrink` is the safer choice.
 
 **It works only inside a bounded box:** `maxLines` above 0, or a fixed `height` with a value
 above 0 that `layout: "auto-height"` does not override. `flowkit.text()` writes `auto-height`, so
@@ -1991,7 +1998,8 @@ input uses and keep it.** Author the array form only in a config that already us
 
 A v10 fill array is drawn bottom to top, so a tint over a photo is two layers:
 `[{"type": "image", …}, {"type": "color", "color": {"type": "hex", "hex": "#000000", "opacity": 40}}]`.
-The layers are the ones a color style holds (trap 26) — solid, gradient, image, video — and a
+The layer `type`s are the ones a color style holds (trap 26) — `color` (a solid; there is no
+`solid`), `gradient`, `image`, `video` — and a
 fill may also hold a single `color-style` reference to a layered style, which is the form to use
 when the stack must change between light and dark. A gradient layer is linear, set by its
 `angle`: Flow Builder cannot draw a radial gradient yet, so a glow is a linear gradient or an image
@@ -2629,11 +2637,11 @@ style error: you will search for an element type that does not exist, or invent 
 | a loading screen, a spinner | Fill the **`loader-spinner-label` catalog component** — it is the canonical source and its wiring is already correct. The primitives are `spinner` (a rotating icon; `props.icon.type` must be `"custom"`, or the publish gate 422s), `loader` (fills to 100%: the next row), and the screen's On Appear `navigate` with a transition `delay` that moves the flow on ([patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later)). The `spinner` is **preview-blind in some layouts** — never hand-roll it from a static `icon` to satisfy a screenshot; keep the real element and verify on device ([`patterns.md`](patterns.md)). |
 | a progress indicator that fills, a ring, a bar, a percentage that counts up, an "analyzing your answers" or "building your plan" screen | A `loader`, built with `flowkit.loader(variant)`: **`'radial'` for a ring or anything round, `'linear'` for a bar.** Neither is the default: a loader without `variant` and the catalog's `loader-loader` template are both a bar, so when the words name no shape, pick the one the screen's design calls for, and the reply names it and offers the other (its shape, not words to copy: *"You didn't name a shape, so I used a <ring or bar>; <the other> is a one-line switch."*). `show_percentage=True` writes the percentage inside it; `on_finished=[navigate(...)]` moves the flow on when it is full; `start_loader()` makes several fill in turn: [patterns.md](patterns.md#a-progress-bar-that-moves-the-flow-on-counts-up-or-plays-in-turn). A spinner turns forever and shows no percentage: the row above. |
 | a timeline, a trial timeline, a list of steps | The catalog's `list-timeline` template (`flowkit.from_catalog()`): one icon + title + description row per step, all in flow. Connect the steps with a 2pt absolute line between icons, never a wide track — see [patterns.md](patterns.md#a-connected-timeline-where-a-rail-must-reach-the-next-chip). |
-| a progress bar, step dots | A `components` entry (`progress-bar` → `progress-bar-segment` → `progress-bar-loader`), referenced from a screen's `hierarchy` as `{"id": "pb_…", "type": "global"}`, and switched on per screen via `props.progressBar: {enabled, segment}`. **Never** fake it with a static `stack` bar or a row of decorative step/segment `stack`s — a lookalike neither advances nor tracks the flow (trap 5), the same mistake as the fake carousel/footer. |
+| a progress bar, step dots | A `components` entry (`progress-bar` → `progress-bar-segment` → `progress-bar-loader`), built with `config(components=flowkit.progress_bar(track_color_id=…, color_id=…))` and switched on per screen with `screen(..., progress_bar='pb_progress')`, which writes `props.progressBar: {enabled, segment}` and the `{"id": "pb_…", "type": "global"}` reference: [patterns.md](patterns.md#a-progress-bar). **Never** fake it with a static `stack` bar or a row of decorative step/segment `stack`s — a lookalike neither advances nor tracks the flow (trap 5), the same mistake as the fake carousel/footer. |
 | a divider, a rule | A `divider` element exists. Both real exports instead use a `stack` with `height: {type: "fixed", value: 1}` and a `fill` — either is valid; prefer whichever the input already uses. |
 | a calculated number or date — a BMI, a score, a price per day, "8 weeks from today", the trial's end, an age threshold | A `formula` variable shown through a rich-text `variable` node, and compared in conditions with `<` / `>`: trap 27. `flowkit.formula()` |
 | a weight, height or age question, a number wheel, "pick a number" | A `wheel-range-picker` (`flowkit.number_picker()`): [A number wheel](#a-number-wheel-wheel-range-picker). |
-| a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
+| a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. A date or time picker has no default: the wheel opens on today (within its min and max), but the answer stays empty and nothing is reported until the user moves it, so a formula or condition on it needs the empty case. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |
 | a headline, a word or a price in a gradient, gradient text, letters filled with a gradient | The `text`'s own `color` as a linear gradient, `flowkit.text(..., gradient=flowkit.text_gradient(...))`, never an image of the words. It paints the whole element, so an accent word is its own `text`: [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient). |
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |

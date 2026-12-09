@@ -13,8 +13,11 @@ Two things decide how fast a flow loads on a phone:
 
 - the FILES the config points at, which the weigh reports. Their size is read from the asset
   host's `Content-Length` (one HEAD request per distinct URL, nothing downloaded). A 6 MB PNG
-  behind one image element costs the user more than the rest of the flow together. A copy of the
-  default's image in another locale is reported too: it adds weight and changes nothing on screen;
+  behind one image element costs the user more than the rest of the flow together. A video is an
+  HLS playlist: its versions are read from it and each segment HEADed; the largest version is what
+  a phone on a good connection downloads, the smallest what it falls back to on a slow one. A copy
+  of the default's image in another locale is reported too: it adds weight and changes nothing on
+  screen;
 - the CONFIG the app downloads before the first screen shows. Only the server knows its size: it
   measures it at each publish and marks it heavy (`config_size.is_heavy`), which `live` reads. The
   file on disk is not what the app downloads, so the weigh does not guess.
@@ -38,7 +41,7 @@ saved to a file) after a publish, and reads the server's mark on the live row, n
 own. Exit 1 and the size line to relay when the live version is heavy, 0 when it is light or not
 measured, 2 when the file is unreadable. `flow-audit` calls `measure` for the same verdict.
 """
-import json, os, subprocess, sys, urllib.request
+import json, os, re, subprocess, sys, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 KB, MB = 1024, 1024 * 1024
@@ -144,6 +147,43 @@ def head(url):
         return None, ''
 
 
+def get_text(url):
+    with urllib.request.urlopen(url, timeout=10) as r:
+        return r.read(256 * KB).decode('utf-8', 'replace')
+
+
+def hls(url):
+    """An HLS master playlist: [(shorter side px, bytes)] for each version, smallest first, each
+    the sum of its init segment and media segments; None when it cannot be read."""
+    try:
+        rows, out = get_text(url).splitlines(), []
+        for i, row in enumerate(rows[:-1]):
+            if not row.startswith('#EXT-X-STREAM-INF'):
+                continue
+            wh = re.search(r'RESOLUTION=(\d+)x(\d+)', row)
+            media = urllib.parse.urljoin(url, rows[i + 1].strip())
+            parts = []
+            for line in get_text(media).splitlines():
+                m = re.search(r'#EXT-X-MAP:.*URI="([^"]+)"', line)
+                if m or (line.strip() and not line.startswith('#')):
+                    parts.append(urllib.parse.urljoin(media, m.group(1) if m else line.strip()))
+            sizes = [head(p)[0] for p in parts]
+            if not parts or None in sizes:
+                return None
+            out.append((min(map(int, wh.groups())) if wh else None, sum(sizes)))
+        return sorted(out, key=lambda t: t[1]) or None
+    except Exception:
+        return None
+
+
+def measure_file(url):
+    """(bytes, content type, versions): bytes of the largest version for an HLS playlist."""
+    if urllib.parse.urlparse(url).path.endswith('.m3u8'):
+        tiers = hls(url)
+        return (tiers[-1][1], 'hls', tiers) if tiers else (None, 'hls', None)
+    return head(url) + (None,)
+
+
 def pixels(url):
     """(width, height) of an image from its first 64 KB, read with a Range request, or None.
     PNG, GIF and WebP carry their size in the header; a JPEG in its first SOF marker."""
@@ -214,8 +254,10 @@ def weigh(path, offline):
 
     if not offline and files:
         with ThreadPoolExecutor(8) as pool:
-            for u, (n, ctype) in zip(files, pool.map(head, files)):
-                files[u]['bytes'], files[u]['type'] = n, ctype
+            for u, (n, ctype, tiers) in zip(files, pool.map(measure_file, files)):
+                files[u]['bytes'], files[u]['type'], files[u]['tiers'] = n, ctype, tiers
+                # on a slow connection the player plays the smallest version
+                files[u]['slow'] = tiers[0][1] if tiers else n
 
     lines, fixes = [], []
     # the three sentences the user reads: what is heavy, what it does to them, what I can do
@@ -242,7 +284,8 @@ def weigh(path, offline):
     elif rest:
         what.append((2, f'{len(rest)} more files add {size(sum(f["bytes"] for f in rest))}'))
     for u, f in sorted(heavy, key=lambda x: -x[1]['bytes']):
-        fmt = (f.get('type') or '').split('/')[-1].upper() or os.path.splitext(u)[1][1:].upper()
+        fmt = ('download' if f.get('tiers') else
+               (f.get('type') or '').split('/')[-1].upper() or os.path.splitext(u)[1][1:].upper())
         where = ', '.join(sorted(f['screens']))
         on = 'in' if where.startswith(('the background', 'a ')) else 'on'
         why = ''
@@ -252,6 +295,11 @@ def weigh(path, offline):
                    f'screen ({MAX_WIDTH} px), so most of its weight is pixels nobody sees')
         elif wh:
             why = f', {wh[0]}×{wh[1]} px'
+        tiers = f.get('tiers')
+        if tiers and len(tiers) > 1 and tiers[-1][0] and tiers[0][0]:
+            why = (f' at its {tiers[-1][0]} px version, the one a phone plays on a good '
+                   f'connection; on a slow one the player switches to its {tiers[0][0]} px '
+                   f'version, {size(tiers[0][1])}')
         if f['kind'] == 'video':
             seen = 'the video sits still until enough of it has downloaded'
         elif f.get('preview'):
@@ -265,11 +313,11 @@ def weigh(path, offline):
             there = ('the video stands still' if f['kind'] == 'video' else
                      'people see a blurred placeholder there' if f.get('preview') else
                      'people see an empty space there')
-            effects.append((2, f'On a slow mobile connection {there} for {secs(f["bytes"])}, '
+            effects.append((2, f'On a slow mobile connection {there} for {secs(f["slow"])}, '
                                f'while they decide whether to go on.'))
         lines.append(f'The {f["kind"]} {on} {where} is a {size(f["bytes"])} {fmt}{why}. The '
                      f'screen opens without waiting for it, so on a slow mobile connection {seen} '
-                     f'for {secs(f["bytes"])}, and they read the screen and decide whether to go on '
+                     f'for {secs(f["slow"])}, and they read the screen and decide whether to go on '
                      f'before the picture arrives. File: {u}')
     if any(f['kind'] == 'image' and 'webp' not in (f.get('type') or '') for _, f in heavy):
         fixes.append('Convert the heavy images to WebP at the size they show: usually 70-90% '
@@ -281,21 +329,23 @@ def weigh(path, offline):
                      'to the width it fills.')
         offers.insert(0, 'scale the heavy WebP images down to the size they show')
     if any(f['kind'] == 'video' for _, f in heavy):
-        fixes.append('Shorten or re-encode the video (H.264, about 720 px on its shorter side is '
-                     'plenty for a phone, and the upload needs at least 640). Send me the new '
-                     'file and I can upload it and rebind the element.')
-        offers.append('tell you how to re-encode the video, then upload the new file')
+        fixes.append('Upload the video again, shorter or at about 720 px on its shorter side: the '
+                     'largest version a phone gets is the size you upload, 720 px is plenty for a '
+                     'phone, and the upload needs at least 640. Send me the new file and I can '
+                     'upload it and rebind the element.')
+        offers.append('tell you which clip to upload instead, then upload it')
     known = sum(f.get('bytes') or 0 for f in files.values())
     # what one user gets: the default language's files plus every fill, not each locale's variant
-    mine = sum(f.get('bytes') or 0 for f in files.values()
-               if not f['locales'] or dflt in f['locales'])
+    mine_files = [f for f in files.values() if not f['locales'] or dflt in f['locales']]
+    mine = sum(f.get('bytes') or 0 for f in mine_files)
+    slow = sum(f.get('slow') or f.get('bytes') or 0 for f in mine_files)
     if mine >= MEDIA_HEAVY and not what:
         what.append((6, f'a user in {lang(dflt)} downloads {size(mine)} of images and video'))
         effects.append((1, 'On a slow mobile connection that is '
-                           f'{secs(mine)}, out of their mobile data.'))
+                           f'{secs(slow)}, out of their mobile data.'))
     if mine >= MEDIA_HEAVY:
         lines.append(f'A user in {lang(dflt)} downloads {size(mine)} of images and video to see '
-                     f'every screen: {secs(mine)} on a slow mobile connection, and all of it '
+                     f'every screen: {secs(slow)} on a slow mobile connection, and all of it '
                      f'comes out of their mobile data.')
     unknown = [u for u, f in files.items() if f.get('bytes') is None]
 
