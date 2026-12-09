@@ -848,19 +848,18 @@ def resolve_locales(snippet, config, payload):
     for text only: an image, a video, a link or an empty text falls back with nothing to translate.
 
     The one fill is the destination's DEFAULT locale: every other locale falls back to it, so
-    a value without it shows nothing anywhere the snippet lacks a translation. It is filled
-    from the snippet's own default and reported (`filled`), because that text is in the wrong
-    language until someone translates it."""
+    a value without it shows nothing anywhere the snippet lacks a translation. A missing
+    Default or an empty Fixed value Default is filled from the snippet's own default and
+    reported (`filled`)."""
     dest = [l['id'] for l in config.get('locales') or []]
     dest_default = config.get('defaultLocale') or (dest[0] if dest else None)
     src_default = snippet['dependencies'].get('defaultLocale') or dest_default
     dropped, filled, untranslated = set(), set(), set()
-    default_only = set()
+    fixed_values = {}
 
     def visit(o):
-        for _, _, field in _loc._custom_fixed_value_slots(o):
-            if field.get('includeInLocalizations') is not True:
-                default_only.add(id(field['value']))
+        for _, kind, field in _loc._custom_fixed_value_slots(o):
+            fixed_values[id(field['value'])] = (kind, field.get('includeInLocalizations') is True)
         if not (isinstance(o, dict) and o.get('_localizable') is True):
             return
         vals = o.get('values')
@@ -871,10 +870,13 @@ def resolve_locales(snippet, config, payload):
             if code not in dest:
                 dropped.add(code)
                 del vals[code]
-        if dest_default and dest_default not in vals:
+        kind, localized = fixed_values.get(id(o), (None, True))
+        needs_default = dest_default not in vals or (
+            kind is not None and not _loc.has_custom_element_default(kind, vals[dest_default]))
+        if dest_default and needs_default:
             vals[dest_default] = json.loads(json.dumps(base))
             filled.add(dest_default)
-        if id(o) in default_only or not _has_words(vals.get(dest_default)):
+        if not localized or not _has_words(vals.get(dest_default)):
             return
         for code in dest:
             if code not in vals:

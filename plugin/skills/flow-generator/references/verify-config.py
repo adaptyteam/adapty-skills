@@ -1426,12 +1426,14 @@ def catalog_findings(raw):
         src_vars = _var_ids(src)
         for loc in others:
             v = vals.get(loc)
-            if _loc.is_empty(kind, v):
-                untranslated.setdefault(loc, []).append(label)
-            elif lid in custom_text:
-                if Counter(_var_ids(v)) != Counter(src_vars):
+            if lid in custom_text:
+                if not _loc.has_custom_element_default(kind, v):
+                    untranslated.setdefault(loc, []).append(label)
+                elif Counter(_var_ids(v)) != Counter(src_vars):
                     bad.append(f'{used[lid][0]}: custom element Text in locale {loc}: variable nodes '
                                f'differ from {dflt} — keep the same variable tokens when translating')
+            elif _loc.is_empty(kind, v):
+                untranslated.setdefault(loc, []).append(label)
             elif _var_ids(v) != src_vars:
                 # A custom tag may differ per locale: each string's fallback comes from its own tag,
                 # which is the one way to translate a fallback. A price or any other variable may not.

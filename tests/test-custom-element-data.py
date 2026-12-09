@@ -339,6 +339,13 @@ def _in_component(cfg):
 fires('checker refuses a message row in a reusable component',
       _in_component(copy.deepcopy(good)), 'reusable component')
 
+# A blank translation falls back to the Default with its live variable intact.
+missing_translation = build([element(v, fixed=[
+    fk.data_field('title', 'text', {'en': ['Hi, ', fk.Var(v['name'])], 'de': ['']},
+                  include_in_localizations=True),
+], rows=[])], v)
+silent('a blank translation of a tokenized title falls back to Default', missing_translation)
+
 kept = mutated(lambda c, p, k: _field(p, 'title').pop('includeInLocalizations'))
 silent('a switch-off Text keeps its second language in the catalog', kept)
 hidden = copy.deepcopy(kept)
@@ -472,38 +479,46 @@ with tempfile.TemporaryDirectory() as tmp:
               audit.returncode in (0, 1) and missing is (switch is True), audit.stdout)
 
     # A screen snippet carries its mounted components, including their localized Data.
-    fixed = [fk.data_field('title', 'text', {'en': 'Map', 'de': 'Karte'},
-                           include_in_localizations=True),
-             fk.data_field('avatar', 'image', UPLOAD)]
-    source = build([element(v, fixed=fixed, rows=[]), fk.text('Welcome')], v)
-    screen_content = source['screens'][0]['elements']
-    node = screen_content['hierarchy']['children'].pop(0)
-    ids = [node['id']] + [child['id'] for child in node['children']]
-    source['components']['pb_map'] = {
-        'map': {eid: screen_content['map'].pop(eid) for eid in ids},
-        'hierarchy': {'id': 'root', 'children': [node]},
-    }
-    screen_content['hierarchy']['children'].insert(0, {'type': 'global', 'id': 'pb_map'})
-    with open(src, 'w') as fh:
-        json.dump(source, fh)
-    extract = run('extract', '--config', src, '--screen', 'scr_main', '--name', 'Map', '--out', snip)
-    plan, graft = plan_and_graft(french)
-    check('plan and graft fill the destination Default of a carried component',
-          extract.returncode == plan.returncode == graft.returncode == 0
-          and all('WILL FILL     locales fr' in r.stdout for r in (plan, graft))
-          and os.path.exists(out), extract.stdout + extract.stderr + plan.stdout + plan.stderr
-          + graft.stdout + graft.stderr)
-    if os.path.exists(out):
-        with open(out) as fh:
-            landed = json.load(fh)
-        landed_props = landed['components']['pb_map']['map'][node['id']]['props']
-        source_props = source['components']['pb_map']['map'][node['id']]['props']
-        for name in ('title', 'avatar'):
-            actual = fk.localization.entry_for(landed, _field(landed_props, name)['value'])
-            original = fk.localization.entry_for(source, _field(source_props, name)['value'])
-            check(f'graft uses the source {name} Default in the carried component',
-                  actual['values'] == {'fr': original['values']['en']})
-        silent('the grafted config with Data inside a carried component', landed)
+    # An empty text node can survive in the catalog and needs the same fill as a missing value.
+    german = build([fk.text('Hallo')], v, locales=(('de', 'German'),), default_locale='de')
+    for target, german_text in ((french, 'Karte'), (german, ['']), (german, 'Karte')):
+        target_locale = target['localization']['defaultLocale']
+        fixed = [fk.data_field('title', 'text', {'en': 'Map', 'de': german_text},
+                               include_in_localizations=True),
+                 fk.data_field('avatar', 'image', UPLOAD)]
+        source = build([element(v, fixed=fixed, rows=[]), fk.text('Welcome')], v)
+        screen_content = source['screens'][0]['elements']
+        node = screen_content['hierarchy']['children'].pop(0)
+        ids = [node['id']] + [child['id'] for child in node['children']]
+        source['components']['pb_map'] = {
+            'map': {eid: screen_content['map'].pop(eid) for eid in ids},
+            'hierarchy': {'id': 'root', 'children': [node]},
+        }
+        screen_content['hierarchy']['children'].insert(0, {'type': 'global', 'id': 'pb_map'})
+        case = f'{target_locale}, German Text {german_text!r}'
+        silent(f'the source config with a carried component ({case})', source)
+        with open(src, 'w') as fh:
+            json.dump(source, fh)
+        extract = run('extract', '--config', src, '--screen', 'scr_main',
+                      '--name', 'Map', '--out', snip)
+        plan, graft = plan_and_graft(target)
+        check(f'plan and graft fill the destination Default of a carried component ({case})',
+              extract.returncode == plan.returncode == graft.returncode == 0
+              and all(f'WILL FILL     locales {target_locale}' in r.stdout for r in (plan, graft))
+              and os.path.exists(out), extract.stdout + extract.stderr + plan.stdout + plan.stderr
+              + graft.stdout + graft.stderr)
+        if os.path.exists(out):
+            with open(out) as fh:
+                landed = json.load(fh)
+            landed_props = landed['components']['pb_map']['map'][node['id']]['props']
+            source_props = source['components']['pb_map']['map'][node['id']]['props']
+            title_locale = 'de' if target_locale == 'de' and german_text == 'Karte' else 'en'
+            for name, origin in (('title', title_locale), ('avatar', 'en')):
+                actual = fk.localization.entry_for(landed, _field(landed_props, name)['value'])
+                original = fk.localization.entry_for(source, _field(source_props, name)['value'])
+                check(f'graft uses the expected {name} Default in the component ({case})',
+                      actual['values'] == {target_locale: original['values'][origin]})
+            silent(f'the grafted config with Data inside a carried component ({case})', landed)
 
 print()
 if fails:
