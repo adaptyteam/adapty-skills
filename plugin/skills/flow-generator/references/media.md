@@ -798,8 +798,9 @@ fonts yet and the user uploads them in the builder, with the link above.
 
 Run `python3 references/weigh-config.py draft.json` on the bytes you are about to write (`SKILL.md` phase 5).
 
-It weighs the config itself (mostly image previews, one per image per locale that has its own
-value) and asks the asset host for each file's size and pixel size; nothing is downloaded whole.
+It asks the asset host for each file's size and pixel size (nothing is downloaded whole) and finds
+copies of the default's image in other locales. The config's own download is measured by the server
+at the publish ([publish.md](publish.md#running-flows-publish)), never here.
 **Exit 1 fills the weight slot of the ask below** with the three sentences it prints under "Say
 this"; its details are for the user's questions and for the fixes. Exit 0 drops the slot. Files it
 lists as not measured get one more sentence: their size was not checked. The weight never blocks a save: it is the user's call. On their yes to a fix, apply it
@@ -817,9 +818,8 @@ to the draft, run phase 3's gates and the weigh again, and re-render a screen wh
   $ADAPTY flows media upload --app "$APP" media/hero.webp --json > media/hero.json
   python3 references/weigh-config.py swap draft.json "<url the weigh printed>" media/hero.json
   ```
-- **An image with its own file in many languages:** offered in the slot like the others, as one
-  choice between two routes. On "one image": move the words into a text element and show that
-  screen like any other change. On "split": build one flow per language group here and hand the
-  audiences to the `audiences` skill.
+- **One image for every language** (a fix `weigh-config.py live` can name after a publish): move
+  the words into a text element and show that screen like any other change; or, on "split", build
+  one flow per language group here and hand the audiences to the `audiences` skill.
 - **A heavy video:** theirs to re-encode; say the size it should get under, and on the new file
   upload it again ([Uploading a video](#uploading-a-video)) and rebind the element.
