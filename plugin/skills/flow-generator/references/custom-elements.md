@@ -26,7 +26,7 @@ first row that fits wins.
 | any other view the app already has or can build: a 3D model, a native wheel, a game, a widget preview | a custom element with the generic shape below; no template |
 | something a button **does**: sign in, create an account, open the app's own screen | a custom action, not a custom element (a system permission: a `requestPermission` action). The element cannot run an action (below) |
 | a native balance widget, spend button with a spinner, or native top-up control | a custom element: [coins.md](custom-elements/coins.md) |
-| balance text or visibility that updates when the app reports a spend or purchase | an app-set Number: [trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable) |
+| balance text that updates when the app reports a spend or purchase | an app-set String (a Number only for a condition that compares it): [trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable) |
 | a value the app knows, shown as text: a name, a streak number, a balance | an app-set variable (flow-schema.md trap 25), not a custom element |
 
 A custom element and the other routes combine: the streak number as an app value in the title,
