@@ -533,8 +533,10 @@ straight into `draft.json`.
 **The text is in the catalog.** Every localizable field holds a `{_lid}` ref, and its per-locale
 values live in `localization.content` — so a copy edit or a translation changes
 `content[id].values[<localeId>]` and keeps every id, and an entry several fields share changes all
-of them ([transforms.md](references/transforms.md) decision 1). Anything you write inline — a
-`flowkit` fragment, a catalog template, a hand-written value — gets catalogued before phase 3:
+of them ([transforms.md](references/transforms.md) decision 1). For a [custom element field with
+Include in Localizations off](references/custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back),
+edit the Default value only and leave its saved translations in place. Anything you write inline
+— a `flowkit` fragment, a catalog template, a hand-written value — gets catalogued before phase 3:
 
 ```bash
 python3 references/localization.py catalog draft.json

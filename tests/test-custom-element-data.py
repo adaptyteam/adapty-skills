@@ -55,7 +55,7 @@ def report(cfg):
     finally:
         os.unlink(f.name)
     if r.returncode == 2:
-        raise RuntimeError(f'checker could not read the document:\n{r.stdout}{r.stderr}')
+        return r.returncode, (r.stdout + r.stderr).splitlines()
     return r.returncode, [l.strip() for l in r.stdout.splitlines() if 'custom element' in l]
 
 
@@ -151,6 +151,16 @@ check('variableRows keep the order and name the variable by id',
       [(r['fieldName'], r['variableId'], r['direction']) for r in props['variableRows']] == [
           ('zoom', 'var_map_zoom', 'toView'), ('age', 'var_user_age', 'toVariable'),
           ('level', 'var_app_level', 'both')])
+# external: reusing authoring input gives each element an independent stored value.
+shared = fk.data_field('title', 'text', 'Map')
+reused = build([element(v, fixed=[shared], rows=[], id_=name)
+                for name in ('first', 'second')], v)
+reused_refs = [e['props']['fixedValues'][0]['value']['_lid']
+               for e in reused['screens'][0]['elements']['map'].values()
+               if e['type'] == 'custom-element']
+check('reusing a field object mints two independent catalog entries',
+      len(set(reused_refs)) == 2, repr(reused_refs))
+
 check('an element with no Data carries neither prop',
       not {'fixedValues', 'variableRows'} & set(fk.custom_element(
           'map', 'x', fixed_h=200, fallback=[fk.text('Map')])['props']))
@@ -259,6 +269,13 @@ for name, fn, needle in [
     ('a padded field name', lambda c, p, k: _field(p, 'dark').update(name='dark '), 'padded'),
     ('two fields with one name', lambda c, p, k: _field(p, 'dark').update(name='title'),
      'two fields are named'),
+    ('a field name written as an array', lambda c, p, k: _field(p, 'dark').update(name=[]),
+     'not a string'),
+    ('a row name written as an object', lambda c, p, k: _row(p, 'zoom').update(fieldName={}),
+     'not a string'),
+    ('a translated title that loses the live variable',
+     lambda c, p, k: k[_field(p, 'title')['value']['_lid']]['values'].update(de='Hallo'),
+     'variable nodes differ'),
     ('an unknown direction', lambda c, p, k: _row(p, 'zoom').update(direction='in'),
      'direction'),
     ('a row with no variable id', lambda c, p, k: _row(p, 'zoom').pop('variableId'),
@@ -287,6 +304,23 @@ next(e for e in twin_sends['screens'][0]['elements']['map'].values()
 fires('checker refuses one Type and ID twice when one box has a message row', twin_sends,
       'share Type')
 
+# external: both public entry points use custom_element_identity.py
+# to count the mounted component on the screen.
+mounted = copy.deepcopy(twin_sends)
+screen_content = mounted['screens'][0]['elements']
+component_node = screen_content['hierarchy']['children'].pop()
+component_ids = [component_node['id']] + [child['id'] for child in component_node['children']]
+mounted['components'] = {'pb_map': {
+    'map': {eid: screen_content['map'].pop(eid) for eid in component_ids},
+    'hierarchy': {'id': 'root', 'children': [component_node]},
+}}
+silent('a component that is not mounted does not collide with a screen sender', mounted)
+screen_content['hierarchy']['children'].append({'type': 'global', 'id': 'pb_map'})
+fires('checker refuses a screen sender that collides with a mounted component', mounted,
+      'share Type')
+raises('flowkit refuses a screen sender that collides with a mounted component',
+       lambda: fk.catalog_data(mounted), 'share Type')
+
 
 def _in_component(cfg):
     scr = cfg['screens'][0]
@@ -304,6 +338,24 @@ fires('checker refuses a message row in a reusable component',
 
 kept = mutated(lambda c, p, k: _field(p, 'title').pop('includeInLocalizations'))
 silent('a switch-off Text keeps its second language in the catalog', kept)
+hidden = copy.deepcopy(kept)
+hidden_ref = _field(the_element(hidden)['props'], 'title')['value']['_lid']
+hidden['localization']['content'][hidden_ref]['values']['de'] = 'Earlier translation'
+silent('a saved switch-off translation can differ from its current Default', hidden)
+
+# external: dropping a hidden translation must appear in the write approval diff.
+with tempfile.TemporaryDirectory() as tmp:
+    before, after = (os.path.join(tmp, name) for name in ('before.json', 'after.json'))
+    with open(before, 'w') as fh:
+        json.dump(kept, fh)
+    del hidden['localization']['content'][hidden_ref]['values']['de']
+    with open(after, 'w') as fh:
+        json.dump(hidden, fh)
+    diff = subprocess.run([sys.executable, '-B', os.path.join(REFS, 'diff-config.py'),
+                           before, after], capture_output=True, text=True)
+    check('the approval diff reports removal of a switch-off translation',
+          diff.returncode == 1 and 'fixedValues[0].value.values:de' in diff.stdout,
+          diff.stdout + diff.stderr)
 
 for path in sorted(glob.glob(os.path.join(ROOT, 'tests', 'fixtures*', '*.json'))):
     with open(path) as fh:
@@ -330,8 +382,9 @@ with tempfile.TemporaryDirectory() as tmp:
                                                          'out.json'))
     with open(src, 'w') as fh:
         json.dump(kept, fh)
+    destination = build([fk.text('Hello')], v)
     with open(dest, 'w') as fh:
-        json.dump(build([fk.text('Hello')], v), fh)
+        json.dump(destination, fh)
     eid = next(k for k, e in kept['screens'][0]['elements']['map'].items()
                if e['type'] == 'custom-element')
     run = lambda *a: subprocess.run([sys.executable, '-B', SNIPPET, *a], capture_output=True,
@@ -340,13 +393,18 @@ with tempfile.TemporaryDirectory() as tmp:
         '--out', snip)
     r = run('graft', '--config', dest, '--snippet', snip, '--screen', 'scr_main', '--out', out)
     grafted = json.load(open(out)) if os.path.exists(out) else {}
-    ge = next((e for s in grafted.get('screens') or [] for e in s['elements']['map'].values()
-               if e['type'] == 'custom-element'), None)
-    refs = [f['value'] for f in (ge or {}).get('props', {}).get('fixedValues', [])
-            if f['valueType'] in ('text', 'image')]
-    check('a graft gives each Text and Image field of the element a catalog entry',
-          len(refs) == 2 and all(fk.localization.is_ref(x) for x in refs), r.stdout + r.stderr)
+    fields = ((the_element(grafted)['props'] if grafted else {}).get('fixedValues') or [])
+    localized = {f['name']: f['value'] for f in fields if f['valueType'] in ('text', 'image')}
+    refs = {ref['_lid'] for ref in localized.values() if fk.localization.is_ref(ref)}
+    check('a graft gives each Text and Image its own new catalog entry with all languages',
+          r.returncode == 0 and set(localized) == {'title', 'avatar'} and len(refs) == 2
+          and refs.isdisjoint(destination['localization']['content'])
+          and all(fk.localization.entry_for(grafted, ref) == fk.localization.entry_for(
+              kept, _field(the_element(kept)['props'], name)['value'])
+                  for name, ref in localized.items()), r.stdout + r.stderr)
     if grafted:
+        check('the graft preserves the switch-off state of the title',
+              not _field(the_element(grafted)['props'], 'title').get('includeInLocalizations'))
         silent('the grafted config, a switch-off Text keeping its second language', grafted)
 
     def plan_and_graft(destination):

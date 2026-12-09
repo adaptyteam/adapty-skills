@@ -68,6 +68,7 @@ try:
     import device_locale
     import wheel_range
     import preview_values
+    from custom_element_identity import CUSTOM_TYPE, rendered_custom_element_pairs
 finally:
     sys.dont_write_bytecode = _bytecode
 
@@ -2148,7 +2149,6 @@ def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fi
     return _node('video', props, **kw)
 
 
-CUSTOM_TYPE = re.compile(r'^[a-z0-9_]+$')
 #: Containers the transformer refuses inside a custom element: the whole box is dropped.
 _CE_FORBIDDEN_KINDS = ('bottom-sheet', 'sliding-sheet', 'footer')
 
@@ -2371,11 +2371,11 @@ def _check_data_lists(fields, rows, where):
 
 
 def _data_holders(doc):
-    """`(where, element_map, is_component)` for every screen and component of `doc`."""
+    """`(where, content, is_component)` for every screen and component of `doc`."""
     for s in doc.get('screens') or []:
-        yield f'screen {s.get("id")}', ((s.get('elements') or {}).get('map') or {}), False
+        yield f'screen {s.get("id")}', s.get('elements') or {}, False
     for cid, c in (doc.get('components') or {}).items():
-        yield f'component {cid}', ((c or {}).get('map') or {}), True
+        yield f'component {cid}', c or {}, True
 
 
 def catalog_data(doc, *, issues=None):
@@ -2401,9 +2401,10 @@ def catalog_data(doc, *, issues=None):
     lz = cfg.get('localization') or {}
     default = lz.get('defaultLocale')
     declared = {l.get('id') for l in lz.get('locales') or [] if isinstance(l, dict)}
-    for holder, m, in_component in _data_holders(cfg):
-        pairs = {}
-        for eid_, e in m.items():
+    components = cfg.get('components') or {}
+    for holder, content, in_component in _data_holders(cfg):
+        senders = set()
+        for eid_, e in (content.get('map') or {}).items():
             if not (isinstance(e, dict) and e.get('type') == 'custom-element'):
                 continue
             pr = e.get('props') or {}
@@ -2411,12 +2412,12 @@ def catalog_data(doc, *, issues=None):
             fields, rows = pr.get('fixedValues') or [], pr.get('variableRows') or []
             _check_data_lists(fields, rows, where)
             sends = [r for r in rows if r['direction'] != 'toView']
-            pairs.setdefault((pr.get('customType'), pr.get('customElementId')), []).append(
-                (eid_, bool(sends)))
-            if sends and in_component:
-                report(f'{where}: a row the view\'s message writes '
-                       f'({sends[0]["fieldName"]!r}) cannot sit in a reusable component '
-                       f'— the publish stops. Put the element on the screen')
+            if sends:
+                senders.add(eid_)
+                if in_component:
+                    report(f'{where}: a row the view\'s message writes '
+                           f'({sends[0]["fieldName"]!r}) cannot sit in a reusable component '
+                           f'— the publish stops. Put the element on the screen')
             for r in rows:
                 v = variables.get(r['variableId'])
                 if v is None:
@@ -2427,7 +2428,7 @@ def catalog_data(doc, *, issues=None):
                     _check_data_variable(v, r['direction'], f'{where}: row {r["fieldName"]!r}')
                 except ValueError as exc:
                     report(str(exc))
-            for f in fields:
+            for index, f in enumerate(fields):
                 kind = DATA_ENTRY_KINDS.get(f['valueType'])
                 val = f.get('value')
                 if not (kind and isinstance(val, dict) and val.get('_localizable')):
@@ -2442,9 +2443,12 @@ def catalog_data(doc, *, issues=None):
                 if stray:
                     report(f'{fw} has values for {stray}, which the flow does not '
                            f'declare as languages')
-                f['value'] = localization.new_entry(cfg, kind, values)
-        for (ctype, cid_), boxes in pairs.items():
-            if len(boxes) > 1 and any(s for _, s in boxes):
+                # Each element owns this field's ref even if the caller reused its input dict.
+                fields[index] = {**f, 'value': localization.new_entry(cfg, kind, values)}
+        if in_component or not senders:
+            continue
+        for (ctype, cid_), boxes in rendered_custom_element_pairs(content, components).items():
+            if len(boxes) > 1 and any(eid in senders for eid, mounted in boxes if not mounted):
                 report(f'{holder}: custom elements {[b for b, _ in boxes]} share Type '
                        f'{ctype!r} and ID {cid_!r}, and one has a row the view\'s message writes '
                        f'— the flow cannot tell which box sent it, so the publish stops. '

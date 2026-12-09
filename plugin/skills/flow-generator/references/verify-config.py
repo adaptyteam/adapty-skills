@@ -51,6 +51,7 @@ not count toward the exit code.
 Exit 0 if every file is clean (warnings allowed), 1 if any invariant is violated.
 """
 import json, re, sys, os
+from collections import Counter
 
 # `icons.py` (the Phosphor bundle) sits beside this file. It is OPTIONAL on purpose: this
 # script is also run by `flow-audit` as a sibling-skill path, and a directory-copy install of
@@ -92,6 +93,7 @@ try:
     # opaque `{_lid}` and half the checks below would pass by seeing nothing.
     import localization as _loc
     import device_locale
+    from custom_element_identity import CUSTOM_TYPE, rendered_custom_element_pairs
 finally:
     sys.dont_write_bytecode = _bytecode
 
@@ -103,9 +105,6 @@ GROUP_TYPES = {'single_choice', 'multi_choice', 'product', 'toggle'}
 # its own input-type map (read from the transformer's source).
 # `password-input` is deliberately NOT here: the transformer omits it and the docs say a
 # password field sends no event.
-# A custom element's Type, as the builder's publish check accepts it. Same pattern as flowkit.
-CUSTOM_TYPE = re.compile(r'^[a-z0-9_]+$')
-
 REPORTING_INPUT_TYPES = {'text-input', 'email-input', 'number-input', 'phone-input',
                          'date-picker', 'time-picker', 'date-time-picker', 'wheel-range-picker'}
 
@@ -1302,10 +1301,14 @@ def catalog_findings(raw):
                    f'and every translation is compared against a locale that does not exist')
 
     inline, dangling, wrong_kind, used = [], [], [], {}
+    custom_text = set()
     for where, kind, holder, key in _loc.iter_fields(raw):
         v = holder[key]
+        # Only the custom element's Fixed values use the key 'value' here.
+        is_fixed_value = key == 'value'
         if _loc.is_inline(v):
-            inline.append(f'{where}.{key}')
+            if not is_fixed_value:  # Custom Data checks give the correct catalog_data() command.
+                inline.append(f'{where}.{key}')
             continue
         if isinstance(v, dict) and v.get('type') == 'switch' and kind != 'rich-text':
             bad.append(f'{where}.{key}: a conditional switch on a {kind} field — only text '
@@ -1315,7 +1318,10 @@ def catalog_findings(raw):
             if not isinstance(e, dict):
                 dangling.append(f'{where}.{key} -> {lid}')
                 continue
-            used.setdefault(lid, []).append(f'{where}.{key}')
+            if not is_fixed_value or holder.get('includeInLocalizations') is True:
+                used.setdefault(lid, []).append(f'{where}.{key}')
+                if is_fixed_value and kind == 'rich-string' and e.get('kind') == kind:
+                    custom_text.add(lid)
             if e.get('kind') != kind:
                 wrong_kind.append(f'{lid} is {e.get("kind")!r}, used as {kind} at {where}.{key}')
             elif key == 'url':
@@ -1422,6 +1428,10 @@ def catalog_findings(raw):
             v = vals.get(loc)
             if _loc.is_empty(kind, v):
                 untranslated.setdefault(loc, []).append(label)
+            elif lid in custom_text:
+                if Counter(_var_ids(v)) != Counter(src_vars):
+                    bad.append(f'{used[lid][0]}: custom element Text in locale {loc}: variable nodes '
+                               f'differ from {dflt} — keep the same variable tokens when translating')
             elif _var_ids(v) != src_vars:
                 # A custom tag may differ per locale: each string's fallback comes from its own tag,
                 # which is the one way to translate a fallback. A price or any other variable may not.
@@ -1482,7 +1492,8 @@ def _is_data_text(v):
         if n.get('type') == 'text':
             return isinstance(n.get('text'), str)
         if n.get('type') == 'variable':
-            return isinstance((n.get('attrs') or {}).get('variableId'), str)
+            attrs = n.get('attrs')
+            return isinstance(attrs, dict) and isinstance(attrs.get('variableId'), str)
         return False
     return isinstance(v, str) or (isinstance(v, list) and all(node(n) for n in v))
 
@@ -1510,7 +1521,8 @@ def custom_element_data_findings(raw, where, eid, props, in_component, bad):
         issue = _data_name_issue(name)
         if issue:
             bad.append(f'{at}: field name {name!r} is {issue} — the publish stops')
-        elif name in names:
+            continue
+        if name in names:
             bad.append(f'{at}: two fields are named {name!r} — a name is one key for the view '
                        f'across all value types, and the publish stops')
         names.add(name)
@@ -1566,6 +1578,7 @@ def custom_element_data_findings(raw, where, eid, props, in_component, bad):
         issue = _data_name_issue(fname)
         if issue:
             bad.append(f'{at}: field name {fname!r} is {issue} — the publish stops')
+            continue
         for seen, sides, what in ((reads, ('toView', 'both'), 'read'),
                                   (writes, ('toVariable', 'both'), 'written')):
             if way in sides:
@@ -1612,7 +1625,9 @@ def _var_ids(v):
     def grab(o):
         if isinstance(o, dict):
             if o.get('type') == 'variable':
-                out.append((o.get('attrs') or {}).get('variableId'))
+                attrs = o.get('attrs')
+                var_id = attrs.get('variableId') if isinstance(attrs, dict) else None
+                out.append(var_id if isinstance(var_id, str) else None)
             for x in o.values():
                 grab(x)
         elif isinstance(o, list):
@@ -4793,11 +4808,14 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # ---- custom elements: a box the app fills with its own view, its children the fallback.
     # The rules come from the builder's publish check and the transformer's refusals; see
     # custom-elements.md. Screens and components alike, since a component can carry one.
-    ce_holders = [(f'screen {s["id"]}', s['elements']['map'], s['elements']['hierarchy'], False)
-                  for s in d.get('screens', [])]
-    ce_holders += [(f'component {cid}', c.get('map', {}), c.get('hierarchy', {}), True)
+    raw_components = raw.get('components') or {}
+    ce_holders = [(f'screen {s["id"]}', s['elements'], original.get('elements') or {}, False)
+                  for s, original in zip(d.get('screens', []), raw.get('screens', []))]
+    ce_holders += [(f'component {cid}', c, raw_components[cid], True)
                    for cid, c in (d.get('components') or {}).items()]
-    for where, m, hroot, in_component in ce_holders:
+    for where, content, original, in_component in ce_holders:
+        m, hroot = content.get('map', {}), content.get('hierarchy', {})
+        original_map = original.get('map') or {}
         nodes, parent, senders = {}, {}, set()
 
         def _ce_idx(n):
@@ -4807,18 +4825,17 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                 _ce_idx(c)
 
         _ce_idx(hroot)
-        pairs = {}
         for eid, e in m.items():
             if e.get('type') != 'custom-element':
                 continue
             pr = e.get('props') or {}
-            ctype, cid_ = pr.get('customType'), pr.get('customElementId')
+            ctype = pr.get('customType')
             if not (isinstance(ctype, str) and CUSTOM_TYPE.match(ctype)):
                 bad.append(f'{where}: custom element {eid} has Type {ctype!r} — lowercase letters, '
                            f'digits and underscores only, never empty, or the flow does not publish')
-            if custom_element_data_findings(raw, where, eid, pr, in_component, bad):
+            stored_props = (original_map.get(eid) or {}).get('props') or {}
+            if custom_element_data_findings(raw, where, eid, stored_props, in_component, bad):
                 senders.add(eid)
-            pairs.setdefault((ctype, cid_), []).append(eid)
             for st, sp in (e.get('propsByState') or {}).items():
                 if isinstance(sp, dict) and {'customType', 'customElementId'} & set(sp):
                     bad.append(f'{where}: custom element {eid} sets its Type or ID in state {st!r} '
@@ -4865,13 +4882,20 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                                 f'the box outside selectable elements')
                 seen_kinds.add(ut)
                 up = parent.get(up)
-        for (ctype, cid_), eids in pairs.items():
-            if len(eids) > 1 and senders & set(eids):
+        if in_component:
+            continue
+        for (ctype, cid_), boxes in rendered_custom_element_pairs(
+                content, d.get('components') or {}).items():
+            if len(boxes) < 2:
+                continue
+            eids = [eid for eid, _ in boxes]
+            message_senders = [eid for eid, mounted in boxes if not mounted and eid in senders]
+            if message_senders:
                 bad.append(f'{where}: custom elements {eids} share Type {ctype!r} and ID '
-                           f'{cid_!r}, and {sorted(senders & set(eids))} has a row its message '
-                           f'writes — the flow cannot tell which box sent it, so the publish '
-                           f'stops. Give each its own ID')
-            elif len(eids) > 1:
+                           f'{cid_!r}, and {message_senders} has a row its message writes — the '
+                           f'flow cannot tell which box sent it, so the publish stops. Give each '
+                           f'its own ID')
+            else:
                 warn.append(f'{where}: custom elements {eids} share Type {ctype!r} and ID '
                             f'{cid_!r} — the app cannot tell them apart; give each its own ID')
 
