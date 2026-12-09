@@ -334,6 +334,8 @@ def _bad_operand(v, path):
 
 # The unary types whose `null` operand the service's `findBlankOperandPath` sees as blank.
 _BLANK_UNARY_SERVICE = ('empty', 'notEmpty')
+# A rule of a conditional background is a draft, and skipped, when a side of one of these is unset.
+_UNARY_FILL_RULE = ('empty', 'notEmpty')
 
 
 def blank_operand_path(v, path, unary=_UNARY, *, locale_ids=frozenset()):
@@ -366,14 +368,32 @@ def blank_operand_path(v, path, unary=_UNARY, *, locale_ids=frozenset()):
     return None
 
 
+def usable_fill_rules(screen):
+    """(index, rule) for each rule of a conditional screen background that the service compiles:
+    a condition with no unset side and a fill with a layer. Any other rule is skipped whole."""
+    rules = (screen.get('props') or {}).get('fillRules') if isinstance(screen, dict) else None
+    out = []
+    for i, r in enumerate(rules if isinstance(rules, list) else []):
+        when = r.get('when') if isinstance(r, dict) else None
+        if (isinstance(when, dict) and isinstance(when.get('type'), str)
+                and not blank_operand_path(when, '', _UNARY_FILL_RULE)
+                and isinstance(r.get('fill'), list) and r['fill']):
+            out.append((i, r))
+    return out
+
+
 def iter_conditions(d):
     """(screen_id, element_id, where, tree) for every condition the service compiles.
 
-    Only the two it actually validates: conditional visibility, and a state condition it
-    reads (a `disabled` system state, or any custom state). A `selected`/`focused` condition
-    is overwritten by the service before use, so flagging one would be a false positive.
+    The three it actually validates: conditional visibility, a state condition it reads (a
+    `disabled` system state, or any custom state), and the condition of a usable rule of a
+    conditional screen background (its element id is `props`). A `selected`/`focused`
+    condition is overwritten by the service before use, so flagging one would be a false
+    positive.
     """
     for s in d.get('screens', []):
+        for i, r in usable_fill_rules(s):
+            yield s.get('id'), 'props', f'fillRules[{i}].when', r['when']
         for eid, e in s.get('elements', {}).get('map', {}).items():
             vis = (e.get('props') or {}).get('visibility')
             if isinstance(vis, dict) and vis.get('type') == 'conditional' and vis.get('condition'):
@@ -989,6 +1009,29 @@ def gradient_stops(fill):
         return None
     out = [st.get('color') for st in stops if isinstance(st, dict) and isinstance(st.get('color'), dict)]
     return out or None
+
+def rule_fill_translucent(fill, pal):
+    """True when every layer of a fill is a colour or gradient that resolves and none of them is
+    fully opaque. An image, a video or a colour that does not resolve counts as opaque: unknown
+    means skip, never report."""
+    if not (isinstance(fill, list) and fill):
+        return False
+    for layer in fill:
+        if not isinstance(layer, dict):
+            return False
+        if layer.get('type') == 'color':
+            got = resolve_color(layer.get('color'), pal)
+            if not got or got[1] >= 0.999:
+                return False
+        elif layer.get('type') == 'gradient':
+            stops = [st.get('color') for st in layer.get('stops') or [] if isinstance(st, dict)]
+            got = [resolve_color(c, pal) for c in stops]
+            if not got or any(g is None for g in got) or all(g[1] >= 0.999 for g in got):
+                return False
+        else:
+            return False
+    return True
+
 
 def fill_backgrounds(fill, pal):
     """The opaque background colour(s) a fill establishes -> tuple of rgb, or None for none.
@@ -3742,6 +3785,29 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     for i, v in enumerate(o):
                         _switches(v, f'{path}[{i}]')
             _switches(e.get('props'), 'props')
+
+    # ---- a conditional screen background (`props.fillRules`, flow-schema.md trap 30). A rule with
+    # an unset side or no layers is skipped whole on the device and in the builder. A rule fill
+    # with no opaque layer does NOT show the Otherwise behind it: the screen shows black there.
+    for s in d.get('screens', []):
+        sp = s.get('props') or {}
+        rules = sp.get('fillRules')
+        if not isinstance(rules, list):
+            continue
+        usable = {i for i, _ in usable_fill_rules(s)}
+        for i, r in enumerate(rules):
+            if i not in usable:
+                warn.append(f'screen {s.get("id")}: props.fillRules[{i}] is skipped — its '
+                            f'condition has an unset side or its fill has no layer. Finish it or '
+                            f'delete it; if it came with the flow, ask the user which they meant')
+                continue
+            for variant in ('light', 'dark'):
+                if rule_fill_translucent(r['fill'], palette(d, variant, role='bg')):
+                    warn.append(f'screen {s.get("id")}: props.fillRules[{i}].fill has no opaque '
+                                f'layer ({variant}) — behind a rule fill the screen shows black, '
+                                f'not the Otherwise fill. Put an opaque layer under it in the '
+                                f'same rule (trap 30)')
+                    break
 
     # The publish refuses an unresolved id (`unknown_variable_ref`, with the path of the node).
     # The same id in rich text is refused too; the rich-text case stays the warning above.

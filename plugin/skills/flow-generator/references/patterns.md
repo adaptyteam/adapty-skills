@@ -266,9 +266,42 @@ Verified against the live transform service (`valid: true`) and by render. The c
 `tabs-segmented` is the bar to start from when the reference shows a rounded track.
 
 **Two tab facts:** if **no `tab-item` carries `default: true`, no tab
-renders at all** — always mark one. And conditioning on the selected tab is possible despite the
-UI exposing no tab-item id field: use the tab element's **id from the builder URL** in
-the condition — works in preview, not yet confirmed on a device: check it there.
+renders at all** — always mark one. And a condition on the selected tab compares
+`<group>.selectedOptionId` with the tab's **option ID**: a `tab-item` has no `optionId` or
+`customId`, so it is the tab's element ID (`flowkit.option_ids(<tabs node>, <group>)`), never
+its label ([trap 30](flow-schema.md#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label)).
+
+### A background that changes with the selected tab
+
+The screen's own background, not a stack of full-screen images under conditional visibility:
+screen `fillRules`, with `fill` as the Otherwise and a `fillTransition`
+([trap 30](flow-schema.md#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label)).
+The Monthly tab is the default, so its image is the Otherwise; the Yearly tab gets a rule.
+
+```python
+bar = fk.tabs([fk.tab([label('Monthly')], monthly_panel, default=True),
+               fk.tab([label('Yearly')], yearly_panel)],
+              group_id='period', item_selected={...})
+monthly_id, yearly_id = fk.option_ids(bar, 'period')
+yearly_bg = fk.fill_rule(fk.eq(fk.ref('period.selectedOptionId'), yearly_id),
+                         fk.image_fill(yearly_url, preview=yearly_preview, media_id=yearly_media_id))
+fk.screen('scr_paywall', [bar, ...], fill_=fk.image_fill(monthly_url, preview=monthly_preview,
+                                                       media_id=monthly_media_id),
+          fill_rules=[yearly_bg], fill_transition_=fk.fill_transition('fade', duration=300),
+          selectable_groups=[{'id': 'period', 'type': 'single_choice'}, ...])
+```
+
+- **More branches are more rules, in order**; the first true one wins. Three tabs: the default
+  tab's background is `fill_`, one rule for each other tab.
+- **Each rule fill is opaque.** A scrim over a photo goes in the same rule, above the photo:
+  `image_fill(...) + fill(hexval='#000000', opacity=40)`. A rule fill with transparency shows
+  black behind it, not the Otherwise.
+- **In an existing flow, read the option IDs from the fetched screen**:
+  `fk.option_ids(<screen from flow.working.json>, '<group>')`, and keep the screen's `fill` as
+  the Otherwise. A rule on a product group compares `<group>.selectedProduct`; on a quiz answer,
+  `<group>.selectedOptionId` with the option's `customId`.
+- **The render draws one branch:** the one of the preview selection. Read the rules in the
+  config; the switch and the fade are a device check.
 
 ### A progress bar
 

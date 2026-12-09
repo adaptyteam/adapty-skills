@@ -11,7 +11,10 @@
  *
  * The schema is the one the Flow Builder generates from its own types, fetched from SCHEMA_URL
  * and cached at $TMPDIR/adapty-flow-schema.latest.json for a day — the same file the skill tells you to
- * grep. Pass --schema <path-or-url> to point elsewhere, or --refresh to re-download.
+ * grep. Pass --schema <path-or-url> to point elsewhere, or --refresh to re-download. A cached copy
+ * that calls a property unknown is fetched again once before that is reported: a copy cached before
+ * a builder release does not know the props the release added. ADAPTY_FLOW_SCHEMA_URL replaces
+ * SCHEMA_URL (a mirror).
  *
  * Exits 0 when the config matches the schema, 1 when it does not, 2 on bad usage.
  *
@@ -26,7 +29,7 @@ import {homedir, tmpdir} from 'node:os'
 import {delimiter, join, resolve} from 'node:path'
 import {parseArgs} from 'node:util'
 
-const SCHEMA_URL = 'https://app.adapty.io/flow-schema/latest.json'
+const SCHEMA_URL = process.env.ADAPTY_FLOW_SCHEMA_URL || 'https://app.adapty.io/flow-schema/latest.json'
 // Named after the schema it holds, so a copy cached from a different schema URL is never read
 // as this one.
 const CACHE_PATH = join(tmpdir(), 'adapty-flow-schema.latest.json')
@@ -68,8 +71,11 @@ function loadAjv() {
   process.exit(1)
 }
 
+/** The schema and whether it came from the day cache: {schema, cached}. */
 async function loadSchema(source, refresh) {
-  if (source && !/^https?:\/\//.test(source)) return JSON.parse(readFileSync(resolve(source), 'utf8'))
+  if (source && !/^https?:\/\//.test(source)) {
+    return {cached: false, schema: JSON.parse(readFileSync(resolve(source), 'utf8'))}
+  }
 
   const url = source ?? SCHEMA_URL
   // Only the default URL is cached — an explicit --schema must always be fetched, or it would
@@ -86,7 +92,7 @@ async function loadSchema(source, refresh) {
       }
     })()
 
-  if (fresh) return JSON.parse(readFileSync(CACHE_PATH, 'utf8'))
+  if (fresh) return {cached: true, schema: JSON.parse(readFileSync(CACHE_PATH, 'utf8'))}
 
   let response
   try {
@@ -116,7 +122,7 @@ async function loadSchema(source, refresh) {
     // a read-only temp dir is not worth failing over
   }
 
-  return parsed
+  return {cached: false, schema: parsed}
 }
 
 /**
@@ -240,10 +246,10 @@ try {
 // Accept the envelope `flows config get` returns, or a bare config.
 const config = dropServerEcho(doc && typeof doc === 'object' && 'config' in doc ? doc.config : doc)
 
-const schema = await loadSchema(args.schema, args.refresh)
+const loaded = await loadSchema(args.schema, args.refresh)
 const Ajv = loadAjv()
-const ajv = new (Ajv.default ?? Ajv)({allErrors: true, strict: false})
-const validate = ajv.compile(prepare(schema))
+const compile = (schema) => new (Ajv.default ?? Ajv)({allErrors: true, strict: false}).compile(prepare(schema))
+let validate = compile(loaded.schema)
 
 // Compare against the baseline by screen ID, not screen position: inserting or reordering a screen
 // shifts every index after it, and a positional key would report the moved screen's old findings
@@ -259,7 +265,13 @@ const byScreenId = (doc, other) => (path) =>
     return typeof was === 'string' && !ids(doc).has(was) ? `/screens/${was}` : `/screens/${id}`
   })
 const key = (stable) => ({details, path}) => details.map((d) => `${stable(path)} :: ${d}`)
-const found = validate(config) ? [] : summarize(validate.errors)
+let found = validate(config) ? [] : summarize(validate.errors)
+if (loaded.cached && found.some(({details}) => details.some((d) => d.startsWith('unknown property')))) {
+  // A copy cached before a builder release does not know the props the release added.
+  validate = compile((await loadSchema(undefined, true)).schema)
+  found = validate(config) ? [] : summarize(validate.errors)
+  console.error('The cached schema did not know a property, so the published schema was fetched again.')
+}
 
 // A flow older than the schema fails in hundreds of places that have nothing to do with the edit
 // being made. Validating the backup too, and reporting only what is new, cuts that to signal.
