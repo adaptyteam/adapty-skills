@@ -262,8 +262,8 @@ and **without** `--yes`.
 3. **Create the default message first, then promo ones.** A promo message links a promotional
    offer or a plan switch to each product (`promo-offers suggest`, `plan-switches suggest`); it has
    no image and no bullet points. An empty offer list: offer to create the promotional offer in
-   the App Store and on the product, or to add one the store already has, and on a yes invoke
-   `adapty-integration` (it previews, asks and pushes); then suggest again. An empty plan list: the other
+   the App Store and on the product, previewed before anything is pushed, or to add one the store
+   already has; on a yes invoke `adapty-integration`, then suggest again. An empty plan list: the other
    products of the subscription group are added to Adapty, each with an App Store status, and the
    App Store Connect API key is set
    (https://adapty.io/docs/troubleshoot-app-store-integration#products-dont-appear-or-show-no-app-store-status). Write the English texts and each language yourself, within the
