@@ -3844,6 +3844,23 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         bad.append(f'custom tag name {n!r} is also used by another variable '
                    f'(custom_tag_duplicate_name): both publish as the same SDK tag, so the app '
                    f'value overrides the other one wherever it is used')
+    # The same two rules on an `appSet` string with no `external`. The builder refuses both; the
+    # publish takes them without a word, and the text loses its tag and fallback, or the first
+    # variable with the name gets every value the app sends.
+    for v in tag_vars:
+        if v.get('external') is True:
+            continue
+        issue = tag_name_issue(v.get('name'))
+        if issue:
+            bad.append(f'app-set string {v.get("name")!r} is {issue} as a custom tag: the builder '
+                       f'refuses it, and the publish drops its tag and fallback from the text. '
+                       f'Use letters, digits, `_`, `-` and dots between parts, and not a tag the '
+                       f'SDK resolves itself (PRICE, TITLE, PERCENT, VALUE, TIMER_*, ...)')
+    for n in sorted({v.get('name') for v in (d.get('variables') or []) if is_app_set(v)
+                     and v.get('name') not in tag_name.values() and all_names.count(v.get('name')) > 1}):
+        bad.append(f'app-set variable name {n!r} (appSet) is also used by another variable: the builder '
+                   f'refuses it, and on a device only the first variable with the name gets the '
+                   f'value the app sends')
     # A text variable that is not app-set and has no Initial value or assignment: it publishes
     # as a script variable and is blank for every user. Almost always a value the app should
     # supply, missing `appSet: true`; the service publishes it without a word.

@@ -4747,6 +4747,13 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
         if issue:
             raise ValueError(f'custom tag name {v.get("name")!r} is {issue} '
                              f'(custom_tag_invalid_name). Build it with app_value().')
+    for v in variables:
+        if is_app_set(v) and v.get('valueType') == 'string' and v.get('external') is not True:
+            issue = tag_name_issue(v.get('name'))
+            if issue:
+                raise ValueError(f'app-set string {v.get("name")!r} is {issue} as a custom tag: '
+                                 f'the builder refuses it, and the publish drops its tag and '
+                                 f'fallback from the text. Build it with app_value().')
     if app_set:
         names = [v.get('name') for v in variables if isinstance(v, dict)]
         shared = sorted({n for n in external.values() if names.count(n) > 1})

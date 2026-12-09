@@ -1099,7 +1099,7 @@ variable; an On app value route runs when the app sends it.
 
 | Field | What it is |
 | :--- | :--- |
-| `name` | **The contract with the app's code.** Use the exact, case-sensitive name and keep it unique across **all** variables. A Number or Boolean follows the Builder variable rule: a letter or underscore first, then letters, digits, `_` and dots, not a dot at the end. A String is also a custom tag, so it follows the tag rule: letters, digits, `_`, `-` and dots between parts (`user.coins`), and no name the SDK resolves itself in any case — `PRICE`, `TITLE`, `PERCENT`, `VALUE`, `TIMER_*` and the rest of the product tags. The builder refuses such a name ("This name is reserved by the SDK"), and the publish refuses it on a legacy `external` String (`custom_tag_invalid_name`) |
+| `name` | **The contract with the app's code.** Use the exact, case-sensitive name and keep it unique across **all** variables. A Number or Boolean follows the Builder variable rule: a letter or underscore first, then letters, digits, `_` and dots, not a dot at the end. A String is also a custom tag, so it follows the tag rule: letters, digits, `_`, `-` and dots between parts (`user.coins`), and no name the SDK resolves itself in any case — `PRICE`, `TITLE`, `PERCENT`, `VALUE`, `TIMER_*` and the rest of the product tags. The builder refuses such a name ("This name is reserved by the SDK"), and the publish refuses it on a legacy `external` String (`custom_tag_invalid_name`). On an `appSet` String the publish takes a bad or repeated name without a word: the text loses its tag and its fallback, and of two variables with one name the first gets the value. `verify-config.py` reports both |
 | `valueType` | `string`, `number` or `boolean` |
 | `value` | **The Initial value, and the fallback.** What every user sees and every condition reads until the app gives a value — an older SDK, a value not sent yet. In text, every string carrying an app-set String ships with a copy that has it replaced by this value. It is also what the builder preview draws, unless `previewValues` holds the variable's id |
 | `appSet` | `true`. Write this, never `external` |
@@ -1118,7 +1118,8 @@ The flow writes each value whose name is an app-set variable and whose type matc
 name or type changes nothing. A message that arrives during a transition waits for the next
 screen. **App messages and custom action arguments need SDK 4.4+.** On an older SDK a Number or
 Boolean keeps its Initial value and a custom action reaches the app with its id only; a String
-shows a value only in text, from the tag resolver, and logic reads its Initial value.
+shows a value only in text, alerts and URLs, from the tag resolver, and logic reads its
+Initial value.
 
 **On app value moves the flow when the value arrives.** An interaction `{"trigger": "app-value",
 "variableId": "<app-set id>", "actions": [...]}` on an element of a **screen**

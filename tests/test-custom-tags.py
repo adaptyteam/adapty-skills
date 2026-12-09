@@ -15,7 +15,8 @@ none. The names in parentheses are the transform service's issue codes:
 
     ERROR   -- an `external` name that is invalid, reserved (`PRICE`, `price`, `TIMER_x`) or empty
                (custom_tag_invalid_name); an `external` name shared with another variable
-               (custom_tag_duplicate_name); a route on a missing, undeclared or not app-set
+               (custom_tag_duplicate_name); the same invalid, reserved or shared name on an
+               `appSet` string with no `external` (the service takes it silently); a route on a missing, undeclared or not app-set
                variable, a route inside a reusable component; a custom action argument key that
                is empty, has leading or trailing spaces or repeats; an argument value that is not
                a variable or a string, finite number or boolean constant, or refers to an
@@ -219,6 +220,11 @@ def app_set_cases():
     raises('external on an app-set number is refused',
            lambda: fk.config(screens=screens(), colors=COLORS, typography=TYPO,
                              variables=[status, dict(tries, external=True)]), 'no external')
+    raises('a reserved name on a hand-written app-set string is refused by config()',
+           lambda: fk.config(screens=screens(), colors=COLORS, typography=TYPO,
+                             variables=[status, {'id': 'var_p', 'name': 'PRICE',
+                                                 'valueType': 'string', 'value': '',
+                                                 'appSet': True}]), 'reserved')
     legacy_route = fk.on_app_value(legacy, fk.navigate('scr_done'))
     check('a legacy custom tag in a condition and as a route variable builds',
           bool(fk.config(screens=screens(extra=[legacy_route], nodes_extra=[tag_gated]),
@@ -253,6 +259,17 @@ def app_set_cases():
         return c
     fires('a screen that moves on only when the app answers', mutate(drop_way_on),
           'only when the app', severity='warning')
+
+    def rename_status(name):
+        return lambda c: next(v for v in c['variables']
+                              if v['id'] == 'var_registration_status').update(name=name)
+    fires('a reserved name on an app-set string with no external', mutate(rename_status('PRICE')),
+          'app-set string', severity='ERROR')
+    fires('an invalid name on an app-set string with no external',
+          mutate(rename_status('reg status')), 'app-set string', severity='ERROR')
+    fires('an app-set name shared with another variable', mutate(lambda c: c['variables'].append(
+              {'id': 'var_dup', 'name': 'registration_status', 'valueType': 'number',
+               'value': 0})), 'app-set variable name', severity='ERROR')
 
     def way_on_in_component(c):
         drop_way_on(c)

@@ -17,15 +17,16 @@ IDs whose `arguments` the app reads. On a yes:
    flows yet: that is SDK integration, so offer `adapty-integration` instead of building it here.
 3. **Find where the app already holds each value** — the user model, the wallet, the store. Ask
    when you cannot find one; never pass a sample value, a placeholder or the fallback itself.
-4. **Use the call for the app's platform and SDK release.** Find **Send values from your app to
-   a flow** through the `adapty-docs` skill. Read the platform's minimum SDK version (4.4+), send
-   example, custom action callback and platform limits: values that change together go in one
-   message, and an asynchronous send finishes before the next one starts. Check the SDK source at the app's release tag when the page
-   does not show the exact call. Send `{"type": "set_variables", "values": {...}}` after the Flow
+4. **Use the call for the app's platform and SDK release.** Read
+   [Change the content of an open flow from your app code](https://adapty.io/docs/flow-app-values.md)
+   for the platform's minimum SDK version (4.4+), send example, custom action callback and
+   platform limits: values that change together go in one message, and an asynchronous send
+   finishes before the next one starts. Check the SDK source at the app's release tag when the
+   page does not show the exact call. Send `{"type": "set_variables", "values": {...}}` after the Flow
    shows, using each variable's exact name and type. On Android, wait until the embedded view
    has been returned or until the app has presented the Flow. An earlier send can be dropped.
    Send later values while the Flow shows, for example when registration finishes. On an older
-   SDK only a String reaches the flow, and only its text, through the tag resolver; there, or
+   SDK only a String reaches the flow, and only in text, alerts and URLs, through the tag resolver; there, or
    where the app already has a resolver, answer it from the
    [resolver table in trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable):
    strings formatted for display under their exact names, and null for a tag the app does not
