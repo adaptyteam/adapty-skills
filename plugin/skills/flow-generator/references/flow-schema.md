@@ -1160,8 +1160,10 @@ fallback on a multi-locale flow, and an empty fallback between two spaces.
 
 **An empty value does not remove its text.** Both SDKs draw a tag with no value as empty text, so
 a `text` holding only the tag keeps its place and its line's height on a device. Keep the tag
-inside a line that has words of its own, or hide the element with a visibility condition on the
-value, which reads the sent value and never the resolver's.
+inside a line that has words of its own. A visibility condition on the value reads the sent value
+and never the resolver's, so on an app build older than SDK 4.4, which fills a String only from its
+resolver, the line stays hidden: keep a String shown in text, a balance too, visible, with a
+fallback that reads as copy until the value arrives.
 
 **A fallback in each locale's own words takes a tag per locale:** `user_name_en` in the English
 text with "there", `user_name_sr` in the Serbian text with its own word. Each string shows its own
