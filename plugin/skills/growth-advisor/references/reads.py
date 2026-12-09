@@ -1678,6 +1678,8 @@ def outcome(days, rows, ids, kept, before, label, missing):
         else:
             why = f'{more}, or the model gave no number' if over else 'the model gave no number'
         return 'NOT COMPUTED', f'not a result: P2BB was not computed: {why}'
+    if not any(p):  # an older API's "not computed"; a computed P2BB adds up to 100 over the arms
+        return 'NOT COMPUTED', 'not a result: P2BB is 0 on every arm, so it was not computed'
     if not any(buys) and len(set(p)) == 1:
         return 'NOT COMPUTED', 'not a result: no arm had a purchase'
     few = min(rows, key=lambda r: r.get('purchases') or 0)

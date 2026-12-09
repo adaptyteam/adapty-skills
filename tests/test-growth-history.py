@@ -191,6 +191,9 @@ check('every arm has viewers and fewer purchases than viewers: the model, never 
       'P2BB was not computed: the model gave no number' in text and 'more' not in text.split('OUTCOME')[1], text)
 check('the arms still print their purchases, P2BB said as not computed',
       "'Annual first' purchases 260, P2BB not computed" in text and 'P2BB 0%' not in text, text)
+text, word = paywall_case('zero', (0.0, 0.0), (240, 260))
+check('P2BB 0 on every arm with purchases (an older API\'s not computed): NOT COMPUTED, never EVEN',
+      word == 'NOT COMPUTED' and 'P2BB is 0 on every arm, so it was not computed' in text, text)
 t = test_row(5)
 row = metrics_row(5, (None, None), (240, 260))
 row['items'][1]['views'] = 0
