@@ -154,7 +154,9 @@ no yes.
   `store_key_already_set`; the CLI exits 6 `confirm_required`), changes nothing, and its error
   names each stored key with its ID (for the shared secret: that one is set). Show that on a
   replacement card, with **the stored key cannot be restored**: a wrong new key stops purchase
-  validation for every user of the app. Only after a yes to that card, run the same write with
+  validation for every user of the app. For an In-App Purchase key, the card also says that a
+  promotional offers key with the old key ID gets the new key too and cannot be restored either.
+  Only after a yes to that card, run the same write with
   `--replace --yes`. A `stores status` read before a write may give the card its text; it never
   decides `--replace`.
 - **An unattended run never writes** (a scheduled run, a script, no user to answer): it reads,
