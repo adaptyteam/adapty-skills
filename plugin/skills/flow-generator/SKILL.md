@@ -1093,9 +1093,10 @@ none of them is an approval.
 moves the flow to the archive, and `flows restore` brings it back
 ([history.md → Bring back an archived flow](references/history.md#bring-back-an-archived-flow)).
 Name the flow and ask, a throwaway you created yourself included, then run
-`$ADAPTY flows archive <FLOW_ID> --app <APP_UUID> --yes --json`. A refusal (`Flow can not be removed while it
-is in use.`) lists the A/B tests that use the flow in `error.data.ab_tests`: say them and archive nothing. An archive of a
-flow that is already archived succeeds again. A flow that is the only content of a placement is archived
+`$ADAPTY flows archive <FLOW_ID> --app <APP_UUID> --yes --json`. A refusal (`Flow can not be
+removed while it is in use.`) lists the A/B tests that use the flow in `error.data.ab_tests` (over
+MCP, `data.ab_tests` of the error): say them and archive nothing. An archive of a flow that is
+already archived succeeds again. A flow that is the only content of a placement is archived
 with no refusal, and the SDK keeps serving it from that placement: when you know a placement shows
 the flow, say so before you ask. When `$ADAPTY flows archive --help` and one
 `npx --yes adapty@beta flows archive --help` say there is no such command, tell the user where to
