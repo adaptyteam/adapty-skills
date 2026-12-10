@@ -779,6 +779,11 @@ def rewrite_ids(payload, el_renames, group_renames):
     def _fix_variable_id(o):
         if isinstance(o.get('variableId'), str):
             o['variableId'] = _rewrite_head(o['variableId'], group_renames)
+        # The structured twin of `<groupId>.selectedProduct.<field>`: a `productRef` target
+        # `{kind: 'selected', groupId}`. Left on the old id it names a group the screen no
+        # longer declares, and the publish refuses the screen.
+        if o.get('kind') == 'selected' and isinstance(o.get('groupId'), str):
+            o['groupId'] = group_renames.get(o['groupId'], o['groupId'])
 
     def _fix_element_refs(o):
         # The actions that name an ELEMENT, keyed on the action type and its payload field:
