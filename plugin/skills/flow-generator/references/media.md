@@ -609,6 +609,8 @@ document. Give the element a fixed height from the design all the same: the clip
 mismatch (`cover` crops it, `fit` leaves bands). Render the screen after the bind to check the
 layout; that the clip plays is a device check, so say it was not checked on a device.
 
+**Two `video` elements with the same file share one player on iOS:** each time either one appears the clip restarts from the start, and when one leaves the screen the other pauses. Two different files play on their own on both platforms.
+
 ## The video placeholder
 
 Everything here holds against the real transform service and the render. The placeholder is
