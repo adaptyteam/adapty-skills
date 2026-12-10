@@ -1840,6 +1840,34 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             elif ((smap[t].get('props') or {}).get('visibility') or {}).get('type') == 'conditional':
                 warn.append(f'screen {s["id"]}: {t} has a conditional visibility, so an animated '
                             f'Show / Hide on it plays at once with no animation')
+        # An entrance starts hidden, and the builder canvas never plays On Appear: content that
+        # enters this way leaves the editor showing an empty screen.
+        entering = sorted({t for e in smap.values() for it in e.get('interactions') or []
+                           if isinstance(it, dict) and it.get('trigger') == 'screen-appear'
+                           for t in _animated(it.get('actions'), [])
+                           if t in smap and ((smap[t].get('props') or {}).get('visibility')
+                                             or {}).get('type') == 'hidden'})
+        sub = {}
+        def _ids(n, inside):
+            if isinstance(n, dict):
+                here = inside | ({n.get('id')} & set(entering))
+                for x in here:
+                    sub.setdefault(x, []).append(n.get('id'))
+                for c in n.get('children') or []:
+                    _ids(c, here)
+        _ids(s.get('elements', {}).get('hierarchy') or {}, set())
+        sells = [t for t in entering if any(
+            (smap.get(i) or {}).get('type') == 'product'
+            or any(isinstance(o, dict) and o.get('type') == 'purchase'
+                   for o in _iter_dicts((smap.get(i) or {}).get('interactions') or []))
+            for i in sub.get(t, [t]))]
+        if len(entering) >= 3 or sells:
+            warn.append(f'screen {s["id"]}: hidden until On Appear shows them: '
+                        f'{", ".join(entering)}. The builder canvas and the preview never play '
+                        f'On Appear and draw the screen without them'
+                        f'{" (with no plan or buy button)" if sells else ""}, an empty '
+                        f'skeleton the user takes for a broken screen. Keep the content visible '
+                        f'and animate one or two accents, unless the user said yes to that cost')
     for cid, comp in (d.get('components') or {}).items():
         if any(isinstance(o, dict) and o.get('type') in ('showElement', 'hideElement')
                and _moving((o.get('payload') or {}).get('animation'))

@@ -425,6 +425,14 @@ seconds, a headline that rises in) starts `visibility: hidden`, and On Appear sh
 the screen not moving on. The builder's canvas does not play them either, so say the wait and the
 motion are checked on a device.
 
+**An entrance is for an accent, never for the screen's content.** A hidden element is absent from
+the builder's canvas and greyed in Layers, and nothing there plays On Appear; an animated Show on an
+element that starts visible does nothing on a device. So a screen whose image, cards, rows or plans
+start hidden opens in the editor as an empty skeleton the user takes for a broken screen. Animate in
+one or two accents (a close button after a wait, a badge that pops) and keep the hero, the copy, the
+plans and the button visible. Asked for a screen that assembles piece by piece, say that cost first
+and build it only on a yes; `verify-config.py` warns on one.
+
 ### An element that keeps moving: pulse, waves and effects
 
 **A button that draws the eye — it pulses, ripples, glows, shakes or shimmers — is the element's
