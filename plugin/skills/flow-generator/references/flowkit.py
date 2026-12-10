@@ -3855,6 +3855,8 @@ def from_catalog(entry, *, group_id=None, fills=None, items=None, colors=None):
         if isinstance(props.get('fill'), dict):
             props['fill'] = [props['fill']]
 
+    minted = {}
+
     def walk(node):
         out = {k: v for k, v in node.items() if k != 'children'}
         to_v12(out.get('props'))
@@ -3862,6 +3864,8 @@ def from_catalog(entry, *, group_id=None, fills=None, items=None, colors=None):
             to_v12(state_props)
         kind = out.get('type', 'stack')
         out['id'] = eid('S' if kind == 'stack' else kind[:1].upper())
+        if node.get('id'):
+            minted[node['id']] = out['id']
         out.setdefault('states', [])
         props = out.get('props')
         if group_id and isinstance(props, dict) and 'groupId' in props:
@@ -3873,7 +3877,19 @@ def from_catalog(entry, *, group_id=None, fills=None, items=None, colors=None):
         out['_children'] = [walk(k) for k in node.get('children') or []]
         return out
 
-    return [walk(template)]
+    root = walk(template)
+    # An action that names a template element (the bottom sheet's close hides the sheet) follows
+    # that element to its new id, as the builder's own insert does.
+    for n in _walk_dicts(root):
+        for inter in n.get('interactions') or []:
+            for act in _walk_dicts(inter.get('actions') or []):
+                p = act.get('payload')
+                for k, v in (p.items() if isinstance(p, dict) else ()):
+                    if isinstance(v, str) and v in minted:
+                        p[k] = minted[v]
+                    elif isinstance(v, list):
+                        p[k] = [minted.get(x, x) if isinstance(x, str) else x for x in v]
+    return [root]
 
 
 # --- assembly ----------------------------------------------------------------------------
@@ -4162,14 +4178,96 @@ def _apply_product_refs(obj, pairs, product_groups):
         _apply_product_refs(value, pairs, product_groups)
 
 
+# A conditional screen background (`props.fillRules` + `props.fillTransition`, flow-schema.md
+# trap 30). The transition row of the builder: None or Fade, a duration in whole ms and an easing.
+FILL_TRANSITION_TYPES = ('none', 'fade')
+FILL_TRANSITION_EASINGS = ('linear', 'ease-in', 'ease-out', 'ease-in-out')
+FILL_TRANSITION_MAX_MS = 60000
+
+
+def fill_rule(condition, fill_):
+    """One rule of a conditional screen background: while `condition` is the first true rule of
+    the screen, the screen shows `fill_` instead of its own `fill_` (the Otherwise).
+
+    `condition` is the same tree as `when()` takes (a tab: `eq(ref('<group>.selectedOptionId'),
+    <a value of option_ids()>)`), and `fill_` is the same layer list as a static fill. A rule
+    with an unfinished comparison or no layers is skipped on the device, so both raise here.
+    Pass the rules, in order, to `screen(fill_rules=[...])`."""
+    _check_expr(condition, 'fill_rule() condition')
+    if fill_ is None:
+        raise ValueError('fill_rule() needs a fill: a rule with no layers is skipped on the device.')
+    return {'when': _group(condition), 'fill': _check_fill(fill_, 'fill_rule')}
+
+
+def fill_transition(kind='fade', *, duration=300, easing='ease-out'):
+    """How a conditional background changes on an open screen: `'fade'` crossfades for `duration`
+    ms with `easing`; `'none'` swaps at once. The defaults are the builder's: Fade, 300 ms,
+    ease-out. A screen opens, and comes back, on its current branch with no transition."""
+    if kind not in FILL_TRANSITION_TYPES:
+        raise ValueError(f'fill_transition({kind!r}): the kind is one of {FILL_TRANSITION_TYPES}.')
+    if easing not in FILL_TRANSITION_EASINGS:
+        raise ValueError(f'fill_transition(easing={easing!r}): one of {FILL_TRANSITION_EASINGS}.')
+    if (isinstance(duration, bool) or not isinstance(duration, int)
+            or not 0 <= duration <= FILL_TRANSITION_MAX_MS):
+        raise ValueError(f'fill_transition(duration={duration!r}): a whole number of ms from 0 '
+                         f'to {FILL_TRANSITION_MAX_MS}; the schema refuses another.')
+    return {'type': kind, 'duration': duration, 'easing': easing}
+
+
+def option_ids(where, group_id):
+    """The `<group_id>.selectedOptionId` value of each member of a `single_choice` group, in
+    order: its `optionId`, else its `customId`, else its element id -- the value the transform
+    service publishes. Two members with the same non-explicit id each publish their element id,
+    and a statically hidden member publishes none. `where` is a `tabs()` node, a node list, a
+    built `screen()` or a fetched screen. A tab-item has no `customId`, so a tab publishes its
+    element id: compare with these values, never with the tab's label."""
+    found, seen = [], set()
+
+    def visit(o):
+        if isinstance(o, dict):
+            p = o.get('props')
+            if (isinstance(p, dict) and p.get('groupId') == group_id
+                    and isinstance(o.get('id'), str) and o['id'] not in seen):
+                seen.add(o['id'])
+                found.append(o)
+            for v in o.values():
+                visit(v)
+        elif isinstance(o, list):
+            for v in o:
+                visit(v)
+    visit(where)
+    members = []
+    for e in found:
+        p = e['props']
+        vis = p.get('visibility')
+        if vis == 'hidden' or (isinstance(vis, dict) and vis.get('type') == 'hidden'):
+            continue
+        explicit = p['optionId'] if isinstance(p.get('optionId'), str) and p['optionId'] else None
+        custom = p['customId'] if isinstance(p.get('customId'), str) and p['customId'] else None
+        members.append((e['id'], explicit, explicit or custom or e['id']))
+    if not members:
+        raise ValueError(f'option_ids(): no member of group {group_id!r} found here.')
+    counts = {}
+    for _, explicit, oid in members:
+        if not explicit:
+            counts[oid] = counts.get(oid, 0) + 1
+    return [elem if not explicit and counts[oid] > 1 else oid
+            for elem, explicit, oid in members]
+
+
 def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
            direction='vertical', gap=0, align_h='start', align_v='start',
            distribution=None, scrollable=True, status_bar=False,
            status_bar_theme='light', safe_area=False, selectable_groups=(),
-           progress_bar=False, on_appear=None, on_app_value=()):
+           progress_bar=False, on_appear=None, on_app_value=(), fill_rules=(),
+           fill_transition_=None):
     """`on_appear` takes an `on_appear()` result: its actions run when the screen appears, from
     an interaction on the screen's first root element. `on_app_value` takes a list of
     `on_app_value()` routes, kept in that order on the same element.
+
+    `fill_rules` takes `fill_rule()` results in order and makes the background conditional: the
+    first true rule gives the background, and `fill_` stays the Otherwise, so it is required.
+    `fill_transition_` takes a `fill_transition()` result (Fade, 300 ms, ease-out when omitted).
 
     A tall phone's extra height needs ONE place to go, chosen per screen:
 
@@ -4282,6 +4380,26 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
         props['progressBar'] = {'enabled': True, 'segment': PROGRESS_SEGMENT}
     if fill_ is not None:
         props['fill'] = _check_fill(fill_, 'screen')
+    if fill_transition_ is not None and not fill_rules:
+        raise ValueError(f'screen {screen_id!r}: fill_transition_ applies only with fill_rules.')
+    if fill_rules:
+        if fill_ is None:
+            raise ValueError(
+                f'screen {screen_id!r}: fill_rules needs fill_ too -- it is the Otherwise, the '
+                "background while no rule is true. Pass the screen's usual background.")
+        rules = list(fill_rules)
+        for n, r in enumerate(rules):
+            if not (isinstance(r, dict) and set(r) == {'when', 'fill'}):
+                raise ValueError(f'screen {screen_id!r}: fill_rules[{n}] is not a fill_rule() '
+                                 'result.')
+        missing = sorted({o['elementId'] for o in _walk_dicts(rules)
+                          if o.get('type') == 'elementState' and o.get('elementId') not in node_map})
+        if missing:
+            raise ValueError(
+                f'screen {screen_id!r}: a fill rule reads the state of {missing}, which is not on '
+                'this screen. The publish refuses it (unknown_element_state_ref).')
+        props['fillRules'] = copy.deepcopy(rules)
+        props['fillTransition'] = dict(fill_transition_ or fill_transition())
     if padding is not None:
         props['padding'] = padding
     # Product refs and the registry, from the screen just built. Order matters only in that
@@ -4292,6 +4410,8 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
     pairs = _binding_keys(entries)
     product_groups = {gid for gid, g in groups.items() if g.get('type') == 'product'}
     _apply_product_refs(node_map, pairs, product_groups)
+    if props.get('fillRules'):
+        _apply_product_refs(props['fillRules'], pairs, product_groups)
 
     if on_appear is not None:
         if not (isinstance(on_appear, dict) and on_appear.get('trigger') == 'screen-appear'):
@@ -4710,7 +4830,11 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
 
     unresolved = set()
     for s in screens:
-        for e in s.get('elements', {}).get('map', {}).values():
+        # The rules of a conditional background compile like a visibility condition.
+        rule_trees = [r['when'] for r in (s.get('props') or {}).get('fillRules') or []
+                      if isinstance(r, dict) and r.get('when')]
+        for e in ([{'props': {'visibility': {'type': 'conditional', 'condition': t}}}
+                   for t in rule_trees] + list(s.get('elements', {}).get('map', {}).values())):
             trees = []
             vis = (e.get('props') or {}).get('visibility')
             if isinstance(vis, dict) and vis.get('type') == 'conditional' and vis.get('condition'):

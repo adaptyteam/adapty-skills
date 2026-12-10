@@ -266,9 +266,44 @@ Verified against the live transform service (`valid: true`) and by render. The c
 `tabs-segmented` is the bar to start from when the reference shows a rounded track.
 
 **Two tab facts:** if **no `tab-item` carries `default: true`, no tab
-renders at all** — always mark one. And conditioning on the selected tab is possible despite the
-UI exposing no tab-item id field: use the tab element's **id from the builder URL** in
-the condition — works in preview, not yet confirmed on a device: check it there.
+renders at all** — always mark one. And a condition on the selected tab compares
+`<group>.selectedOptionId` with the tab's **option ID**: a `tab-item` has no `optionId` or
+`customId`, so it is the tab's element ID (`flowkit.option_ids(<tabs node>, <group>)`), never
+its label ([trap 30](flow-schema.md#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label)).
+
+### A background that changes with the selected tab
+
+The screen's own background, not a stack of full-screen images under conditional visibility:
+screen `fillRules`, with `fill` as the Otherwise and a `fillTransition`
+([trap 30](flow-schema.md#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label)).
+The Monthly tab is the default, so its image is the Otherwise; the Yearly tab gets a rule.
+
+```python
+bar = fk.tabs([fk.tab([label('Monthly')], monthly_panel, default=True),
+               fk.tab([label('Yearly')], yearly_panel)],
+              group_id='period', item_selected={...})
+monthly_id, yearly_id = fk.option_ids(bar, 'period')
+yearly_bg = fk.fill_rule(fk.eq(fk.ref('period.selectedOptionId'), yearly_id),
+                         fk.image_fill(yearly_url, preview=yearly_preview, media_id=yearly_media_id))
+fk.screen('scr_paywall', [bar, ...], fill_=fk.image_fill(monthly_url, preview=monthly_preview,
+                                                       media_id=monthly_media_id),
+          fill_rules=[yearly_bg], fill_transition_=fk.fill_transition('fade', duration=300),
+          selectable_groups=[{'id': 'period', 'type': 'single_choice'}, ...])
+```
+
+- **More branches are more rules, in order**; the first true one wins. Three tabs: the default
+  tab's background is `fill_`, one rule for each other tab.
+- **Each rule fill is opaque.** A scrim over a photo goes in the same rule, above the photo:
+  `image_fill(...) + fill(hexval='#000000', opacity=40)`. A rule fill with transparency shows
+  black behind it, not the Otherwise.
+- **In an existing flow, read the option IDs from the fetched screen**:
+  `fk.option_ids(<screen from flow.working.json>, '<group>')`, and keep the screen's `fill` as
+  the Otherwise. A rule on a product group compares `<group>.selectedProduct`; on a quiz answer,
+  `<group>.selectedOptionId` with the option's `customId`.
+- **The render draws one branch:** the one of the preview selection. To see a rule's branch,
+  render a throwaway copy with that tab or plan as the default, as for a toggle's on-state
+  ([What a render cannot show you](preview.md#what-a-render-cannot-show-you)), and link that
+  render in the closing callout's step 1. Only the switch and the fade are a device check.
 
 ### A progress bar
 
@@ -389,8 +424,17 @@ seconds, a headline that rises in) starts `visibility: hidden`, and On Appear sh
   `showAfterDelay` delays the loop, and the element itself shows at once.
 
 **The preview never runs On Appear.** It draws the screen as it first appears: the element hidden,
-the screen not moving on. The builder's canvas does not play them either, so say the wait and the
-motion are checked on a device.
+the screen not moving on. To read what a reveal shows, render with `SETTLED=1 shoot.sh`: each
+screen as it stands after its On Appear Show and Hide actions. The builder's canvas does not play
+them either, so say the wait and the motion are checked on a device.
+
+**An entrance is for an accent, never for the screen's content.** A hidden element is absent from
+the builder's canvas and greyed in Layers, and nothing there plays On Appear; an animated Show on an
+element that starts visible does nothing on a device. So a screen whose image, cards, rows or plans
+start hidden opens in the editor as an empty skeleton the user takes for a broken screen. Animate in
+one or two accents (a close button after a wait, a badge that pops) and keep the hero, the copy, the
+plans and the button visible. Asked for a screen that assembles piece by piece, say that cost first
+and build it only on a yes; `verify-config.py` warns on one.
 
 ### An element that keeps moving: pulse, waves and effects
 
@@ -1431,32 +1475,24 @@ The CTA buys the element's selection, exactly as on a multi-plan screen — `flo
 
 ### Plans in a `bottom-sheet`
 
-The sell lives on the screen, the picker lives in a sheet the CTA opens. `bottom-sheet` is a real
-element type with no catalog template, no fixture and no export in this corpus — the shape below is
-schema-derived (`BottomSheetProps`) and **confirmed by render**, which is the weakest tier this
-file admits, so treat it as a starting point and look at your own screenshot.
+The sell lives on the screen, the picker lives in a sheet the CTA opens. Start from the catalog's
+`bottom-sheet` entry through `flowkit.from_catalog()`: a header with a title and a close button
+that already hides the sheet, then an empty `Content` stack for the plans and the sheet's own CTA.
 
-The sheet is a docked, initially hidden container with its own scrim:
+The device presents it as a sheet over the screen only when all three hold. Otherwise the
+transformer draws it inline over the page, open from the moment the screen appears, and
+`flows config validate` warns `bottom_sheet_navigator_fallback`:
+
+- it starts `visibility: hidden`, never `conditional` (the catalog entry starts hidden);
+- an action opens it: a `showElement` whose payload is a **list of element ids**;
+- no element inside it is `position: fixed`; the sheet's own position changes nothing.
 
 ```json
-{ "id": "el_planSheet", "type": "bottom-sheet", "caption": "Plan sheet",
-  "props": {"position": {"type": "fixed", "bottom": 0, "left": 0, "right": 0},
-            "width": {"type": "auto"}, "height": {"type": "hug"},
-            "borderRadius": {"tl": 26, "tr": 26, "bl": 0, "br": 0},
-            "visibility": {"type": "hidden"},
-            "overlayColor": {"type": "hex", "hex": "#000000", "opacity": 60},
-            "fill": [ … ], "layout": { … }, "padding": { … }},
-  "states": [] }
+{"id": "act_open", "type": "showElement", "payload": {"elements": ["<sheet id>"]}}
 ```
 
 `overlayColor` is the giveaway that this is a modal rather than a panel — it dims the page behind,
 and it is a `bottom-sheet` prop that a `stack` does not have. Opacity is a **percentage** (trap 11).
-
-Open and close with `showElement` / `hideElement`, whose payload is a **list of element ids**:
-
-```json
-{"id": "act_open", "type": "showElement", "payload": {"elements": ["el_planSheet"]}}
-```
 
 **In the render, a docked element of the screen paints over the sheet:** the page's bottom-docked
 CTA and legal row draw on top of a sheet made visible, burying its purchase button. On a device the

@@ -4,10 +4,10 @@
 Repo-only. Reads the shipped catalog and exercises `flowkit.from_catalog` against every entry.
 
 The catalog is the builder's own premade set, extracted by running the dashboard's
-`elements-menu/*.ts` through its real `Element.create` factory. **Four values were deliberately
+`elements-menu/*.ts` through its real `Element.create` factory. **Five values were deliberately
 changed on the way in**, and this file is where they are pinned. There is no generator in this
 repo, so a refresh from source is a manual act — and without these assertions it silently
-reverts all four. Each `DEVIATION` row below is a red test with its reason attached, which is the
+reverts all five. Each `DEVIATION` row below is a red test with its reason attached, which is the
 only form that survives someone re-running the extraction.
 
 The rest of the file is the contract every entry has to meet to be worth preferring over a
@@ -93,6 +93,13 @@ def main():
           {k: v for k, v in claims.items() if k.startswith('prod-')})
     check('and no other template does either', not claims, claims)
 
+    # 5. The palette's bottom sheet starts visible, so a person sees it on the canvas. The
+    #    transformer presents a sheet only when it starts `hidden` and an action opens it; a
+    #    visible one stays drawn over the screen on a device from the moment it opens.
+    sheet = BY_ID['bottom-sheet']['template']['props']
+    check('the bottom sheet starts hidden', sheet.get('visibility') == {'type': 'hidden'},
+          sheet.get('visibility'))
+
     print()
     print('Every entry:')
     no_slots, unresolved, undeclared = [], [], []
@@ -159,6 +166,13 @@ def main():
           [c['props']['default'] for c in plans['_children']])
     check('items= writes every value through its declared slot',
           [c['props']['product']['id'] for c in plans['_children']] == ['u0', 'u1', 'u2'])
+
+    # an action inside a template that names a template element follows that element's new id
+    sheet = fk.from_catalog(BY_ID['bottom-sheet'])[0]
+    hides = [a['payload']['elements'] for n in [sheet] + [m for k in sheet['_children'] for m in
+             [k] + k['_children']] for i in n.get('interactions') or [] for a in i['actions']]
+    check('the bottom sheet close button hides the sheet it was lifted with',
+          hides == [[sheet['id']]], hides)
 
     # fills= must refuse what it cannot write, rather than silently doing nothing
     try:

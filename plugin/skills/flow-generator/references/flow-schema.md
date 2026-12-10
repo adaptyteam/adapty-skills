@@ -289,7 +289,7 @@ invariants above, and is still wrong. This table is the index into them.
 
 The numbers are this file's addressing scheme: other files, and two checker messages in
 `verify-config.py` and `render-check.py`, cite them as **trap N**. They are therefore stable — a
-trap is never renumbered, a new one takes the next free number (**30**), and a new trap with no
+trap is never renumbered, a new one takes the next free number (**31**), and a new trap with no
 row here is unreachable, because the number is the only address anyone cites.
 
 | trap | the thing that parses and is still wrong |
@@ -329,6 +329,7 @@ row here is unreachable, because the number is the only address anyone cites.
 | 27 | A value the flow works out is a `formula` — calculated, never set |
 | 28 | A permission request leads on through `onResult` — and only the app can answer it |
 | 29 | `layout.adaptive` turns a gap stack from its base props only, and as designed only on a new enough SDK |
+| 30 | A background that changes with a condition is `fillRules` on the screen, and a tab compares its option ID, not its label |
 
 ### 1. A localizable field is a ref, and its entry's `kind` decides the value shape
 
@@ -498,7 +499,7 @@ Worth having in full, because it is the answer to "what do I bind instead of typ
 
 Three things to carry with them. **Every `offer_*` field is empty when the user is not eligible for
 an offer**, so a line built around one silently loses its number for everyone else — gate it on
-`is_free_trial` rather than assuming it renders. And `offer_billing_period` equals
+`is_free_trial` rather than assuming it renders: `fk.when(fk.eq(fk.ref('<groupId>.selectedProduct.is_free_trial'), fk.lit(True)))`, or `<productUUID>.is_free_trial` for one plan; it reads `false` until the device has the store's products. And `offer_billing_period` equals
 `offer_full_duration` for trial and pay-upfront offers but *not* for pay-as-you-go (1 week versus
 3 weeks in the docs' own example), so they are not interchangeable. And the period's words come
 from the device, not the render: iOS prints whole weeks of days as weeks and 12 months as a year
@@ -1672,6 +1673,65 @@ and the device all stay quiet, so you are the only one who can say it:
 - **Never ask for the SDK version just for this,** and never add a second layout for older SDKs
   under `sdk.version`: the base direction already is the fallback.
 
+### 30. A background that changes with a condition is `fillRules` on the screen, and a tab compares its option ID, not its label
+
+A screen background that follows the selected tab, plan, quiz answer, a variable or another
+element's state is two optional screen props beside `fill`, the builder's **Fill → Conditional**:
+
+```json
+"props": {
+  "fill": [{"type": "color", "color": {"type": "color-style", "colorId": "bg"}}],
+  "fillRules": [
+    {"when": {"type": "&&", "predicates": [
+       {"type": "==", "left": {"type": "var", "variableId": "period.selectedOptionId"},
+        "right": {"type": "const", "value": "<option ID of the Yearly tab>"}}]},
+     "fill": [{"type": "image", "image": {"id": "…", "url": "https://…/yearly.webp",
+                                          "previewValue": "…"}}]}],
+  "fillTransition": {"type": "fade", "duration": 300, "easing": "ease-out"}
+}
+```
+
+- **Rules are ordered; the first true one wins.** `fill` stays the **Otherwise** (the builder's
+  *else*): the background while no rule is true. Keep it; switching back to Static is removing
+  both new props and keeping `fill`.
+- **`when` is a visibility condition** ([trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use)):
+  the same operators, the same variables ([trap 22](#22-which-group-types-a-conditional-can-read--and-the-one-action-that-does-not-work)),
+  the same refusals (`invalid_visibility_condition`, `unknown_variable_ref`, at
+  `props.fillRules[<n>].when`). It reads an element's state too (`{"type": "elementState",
+  "elementId": …}`, [Making a field mandatory](#making-a-field-mandatory-show-the-button-conditionally)),
+  of an element on the same screen; another screen's element is `unknown_element_state_ref`. One
+  condition serves every locale.
+- **`fill` of a rule is a fill like the static one**: a layer list, bottom to top, with the same
+  image and video forms ([media.md](media.md#binding-the-url-two-different-shapes)).
+- **A rule whose condition has an unset side, or whose `fill` is `[]`, is skipped** as if absent;
+  the builder writes such a rule when the author adds one. With no usable rule the screen is
+  static.
+- **`fillTransition`** is `none` or `fade`, `duration` a whole number of ms from 0 to 60000,
+  `easing` one of `linear`, `ease-in`, `ease-out`, `ease-in-out`. A screen with rules and no
+  transition fades for 300 ms with `ease-out`, the value the builder writes. It plays only when
+  the branch changes on an open screen; a screen opens, and comes back, on its branch at once.
+- **The value of `<group>.selectedOptionId` is the option ID, never the label:** the member's
+  `optionId`, else its `customId`, else its element ID. Two members with the same `customId`
+  each publish their element ID, and a member hidden by `visibility: hidden` publishes none. A
+  `tab-item` carries neither key, so **a tab compares its element ID**. `flowkit.option_ids()`
+  returns the values in member order, from a `tabs()` node or a screen.
+
+Each of these parses and shows something other than it reads:
+
+- **A rule fill with transparency does not show the Otherwise behind it.** The screen shows
+  black there (with a slide-in or bounce screen transition, the first screen's bottom colour; in
+  a flow whose screens share a promoted image, that image). A tint over a photo goes in the same
+  rule as the photo. `verify-config.py` warns on a rule fill with no opaque layer.
+- **There is no flow-wide rule.** Each screen carries its own `fillRules`; a second screen with
+  the same background change repeats them.
+- **On iOS SDK 4.0.0 up to 4.3.0** the Otherwise can show for one frame when a rule screen opens.
+
+`flowkit.fill_rule(condition, fill_)`, `flowkit.fill_transition(kind, duration=, easing=)` and
+`flowkit.screen(..., fill_=<Otherwise>, fill_rules=[...], fill_transition_=...)` build it and
+refuse an unfinished rule, a rule with no layer, rules with no Otherwise and a transition the
+schema refuses; `config()` resolves each rule variable. The full write is
+[patterns.md](patterns.md#a-background-that-changes-with-the-selected-tab).
+
 ### 18. `props.verticalAlign` on text works only in a fixed or fill height
 
 Real exports carry `"verticalAlign": "top"` on text elements. What it does depends on the text's
@@ -2624,6 +2684,7 @@ never treat its absence here as evidence the file is invalid.
 | `text.props.layout` | `auto-height` | the only value observed |
 | `text.props.color` | a colour, or a linear gradient `{type: "gradient", angle, stops}` | the gradient is not in the tracked exports: the published schema's `TextProps.color`, the Flow Builder's text Color picker. `flowkit.text_gradient()`; [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient) |
 | `layout.adaptive` (a `stack`) | `{condition: [{metric: "available_width", min: 600}], direction}`, `direction` the other one than `layout.direction` | not in the tracked exports: the shape the builder's Adaptive direction checkbox writes, read from the builder's source and the published schema's `$defs.LayoutAdaptive`. `flowkit.stack(..., adaptive=True)`; [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk) |
+| screen `props.fillRules`, `props.fillTransition` | `[{when, fill}]`; `{type: none\|fade, duration, easing}` | not in the tracked exports: the published schema and the builder's Fill → Conditional. [Trap 30](#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label) |
 | `timer.props.behavior` | `start_at_every_appear` | `timer` only. The schema also has `start_at_first_appear`, `start_at_first_appear_persisted`, `until_date` (counts down to `props.endDate` `{date, time, timeZone}` and ignores `duration`: [patterns.md](patterns.md#a-countdown)) and `developer_defined` (Flow Builder's "Developer defined": the app sets the end date through the SDK, keyed by the Timer ID, which is the timer's `customId`; `duration` is ignored. The publish refuses it with an empty Timer ID, `missing_timer_id`, or one with a line break, an internal timer prefix or another timer's element id, `invalid_timer_id`) |
 | locale `id` | `en` | the only locale in all three; `localization.locales[].id`, and the key of every catalog `values` map. For how locales are added in the builder, see [Add locale](https://adapty.io/docs/add-paywall-locale-in-adapty-paywall-builder.md) |
 
@@ -2670,7 +2731,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a different screen when they cancel the payment, it fails or it waits for approval; a screen after a restore | `onResult.userCanceled`, `fail` or `pending` on the `purchase`, `success` or `fail` on the `restorePurchases`: [patterns.md](patterns.md#what-the-user-sees-after-they-buy). |
 | how a screen arrives — slides up, fades in, no animation | `payload.transition` on the `navigate`: [patterns.md](patterns.md#a-screen-transition). Not a `bottom-sheet` or a `sliding-sheet`, which are parts of one screen. |
 | a screen that moves on by itself after a few seconds — a splash, a "building your plan" screen | An On Appear (`trigger: "screen-appear"`) `navigate` whose transition `delay` is the wait, up to 5000 ms: [patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later). Over 5 s, a `timer` with its digits inside it. When the screen has a `loader` (a bar or a ring), `flowkit.loader(..., on_finished=[navigate(...)])` instead: it waits for the loader, with no 5 s cap. |
-| an element that fades, rises or pops in — by itself, or on a tap | A `showElement` (or `hideElement`) with `payload.animation`: `fade`, `rise` or `pop`, with `duration`, `delay` and `easing`. By itself means On Appear, the element starting `visibility: hidden`: [patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later). An element's own `animation` prop is a loop, not an entrance (next row). A motion none of these makes is a `video` element (a GIF does not upload, and an animated WebP plays one frame). |
+| an element that fades, rises or pops in — by itself, or on a tap | A `showElement` (or `hideElement`) with `payload.animation`: `fade`, `rise` or `pop`, with `duration`, `delay` and `easing`. By itself means On Appear, the element starting `visibility: hidden`, so the editor draws the screen without it: an accent, never the screen's content ([patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later)). An element's own `animation` prop is a loop, not an entrance (next row). A motion none of these makes is a `video` element (a GIF does not upload, and an animated WebP plays one frame). |
 | a button that pulses, ripples, glows, shakes, bounces, flashes or shimmers to draw the eye | The element's own `props.animation`, one per element, looping from the screen's appearance: `pulse`, `wave-fill`, `wave-outline`, `glow`, `shake`, `wiggle`, `bounce`, `breathe`, `color-shift`, `border-flash`, `shimmer`. `fk.animate(node, fk.loop_animation(kind))`; waves need a fixed width and height: [patterns.md](patterns.md#an-element-that-keeps-moving-pulse-waves-and-effects). |
 | a Lottie or Rive animation that follows the user, a map, a chart of the user's data, a camera preview, "a view from my app" | A **`custom-element`**: a fixed-height box with `customType` and `customElementId` that the app fills with its own native view; its hierarchy children are the fallback. No interactions. [custom-elements.md](custom-elements.md) and its templates. An animation that plays the same for everyone is an `image` or a `video` instead |
 | a close button, "dismiss" | A tappable `stack` whose action is `{"type": "closeFlow"}` (no payload). |
@@ -2678,10 +2739,11 @@ style error: you will search for an element type that does not exist, or invent 
 | a hero image the content slides up over, an overlay hero, a panel over a background | A **`sliding-sheet`** at the screen root holding the content, with the hero as the screen `fill` or as a root sibling of the sheet (the cover band). **Not a `bottom-sheet`**: that one is a hidden modal an action opens. See [`patterns.md`](patterns.md). |
 | a photo or hero that runs to the top edge, behind the clock; a full-bleed top image | The screen keeps `safeArea: true`, and the hero, as the screen's first in-flow element, takes `position: {"type": "relative", "ignoreSafeArea": true}` (`flowkit.relative(bleed=True)`). **Never turn the screen's `safeArea` off for it**: see [patterns.md](patterns.md#a-hero-that-runs-to-the-top-edge-ignoresafearea-on-the-first-element). |
 | an image, a background | An `image` element for content; `props.fill` with `{"type": "image"}` for a screen or element background. **Different shapes** — see trap 1. |
+| a background that changes with the selected tab, plan, quiz answer or a variable, "a different photo when Yearly is selected", with a fade | Screen `props.fillRules` (ordered `{when, fill}`, first true wins) and `props.fillTransition`, with `fill` kept as the Otherwise: [trap 30](#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label). A tab compares its option ID (`flowkit.option_ids()`), never its label. Not a stack of full-screen images under conditional visibility. |
 | a background or card that changes with dark mode — a gradient in one, an image or a scrimmed photo in the other | A **layered color style** (trap 26): the layers go in `theme.colors[].light` / `.dark`, and the fill holds one `color-style` reference to it. `flowkit.config(colors=...)` takes the stack. Keep the text on it bound to a single-colour style — text on a style with no solid layer draws transparent. |
 | an image or a video that changes with dark mode — a logo, an illustration, a hero | The element's own dark file: `imageDark` beside `image`, `videoDark` beside `video`, both catalog refs keyed by locale. `flowkit.image(url, dark=...)` emits it; upload both files. See [`media.md`](media.md). |
 | a video, a looping banner | A `video` element (`loop`, `objectFit`). Given a clip file, upload it with `flows media upload-video` and bind it: `flowkit.video(fixed_h=…, source=<record>)` ([`media.md`](media.md#uploading-a-video)). With no file, or a CLI with no `upload-video`, leave `customMediaID`/`video` unset: it renders a styled **"Upload Video"** placeholder and publishes clean; tell the user in words to upload it in the builder. Either way give it a **fixed** height (a `hug` one draws an arbitrary 256pt unset) plus the radius and margins of the design around it. `flowkit.video()`, or the catalog's `video-hero` / `video-card`. **Never** fake it with a `stack` + Play icon — trap 5. |
-| a carousel, reviews/testimonials, a slider, swipeable cards, cards with dots | A `carousel` element, one child `stack` per slide. It is swipeable and **renders its own indicator dots** from `props.dots` (`{size, color, activeColor}`) — you never build the dots by hand. Fixed geometry only (`slideWidth`/`slideHeight`/`height`; `hug` is dropped on device). Optional `startSlide` (string: the id of one direct child) opens the carousel on that slide. With a start slide configured, returning to the screen in the same flow session keeps the last slide seen. Supported from iOS SDK 4.2.0, and Android, Flutter, React Native and Capacitor SDK 4.3.0; set it with `flowkit.carousel(..., start_slide=N)`, where N is the 1-based "Slide N". **Never** fake it with a static card plus decorative dot `stack`s — that ships one frozen slide and dots that do nothing, the same lookalike mistake as the fake footer/spinner/video (trap 5). If the seed flow has one, copy it; otherwise take `component-catalog.json`'s filled **`reviews-carousel`** template, never the single-card `ue-review` — [`patterns.md`](patterns.md). |
+| a carousel, reviews/testimonials, a slider, swipeable cards, cards with dots | A `carousel` element, one child `stack` per slide. It is swipeable and **renders its own indicator dots** from `props.dots` (`{size, color, activeColor, gap}`) — you never build the dots by hand; `fk.carousel(..., dots=False)` leaves them out, and an active dot wider than the rest (a pill) is not available yet. Fixed geometry only (`slideWidth`/`slideHeight`/`height`; `hug` is dropped on device). Optional `startSlide` (string: the id of one direct child) opens the carousel on that slide. With a start slide configured, returning to the screen in the same flow session keeps the last slide seen. Supported from iOS SDK 4.2.0, and Android, Flutter, React Native and Capacitor SDK 4.3.0; set it with `flowkit.carousel(..., start_slide=N)`, where N is the 1-based "Slide N". **Never** fake it with a static card plus decorative dot `stack`s — that ships one frozen slide and dots that do nothing, the same lookalike mistake as the fake footer/spinner/video (trap 5). If the seed flow has one, copy it; otherwise take `component-catalog.json`'s filled **`reviews-carousel`** template, never the single-card `ue-review` — [`patterns.md`](patterns.md). |
 
 Two rules that follow from the whole table: **the user's noun is rarely the element `type`**,
 so resolve the request through this map before searching the file — and when a request maps to
