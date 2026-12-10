@@ -16804,7 +16804,7 @@
             "left": 16
           },
           "visibility": {
-            "type": "visible"
+            "type": "hidden"
           }
         },
         "states": [],
