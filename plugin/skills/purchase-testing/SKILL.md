@@ -383,8 +383,9 @@ check each one:
 - **Events and profiles.** The CLI has no command for either; step 4 is the user's.
 - **The store connection itself.** Check 1 sees only the bundle ID. When the CLI has the
   `stores` topic, `$ADAPTY stores status --app <APP_ID>` shows whether
-  the In-App Purchase key and the server notifications URL (App Store), or the service account
-  key and RTDN (Google Play), are in place, with the next missing step; else the user
+  the In-App Purchase key (App Store) or the service account key and its topic (Google Play)
+  are set, and when Adapty got the last store notification; it gives no next step, and only a
+  recent notification shows that App Store Connect or Play Console sends to Adapty; else the user
   checks in the dashboard's App settings:
   https://adapty.io/docs/app-store-connection-configuration.md,
   https://adapty.io/docs/google-play-store-connection-configuration.md.

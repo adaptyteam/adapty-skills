@@ -123,7 +123,7 @@ flags from the command's `--help`.
 | `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <id>` | a separate promotional offers key, only when the user wants another key there | yes card |
 | `stores play-store set --service-account-key-file <path>` | the Google service account key; Adapty also makes the topic | yes card |
 | `stores play-store create-topic` | asks Adapty to create the topic and its push subscription again, as the dashboard does | yes card |
-| `stores app-store check`, `stores play-store check` | asks Apple or Google whether each stored key that has a check works (not the App Store Connect API key); writes nothing | no |
+| `stores app-store check`, `stores play-store check` | checks each stored key that has a check: with Apple or Google for the In-App Purchase key and the Google key, the format for the shared secret and the promotional offers key (not the App Store Connect API key); writes nothing | no |
 | `stores app-store test-notification`, `stores play-store test-notification` | sends a test notification | no |
 | `stores app-store test-result --token <t> --requested-at <time>`, `stores play-store test-result --requested-at <time>` | the test's result | no |
 

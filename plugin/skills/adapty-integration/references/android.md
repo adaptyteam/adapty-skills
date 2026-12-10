@@ -399,7 +399,7 @@ https://adapty.io/docs/report-transactions-observer-mode-android.md
 
 **Checkpoint:** After a sandbox purchase through the existing purchase flow, the transaction appears in the Adapty dashboard **Event Feed**.
 
-**Gotcha:** No events in the dashboard → transactions aren't being reported to Adapty, or Google Play RTDN isn't configured in App settings → Android SDK. `stores status` (CLI) names the next missing step.
+**Gotcha:** No events in the dashboard → transactions aren't being reported to Adapty, or Google Play RTDN isn't configured in App settings → Android SDK. `stores status` (CLI) shows what is set and when Adapty got the last store notification.
 
 ---
 
