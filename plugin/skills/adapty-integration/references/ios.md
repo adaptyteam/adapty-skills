@@ -511,7 +511,7 @@ https://adapty.io/docs/release-checklist.md
 
 **Checkpoint:** All items confirmed:
 - Store connected in App settings — or check `stores status` (CLI)
-- App Store Server Notifications configured in App settings → iOS SDK — or check `stores status` (CLI)
+- App Store Server Notifications configured in App settings → iOS SDK — `stores status` (CLI) gives the URL to set in App Store Connect; only a recent last notification there shows that App Store Connect sends to Adapty
 - Sandbox purchase flow works end-to-end
 - Premium content is gated on access level check
 - Restore purchases button present (Apple requirement)
