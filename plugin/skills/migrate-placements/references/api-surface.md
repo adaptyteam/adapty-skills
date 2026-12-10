@@ -441,7 +441,7 @@ not its developer ID. Without a terminal and with no `--yes` the CLI stops with 
 - **`Placement contains cross ab tests. Complete them before deleting the Placement.`** A test across
   several placements uses it. Nothing was deleted; the user completes that test in the dashboard
   first.
-- **`This placement is already deleted.`** Nothing to do; say so.
+- **A placement that is already deleted:** a delete of it succeeds again.
 - **`Placement does not exist.`** The id is not in `--app`: check both ids.
 - **No such command:** only after `$ADAPTY placements delete --help` and one
   `npx --yes adapty@beta placements delete --help` say so. Then say that this CLI cannot delete a
