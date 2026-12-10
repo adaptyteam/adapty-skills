@@ -90,15 +90,27 @@ def doc(span=style('accent'), base=style('gray-800'), state=style('white'), inli
     entry = d['localization']['content'][e['props']['content']['_lid']]
     if span is not None:
         for blocks in entry['values'].values():
-            blocks[0]['content'].append({'type': 'text', 'text': ' -50%', 'attrs': {
-                'bold': True, 'italic': False, 'underline': False, 'strikethrough': False,
-                'color': span}})
+            attrs = {'bold': True, 'italic': False, 'underline': False, 'strikethrough': False}
+            if span != 'plain':                      # 'plain': the word is there, its colour gone
+                attrs['color'] = span
+            blocks[0]['content'].append({'type': 'text', 'text': ' -50%', 'attrs': attrs})
     return d
 
 
 def text_of(d):
     s = next(x for x in d['screens'] if x['id'] == SCREEN)
     return s['elements']['map'][TEXT], s
+
+
+def run_base(doc_, base):
+    with tempfile.TemporaryDirectory() as tmp:
+        p, b = os.path.join(tmp, 'c.json'), os.path.join(tmp, 'base.json')
+        json.dump(doc_, open(p, 'w'))
+        json.dump(base, open(b, 'w'))
+        r = subprocess.run([sys.executable, VERIFY, '--baseline', b, p], capture_output=True, text=True)
+    if 'Traceback' in r.stderr or 'CHECKER ERROR' in r.stdout:
+        raise AssertionError(f'verify-config.py crashed:\n{r.stdout}\n{r.stderr}')
+    return r.stdout
 
 
 def warns(name, d, rx, *fragments):
@@ -217,8 +229,22 @@ check('inlineColors on a text with digits inside a timer is a warning',
       and not any(ln.strip().startswith('ERROR') and 'trap 31' in ln for ln in out.splitlines()),
       lines(out, TRAP))
 
+LOST = re.compile(r'had its own colour in the baseline')
+before = doc(state=None)
+check('a word whose colour was removed while a state recolours the text (against the baseline)',
+      bool(lines(run_base(doc(span='plain'), before), LOST)), 'no warning')
+check('the same edit with the colour kept and inlineColors: silent',
+      not lines(run_base(doc(inline=[{'from': style('accent'), 'to': style('white')}]), before), LOST),
+      'warned')
+check('a removed colour with no state recolouring the text: silent',
+      not lines(run_base(doc(span='plain', state=None), before), LOST), 'warned')
+check('the fetched flow against itself: silent', not lines(run_base(before, before), LOST), 'warned')
+check('no baseline: silent', not lines(run(doc(span='plain')), LOST), 'warned')
+
 for path in sorted(glob.glob(os.path.join(CORPUS, '*.json'))):
     silent(f'{os.path.basename(path)} (real export)', load(path))
+    check(f'{os.path.basename(path)} against itself as baseline',
+          not lines(run_base(load(path), load(path)), TRAP), 'warned')
 
 print('\nflowkit')
 with tempfile.TemporaryDirectory() as tmp:
