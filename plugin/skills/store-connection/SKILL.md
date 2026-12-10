@@ -102,8 +102,8 @@ Then probe `$ADAPTY stores --help`. If it reports no such topic, try
 (use the first form that works). If all fail, say the CLI does not set the store connection yet
 and give the dashboard steps in the store's reference. **Each `stores`
 command below has this fallback:** a command its `--help` does not list gets the same two tries,
-then the dashboard step for that setting. A `stores` command that exits 4 with
-`stores_not_supported` means the Adapty server does not have it yet: nothing was read or
+then the dashboard step for that setting. A `stores` command that exits 4 with a 404 that has
+no error code of its own means the Adapty server does not have it yet: nothing was read or
 written; use the dashboard steps. Do not compare version numbers. `--yes` on `npx` is required:
 without it `npx` waits for a confirmation nobody gives. In `zsh`, run `setopt shwordsplit` before
 using a multi-word `$ADAPTY`. Write a literal `adapty` in a command you show the user.
@@ -114,13 +114,12 @@ flags from the command's `--help`.
 
 | Command | Does | Yes |
 |---|---|---|
-| `stores status` | each store: bundle ID, the IDs of each key and whether it is set, the notification URL, the topic and whether it is created, the last notification | no |
-| `stores notification-urls` | the App Store notification URL and the Google push URL | no |
+| `stores status` | each store: bundle ID, the IDs of each key and whether it is set, the notification URL, the topic and whether it is created, the last notification; `notifications.url` of each store is the App Store notification URL and the Google push URL | no |
 | `apps update <app> --apple-bundle-id <id>` or `--google-bundle-id <id>` | the bundle ID (package name) of a store | yes card |
 | `stores app-store set --apple-app-id <id>` | the Apple App ID | yes card |
-| `stores app-store set --in-app-purchase-key-file <path> --in-app-purchase-issuer-id <id> --in-app-purchase-key-id <id>` | the In-App Purchase key, and the same key as the promotional offers key when the app has none, in one request | yes card |
+| `stores app-store set --in-app-purchase-key-file <path> --in-app-purchase-issuer-id <id> --in-app-purchase-key-id <id>` | the In-App Purchase key; Adapty also fills the promotional offers key with it when the app has none or one with the same key ID | yes card |
 | `stores app-store set --shared-secret-file <path>` | the shared secret | yes card |
-| `stores app-store connect-key --key-file <path> --issuer-id <id> --key-id <id>` | the App Store Connect API key | yes card |
+| `stores app-store set --app-store-connect-key-file <path> --app-store-connect-issuer-id <id> --app-store-connect-key-id <id>` | the App Store Connect API key | yes card |
 | `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <id>` | a separate promotional offers key, only when the user wants another key there | yes card |
 | `stores play-store set --service-account-key-file <path>` | the Google service account key; Adapty also makes the topic | yes card |
 | `stores play-store create-topic` | asks Adapty to create the topic and its push subscription again, as the dashboard does | yes card |
@@ -150,13 +149,14 @@ no yes.
 - **Then run the `stores` write with `--yes`.** Without it, the CLI asks at a terminal and exits 6
   `confirm_required` elsewhere, with nothing sent. `apps update` has no `--yes` and asks nothing:
   after the yes, run it as the table shows.
-- **A replacement is its own yes.** Read `stores status` before each write. When the setting is
-  already set, the card says so, with the stored key's ID (the shared secret has no ID: the card
-  says that one is set), and that **the stored key cannot be
-  restored**: a wrong new key stops purchase validation for every user of the app. Only after a
-  yes to that, run `--replace --yes`. A write that
-  exits 6 or answers 409 `store_key_already_set` names the stored key: show that, ask, and only
-  then replace.
+- **A replacement is its own yes, and Adapty tells you when one is needed.** Run the write with
+  `--yes`. When a key is set there already, Adapty refuses the write (409
+  `store_key_already_set`; the CLI exits 6 `confirm_required`), changes nothing, and its error
+  names each stored key with its ID (for the shared secret: that one is set). Show that on a
+  replacement card, with **the stored key cannot be restored**: a wrong new key stops purchase
+  validation for every user of the app. Only after a yes to that card, run the same write with
+  `--replace --yes`. A `stores status` read before a write may give the card its text; it never
+  decides `--replace`.
 - **An unattended run never writes** (a scheduled run, a script, no user to answer): it reads,
   then stops and reports the card and the command for the user, written with a literal `adapty`.
 
@@ -171,18 +171,16 @@ Example of a card's shape, not words to copy:
 >
 > Write it?
 
-**One In-App Purchase key file serves both places.** The In-App Purchase key write also saves the
-same file and key ID as the promotional offers key, in the same request. When `stores status`
-shows a promotional offers key already: with another key ID, the write keeps it and writes only
-the In-App Purchase key, and the card says that the other promotional offers key (its key ID)
-stays; with the same key ID, it is this key already. **After the write, tell the user each
-place:** read `written` of the answer (`saved` or `kept`, with the key ID) and say, for example,
-"The In-App Purchase key and the promotional offers key are both saved, with the same key
-ABC123DEFG", or that the In-App Purchase key is saved and the other promotional offers key
-(its key ID) was kept. When the kept key ID is the ID of the In-App Purchase key that this
-write replaced, tell the user that the promotional offers key is still that old key, and offer to
-write the new file there too (a replacement: its own yes). Write a separate promotional offers key
-only when the user asks for another key there.
+**One In-App Purchase key file serves both places, and Adapty fills both.** An In-App Purchase key
+write with no promotional offers key also saves the same key and key ID as the promotional offers
+key, in the same save, when the app has no promotional offers key or one with the same key ID. A
+promotional offers key with another key ID stays, and only the In-App Purchase key is written.
+**After the write, tell the user each place from `written` of the answer:** one entry for each
+setting, `saved` or `kept`, with its key ID, and a mark when the promotional offers key is the
+same key as the In-App Purchase key. Say, for example, "The In-App Purchase key and the
+promotional offers key are both saved, with the same key ABC123DEFG", or that the In-App
+Purchase key is saved and the other promotional offers key (its key ID) was kept. Write a
+separate promotional offers key only when the user asks for another key there.
 
 ## Key files
 
@@ -288,8 +286,8 @@ console asks for a second factor: say who can do that step, and wait.
   the topic in the key's project: the service account has no Pub/Sub Admin role, or the Cloud
   Pub/Sub API is off there. Give the service account the Pub/Sub rights
   ([references/google-play.md](references/google-play.md), "2. The service account and its
-  key"), then run `create-topic`. A `create-topic` that fails answers 400 with the reason and
-  changes no key.
+  key"), then run `create-topic`. A `create-topic` that fails answers 400
+  `google_topic_create_failed` with Google's reason and changes no key.
 - **`store_unavailable` (503):** Apple or Google did not answer; nothing was saved. Retry once
   later.
 - **A write that timed out:** read `stores status` before anything else; never repeat a write the
