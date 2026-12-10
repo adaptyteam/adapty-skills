@@ -422,8 +422,9 @@ seconds, a headline that rises in) starts `visibility: hidden`, and On Appear sh
   `showAfterDelay` delays the loop, and the element itself shows at once.
 
 **The preview never runs On Appear.** It draws the screen as it first appears: the element hidden,
-the screen not moving on. The builder's canvas does not play them either, so say the wait and the
-motion are checked on a device.
+the screen not moving on. To read what a reveal shows, render with `SETTLED=1 shoot.sh`: each
+screen as it stands after its On Appear Show and Hide actions. The builder's canvas does not play
+them either, so say the wait and the motion are checked on a device.
 
 ### An element that keeps moving: pulse, waves and effects
 

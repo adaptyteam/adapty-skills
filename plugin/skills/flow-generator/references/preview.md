@@ -680,7 +680,8 @@ real `components` entry and wire it per screen via `props.progressBar`, never a 
 
 **The page never navigates and never runs On Appear,** so a screen that moves on by itself and an
 element that appears after a wait look the same here working or not, and only the user's device
-can tell. An On Appear wait needs no diagnostic: say it is a device check.
+can tell. An On Appear wait needs no diagnostic: say it is a device check. What an On Appear
+reveal shows is drawn by `SETTLED=1 shoot.sh`, never by a copy you edit by hand.
 
 **A timer that moves the screen on (a wait over 5 s) ships its diagnostic with the first ask.** Give
 the `timer` a child `text` carrying the `timer_minutes`/`timer_seconds` tokens: *digits never
