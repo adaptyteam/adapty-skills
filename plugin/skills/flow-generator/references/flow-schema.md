@@ -1652,8 +1652,10 @@ in <state name>" list in Typography.
   state does change. A text whose `color` is a gradient paints over its spans anyway.
 
 `flowkit.on_selected(node, color=..., inline_colors={"accent": "white"})` writes it.
-`verify-config.py` refuses it on a text without digits in a timer, and warns on the ignored shapes
-and on a state that swaps a text between dark and light while its coloured words keep their colour.
+`verify-config.py` refuses it on a text without digits in a timer, and warns on the ignored shapes,
+on a state that swaps a text between dark and light while its coloured words keep their colour, and
+(with `--baseline`) on a word whose own colour was removed in a text a state recolours: that changes
+it in every state.
 
 ### 29. `layout.adaptive` turns a gap stack from its base props only, and as designed only on a new enough SDK
 

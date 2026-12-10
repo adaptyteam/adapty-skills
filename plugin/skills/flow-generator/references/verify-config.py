@@ -1512,7 +1512,7 @@ def unnamed_labels(screens, reserved=frozenset()):
     return out
 
 
-def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
+def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), baseline_spans=None):
     raw = unwrap(json.load(open(path, encoding='utf-8')))
     bad, warn = catalog_findings(raw)
     # Every check below reads THIS: the same document with each `{_lid}` ref inlined, so a check
@@ -3604,7 +3604,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     f'state replaces each prop whole, so the left-out key falls back to its '
                     f'default in that state instead of keeping the base value. Repeat it in the '
                     f'override. See flow-schema.md, trap 17')
-    inline_color_findings(d, bad, warn)
+    inline_color_findings(d, bad, warn, baseline_spans)
     # A `product` ELEMENT WITH NOTHING IN IT. The single-plan shape where the plan's name and price
     # are loose text beside an empty (often hidden) `product` "attach point". The builder draws the
     # empty element as a 1x1 box the user has to find and delete by hand, while `config preview`
@@ -5315,9 +5315,30 @@ def _texts_in_timers(d):
     return out
 
 
-def inline_color_findings(d, bad, warn):
-    """`inlineColors` that publishing ignores or that empties a text, and a state that swaps a text
-    between dark and light while its coloured spans keep their colour."""
+def coloured_spans(d):
+    """{(element id, locale, span text): colour key} for the coloured spans of every text: the
+    baseline side of the "a word lost its colour" check."""
+    out = {}
+    for _where, k, e in iter_elements(d):
+        if not isinstance(e, dict) or e.get('type') != 'text':
+            continue
+        values = ((e.get('props') or {}).get('content') or {})
+        values = values.get('values') if isinstance(values, dict) else None
+        for loc, blocks in (values.items() if isinstance(values, dict) else []):
+            for p in blocks if isinstance(blocks, list) else []:
+                for n in (p.get('content') if isinstance(p, dict) else None) or []:
+                    if not isinstance(n, dict) or not str(n.get('text') or '').strip():
+                        continue
+                    key = inline_color_key((n.get('attrs') or {}).get('color'))
+                    if key:
+                        out[(k, loc, n['text'].strip())] = key
+    return out
+
+
+def inline_color_findings(d, bad, warn, baseline_spans=None):
+    """`inlineColors` that publishing ignores or that empties a text, a state that swaps a text
+    between dark and light while its coloured spans keep their colour, and (against a baseline)
+    a word whose own colour was removed in a text a state recolours."""
     pals = [(palette(d, 'light'), 'light'), (palette(d, 'dark'), 'dark')]
 
     def rgb(c, pal):
@@ -5366,6 +5387,31 @@ def inline_color_findings(d, bad, warn):
         content = props.get('content')
         spans, conditional = span_color_keys(content)
         timer = k in in_timer.get(where, ())
+        # A WORD THAT LOST ITS OWN COLOUR. Removing a span's colour so that a state's text colour
+        # reaches it also recolours it in every other state (the unselected card), which is the
+        # usual way an edit "fixes" an accent that a selected look made unreadable.
+        recolouring = [st for st, ov in states.items() if isinstance(ov, dict)
+                       and inline_color_key(ov.get('color'))
+                       and inline_color_key(ov.get('color')) != inline_color_key(props.get('color'))]
+        if baseline_spans and recolouring:
+            now = coloured_spans({'screens': [{'id': where, 'elements': {'map': {k: e}}}]})
+            values = content.get('values') if isinstance(content, dict) else None
+            lost = {}
+            for loc, blocks in (values.items() if isinstance(values, dict) else []):
+                for p in blocks if isinstance(blocks, list) else []:
+                    for n in (p.get('content') if isinstance(p, dict) else None) or []:
+                        t = str(n.get('text') or '').strip() if isinstance(n, dict) else ''
+                        was = baseline_spans.get((k, loc, t))
+                        if t and was and (k, loc, t) not in now:
+                            lost.setdefault(t, was)
+            if lost:
+                words = ', '.join(f'"{t}" ({_inline_color_label(c)})' for t, c in lost.items())
+                warn.append(
+                    f'{where}: {k}: {words} had its own colour in the baseline and has none now, so '
+                    f'it takes the text colour in every state, also where '
+                    f'`{"`, `".join(recolouring)}` is not active (an unselected card). To change it '
+                    f'only in a state, keep its colour and add `inlineColors` to that state; if the '
+                    f'change everywhere is what was asked, leave it. See flow-schema.md, trap 31')
         for state, over in states.items():
             if not isinstance(over, dict):
                 continue
@@ -5599,7 +5645,7 @@ args = sys.argv[1:]
 # had, word for word: those are not this edit's, so they are listed under ALREADY IN and do not
 # fail the run. Without this, three runs editing one fetched flow read its own missing `states`
 # as their defect. A finding whose words changed (a count grew, an id moved) counts as new.
-baseline_text = baseline_images = base_found = None
+baseline_text = baseline_images = base_found = baseline_spans = None
 reserved = frozenset()
 base_name = ''
 if '--baseline' in args:
@@ -5621,6 +5667,7 @@ if '--baseline' in args:
     for _label, entry in iter_bound_images(base):
         has = isinstance(entry.get('previewValue'), str) and bool(entry['previewValue'].strip())
         baseline_images[entry['url']] = baseline_images.get(entry['url'], False) or has
+    baseline_spans = coloured_spans(base)
     del args[i:i + 2]
 if not args:
     sys.exit('usage: verify-config.py [--baseline <config.json>] <config.json> [more.json ...]')
@@ -5644,7 +5691,7 @@ for path in args:
         print(f'   {exc}')
         sys.exit(2)
     try:
-        bad, warn = check(path, baseline_text, baseline_images, reserved)
+        bad, warn = check(path, baseline_text, baseline_images, reserved, baseline_spans)
     except Exception as exc:                                  # noqa: BLE001 - the point is breadth
         import traceback
         print(f'{os.path.basename(path):34} CHECKER ERROR')
