@@ -1004,6 +1004,9 @@ the rest stays.
 > 1. Review it in the builder — refresh the page if it is already open:
 >
 >    https://app.adapty.io/flows/<FLOW_ID>/builder
+>    `<only for an element that starts hidden and an On Appear Show with an animation reveals;
+>    never for one a tap, a condition or a sheet shows:>` The builder shows `<screen>` without
+>    `<each such element, by what the user sees>`: it appears when the screen opens on a phone.
 > 2. Preview it on a real device and check <the specific things this build could not verify>.
 >    <the QR image line if they asked for one; otherwise this line:>
 >    Want a QR code to scan with the Adapty mobile app? Just say so and I'll make one.
