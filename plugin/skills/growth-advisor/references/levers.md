@@ -442,9 +442,12 @@ applies on its own.
    gets the highest price point at or below its target (`price`) and the lowest one above it
    (`next_price`), and the answer's `rows` are request rows as they are: put them in the request.
    Run the read once, with its output saved to a file in the temporary directory, and take the
-   rows, the prices and any exit code from that file, never from the same read run again.
+   rows, the prices and any exit code from that file, never from the same read run again. Only a
+   424 `app_store_read_error` (Apple's read ran out of time and nothing was read) is run once more.
    A region error (`no_price_point_at_or_below`: the target is below the region's lowest price
-   point) has no row, and the CLI then exits 4 after printing the whole answer: ask the user for that region's price or leave it out. The read is the price
+   point) has no row, and the CLI then exits 4 after printing the whole answer; that region's
+   `next_price` is its lowest price point: the user picks it, gives another price, or leaves the
+   region out. The read is the price
    point search: never pick or round a price point yourself, never price a region with previews.
    If `$ADAPTY product-offers price-points --help` does not describe it, try one
    `npx --yes adapty@beta product-offers price-points --help` and use that form if it works; if it
@@ -522,13 +525,13 @@ applies on its own.
 5. **Ask,** with the previewed prices (the shape, not words to copy):
 
    > I'll create the promotional offer **Spring** (`spring_promo`) on **Annual** in the App Store,
-   > in 175 regions: <PRICE> a month for 3 months in the US, <PRICE> in Germany, … Buyers can get it
-   > once a paywall or flow shows it. Shall I go ahead?
+   > in 175 regions: <PRICE> a month for 3 months in the US, <PRICE> in Germany, … Each price is
+   > Apple's highest price point at or below half price; any region can take the next one up
+   > instead. Buyers can get it once a paywall or flow shows it. Shall I go ahead?
 
-   Prices from the price point read are the user's to approve in this ask: say that each is
-   Apple's highest price point at or below the target, and that the next one above (`next_price`)
-   can take its place in any region. A price the user changes goes into the request, and the
-   request is previewed again before the push.
+   Prices from the price point read are the user's to approve in this ask, as the sample says; the
+   next one up is that region's `next_price`. A price the user changes goes into the request, and
+   the request is previewed again before the push.
 
    A Google Play offer is active as soon as it is created, and an active one cannot be deleted,
    only deactivated: say so in the ask. An introductory offer reaches every eligible new buyer of
