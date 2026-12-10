@@ -300,8 +300,10 @@ fk.screen('scr_paywall', [bar, ...], fill_=fk.image_fill(monthly_url, preview=mo
   `fk.option_ids(<screen from flow.working.json>, '<group>')`, and keep the screen's `fill` as
   the Otherwise. A rule on a product group compares `<group>.selectedProduct`; on a quiz answer,
   `<group>.selectedOptionId` with the option's `customId`.
-- **The render draws one branch:** the one of the preview selection. Read the rules in the
-  config; the switch and the fade are a device check.
+- **The render draws one branch:** the one of the preview selection. To see a rule's branch,
+  render a throwaway copy with that tab or plan as the default, as for a toggle's on-state
+  ([What a render cannot show you](preview.md#what-a-render-cannot-show-you)), and link that
+  render in the closing callout's step 1. Only the switch and the fade are a device check.
 
 ### A progress bar
 
