@@ -289,7 +289,7 @@ invariants above, and is still wrong. This table is the index into them.
 
 The numbers are this file's addressing scheme: other files, and two checker messages in
 `verify-config.py` and `render-check.py`, cite them as **trap N**. They are therefore stable — a
-trap is never renumbered, a new one takes the next free number (**31**), and a new trap with no
+trap is never renumbered, a new one takes the next free number (**32**), and a new trap with no
 row here is unreachable, because the number is the only address anyone cites.
 
 | trap | the thing that parses and is still wrong |
@@ -330,6 +330,7 @@ row here is unreachable, because the number is the only address anyone cites.
 | 28 | A permission request leads on through `onResult` — and only the app can answer it |
 | 29 | `layout.adaptive` turns a gap stack from its base props only, and as designed only on a new enough SDK |
 | 30 | A background that changes with a condition is `fillRules` on the screen, and a tab compares its option ID, not its label |
+| 31 | A state's text `color` does not reach a word with its own colour — the state's `inlineColors` does |
 
 ### 1. A localizable field is a ref, and its entry's `kind` decides the value shape
 
@@ -494,7 +495,7 @@ Worth having in full, because it is the answer to "what do I bind instead of typ
 | `offer_price_per_{day,week,month,year}` | the offer price converted; a pay-up-front offer is spread over its full length, a free trial is zero |
 | `is_free_trial`, `is_pay_up_front`, `is_pay_as_you_go` | booleans, for conditional visibility |
 | `is_monthly_plan` | boolean: this user buys the binding under the monthly plan |
-| `intro_price`, `intro_billing_period`, `intro_full_duration` | the offer's first **paid** phase, where `offer_*` reads its first phase: for a Google Play offer "7 days free, then $2.99/month for 3 months", `offer_price` is the trial and `intro_price` is $2.99. Empty when the offer has no paid phase. Not on the docs page yet |
+| `intro_price`, `intro_billing_period`, `intro_full_duration` | the offer's first **paid** phase, where `offer_*` reads its first phase: for a Google Play offer "7 days free, then $2.99/month for 3 months", `offer_price` is the trial and `intro_price` is $2.99. Empty when the offer has no paid phase |
 | `has_intro_price` | boolean: the offer has a paid phase. False on Android SDKs older than 4.4.2, which send only the first phase: gate an intro-price line on it |
 
 Three things to carry with them. **Every `offer_*` field is empty when the user is not eligible for
@@ -1625,6 +1626,35 @@ trap 17 holds for its overrides. Rules the builder keeps, so keep them too:
   A row with a value or `empty` but no variable stops publication.
   See [trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
 
+### 31. A state's text `color` does not reach a word with its own colour — the state's `inlineColors` does
+
+A span's own colour (`attrs.color`) is drawn in every state of its text. A state recolours it
+with `inlineColors`, only in `propsByState.<state>` of a `text`: the Flow Builder's "Text colors
+in <state name>" list in Typography.
+
+```json
+"propsByState": {"selected": {
+  "color": {"type": "color-style", "colorId": "white"},
+  "inlineColors": [{"from": {"type": "color-style", "colorId": "accent"},
+                    "to": {"type": "color-style", "colorId": "white"}}]}}
+```
+
+- **Matched by colour, not by word or language.** Every span whose colour is `from` shows `to`
+  while the state is active, in every locale: the same hex (any case, `#RGB` = `#RRGGBB`) and
+  opacity (100 when left out), or the same theme colour id. A hex `from` does not match a span
+  bound to the theme colour with that hex. Keep one entry per colour: the Flow Builder draws the
+  first entry for a colour, publishing the first one that is a valid change. An entry that maps a
+  colour to itself, or whose `from` or `to` is not one colour, is ignored.
+- **Out of reach:** a conditional text (`switch` content) keeps its span colours in every state
+  on the phone. Inside a `timer`, leave `inlineColors` off: a text there with countdown digits
+  keeps its span colours, and one without them shows empty on the phone in that state. A word
+  that must change there goes in its own `text`, coloured by that element's `color`, which a
+  state does change. A text whose `color` is a gradient paints over its spans anyway.
+
+`flowkit.on_selected(node, color=..., inline_colors={"accent": "white"})` writes it.
+`verify-config.py` refuses it on a text without digits in a timer, and warns on the ignored shapes
+and on a state that swaps a text between dark and light while its coloured words keep their colour.
+
 ### 29. `layout.adaptive` turns a gap stack from its base props only, and as designed only on a new enough SDK
 
 `layout.adaptive` turns a vertical or horizontal stack into the other direction on a wide window
@@ -2683,6 +2713,7 @@ never treat its absence here as evidence the file is invalid.
 | typography `weight` | `regular`, `medium`, `semibold`, `bold` | `medium` in `comparison` only |
 | `text.props.layout` | `auto-height` | the only value observed |
 | `text.props.color` | a colour, or a linear gradient `{type: "gradient", angle, stops}` | the gradient is not in the tracked exports: the published schema's `TextProps.color`, the Flow Builder's text Color picker. `flowkit.text_gradient()`; [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient) |
+| `text.propsByState.<state>.inlineColors` | `[{from, to}]`, two colours each | not in the tracked exports: the Flow Builder's "Text colors in <state name>" list, read from its source, the transformer's source and the published schema. `flowkit.on_selected(..., inline_colors={...})`; [trap 31](#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does) |
 | `layout.adaptive` (a `stack`) | `{condition: [{metric: "available_width", min: 600}], direction}`, `direction` the other one than `layout.direction` | not in the tracked exports: the shape the builder's Adaptive direction checkbox writes, read from the builder's source and the published schema's `$defs.LayoutAdaptive`. `flowkit.stack(..., adaptive=True)`; [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk) |
 | screen `props.fillRules`, `props.fillTransition` | `[{when, fill}]`; `{type: none\|fade, duration, easing}` | not in the tracked exports: the published schema and the builder's Fill → Conditional. [Trap 30](#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label) |
 | `timer.props.behavior` | `start_at_every_appear` | `timer` only. The schema also has `start_at_first_appear`, `start_at_first_appear_persisted`, `until_date` (counts down to `props.endDate` `{date, time, timeZone}` and ignores `duration`: [patterns.md](patterns.md#a-countdown)) and `developer_defined` (Flow Builder's "Developer defined": the app sets the end date through the SDK, keyed by the Timer ID, which is the timer's `customId`; `duration` is ignored. The publish refuses it with an empty Timer ID, `missing_timer_id`, or one with a line break, an internal timer prefix or another timer's element id, `invalid_timer_id`) |
@@ -2718,6 +2749,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. A date or time picker has no default: the wheel opens on today (within its min and max), but the answer stays empty and nothing is reported until the user moves it, so a formula or condition on it needs the empty case. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |
 | a headline, a word or a price in a gradient, gradient text, letters filled with a gradient | The `text`'s own `color` as a linear gradient, `flowkit.text(..., gradient=flowkit.text_gradient(...))`, never an image of the words. It paints the whole element, so an accent word is its own `text`: [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient). |
+| a coloured word that changes with the selection — "Save 50%" turns white on the selected card, the accent word follows the selected look | The text's state carries `inlineColors` beside its `color`: `flowkit.on_selected(text_node, color=..., inline_colors={"<span colour>": "<colour while selected>"})`. A state's `color` alone leaves a word with its own colour as it was: [trap 31](#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does). |
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | An **app-set variable**: a `variables[]` entry with `appSet: true` whose `name` the app's code sends (`flowkit.app_value()`), shown by a rich-text `variable` node and read by logic like any variable. It needs app code — [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |

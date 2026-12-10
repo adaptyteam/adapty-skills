@@ -2478,6 +2478,90 @@ def state_override_drops(base, override):
     return out
 
 
+def _icolor_key(c):
+    """What publishing matches an inline colour on: the hex (any case, #RGB = #RRGGBB) and its
+    opacity (100 when left out), or the theme colour id. None for anything else."""
+    if not isinstance(c, dict):
+        return None
+    if c.get('type') == 'color-style' and isinstance(c.get('colorId'), str) and c['colorId']:
+        return f'style:{c["colorId"]}'
+    if c.get('type') == 'hex' and isinstance(c.get('hex'), str):
+        h = c['hex'].strip().lstrip('#').upper()
+        if len(h) == 3:
+            h = ''.join(x * 2 for x in h)
+        return f'hex:#{h}:{100 if c.get("opacity") is None else c["opacity"]}'
+    return None
+
+
+def _icolor_label(c):
+    return repr(c['colorId']) if c.get('type') == 'color-style' else repr(c.get('hex'))
+
+
+def _span_colors(content):
+    """{key: colour} of the spans of a text's content that carry their own colour, every locale.
+    None for a conditional text (the phone keeps its shared colours) or a catalogued `{_lid}`
+    (nothing to read here)."""
+    if not isinstance(content, dict) or '_lid' in content:
+        return None
+    values = content.get('values')
+    if not isinstance(values, dict):
+        return {}
+    out = {}
+    for blocks in values.values():
+        if isinstance(blocks, dict) and blocks.get('type') == 'switch':
+            return None
+        for p in blocks if isinstance(blocks, list) else []:
+            for n in (p.get('content') or []) if isinstance(p, dict) else []:
+                c = (n.get('attrs') or {}).get('color') if isinstance(n, dict) else None
+                k = _icolor_key(c)
+                if k and k not in out:
+                    out[k] = c
+    return out
+
+
+def _inline_colors(node, mapping):
+    """`{span colour: colour in the state}` -> the state props that recolour those spans."""
+    if node.get('type') != 'text':
+        raise ValueError(f'inline_colors on a {node.get("type")!r}: only a `text` has coloured '
+                         f'spans to recolour; give this element its own colour in the state')
+    if not isinstance(mapping, dict):
+        raise TypeError('inline_colors takes a dict {<span colour>: <colour in the state>}, '
+                        'each a theme colour id or hex_color(...)')
+    content = (node.get('props') or {}).get('content')
+    spans = _span_colors(content)
+    if spans is None and not (isinstance(content, dict) and '_lid' in content):
+        if mapping:
+            raise ValueError('inline_colors on a conditional text (switch_rich): the phone keeps '
+                             'its span colours in every state. Make the coloured words their own '
+                             'text, and set that text\'s colour in the state')
+        return {}
+
+    def col(v, side):
+        c = (hex_color(v) if v.startswith('#') else color(v)) if isinstance(v, str) else v
+        if _icolor_key(c) is None or (c.get('type') == 'hex' and not THEME_HEX.match(c['hex'])):
+            raise ValueError(f'inline_colors {side} {v!r} is not one colour: pass a theme colour '
+                             f'id, a "#RRGGBB" hex or hex_color("#RRGGBB"); a span takes no '
+                             f'gradient')
+        return c
+
+    out = []
+    for frm, to in mapping.items():
+        f, t = col(frm, 'key'), col(to, 'value')
+        if _icolor_key(f) == _icolor_key(t):
+            raise ValueError(f'inline_colors maps {frm!r} to itself, which publishing ignores')
+        if spans is not None and _icolor_key(f) not in spans:
+            raise ValueError(
+                f'inline_colors key {frm!r}: no span of this text has that colour, so it would '
+                f'recolour nothing. Its span colours: '
+                + (', '.join(_icolor_label(c) for c in spans.values()) or 'none')
+                + '. The key must be the span\'s own colour: a hex does not match the theme '
+                'colour with that hex.')
+        out.append({'from': f, 'to': t})
+    # An empty list is the decision to keep them: publishing changes nothing for it, and
+    # verify-config.py reads it as made.
+    return {'inlineColors': out}
+
+
 def on_selected(node, **props):
     """Give `node` a different look while its group member is selected.
 
@@ -2501,7 +2585,31 @@ def on_selected(node, **props):
 
     Each prop replaces the base prop whole, so this refuses one that leaves out a base key
     (flow-schema.md, trap 17).
+
+    A word with its own colour (`Span(..., color=...)`) keeps it in every state: `color=` here
+    does not reach it. `inline_colors={'accent': 'white'}` recolours every span of that colour
+    while selected (keys: the span's theme colour id or "#RRGGBB"; values: the same, or
+    `hex_color()`). On a text with coloured spans a new solid `color=` needs `inline_colors=`,
+    and `inline_colors={}` keeps them as they are, written as an empty list (flow-schema.md,
+    trap 31).
     """
+    inline = props.pop('inline_colors', None)
+    if inline is not None:
+        props.update(_inline_colors(node, inline))
+        if props in ({}, {'inlineColors': []}):
+            raise ValueError('on_selected(inline_colors={}) with nothing else changes nothing; '
+                             'pass it beside the colour it goes with, e.g. color=color("white")')
+    elif (node.get('type') == 'text' and isinstance(props.get('color'), dict)
+          and props['color'].get('type') != 'gradient'):
+        spans = _span_colors((node.get('props') or {}).get('content'))
+        if spans and _icolor_key(props['color']) != _icolor_key(
+                (node.get('props') or {}).get('color')):
+            raise ValueError(
+                'on_selected(color=...) on a text with coloured words (' + ', '.join(
+                    _icolor_label(c) for c in spans.values()) + '): a span with its own colour '
+                'keeps it in every state, so they stay as they are while the rest changes. Pass '
+                "inline_colors={<span colour>: <colour while selected>} to recolour them, or "
+                'inline_colors={} to keep them (flow-schema.md, trap 31).')
     if not props:
         raise ValueError('on_selected() with no props does nothing — pass the overrides that '
                          'should apply while selected, e.g. fill=fill("planOn").')
@@ -3684,6 +3792,21 @@ def timer(children=(), *, custom_id='offer', days=0, hours=0, minutes=0, seconds
             'a countdown of 24 hours or more shows timer_hours without the days, so it reads as '
             'the hour of the day: a 72-hour countdown starts at 00:00:00. Use '
             "timer_digits(('total_hours', 'minutes', 'seconds')) for 72:00:00, or add 'days'.")
+    def _recoloured(n):
+        if not isinstance(n, dict):
+            return []
+        own = [n.get('id')] if n.get('type') == 'text' and any(
+            isinstance(o, dict) and o.get('inlineColors')
+            for o in (n.get('propsByState') or {}).values()) else []
+        return own + [x for c in n.get('_children') or [] for x in _recoloured(c)]
+
+    recoloured = [x for c in children for x in _recoloured(c)]
+    if recoloured:
+        raise ValueError(
+            f'timer(): {", ".join(map(str, recoloured))} recolour their coloured words in a state '
+            f'(inline_colors), which publishing does not do inside a timer: a text there with no '
+            f'countdown digits shows empty in that state. Give a word that changes its own text() '
+            f'and set its colour in the state (flow-schema.md, trap 31).')
     if actions and '"timer_' not in json.dumps(list(children)):
         raise ValueError(
             'a timer with a `timer-end` action fires on a device only when a text inside it '
