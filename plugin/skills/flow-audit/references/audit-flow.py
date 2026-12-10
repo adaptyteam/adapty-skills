@@ -1526,9 +1526,10 @@ def check_variables(config):
     has a group, and the reason is that the variable a group implies is not
     decidable from the config alone: a product group's is
     `<groupId>.selectedProduct` (`onboarding-quiz-paywall.json`'s `products` group,
-    `comparison-paywall.json`'s), a `tab-item` group exposes no readable variable
-    at all (`tabs-paywall.json`'s three-member `tabs` group switches visible
-    content natively), and a single `selectable` sharing a `groupId` with no other
+    `comparison-paywall.json`'s), a `tab-item` group's `.selectedOptionId` is the
+    selected tab's element ID, read only where a condition names it
+    (`tabs-paywall.json`'s three-member `tabs` group switches visible content
+    natively with no reader), and a single `selectable` sharing a `groupId` with no other
     member is a plain toggle, not a choice with a reader to find
     (`onboarding-multilocale.json`'s one-member `notify` group). Three different
     real shapes, all of them fine, and no rule short of a fixture-specific
