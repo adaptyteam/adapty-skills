@@ -46,9 +46,10 @@ Adapty checks the key with Apple before it saves it; `store_key_rejected` means 
 and nothing is saved.
 
 Adapty also saves this key as the promotional offers key (it signs promotional offers), with the
-same key ID, in the same save, when the app has no promotional offers key or one with the same
-key ID: one In-App Purchase key file serves both places. A promotional offers key with another
-key ID stays, and only the In-App Purchase key is written. The answer of the write names each
+same key ID, in the same save, when the app has no promotional offers key or one that holds the
+In-App Purchase key (the new one, or the stored one that this write replaces): one In-App
+Purchase key file serves both places. Only a separate promotional offers key (another key ID)
+stays, and only the In-App Purchase key is written. The answer of the write names each
 place in `written`: the setting, `saved` or `kept`, its key ID, and, for a promotional offers
 key that holds the In-App Purchase key, that it is the same key. The CLI prints these entries,
 and its `--json` is the answer as Adapty gave it.
@@ -145,7 +146,7 @@ So check the key ID and the issuer ID on the card against the Team Keys tab befo
 ## 8. A separate promotional offers key, only when the user wants one
 
 Adapty fills the promotional offers key with the same key at the In-App Purchase key write (step
-3), when the app has none or one with the same key ID: no step of the order. Only when the user wants another key there (another In-App Purchase key file
+3), when the app has none or one that holds the In-App Purchase key: no step of the order. Only when the user wants another key there (another In-App Purchase key file
 of the same team), write it with
 `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <KEY_ID> --yes`.
 Over a stored promotional offers key, this is a replacement: its own yes, then `--replace`.

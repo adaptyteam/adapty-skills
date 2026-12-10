@@ -117,7 +117,7 @@ flags from the command's `--help`.
 | `stores status` | each store: bundle ID, the IDs of each key and whether it is set, the notification URL, the topic and whether it is created, the last notification; `notifications.url` of each store is the App Store notification URL and the Google push URL | no |
 | `apps update <app> --apple-bundle-id <id>` or `--google-bundle-id <id>` | the bundle ID (package name) of a store | yes card |
 | `stores app-store set --apple-app-id <id>` | the Apple App ID | yes card |
-| `stores app-store set --in-app-purchase-key-file <path> --in-app-purchase-issuer-id <id> --in-app-purchase-key-id <id>` | the In-App Purchase key; Adapty also fills the promotional offers key with it when the app has none or one with the same key ID | yes card |
+| `stores app-store set --in-app-purchase-key-file <path> --in-app-purchase-issuer-id <id> --in-app-purchase-key-id <id>` | the In-App Purchase key; Adapty also fills the promotional offers key with it when the app has none or one that holds the old or the new In-App Purchase key | yes card |
 | `stores app-store set --shared-secret-file <path>` | the shared secret | yes card |
 | `stores app-store set --app-store-connect-key-file <path> --app-store-connect-issuer-id <id> --app-store-connect-key-id <id>` | the App Store Connect API key | yes card |
 | `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <id>` | a separate promotional offers key, only when the user wants another key there | yes card |
@@ -173,8 +173,10 @@ Example of a card's shape, not words to copy:
 
 **One In-App Purchase key file serves both places, and Adapty fills both.** An In-App Purchase key
 write with no promotional offers key also saves the same key and key ID as the promotional offers
-key, in the same save, when the app has no promotional offers key or one with the same key ID. A
-promotional offers key with another key ID stays, and only the In-App Purchase key is written.
+key, in the same save, when the app has no promotional offers key or one that holds the In-App
+Purchase key. This includes a replacement of the In-App Purchase key: a promotional offers key with
+the key ID of the replaced key gets the new key too, and the answer names both as saved. Only a
+separate promotional offers key (another key ID) stays, and only the In-App Purchase key is written.
 **After the write, tell the user each place from `written` of the answer:** one entry for each
 setting, `saved` or `kept`, with its key ID, and a mark when the promotional offers key is the
 same key as the In-App Purchase key. Say, for example, "The In-App Purchase key and the
