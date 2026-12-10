@@ -616,7 +616,7 @@ https://adapty.io/docs/release-checklist.md
 
 **Checkpoint:** All items confirmed:
 - Google Play connected in App settings → Android SDK — or check `stores status` (CLI)
-- Real-Time Developer Notifications (RTDN) configured in App settings → Android SDK — or check `stores status` (CLI)
+- Real-Time Developer Notifications (RTDN) configured in App settings → Android SDK — `stores status` (CLI) gives the topic to paste into Play Console; only a recent last notification there shows that Play Console sends to Adapty
 - Proguard rule added: `-keep class com.adapty.** { *; }`
 - Sandbox purchase flow works end-to-end on a real device
 - Premium content is gated on access level check (not just purchase callback)

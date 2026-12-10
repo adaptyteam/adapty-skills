@@ -774,8 +774,8 @@ curl -s "https://adapty.io/docs/release-checklist.md?ref=skill-<sessionToken>"
 **Checkpoint:** All items confirmed:
 - App Store connected in App settings (iOS) — or check `stores status` (CLI)
 - Google Play connected in App settings (Android) — or check `stores status` (CLI)
-- App Store Server Notifications configured in App settings → iOS SDK — or check `stores status` (CLI)
-- Google Play Real-Time Developer Notifications configured in App settings → Android SDK — or check `stores status` (CLI)
+- App Store Server Notifications configured in App settings → iOS SDK — `stores status` (CLI) gives the URL to set in App Store Connect; only a recent last notification there shows that App Store Connect sends to Adapty
+- Google Play Real-Time Developer Notifications configured in App settings → Android SDK — `stores status` (CLI) gives the topic to paste into Play Console; only a recent last notification there shows that Play Console sends to Adapty
 - Sandbox purchase flow works end-to-end on both platforms
 - Premium content is gated on access level check
 - Restore purchases button present (Apple and Google requirement)
