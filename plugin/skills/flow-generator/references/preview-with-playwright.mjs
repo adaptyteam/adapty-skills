@@ -31,6 +31,9 @@
  *   --appearance dark   render the dark appearance: a copy where each theme colour with a dark
  *                       version shows it; the page itself always draws light
  *   --no-previews       drop every image `previewValue` (shoot.sh uses it to shorten a URL)
+ *   --settled           render each screen as it stands once its On Appear Show and Hide actions
+ *                       have run: an element that starts hidden and On Appear shows draws shown.
+ *                       The page itself never runs On Appear; the screen still does not move on
  *   --preview-values <p> render with the sample values in this JSON object, laid over the config's
  *                       own `previewValues`; `system.region` and `system.language` replace that
  *                       operand in every condition; the config file itself is never changed
@@ -72,7 +75,7 @@ const REVIEW = {device: 'iphone-14', height: 2532, orientation: 'portrait', scal
 const USAGE =
   'Usage: node preview-with-playwright.mjs --config <flow.json> [--screen <id> ...]\n' +
   '         [--out shot.png | --out <dir>/shot-{screen}.png] [--device iphone-14] [--orientation portrait]\n' +
-  '         [--locale <code>] [--appearance light|dark] [--no-previews] [--preview-values <samples.json>] [--save-config <path>]\n' +
+  '         [--locale <code>] [--appearance light|dark] [--settled] [--no-previews] [--preview-values <samples.json>] [--save-config <path>]\n' +
   '         [--time-limit <s>] [--app-url <url>]\n' +
   '         [--review-screenshot]  (iPhone 14 portrait at 3x, JPEG; --out defaults to review.jpg)'
 
@@ -181,6 +184,39 @@ export function darkCopy(flow) {
     return {...c, light: c.dark}
   })
   return {flow: swapped ? {...flow, theme: {...flow.theme, colors: out}} : flow, swapped}
+}
+
+/**
+ * The config as each screen stands once its On Appear `showElement` and `hideElement` actions have
+ * run, in their order: the page draws the first frame, so text an On Appear reveal shows would
+ * otherwise render empty. Only a plain `hidden`/`visible` changes; a conditional visibility is the
+ * condition's to decide. Returns the copy and how many elements changed.
+ */
+export function settledCopy(flow) {
+  let changed = 0
+  const screens = (flow?.screens ?? []).map((screen) => {
+    const map = screen?.elements?.map
+    if (!isRecord(map)) return screen
+    const next = {...map}
+    for (const el of Object.values(map)) {
+      for (const it of el?.interactions ?? []) {
+        if (it?.trigger !== 'screen-appear') continue
+        for (const action of it.actions ?? []) {
+          const to = action?.type === 'showElement' ? 'visible' : action?.type === 'hideElement' ? 'hidden' : null
+          if (!to) continue
+          for (const id of action.payload?.elements ?? []) {
+            const target = next[id]
+            const now = target?.props?.visibility?.type
+            if (!isRecord(target) || !['visible', 'hidden'].includes(now ?? 'visible') || (now ?? 'visible') === to) continue
+            next[id] = {...target, props: {...target.props, visibility: {type: to}}}
+            changed += 1
+          }
+        }
+      }
+    }
+    return {...screen, elements: {...screen.elements, map: next}}
+  })
+  return {flow: changed ? {...flow, screens} : flow, changed}
 }
 
 /**
@@ -579,6 +615,7 @@ async function main() {
         'review-screenshot': {type: 'boolean'},
         'save-config': {type: 'string'},
         screen: {multiple: true, type: 'string'},
+        settled: {type: 'boolean'},
         'time-limit': {type: 'string'},
       },
     }))
@@ -633,6 +670,14 @@ async function main() {
       if (error instanceof UsageError) fail(error.message)
       fail(`Could not read ${args['preview-values']}: ${error.message}`)
     }
+  }
+
+  if (args.settled) {
+    const copy = settledCopy(payload.flow)
+    payload = {...payload, flow: copy.flow}
+    console.error(copy.changed
+      ? `rendering each screen after its On Appear: ${copy.changed} element${copy.changed === 1 ? '' : 's'} shown or hidden as it would be`
+      : 'no On Appear shows or hides an element, so the screens look as they first appear')
   }
 
   if (args['no-previews']) payload = withoutPreviews(payload)

@@ -173,6 +173,29 @@ try:
         r, _ = save(themed, '--appearance', 'dim', name='dim.json')
         check('--appearance takes light or dark only: exit 2', r.returncode == 2 and 'light or dark' in r.stderr,
               r.stderr)
+        # --settled: the page draws the first frame, so an On Appear reveal's target renders hidden.
+        appear = copy.deepcopy(flow_of(load('onboarding-quiz-paywall.json')))
+        scr = appear['screens'][0]
+        ids = [i for i, e in scr['elements']['map'].items() if e.get('type') == 'text'][:3]
+        assert len(ids) == 3, 'fixture has fewer than three texts on its first screen; pick another'
+        m = scr['elements']['map']
+        m[ids[0]].setdefault('props', {})['visibility'] = {'type': 'hidden'}
+        m[ids[2]].setdefault('props', {})['visibility'] = {'type': 'conditional', 'condition': {'op': 'x'}}
+        host = m[ids[1]]
+        host.setdefault('interactions', []).append({'id': 'int_appear_t', 'trigger': 'screen-appear', 'actions': [
+            {'id': 'act_show_t', 'type': 'showElement', 'payload': {'elements': [ids[0], ids[2]]}},
+            {'id': 'act_hide_t', 'type': 'hideElement', 'payload': {'elements': [ids[1]]}}]})
+        r, got = save(appear, '--settled', name='settled.json')
+        gm = got['screens'][0]['elements']['map'] if got else {}
+        check('--settled: an element On Appear shows draws shown',
+              r.returncode == 0 and gm.get(ids[0], {}).get('props', {}).get('visibility') == {'type': 'visible'}, r.stderr)
+        check('--settled: an element On Appear hides draws hidden',
+              gm.get(ids[1], {}).get('props', {}).get('visibility') == {'type': 'hidden'})
+        check('--settled: a conditional visibility is left to its condition',
+              gm.get(ids[2], {}).get('props', {}).get('visibility', {}).get('type') == 'conditional')
+        check('--settled: says how many it changed', '2 elements' in r.stderr, r.stderr)
+        check('--settled: the config file is unchanged',
+              json.load(open(os.path.join(tmp, 'settled.json'), encoding='utf-8')) == appear)
         env = {'config': flow_of(multi), 'remote_configs': [], 'id': 'x'}
         r, got = save(env, '--locale', 'en', name='env.json')
         check('--save-config keeps an envelope an envelope',

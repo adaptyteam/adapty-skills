@@ -10,6 +10,7 @@
 #   LOCALE=de shoot.sh draft.json scr_a                  # another language (the page draws one)
 #   APPEARANCE=dark shoot.sh draft.json scr_a            # the dark appearance (the page draws light)
 #   SAMPLES=samples.json shoot.sh draft.json scr_a       # sample prices, inputs, region, language; render only
+#   SETTLED=1 shoot.sh draft.json scr_a                  # after On Appear: what it shows drawn shown
 #   APP=<app uuid> shoot.sh draft.json scr_a             # draw fonts the publish has not copied in yet
 #   CHROME=/path/to/browser shoot.sh draft.json scr_a    # any Chromium-based browser
 #   TIME_LIMIT=900 shoot.sh draft.json scr_a ...         # seconds before it stops (default 300)
@@ -63,7 +64,8 @@ ORIFLAG=""; ORITAG=""
 LOCALE="${LOCALE:-}"
 case "${APPEARANCE:-light}" in light) DARK="" ;; dark) DARK=1 ;;
   *) echo "shoot: APPEARANCE takes light or dark, not $APPEARANCE" >&2; exit 2 ;; esac
-LOCTAG="${LOCALE:+-$LOCALE}${DARK:+-dark}"
+SETTLED="${SETTLED:-}"; [ "$SETTLED" = 0 ] && SETTLED=""
+LOCTAG="${LOCALE:+-$LOCALE}${DARK:+-dark}${SETTLED:+-settled}"
 # SAMPLES: a JSON object of sample values (`previewValues` keys), laid over the config's own map in
 # the render only, so the file the user saves never holds a price a phone would not show.
 SAMPLES="${SAMPLES:-}"
@@ -156,6 +158,29 @@ on_signal() {
 }
 trap on_signal TERM INT HUP
 
+# --- Fonts uploaded since the last publish, for both routes ------------------------------------
+# An uploaded font draws only from its `_meta.fonts` entry, which the publish fills. Before that the
+# page draws a fallback serif. With APP= both routes render from a copy holding the entries the
+# publish would write (render-fonts.py); the config the caller saves is never touched.
+RBASE="$ABS_CFG"
+FONTREFS="$($PY "$HERE/render-fonts.py" --missing "$ABS_CFG" 2>/dev/null | tr '\n' ' ')"
+if [ -n "${FONTREFS// /}" ]; then
+  if [ -n "${APP:-}" ]; then
+    FONTS_CLI=${ADAPTY:-}
+    if [ -z "$FONTS_CLI" ] && command -v adapty >/dev/null 2>&1; then FONTS_CLI="adapty"; fi
+    FONTS_JSON="$OUT/fonts-$CFGSIG.json"
+    if [ -n "$FONTS_CLI" ] && $FONTS_CLI fonts list --app "$APP" --json > "$FONTS_JSON" 2>/dev/null \
+       && $PY "$HERE/render-fonts.py" "$ABS_CFG" "$FONTS_JSON" "$OUT/fonts-$CFGSIG.render.json"; then
+      RBASE="$OUT/fonts-$CFGSIG.render.json"
+    else
+      echo "shoot: could not read the app's fonts; font(s) ${FONTREFS% } render in a fallback face" >&2
+    fi
+  else
+    echo "shoot: font(s) ${FONTREFS% } have no _meta.fonts entry until a publish, so they render in a fallback" >&2
+    echo "       face here. Pass APP=<app uuid> to draw them from the app's uploaded fonts." >&2
+  fi
+fi
+
 # --- Route 1: the file input, through preview-with-playwright.mjs -----------------------------
 
 PW_DIR="${PW_DIR:-$HOME/.cache/adapty-flow-playwright}"
@@ -184,10 +209,11 @@ if [ "${PLAYWRIGHT:-1}" != 0 ] && command -v node >/dev/null 2>&1; then
   fi
   if have_pw; then
     PWLIST="$OUT/.shoot-$CFGSIG-$$.list"; : > "$PWLIST"
-    args=(--config "$ABS_CFG" --time-limit "$TIME_LIMIT")
+    args=(--config "$RBASE" --time-limit "$TIME_LIMIT")
     [ -n "$DEVICE" ] && args+=(--device "$DEVICE")
     [ -n "$LOCALE" ] && args+=(--locale "$LOCALE")
     [ -n "$DARK" ] && args+=(--appearance dark)
+    [ -n "$SETTLED" ] && args+=(--settled)
     [ -n "$SAMPLES" ] && args+=(--preview-values "$SAMPLES")
     [ "$ORIENTATION" = landscape ] && args+=(--orientation landscape)
     if [ "$SCREENS" = "__default__" ]; then
@@ -297,30 +323,11 @@ copy_config() {  # $1 = source, $2 = dest, rest = options
 }
 COPYDIR="$OUT"
 [ -n "$SAMPLES" ] && COPYDIR="$(mktemp -d "${TMPDIR:-/tmp}/adapty-shoot-samples.XXXXXX")"
-RCFG="$ABS_CFG"
-if [ -n "$LOCALE$SAMPLES$DARK" ]; then
+RCFG="$RBASE"
+if [ -n "$LOCALE$SAMPLES$DARK$SETTLED" ]; then
   RCFG="$COPYDIR/render-$CFGSIG$LOCTAG.json"
-  copy_config "$ABS_CFG" "$RCFG" ${LOCALE:+--locale "$LOCALE"} ${DARK:+--appearance dark} \
+  copy_config "$RBASE" "$RCFG" ${LOCALE:+--locale "$LOCALE"} ${DARK:+--appearance dark} ${SETTLED:+--settled} \
     ${SAMPLES:+--preview-values "$SAMPLES"} || exit 2
-fi
-
-# An uploaded font draws only from its `_meta.fonts` entry, which the publish fills. Before that the
-# page draws a fallback serif. With APP= the render copy gets the entries the publish would write
-# (render-fonts.py); the config the caller saves is never touched.
-FONTREFS="$($PY "$HERE/render-fonts.py" --missing "$RCFG" 2>/dev/null | tr '\n' ' ')"
-if [ -n "${FONTREFS// /}" ]; then
-  if [ -n "${APP:-}" ]; then
-    FONTS_JSON="$OUT/fonts-$CFGSIG.json"
-    if $ADAPTY_BIN fonts list --app "$APP" --json > "$FONTS_JSON" 2>/dev/null \
-       && $PY "$HERE/render-fonts.py" "$RCFG" "$FONTS_JSON" "$COPYDIR/fonts-$CFGSIG$LOCTAG.render.json"; then
-      RCFG="$COPYDIR/fonts-$CFGSIG$LOCTAG.render.json"
-    else
-      echo "shoot: could not read the app's fonts; font(s) ${FONTREFS% } render in a fallback face" >&2
-    fi
-  else
-    echo "shoot: font(s) ${FONTREFS% } have no _meta.fonts entry until a publish, so they render in a fallback" >&2
-    echo "       face here. Pass APP=<app uuid> to draw them from the app's uploaded fonts." >&2
-  fi
 fi
 
 # One launch, watchdogged -- and it returns the moment the PNG is complete rather than waiting for

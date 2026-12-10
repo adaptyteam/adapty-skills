@@ -191,6 +191,26 @@ with tempfile.TemporaryDirectory() as tmp:
             case(f'{label} previews the source', bool(previews) and previews[0].split()[3] == src, True)
             case(f'{label} says how to draw them', 'Pass APP=<app uuid>' in r.stderr, True)
 
+    # Route 1, the file input, is the default: it must get the render copy too, not the source.
+    bindir = os.path.join(tmp, 'bin')
+    os.makedirs(bindir)
+    node = os.path.join(bindir, 'node')
+    open(node, 'w').write('#!/bin/sh\necho "$*" >> "$NODE_CALLS"\nexit 3\n')
+    os.chmod(node, os.stat(node).st_mode | stat.S_IEXEC)
+    pw_dir = os.path.join(tmp, 'pw')
+    os.makedirs(os.path.join(pw_dir, 'node_modules', 'playwright-core'))
+    node_calls = os.path.join(tmp, 'node-calls')
+    env = dict(os.environ, ADAPTY=fake, CALLS=os.path.join(tmp, 'calls-pw'), FONTS_ANSWER=answer,
+               OUT=os.path.join(tmp, 'out-pw'), PW_DIR=pw_dir, NODE_CALLS=node_calls,
+               PATH=bindir + os.pathsep + os.environ['PATH'], CHROME='/usr/bin/true', TIME_LIMIT='30',
+               APP='a3b1c2d4-0000-4000-8000-000000000000')
+    env.pop('PLAYWRIGHT', None)
+    subprocess.run(['bash', SHOOT, src], capture_output=True, text=True, env=env)
+    first = (open(node_calls).read().splitlines() or [''])[0] if os.path.exists(node_calls) else ''
+    args = first.split()
+    given = args[args.index('--config') + 1] if '--config' in args else ''
+    case('with APP=, the file-input route renders the render copy', given.endswith('.render.json'), True)
+
 print()
 print(f'{len(fails)} FAILED' if fails else 'all passed')
 sys.exit(1 if fails else 0)
