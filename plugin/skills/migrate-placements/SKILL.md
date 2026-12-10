@@ -764,9 +764,9 @@ flow the run created stays until it is archived. **A flow that a new placement o
 stays:** it is that placement's content, and the backend archives it with no refusal while the
 placement keeps serving it. Offer to archive only the flows that no new placement shows (a failed
 placement, a stop in phase 5 or 7), and name their count. On a yes,
-`$ADAPTY flows archive <flow id> --app "$APP" --yes`, one flow at a time (over MCP
-`flows_archive`). `Flow can not be removed while it is in use.` names the A/B tests that use the
-flow: say them and leave that flow; an archive of a flow that is already archived succeeds again. When `$ADAPTY flows archive --help` and one `npx --yes adapty@beta flows archive --help`
+`$ADAPTY flows archive <flow id> --app "$APP" --yes --json`, one flow at a time (over MCP
+`flows_archive`). `Flow can not be removed while it is in use.` lists the A/B tests that use the
+flow in `error.data.ab_tests`: say them and leave that flow; an archive of a flow that is already archived succeeds again. When `$ADAPTY flows archive --help` and one `npx --yes adapty@beta flows archive --help`
 say there is no such command, they are removed in the dashboard: https://app.adapty.io/flows.
 
 Close by naming what is still outstanding, once: flows still holding a stub, placements that failed,
