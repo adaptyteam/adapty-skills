@@ -55,7 +55,7 @@ $ADAPTY stores play-store set --app <APP_ID> --service-account-key-file <path> -
 
 The write needs the package name (step 1). Adapty checks the key with Google and saves it, then
 makes a topic and its push subscription in the key's project, as the dashboard does. The status
-then shows the key's `private_key_id`, the topic and whether it is created
+then shows the key's ID (`service_account_key.key_id`, the `private_key_id` of the file), the topic and whether it is created
 (`notifications.topic_created`).
 
 **The topic is not created** (`topic_created` false): the key stays saved, but Adapty could not
