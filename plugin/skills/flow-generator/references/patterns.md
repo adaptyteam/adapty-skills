@@ -1473,32 +1473,24 @@ The CTA buys the element's selection, exactly as on a multi-plan screen — `flo
 
 ### Plans in a `bottom-sheet`
 
-The sell lives on the screen, the picker lives in a sheet the CTA opens. `bottom-sheet` is a real
-element type with no catalog template, no fixture and no export in this corpus — the shape below is
-schema-derived (`BottomSheetProps`) and **confirmed by render**, which is the weakest tier this
-file admits, so treat it as a starting point and look at your own screenshot.
+The sell lives on the screen, the picker lives in a sheet the CTA opens. Start from the catalog's
+`bottom-sheet` entry through `flowkit.from_catalog()`: a header with a title and a close button
+that already hides the sheet, then an empty `Content` stack for the plans and the sheet's own CTA.
 
-The sheet is a docked, initially hidden container with its own scrim:
+The device presents it as a sheet over the screen only when all three hold. Otherwise the
+transformer draws it inline over the page, open from the moment the screen appears, and
+`flows config validate` warns `bottom_sheet_navigator_fallback`:
+
+- it starts `visibility: hidden`, never `conditional` (the catalog entry starts hidden);
+- an action opens it: a `showElement` whose payload is a **list of element ids**;
+- no element inside it is `position: fixed`; the sheet's own position changes nothing.
 
 ```json
-{ "id": "el_planSheet", "type": "bottom-sheet", "caption": "Plan sheet",
-  "props": {"position": {"type": "fixed", "bottom": 0, "left": 0, "right": 0},
-            "width": {"type": "auto"}, "height": {"type": "hug"},
-            "borderRadius": {"tl": 26, "tr": 26, "bl": 0, "br": 0},
-            "visibility": {"type": "hidden"},
-            "overlayColor": {"type": "hex", "hex": "#000000", "opacity": 60},
-            "fill": [ … ], "layout": { … }, "padding": { … }},
-  "states": [] }
+{"id": "act_open", "type": "showElement", "payload": {"elements": ["<sheet id>"]}}
 ```
 
 `overlayColor` is the giveaway that this is a modal rather than a panel — it dims the page behind,
 and it is a `bottom-sheet` prop that a `stack` does not have. Opacity is a **percentage** (trap 11).
-
-Open and close with `showElement` / `hideElement`, whose payload is a **list of element ids**:
-
-```json
-{"id": "act_open", "type": "showElement", "payload": {"elements": ["el_planSheet"]}}
-```
 
 **In the render, a docked element of the screen paints over the sheet:** the page's bottom-docked
 CTA and legal row draw on top of a sheet made visible, burying its purchase button. On a device the

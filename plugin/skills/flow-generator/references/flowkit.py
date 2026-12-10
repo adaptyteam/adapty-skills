@@ -3855,6 +3855,8 @@ def from_catalog(entry, *, group_id=None, fills=None, items=None, colors=None):
         if isinstance(props.get('fill'), dict):
             props['fill'] = [props['fill']]
 
+    minted = {}
+
     def walk(node):
         out = {k: v for k, v in node.items() if k != 'children'}
         to_v12(out.get('props'))
@@ -3862,6 +3864,8 @@ def from_catalog(entry, *, group_id=None, fills=None, items=None, colors=None):
             to_v12(state_props)
         kind = out.get('type', 'stack')
         out['id'] = eid('S' if kind == 'stack' else kind[:1].upper())
+        if node.get('id'):
+            minted[node['id']] = out['id']
         out.setdefault('states', [])
         props = out.get('props')
         if group_id and isinstance(props, dict) and 'groupId' in props:
@@ -3873,7 +3877,19 @@ def from_catalog(entry, *, group_id=None, fills=None, items=None, colors=None):
         out['_children'] = [walk(k) for k in node.get('children') or []]
         return out
 
-    return [walk(template)]
+    root = walk(template)
+    # An action that names a template element (the bottom sheet's close hides the sheet) follows
+    # that element to its new id, as the builder's own insert does.
+    for n in _walk_dicts(root):
+        for inter in n.get('interactions') or []:
+            for act in _walk_dicts(inter.get('actions') or []):
+                p = act.get('payload')
+                for k, v in (p.items() if isinstance(p, dict) else ()):
+                    if isinstance(v, str) and v in minted:
+                        p[k] = minted[v]
+                    elif isinstance(v, list):
+                        p[k] = [minted.get(x, x) if isinstance(x, str) else x for x in v]
+    return [root]
 
 
 # --- assembly ----------------------------------------------------------------------------
