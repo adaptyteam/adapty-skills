@@ -191,7 +191,7 @@ def _custom_fixed_value_slots(element):
 
 
 def has_custom_element_value(kind, value, *, translation=False):
-    """Whether a Fixed value has publishable content. Blank translations fall back."""
+    """Whether a Payload field has publishable content. Blank translations fall back."""
     def has_nonblank_text(text):
         return isinstance(text, str) and bool(re.search(r'[^\s\ufeff]', text))
 
@@ -661,7 +661,7 @@ def iter_fields(flow):
     """Yield `(where, kind, holder, key)` for every localizable field in the document, where
     `holder[key]` is the stored value (a ref, a switch of refs, or -- before `catalog()` -- an
     inline value). `where` names the element or action, for messages. Walks screen and component
-    element maps, custom Fixed values, interactions, conditional actions, and the `onResult`
+    element maps, custom Payload fields, interactions, conditional actions, and the `onResult`
     lists of a purchase, restore or permission request."""
     def fields(holder, table, where):
         for key, kind in table.items():

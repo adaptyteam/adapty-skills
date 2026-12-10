@@ -2166,7 +2166,7 @@ def _check_fallback(nodes, where):
         _check_fallback(n.get('_children') or [], where)
 
 
-# --- the Data of a custom element: Fixed values and Variables rows ---------------------------
+# --- the Data of a custom element: Payload fields and Variables rows -------------------------
 #
 # `props.fixedValues` is the list of fields the native view reads from the published flow, each
 # `{id, name, valueType, value[, includeInLocalizations]}`: a Number or Boolean `value` is the
@@ -2244,7 +2244,7 @@ def _data_image(value, where):
 
 def data_field(name, value_type, value, *, include_in_localizations=False, locale='en',
                field_id=None):
-    """One Fixed values field of a custom element: what the native view reads from the flow.
+    """One Payload field of a custom element: what the native view reads from the flow.
 
         fk.data_field('zoom', 'number', 5)
         fk.data_field('dark_map', 'boolean', False)

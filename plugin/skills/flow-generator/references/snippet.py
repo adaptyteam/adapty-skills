@@ -849,7 +849,7 @@ def resolve_locales(snippet, config, payload):
 
     The one fill is the destination's DEFAULT locale: every other locale falls back to it, so
     a value without it shows nothing anywhere the snippet lacks a translation. A missing
-    Default or an empty Fixed value Default is filled from the snippet's own default and
+    Default or an empty Payload field Default is filled from the snippet's own default and
     reported (`filled`)."""
     dest = [l['id'] for l in config.get('locales') or []]
     dest_default = config.get('defaultLocale') or (dest[0] if dest else None)

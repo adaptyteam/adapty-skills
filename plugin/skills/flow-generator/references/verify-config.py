@@ -1304,7 +1304,7 @@ def catalog_findings(raw):
     custom_text = set()
     for where, kind, holder, key in _loc.iter_fields(raw):
         v = holder[key]
-        # Only the custom element's Fixed values use the key 'value' here.
+        # Only the custom element's Payload fields use the key 'value' here.
         is_fixed_value = key == 'value'
         if _loc.is_inline(v):
             if not is_fixed_value:  # Custom Data checks give the correct catalog_data() command.

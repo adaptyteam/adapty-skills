@@ -148,7 +148,7 @@ fk.custom_element('map', 'gyms', fixed_h=240, fallback=[...],
     ])
 ```
 
-- **Fixed values** (`props.fixedValues`) are fields the view reads from the published flow:
+- **Payload** (`props.fixedValues`) holds the fields the view reads from the published flow:
   `text` (plain text with flow variable tokens, no colour, font or link), `number`, `boolean` or
   `image` (a still image from `flows media upload`). A Text or Image field has its own catalog
   entry, `rich-string` or `image`, shared with nothing. Use a Text element to show Loader progress.
