@@ -439,6 +439,8 @@ for (const p of mod.browserCandidates()) {{ try {{ browser = await chromium.laun
 if (!browser) {{ try {{ browser = await chromium.launch() }} catch {{ console.log('NO-BROWSER'); process.exit(0) }} }}
 const page = await browser.newPage({{viewport: {{width: 1000, height: 1200}}}})
 await page.setContent(`<div id=page><div id=stage style="width:390px;height:844px;position:relative;margin:100px">
+  <div id=plane style="position:absolute;inset:0;background:#2a4a8a"></div>
+  <div id=banner style="position:absolute;top:300px;left:0;width:390px;height:40px;z-index:5">Cookie notice</div>
   <div data-screen-content style="position:relative;width:390px;height:844px">
     <div id=scroll style="overflow-y:auto;height:844px"><div style="height:900px">tall content</div>
       <div style="overflow-y:auto;height:100px"><div style="height:500px">a card with its own scroll</div></div></div>
@@ -452,11 +454,12 @@ const dockShown = await page.evaluate(() => {{
   for (let el = document.getElementById('dock'); el; el = el.parentElement) o *= Number(getComputedStyle(el).opacity)
   return String(o)
 }})
+const planeShown = await page.evaluate(() => getComputedStyle(document.getElementById('plane')).opacity)
 const scroller = await page.evaluate(mod.pageScroller, '[data-screen-content]')
 const blank = await page.evaluate(mod.pageIsBlank, '[data-screen-content]')
 await page.setContent('<div data-screen-content style="width:390px;height:844px;background:#123"></div>')
 const blank2 = await page.evaluate(mod.pageIsBlank, '[data-screen-content]')
-console.log(JSON.stringify({{hidden, dockShown, scroller, blank, blank2}}))
+console.log(JSON.stringify({{hidden, dockShown, planeShown, scroller, blank, blank2}}))
 await browser.close()
 ''')
         r = run([node, probe], cwd=pw_dir, timeout=120)
@@ -467,8 +470,12 @@ await browser.close()
                 res = json.loads(r.stdout.strip().splitlines()[-1])
             except (ValueError, IndexError):
                 res = {}
-            check('overlay beside the screen hidden and named; one elsewhere left alone',
-                  res.get('hidden') == ['Scheduled maintenance'], r.stdout + r.stderr)
+            check('overlays above the screen hidden and named (a later one, an earlier one with a '
+                  'z-index); one elsewhere left alone',
+                  sorted(res.get('hidden') or []) == ['Cookie notice', 'Scheduled maintenance'],
+                  r.stdout + r.stderr)
+            check('a layer beside the screen and under it (a conditional background) is not hidden',
+                  res.get('planeShown') == '1', r.stdout)
             check("the screen's own docked layer is never hidden", res.get('dockShown') == '1', r.stdout)
             check('the screen scroller is found, a card with its own scroll is not',
                   res.get('scroller') == {'client': 844, 'scroll': 1000}, r.stdout)

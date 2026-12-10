@@ -95,6 +95,8 @@ python3 tests/test-store-review.py                                       # the a
 python3 tests/test-store-check.py                                        # paywall-compliance alone, and the seam flow-audit calls it through
 python3 tests/test-unmapped-elements.py                                  # old-price: the guarded set vs the corpus
 python3 tests/test-schema-baseline.py                                    # schema --baseline matches by screen id, not position
+python3 tests/test-schema-refresh.py                                     # a schema cached before a release is fetched again, not reported
+python3 tests/test-fill-rules.py                                        # conditional screen background: flowkit helpers, option IDs, verify-config
 python3 tests/test-legibility.py                                         # text-vs-background, both appearance variants
 python3 tests/test-text-fit.py                                           # autoShrink outside a bounded box, a long translation in one
 python3 tests/test-price-literals.py                                     # placeholder + baseline-relative price literals
