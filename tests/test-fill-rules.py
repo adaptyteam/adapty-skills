@@ -14,6 +14,8 @@ Repo-only. Imports `flowkit` and runs the shipped `verify-config.py` as a subpro
                  screen, a rule variable that resolves to nothing
     verify-config.py
       SILENT  -- the flowkit config, and every real export in tests/fixtures*
+      FIRES   -- text that is unreadable on a rule fill, though readable on the Otherwise: the
+                 contrast warning names the rule
       FIRES   -- a rule fill with no opaque layer (shows black, not the Otherwise): a warning
       FIRES   -- a skipped rule (unset side, or no layer): a warning
       FIRES   -- a rule variable that resolves to nothing, and a rule condition that the service
@@ -79,13 +81,12 @@ def build(rules_for, **screen_kw):
     return ids, fk.config(screens=[scr], colors=COLORS, typography=[('body', 'Body', 16, 'regular')])
 
 
-def yearly_dark(ids):
-    return [fk.fill_rule(fk.eq(fk.ref('period.selectedOptionId'), ids[1]),
-                         fk.fill(hexval='#1E1E1E'))]
+def yearly_card(ids):
+    return [fk.fill_rule(fk.eq(fk.ref('period.selectedOptionId'), ids[1]), fk.fill('card'))]
 
 
 print('flowkit')
-ids, cfg = build(yearly_dark)
+ids, cfg = build(yearly_card)
 props = cfg['screens'][0]['props']
 tab_items = [e['id'] for e in cfg['screens'][0]['elements']['map'].values()
              if e['type'] == 'tab-item']
@@ -97,12 +98,12 @@ check('the rule is an && group comparing the option id',
       props['fillRules'] == [{'when': {'type': '&&', 'predicates': [
           {'type': '==', 'left': {'type': 'var', 'variableId': 'period.selectedOptionId'},
            'right': {'type': 'const', 'value': ids[1]}}]},
-          'fill': [{'type': 'color', 'color': {'type': 'hex', 'hex': '#1E1E1E'}}]}],
+          'fill': fk.fill('card')}],
       props.get('fillRules'))
 check('the default transition is Fade, 300 ms, ease-out',
       props['fillTransition'] == {'type': 'fade', 'duration': 300, 'easing': 'ease-out'},
       props.get('fillTransition'))
-_, cfg_none = build(yearly_dark, fill_transition_=fk.fill_transition('none', duration=0,
+_, cfg_none = build(yearly_card, fill_transition_=fk.fill_transition('none', duration=0,
                                                                    easing='linear'))
 check('a given transition is kept', cfg_none['screens'][0]['props']['fillTransition'] ==
       {'type': 'none', 'duration': 0, 'easing': 'linear'})
@@ -131,7 +132,7 @@ check('an empty fill raises',
       'is not a fill' in message(lambda: fk.fill_rule(
           fk.eq(fk.ref('period.selectedOptionId'), 'a'), [])))
 check('rules with no Otherwise raise', 'Otherwise' in message(lambda: fk.screen(
-    's', label('x'), fill_rules=yearly_dark(['a', 'b']))))
+    's', label('x'), fill_rules=yearly_card(['a', 'b']))))
 check('a transition with no rules raises', 'only with fill_rules' in message(lambda: fk.screen(
     's', label('x'), fill_=fk.fill('bg'), fill_transition_=fk.fill_transition())))
 check('a rule that is not a fill_rule() result raises', 'not a fill_rule' in message(
@@ -168,6 +169,11 @@ def variant(edit):
     return verify(doc)
 
 
+code, out = variant(lambda p: p['fillRules'][0].update(
+    fill=[{'type': 'color', 'color': {'type': 'hex', 'hex': '#1E1E1E'}}]))
+check('dark text on a dark rule fill warns and names the rule',
+      code == 0 and 'against the fill of props.fillRules[0] in light mode' in out, out)
+check('the Otherwise is still checked on its own', 'the screen fill' not in out, out)
 code, out = variant(lambda p: p['fillRules'][0].update(
     fill=[{'type': 'color', 'color': {'type': 'hex', 'hex': '#1E1E1E', 'opacity': 50}}]))
 check('a translucent rule fill warns that the screen shows black',
