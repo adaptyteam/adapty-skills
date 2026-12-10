@@ -499,7 +499,7 @@ per 10 seconds, and the metrics fields described in the metrics reference). Plan
 
 `keywords list` is the heaviest metadata read in the surface — its own budget is on top of
 the account-size reason to filter it in Scope filters. `metrics`, `metrics overview`,
-`search-terms list`, and `competitors summary` share a separate analytics pool with its own
+both `search-terms` commands, and `competitors summary` share a separate analytics pool with its own
 budget and its own `429 cli_analytics_busy`; that pool and its numbers live in the metrics
 reference, not here. `change-history` reads Apple live, so it
 adds Apple's own failures: `429 cli_upstream_rate_limited` carries Apple's `Retry-After`, and
@@ -518,7 +518,7 @@ previous `Retry-After` has run out; twenty strikes within 5 minutes escalate int
 `asa` command from that token, not just the one that tripped it.
 
 Two transport failures depend on the HTTP method, not on whether the command changes anything.
-A `GET` that fails on the network — every `list` and `get`, `whoami`, `search-terms list` —
+A `GET` that fails on the network — every `list` and `get`, `whoami`, both `search-terms` commands —
 is retried once by the CLI, and so is `keywords recommend`, a read sent as `POST`. Everything else sent as a `POST` or
 `PUT` is not: every write, and also `metrics`, `metrics overview` and `competitors summary`,
 which are reads sent as `POST`. A `NetworkError` on one of those three changed nothing, so run it

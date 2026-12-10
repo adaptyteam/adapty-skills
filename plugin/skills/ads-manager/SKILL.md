@@ -16,7 +16,7 @@ Open the reference a workflow names before running its commands:
   recommendations, negative keywords, product pages, creatives, segments, automations,
   change history.
 - `references/asa-metrics.md` — `metrics`, `metrics overview`, `search-terms list`,
-  `competitors summary`.
+  `search-terms low-volume`, `competitors summary`.
 - `references/autopilot-readiness.md` — the Adapty Autopilot: every autopilot request starts here
   (workflow 14); it links the launch, new-campaigns, review and tuning references.
 
@@ -227,7 +227,7 @@ right before the create, every time.
 - **You run it** — in this session. Ask, get an explicit yes, then append `--yes` to the command you
   run.
 
-`metrics`, `metrics overview`, `search-terms list` and `competitors summary` share one concurrency
+`metrics`, `metrics overview`, both `search-terms` commands and `competitors summary` share one concurrency
 pool per company (`limits.metrics_inflight_limit` in `whoami`): `429 cli_analytics_busy` is a full
 pool, `429 cli_rate_limit_exceeded` a full window, and `429 cli_cooldown_active` the escalating
 **5m → 30m → 3h** lockout. `503 cli_upstream_unavailable` means an Adapty service is down, not that
@@ -388,7 +388,10 @@ campaign serves only once it owns an ad group created with `--automated`, which 
 **4. Harvest keywords.** Read `search-terms list --ad-group <id> --date-from <YYYY-MM-DD>
 --date-to <YYYY-MM-DD>` (dates default to today, so pass them), then
 promote converting terms with `keywords add --ad-group <id>` and block wasteful ones with
-`negative-keywords add --ad-group <id>` — 15 per call, own key per call. →
+`negative-keywords add --ad-group <id>` — 15 per call, own key per call. The terms Apple hides
+from that report as low volume come from `search-terms low-volume --adam-id <adam-id>
+--targeting-status new` (at most 28 days, last 28 by default); its rows belong to the app, not an
+ad group, so ask which ad group gets each term before you add it. →
 `references/asa-metrics.md`, `## The analytics pool`, and `references/asa-management.md`.
 
 **5. Optimization pass.** Read `metrics --entity keyword --date-from <YYYY-MM-DD> --date-to
