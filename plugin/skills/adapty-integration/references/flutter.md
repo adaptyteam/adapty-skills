@@ -526,7 +526,7 @@ curl -s "https://adapty.io/docs/flutter-present-flows-in-observer-mode.md?ref=sk
 
 **Checkpoint:** After a sandbox purchase through the existing purchase flow, the transaction appears in the Adapty dashboard **Event Feed**.
 
-**Gotcha:** No events in the dashboard → transactions aren't being reported to Adapty, or server notifications aren't configured in App settings → iOS SDK / Android SDK. `stores status` (CLI) names the next missing step.
+**Gotcha:** No events in the dashboard → transactions aren't being reported to Adapty, or server notifications aren't configured in App settings → iOS SDK / Android SDK. `stores status` (CLI) shows what is set and when Adapty got the last store notification.
 
 ---
 
