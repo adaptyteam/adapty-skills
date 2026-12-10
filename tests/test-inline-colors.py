@@ -321,6 +321,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check('a text with no coloured span takes color= alone',
           plain['propsByState']['selected'] == {'color': style('white')}, plain['propsByState'])
 
+    keys = {h: fk._icolor_key(hexc(h)) for h in ('#fff', '#FFFFFF', '#fff8', '#FFFFFF88')}
+    check('flowkit keys a short hex as its long form, with or without alpha, as the checker does',
+          keys['#fff'] == keys['#FFFFFF'] and keys['#fff8'] == keys['#FFFFFF88']
+          and keys['#fff'] != keys['#fff8'], keys)
+
     d = doc(inline=t['propsByState']['selected']['inlineColors'])
     silent('the helper\'s output in a real export', d)
 

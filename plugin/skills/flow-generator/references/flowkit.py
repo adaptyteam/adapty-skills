@@ -2479,15 +2479,16 @@ def state_override_drops(base, override):
 
 
 def _icolor_key(c):
-    """What publishing matches an inline colour on: the hex (any case, #RGB = #RRGGBB) and its
-    opacity (100 when left out), or the theme colour id. None for anything else."""
+    """What publishing matches an inline colour on: the hex (any case, #RGB = #RRGGBB, #RGBA =
+    #RRGGBBAA) and its opacity (100 when left out), or the theme colour id. None for anything
+    else. The same key as verify-config.py's inline_color_key."""
     if not isinstance(c, dict):
         return None
     if c.get('type') == 'color-style' and isinstance(c.get('colorId'), str) and c['colorId']:
         return f'style:{c["colorId"]}'
     if c.get('type') == 'hex' and isinstance(c.get('hex'), str):
         h = c['hex'].strip().lstrip('#').upper()
-        if len(h) == 3:
+        if len(h) in (3, 4):
             h = ''.join(x * 2 for x in h)
         return f'hex:#{h}:{100 if c.get("opacity") is None else c["opacity"]}'
     return None
