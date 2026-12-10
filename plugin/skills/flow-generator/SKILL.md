@@ -1007,9 +1007,8 @@ the rest stays.
 >    `<only for an element that starts hidden and an On Appear Show with an animation reveals;
 >    never for one a tap, a condition or a sheet shows:>` The builder shows `<screen>` without
 >    `<each such element, by what the user sees>`: it appears when the screen opens on a phone.
->    `<only for a screen whose background changes with a tab or plan, one line each:>` With
->    `<that tab or plan>` selected, `<screen>` looks like this: [`<screen>, <tab or plan>`](<render
->    of the copy with it as the default>).
+>    `<only for a screen whose background changes with a tab or plan, one link each:>`
+>    [`<screen>` with `<that tab or plan>` selected](<render of the copy with it as the default>)
 > 2. Preview it on a real device and check <the specific things this build could not verify>.
 >    <the QR image line if they asked for one; otherwise this line:>
 >    Want a QR code to scan with the Adapty mobile app? Just say so and I'll make one.
