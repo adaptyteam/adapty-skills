@@ -4899,7 +4899,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                                   b, composite(f[0], f[1], b) if f[1] < 1.0 else f[0])
                                  for f in inks if f for b in bg), key=lambda t: t[0])
                             if ratio < MIN_LEGIBLE_CONTRAST:
-                                warn.append(
+                                say(
                                     f'{s["id"]}/{node["id"]}: text is {ratio:.2f}:1 against '
                                     + (f'the fill of {src}' if src else 'the screen fill')
                                     + f' in {variant} mode (#{"%02X%02X%02X" % ink} on '
@@ -4922,7 +4922,17 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                         cbg = None           # an overlay: what is under this branch is unknown
                     legible(c, cbg, src, delay)
 
+            def say(msg):
+                if msg not in warn:   # a text in its own card fails the same way on every branch
+                    warn.append(msg)
+
             legible(s['elements']['hierarchy'], root_bg, None)
+            # A conditional background (trap 30): what sits on the screen's own fill sits on each
+            # usable rule fill too, so the text has to read over every one of them.
+            for i, r in usable_fill_rules(s):
+                rule_bg = fill_backgrounds(r['fill'], pal_bg)
+                if rule_bg is not None:
+                    legible(s['elements']['hierarchy'], rule_bg, f'props.fillRules[{i}]')
 
     # ---- theme colour hexes. See THEME_HEX above for why this is theme-scoped.
     for c in (d.get('theme') or {}).get('colors') or []:
