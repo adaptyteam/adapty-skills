@@ -45,16 +45,13 @@ $ADAPTY stores app-store set --app <APP_ID> --in-app-purchase-key-file <path> \
 Adapty checks the key with Apple before it saves it; `store_key_rejected` means Apple refused it,
 and nothing is saved.
 
-The same write also saves this key as the promotional offers key (it signs promotional offers),
-with the same key ID, in the same request: one In-App Purchase key file serves both places. When
-the app has a promotional offers key with another key ID already, the write keeps that key and
-writes only the In-App Purchase key. The answer names each place, and so does `written` in
-`--json`:
-
-```text
-In-App Purchase key: saved (key id ABC123DEFG)
-Promotional offers key: saved, the same key as the In-App Purchase key (key id ABC123DEFG)
-```
+Adapty also saves this key as the promotional offers key (it signs promotional offers), with the
+same key ID, in the same save, when the app has no promotional offers key or one with the same
+key ID: one In-App Purchase key file serves both places. A promotional offers key with another
+key ID stays, and only the In-App Purchase key is written. The answer of the write names each
+place in `written`: the setting, `saved` or `kept`, its key ID, and, for a promotional offers
+key that holds the In-App Purchase key, that it is the same key. The CLI prints these entries,
+and its `--json` is the answer as Adapty gave it.
 
 Tell the user that both were saved, or that the other promotional offers key (its key ID) was
 kept.
@@ -66,7 +63,7 @@ In-App Purchase key is set.
 
 1. App Store Connect → the app → **General → App Information → App-Specific Shared Secret →
    Manage**.
-2. **Generate**, or copy the one there. It is 32 lowercase hex characters (0-9, a-f).
+2. **Generate**, or copy the one there. It is 32 hex characters (0-9, a-f).
 3. The user saves it alone in a text file named `app-store-shared-secret.txt`, which the deny
    rule `Read(//**/app-store-shared-secret*)` covers, and gives the path, or you find the file by
    its name.
@@ -82,8 +79,7 @@ $ADAPTY stores app-store set --app <APP_ID> --shared-secret-file <path> --yes
 Apple sends renewals, refunds and cancellations only to the URL set in App Store Connect. The
 step is done when Adapty sees a test notification (step 6).
 
-1. Read the URL: `stores notification-urls`, the App Store
-   `url`. It is the same as `notifications.url` in the status.
+1. Read the URL: `stores status`, the App Store `notifications.url`.
 2. The user opens App Store Connect → the app → **General → App Information → App Store Server
    Notifications**, and sets the URL as both the **Production Server URL** and the **Sandbox
    Server URL**, with **Version 2** notifications, then saves.
@@ -135,16 +131,21 @@ ID. The steps: https://adapty.io/docs/app-store-connect-api-key
    change after the key is made:** a key with another access needs a new key.
 3. **Download**: a `.p8` file, `AuthKey_<KEY_ID>.p8`. The issuer ID is above the list.
 
-Write it with
-`stores app-store connect-key --key-file <path> --issuer-id <ISSUER_ID> --key-id <KEY_ID> --yes`.
+Write it with the App Store write:
+
+```bash
+$ADAPTY stores app-store set --app <APP_ID> --app-store-connect-key-file <path> \
+  --app-store-connect-issuer-id <ISSUER_ID> --app-store-connect-key-id <KEY_ID> --yes
+```
+
 Adapty saves it as the dashboard does, with no check with Apple, and `stores app-store check`
 has no result for it: a wrong key shows only when Adapty uses it (a product push, a price read).
 So check the key ID and the issuer ID on the card against the Team Keys tab before the write.
 
 ## 8. A separate promotional offers key, only when the user wants one
 
-The In-App Purchase key write (step 3) fills the promotional offers key with the same key: no
-step of the order. Only when the user wants another key there (another In-App Purchase key file
+Adapty fills the promotional offers key with the same key at the In-App Purchase key write (step
+3), when the app has none or one with the same key ID: no step of the order. Only when the user wants another key there (another In-App Purchase key file
 of the same team), write it with
 `stores app-store set --promotional-offers-key-file <path> --promotional-offers-key-id <KEY_ID> --yes`.
 Over a stored promotional offers key, this is a replacement: its own yes, then `--replace`.
