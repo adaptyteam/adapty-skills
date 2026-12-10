@@ -1111,6 +1111,7 @@ The full statements — what each invariant is, what breaks it, what a violation
 | an image URL is one **`flows media upload` or an upload over MCP answered in this session** | a plausible `public-media.adapty.io` path is indistinguishable from a real one |
 | `_meta.icons[].raw` is **real** SVG — resolved through `icons.py`, not written by you | presence is checkable, authenticity is not |
 | **every price variable's field agrees with its product's period** | needs the catalog, not the config |
+| a word with its own colour in a text you recolour for a state keeps that colour there; change it in the state's `inlineColors` ([trap 31](references/flow-schema.md#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does)), never by removing its colour, which changes it in every state | a removed colour shows only against `--baseline` |
 
 That last one is a **hard stop, not a disclosure**: if the catalog has no product with the period
 the design needs, stop before the write.
