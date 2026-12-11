@@ -414,7 +414,7 @@ Four facts about the config commands that are not guessable:
   $ADAPTY flows config update <FLOW_ID> --app <APP_UUID> --config-file draft.json \
     --expected-updated-at "$UA" \
     --remote-configs "$(jq -c '.remote_configs // []' flow.working.json)" \
-    --json > write.json && mv write.json flow.working.json
+    --json > write.json && { jq -c '.validation // empty' write.json; mv write.json flow.working.json; }
   ```
 
   The `mv` is only on success: a failed write prints its error JSON to stdout, and redirecting
@@ -931,8 +931,17 @@ Only then:
 $ADAPTY flows config update $FLOW --app $APP --config-file draft.json \
   --expected-updated-at "$(jq -r .updated_at flow.working.json)" \
   --remote-configs "$(jq -c '.remote_configs // []' flow.working.json)" --json > write.json \
-  && mv write.json flow.working.json
+  && { jq -c '.validation // empty' write.json; mv write.json flow.working.json; }
 ```
+
+**Read the line it prints before the `mv`: the service's check of what you just saved.** The
+write never refuses a config for it. `issues` are publish blockers, named as `validate` names
+them: `valid: false` means the saved flow cannot be published, and
+[phase 3](#3-check-the-shape-then-clear-the-publish-gate) says what to do with one. `warnings`
+are values outside the JSON Schema, each at the JSON pointer of the config you sent, advisory
+like the schema step of `gates.sh`; one may also ask you to update the CLI and the skills.
+`checked: false` means the check did not run, which says nothing either way. A CLI or service
+that does not send the key prints nothing.
 
 **Send the remote configs back on every write, restore included:** a write without
 `--remote-configs` is refused (exit 2). `[]` deletes them all, so it is for a flow that has none.
@@ -949,8 +958,8 @@ problem, that is fine: the `mv` already put your write's `updated_at` in `flow.w
 so the next write locks on it with no extra read.
 
 **That `--json` redirect *is* the read-back — no extra call.** The write returns the **same
-envelope as `get`**, so your working file is already in sync for the next round, and you can diff
-it against what you sent. A faithful round trip is the norm, so any difference is a real finding —
+envelope as `get`**, with `validation` in front, so your working file is already in sync for
+the next round, and you can diff it against what you sent. A faithful round trip is the norm, so any difference is a real finding —
 a top-level key that vanished, a `status` you should not have emitted. The one expected
 difference: the server echoes the legacy top-level `locales` and `defaultLocale` back, which
 `localization.py catalog` drops from what you send. Those two keys alone are not a finding.
