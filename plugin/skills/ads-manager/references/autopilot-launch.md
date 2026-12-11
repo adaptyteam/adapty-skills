@@ -52,7 +52,7 @@ is replayed. The way back, `--mode dry_run`, stops further writes and restores n
 
 ### Company limit
 
-10000 connected keywords by default, for the whole company (all apps and ad groups), raised on the
+50000 connected keywords by default, for the whole company (all apps and ad groups), raised on the
 Adapty side only. Unenrolled keywords do not count, but enrolling one again takes a place.
 
 - Before connecting, state the limit and the free places (the connected count from
@@ -211,8 +211,9 @@ only as an option, with `cpp` next to it.
    exactly `references/autopilot-readiness.md`, `## Choosing the target`; do not restate them
    differently.
 3. After a yes, `asa budget-autopilot set-target --adam-id <id> --country <cc> --target-cpp <n>
-   --currency <as candidates shows>`; any other currency is refused. It changes no budget and counts
-   from the next weekly review. Way back: `reset-target`.
+   --currency <as candidates shows>`; any other currency is refused. It also moves the target of every enrolled
+   keyword of that app and country (at most 15 % per check, no restart, Preview too) and counts for
+   budgets from the next weekly review. Way back: `reset-target`.
 
 ### Not connected
 
@@ -284,8 +285,8 @@ Each write (connect, target, type, Preview, Live) is shown alone and gets its ow
 - the company, current `enabled` and `dry_run`, the proposed state;
 - connecting: it connects the whole company, the eligible campaigns with types, the ones not taken
   with reasons;
-- a target: app, country, number, currency, current cost beside it, the gap warnings, that it counts
-  from the next weekly review;
+- a target: app, country, number, currency, current cost beside it, the gap warnings, that the keywords of that app and
+  country move toward it from their next check and the budgets count it from the next weekly review;
 - Live: the campaigns under the autopilot with budgets and currency, the planned reductions you read,
   the automations check, `live_available`;
 - risk: stage 1 writes nothing to Apple Ads; Live changes budgets at the next weekly run and may pause

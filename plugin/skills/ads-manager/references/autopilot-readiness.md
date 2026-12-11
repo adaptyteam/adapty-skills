@@ -107,7 +107,7 @@ Offer the existing active keywords, checked, as one group. Add no new keywords.
 3. Propose the eligible ones as one group: the count, then each keyword with match type,
    `default_cap` and `suggested_start_bid` (55 % of the cap, a hint: enrolling writes no bid).
 4. List the not-eligible ones, each with its `reason` in the words of `## Campaign checks`.
-5. **Name the company limit before the user confirms:** 10000 connected keywords by default, which
+5. **Name the company limit before the user confirms:** 50000 connected keywords by default, which
    Adapty can raise. `company_limit_reached` carries `company_limit` and `company_connected`: say how
    many places are free. When not everything fits, the places go to the keywords with the highest
    spend over 28 days; say so and offer a smaller group.
@@ -270,8 +270,8 @@ Say them in these words, not as field names:
    `skipped_multi_country`, `skipped_locked`, `skipped_ab_test`, `skipped_data_stale`,
    `skipped_invalid_state`, `skipped_budget_changed`. The decision text gives the reason.
 4. The target is the client's: `set-target` stores their own for one app and country,
-   `reset-target` returns it to the estimate; both apply from the next weekly review, move no budget
-   by themselves, take `--currency` as `candidates` shows it, and need a connected company (else
+   `reset-target` returns it to the estimate; keywords of that app and country move toward it from
+   their next check, budgets from the next weekly review; neither write moves a budget by itself, take `--currency` as `candidates` shows it, and need a connected company (else
    404). They are writes of `references/autopilot-launch.md` and `references/autopilot-tuning.md`;
    here you only get the number agreed.
 
