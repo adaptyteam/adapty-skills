@@ -186,8 +186,8 @@ MIN_OPAQUE_ALPHA = 0.8
 
 
 # ---- the transform service's own condition walker, ported --------------------------------
-# `flows config validate` reports ONE fatal per run, so a document with three condition
-# defects costs three network round trips; this names all of them in one local pass. The
+# `flows config validate` stops at the first stage that finds an error, so condition defects
+# stay hidden behind any earlier one; this names all of them in one local pass. The
 # service validates `props.visibility.condition` and `states[].condition` with a single
 # function (`findInvalidExpressionPath`), which is why two codes share one walker here.
 # Both are frequent transformer refusals.
@@ -1241,7 +1241,7 @@ def catalog_findings(raw):
     Every localizable value lives in `localization.content` and each field holds a `{_lid}`
     ref, so the failures are new ones: a ref that names no entry, an entry of the wrong kind,
     an inline value left behind by a graft, a value keyed by a locale nobody declared. None of
-    them is visible in a render, and `validate` names only the first error of the stage that failed.
+    them is visible in a render, and `validate` lists them only when no earlier stage fails.
     """
     bad, warn = [], []
     lz = raw.get('localization')

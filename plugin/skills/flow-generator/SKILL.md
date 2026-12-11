@@ -646,14 +646,15 @@ baseline — a v9 config validates clean. The flow must already exist, so on new
 (it says what to do); run alone, `validate` is read as [validate.md](references/validate.md) says.
 
 > **Done here is a run that printed `valid: true` over the exact bytes you are about to write.**
-> It reports one fatal per run, so fix, re-run, repeat — a shorter list is not progress.
+> It lists the errors of the first stage that fails and none of a later stage, so fix, re-run,
+> repeat — a shorter list is not progress.
 
 **When `gates.sh` prints `ALREADY IN` under the verdict, the fatal was in the live flow before your
 edit.** Make your edit anyway:
 
 1. Copy the draft to a scratch file, fix the blocker there, and run `gates.sh` over that copy.
    That is the only way to see whether your own edit is clean, because the old fatal hides
-   anything of yours behind it.
+   anything of yours in a later stage.
 2. Once the copy prints `valid: true`, save your edit as the user asked, without the fix, and ask
    with the fix named:
 
@@ -1132,9 +1133,9 @@ That last one is a **hard stop, not a disclosure**: if the catalog has no produc
 the design needs, stop before the write.
 
 **Publish blockers** ([Common issues](https://adapty.io/docs/flow-common-issues.md)): a screen with
-zero elements, a product element with no product, an incomplete interaction. `validate` reports one
-per run. **Never treat a publish blocker as protection for a defect you left in** — the user clears
-blockers, and clearing one often activates whatever it was masking
+zero elements, a product element with no product, an incomplete interaction. `validate` lists
+those of one stage at a time. **Never treat a publish blocker as protection for a defect you left
+in** — the user clears blockers, and clearing one often activates whatever it was masking
 ([products.md](references/products.md)).
 
 **Warnings — report, never "fix":** an unreferenced component; a declared but unreferenced entry in

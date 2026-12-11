@@ -16,12 +16,13 @@ as a 422 the first time someone opens the flow on a device.
 
 ## The one rule that changes how you use it
 
-**`validate` reports exactly one error per run — never a list.** The transform service's message
-names only the first error of the stage that failed.
+**`validate` reports one stage per run.** The transform service checks a config in ordered
+stages and stops at the first stage that finds an error. `issues` lists every error of that
+stage, and nothing of the stages after it; the top-level message names only the first of them.
 
 A config with three independent defects (an undeclared product, a dangling `groupId`,
-and a default locale naming no configured locale) returns **one** issue. Adding the third defect
-changes *which* one surfaces. Fixing one and re-running surfaces the next.
+and a default locale naming no configured locale) can return **one** issue: the earliest stage's.
+Adding the third defect changes *which* one surfaces. Fixing it and re-running surfaces the next.
 
 Two consequences, and both are easy to get wrong:
 
@@ -29,7 +30,7 @@ Two consequences, and both are easy to get wrong:
 - **The only clean result is `valid: true`.** An issue list that got shorter proves nothing. Loop:
   fix, re-run on the bytes you will actually write, repeat until `valid: true`.
 
-Because each round trip only buys you one defect, walk the [Verify](../SKILL.md#verify) list
+Because each round trip only buys you one stage, walk the [Verify](../SKILL.md#verify) list
 yourself *before* the first run rather than using `validate` as a discovery loop — the list is
 cheap and local, and it finds the other four defects while `validate` is still telling you about
 the first.
@@ -150,7 +151,7 @@ read a green `validate` as confirming the id: derive it with `flowkit.predeclare
 The sanitized `tests/fixtures/tabs-paywall.json` fails validate: its `const` purchase actions name
 products that no `_meta.screens` block declares. Adding a declaration for the first product —
 with a made-up `flowProductId` — cleared that error and surfaced **the next undeclared product**,
-on a different element. One fatal per run, the fix confirmed by the error moving on.
+on a different element. The fix is confirmed by the error moving on.
 
 The local check beats the round trip here: `references/verify-config.py` names **all three**
 undeclared products in one pass, where `validate` would have taken three calls to reach them. That

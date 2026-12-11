@@ -7,7 +7,7 @@
 # Why this exists: the gates were three separate commands, i.e. three agent turns at ~30 s of
 # round-trip each — far more than the checks themselves cost. Order is deliberate: the local
 # structural walk first (it names every defect at once), then the schema shape check, then
-# `validate` (one fatal per round trip, and the only one that needs the network).
+# `validate` (one stage of errors per round trip, and the only one that needs the network).
 #
 # Exit 0 only if nothing blocking was found. `validate` needs an existing flow id purely as a
 # target; the call is read-only and saves nothing.
@@ -265,8 +265,8 @@ else:
   echo "   $verdict"
   case "$verdict" in "valid: true") ;; *) fail=1 ;; esac
   # A fatal the fetched config already had is not this run's, and it hides any fatal of this
-  # run's behind it, since validate reports one per run. Without this line the agent cannot tell
-  # the two apart; SKILL.md says what to do with it.
+  # run's in a later stage, since validate stops at the first stage that fails. Without this
+  # line the agent cannot tell the two apart; SKILL.md says what to do with it.
   case "$verdict" in "valid: false"*)
     # The backup is the `config get` envelope; validate takes the bare config inside it.
     bare="$(mktemp "${TMPDIR:-/tmp}/adapty-baseline.XXXXXX")"
