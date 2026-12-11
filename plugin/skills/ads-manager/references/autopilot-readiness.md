@@ -280,8 +280,9 @@ Say them in these words, not as field names:
 The target cost per paying user is in the account currency, as is every number below. Ask for the
 user's own number first; it is always accepted.
 
-With none, or if they want options, run `asa budget-autopilot candidates` **once** (up to 45 seconds,
-own request budget; do not poll or repeat). Take the row of the app and country:
+With none, or if they want options, run `asa budget-autopilot candidates --adam-id <id> --country <cc>
+--no-campaigns` **once** (up to 45 seconds, own request budget; do not poll or repeat). Take the row of
+the app and country:
 
 - current cost: `cpp`, what a paying user costs now, over the 28 mature days ending at
   `data_complete_through`;
