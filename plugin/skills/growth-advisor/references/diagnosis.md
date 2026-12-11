@@ -578,8 +578,8 @@ has to exist:
 
 1. **Look for it first** in `segments list`; `segments get` shows its filters.
 2. **Otherwise offer to create it** through `audiences`, on the user's yes, and say why: "to see
-   how former subscribers convert, I need a segment for them." The CLI cannot delete a segment;
-   the user can, in the dashboard, while no placement or A/B test uses it.
+   how former subscribers convert, I need a segment for them." A delete of the segment later
+   also deletes every audience that uses it and cannot be undone: it is the user's call.
 3. **Read it.** `segments get` returns `profile_count`. Filter any read with
    `--filter segment_id=<id>` (the value from `analytics values --dimension segment_id`). A new
    segment applies to past events within about a minute, so it splits the last six months at once.

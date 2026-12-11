@@ -301,7 +301,8 @@ what has renewed so far, read the arms from the test's start to today with
 ## A new placement
 
 When no placement fits, you create it, and the developer ID needs its own yes: it is unique across
-every placement in the app whatever its type, cannot be renamed, and the CLI cannot delete it. Take
+every placement in the app whatever its type, cannot be renamed, and stays taken until the placement
+is deleted, which cannot be undone. Take
 the ID from the user or the app's code; never invent one silently.
 
 > Ready to create the Settings placement for the test.

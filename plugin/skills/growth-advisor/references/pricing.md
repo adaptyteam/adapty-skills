@@ -222,7 +222,7 @@ on a copy of the product, and only a winning price moves to the original. Each w
 user's yes.
 
 1. **I check the store connection, then create the Adapty product for the copy.** The check
-   comes first, because a product created with no store ID cannot be deleted:
+   comes first, because a product created with no store ID is unfinished until its push:
    `$ADAPTY product-groups list --app <APP_ID> --store <STORE>` exits 4 with
    `missing_store_credentials` while the connection is missing (the
    [App Store](https://adapty.io/docs/app-store-connection-configuration.md) push needs the App
