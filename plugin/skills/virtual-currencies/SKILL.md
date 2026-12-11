@@ -6,13 +6,13 @@ description: Use when a user wants to read or change an Adapty app's virtual cur
 # Virtual currencies: coins for purchases
 
 A virtual currency (coins, gems, credits) is credited to a user when they buy a product that the
-currency maps: a one-time product gives coins for each purchase, a subscription for each paid
-period. This skill runs the feature through the CLI's `virtual-currencies` topic or the Adapty MCP
-tools `virtual_currencies_*`: the currencies with their product mappings, a new currency, its name
-and description, the mappings, the coin ledger (the transactions of the app or of one user, and
-a user's balances), and a manual credit or debit of one user's balance. **A mapping sets the coins
-of every later purchase of its product, for real buyers, at once.** Every write runs only after the
-user's yes to its card. How it works in the dashboard: https://adapty.io/docs/virtual-currencies
+currency maps: a one-time product gives coins for each purchase, a subscription at each payment
+or as a scheduled credit every day, week or month. This skill runs the feature through the CLI's
+`virtual-currencies` topic or the Adapty MCP tools `virtual_currencies_*`: the currencies with
+their product mappings, a new currency, its name and description, the mappings, the coin ledger
+(the transactions of the app or of one user, and a user's balances), and a manual credit or debit
+of one user's balance. **A mapping sets the coins of every later purchase of its product, for real
+buyers, at once.** Every write runs only after the user's yes to its card. How it works in the dashboard: https://adapty.io/docs/virtual-currencies
 
 It does not own:
 
@@ -212,7 +212,7 @@ about the plan. "No", silence or a change of plan: send nothing.
 Example of a card's shape, not words to copy:
 
 > Change the coins of Gems for 2 products:
-> - Annual: 30 → 50 gems for each paid period
+> - Annual: 30 → 50 gems at each payment
 > - Coin pack S: new, 10 gems for each purchase
 >
 > **Purchases from now on credit the new numbers;** past purchases keep what they got. Change it?
@@ -232,8 +232,8 @@ and **without** `--yes`.
 2. **Name the products.** A mapping holds only the `product_id`; take each product's name from
    `products list` (MCP `products_list`), every page, and never show a bare id. A mapped product
    on no page was deleted: say so, with its id.
-3. **Show the mappings** with `get`: each product, its coins for each purchase or each period, and
-   for a subscription whether the coins expire and the trial coins.
+3. **Show the mappings** with `get`: each product with each rule of its `rules` as one sentence
+   (`references/mappings.md`, "A rule"); never the deprecated old fields.
 4. **Change mappings** with `mappings upsert`: each item is the whole mapping, every field from the
    read or the user's words (`references/mappings.md`, "The mapping file and the MCP list"). To
    stop a product giving coins, `mappings delete`.

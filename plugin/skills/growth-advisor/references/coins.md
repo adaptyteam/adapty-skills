@@ -17,14 +17,19 @@ coin amounts to test. A currency's mappings, one user's balance and the ledger r
    $ADAPTY virtual-currencies get <currency_id> --app <APP_ID> --json
    ```
 
-   Over MCP, `virtual_currencies_list` and `virtual_currencies_get`. A mapping gives a one-time
-   product its coins for each purchase (`credit_per_purchase`) and a subscription its coins for
-   each paid period (`credit_per_cycle`), with `expiring` and the trial coins. Name products from
-   `products list`. With the CLI, probe `virtual-currencies list --help` first; no such topic after
+   Over MCP, `virtual_currencies_list` and `virtual_currencies_get`. Read the coins of a product
+   from its mapping's `rules`: a one-time product's coins for each purchase, a subscription's coins
+   at each payment, at each free period start and as a scheduled credit every day, week or month,
+   each with its expiry. The shape and its sentences are the `virtual-currencies` skill's. The old
+   fields `credit_per_purchase`, `credit_per_cycle`, `expiring` and `credit_on_trial_start` are
+   deprecated and `null` for rules they cannot express: never read coins from them. Name products
+   from `products list`. With the CLI, probe `virtual-currencies list --help` first; no such topic after
    one `npx --yes adapty@beta … --help` try and no MCP tool: ask the user how many coins each
    product gives.
 3. **Coins per dollar** of each product: its coins over its price in the price CSV
-   (`pricing.md`, "Reading the app's prices"), per paid period for a subscription.
+   (`pricing.md`, "Reading the app's prices"). For a subscription, count the coins of one paid
+   period: the coins at each payment plus the scheduled credits that fall in the period (four
+   weekly credits in a month, for example).
 
 These reads change nothing. A mapping change is the `virtual-currencies` skill's, on the user's
 yes; never write one here.
@@ -37,7 +42,7 @@ with the codes it knows. No coin chart groups by product.
 
 | Chart | Counts | Groupings |
 |---|---|---|
-| `vc_purchased` | coins bought: store purchases and renewals, without trial coins | `source`, `store` |
+| `vc_purchased` | coins bought: store purchases, renewals and scheduled credits, without trial coins | `source`, `store` |
 | `vc_trial` | coins of trial starts | `store` |
 | `vc_granted` | rewards, less their reversals, dashboard rows included | `source`, `feature` |
 | `vc_spent` | coins spent | `feature`, `customer_placement_id` |
@@ -94,7 +99,8 @@ add what only coins show:
   coins per dollar than a pack at the same price competes on habit, not value.
 - **Coin use:** `vc_purchased` grouped by `source` splits the coins of subscriptions from those of
   packs. A rising `vc_on_hand` with a flat `vc_spent` means buyers hold coins they do not use; a
-  high `vc_expired` on an `expiring` subscription means subscribers lose coins, a reason to cancel.
+  high `vc_expired` on a subscription whose coins expire means subscribers lose coins, a reason to
+  cancel.
 
 Answer in the shape of "Should I change X?" (`diagnosis.md`). `evidence.md` has no entry for
 coins: Expected is untested.
@@ -107,11 +113,12 @@ coins: Expected is untested.
   on the user's yes, and shown in a second paywall or flow arm through `ab-tests`.
 - **Changing a live mapping** with no test goes through `virtual-currencies` on the user's yes. A
   before and after is not a test: say so.
-- **Coins that expire on the subscription:** when the coins of a subscription stay
-  (`expiring: false`) and `vc_on_hand` grows, the allowance stops being a reason to renew and heavy
+- **Coins that expire on the subscription:** when the coins of a subscription stay (its rules have
+  no expiry) and `vc_on_hand` grows, the allowance stops being a reason to renew and heavy
   users spend a stockpile instead of buying packs; making them expire is a mapping change on a yes
   (`virtual-currencies`), and a high `vc_expired` with falling renewals is the opposite signal.
 - Common shapes, each with Expected untested: more coins per dollar on bigger packs, or a bigger
-  pack on top; a coin subscription next to the packs; trial coins on the subscription; a top-up
+  pack on top; a coin subscription next to the packs; trial coins on the subscription; the coins
+  of a long plan as a weekly or monthly scheduled credit instead of one grant at each payment; a top-up
   flow at the moment a user runs out (`flow-generator` builds it; the app opens it), or on a
   placement for users with a low balance (a segment by balance through `audiences`).

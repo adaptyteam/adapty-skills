@@ -23,19 +23,83 @@ write.
 One product has at most one mapping in a currency. A mapping holds no product name: take the names
 from `products list`.
 
-- One-time product: `{"product_id": "<uuid>", "product_type": "one-time", "credit_per_purchase": 30}`.
-  `credit_per_purchase`: the coins of each purchase, above 0.
-- Subscription: `{"product_id": "<uuid>", "product_type": "subscription", "credit_per_cycle": 50,
-  "expiring": true, "credit_on_trial_start": null}`. `credit_per_cycle`: the coins of each paid
-  period, above 0. `expiring`: `true`, the coins of a period expire when the subscription ends or
-  renews; `false`, they stay. `credit_on_trial_start`: the coins of a trial start, 0 or more;
-  `null`, a trial gives none.
+A mapping item: `product_id`, `product_type` and `rules`, the list of its grant rules. `rules` is
+the whole truth of the mapping: read it, write it.
 
 `product_type` comes from the product's `period` in `products list`: `weekly`, `monthly`,
 `two_months`, `trimonthly`, `semiannual` and `annual` are `subscription`, any other period
-(`lifetime`) is `one-time`. It never changes in a mapping. A purchase credits the coins of the mapping at that
-moment: a later change does not credit past purchases again. A product with no mapping credits
+(`lifetime`) is `one-time`. It never changes in a mapping. A product with no mapping credits
 nothing and writes no ledger row.
+
+### A rule
+
+Each rule has an `id` and a `trigger`:
+
+| `trigger` | Product | Gives | Keys |
+|---|---|---|---|
+| `purchase` | one-time | `amount` coins for each purchase | `amount`, `expires` |
+| `purchase_or_renewal` | subscription | `amount` coins at each payment: the first one and each renewal | `amount`, `expires` |
+| `free_period_start` | subscription | `amount` coins at the start of each free period (a trial, a free offer period) | `amount`, `expires` |
+| `schedule` | subscription | a scheduled credit: `credit_schedule.amount` coins every `credit_schedule.interval`, while the subscription is paid | `credit_schedule`, `stopped` |
+
+- `amount`: whole coins, above 0. A schedule rule has no top-level `amount`: its amount and expiry
+  are in `credit_schedule: {"interval": "day" | "week" | "month", "amount": <coins>, "expires":
+  <expiry or none>}`.
+- `stopped` (schedule rules only): `true` stops the scheduled credits of that rule for every user
+  at once; the coins already granted stay. `false` starts them again from the next slot; slots
+  inside the stop are never granted.
+- The keys `amount_overrides` (on a rule) and `ends` (in `credit_schedule`) are reserved: the
+  server refuses them.
+
+**`expires`:** no `expires` key means the coins never expire. Otherwise one object, with the
+types each trigger allows:
+
+| `expires` | Means | Allowed on |
+|---|---|---|
+| `{"type": "period_end"}` | the coins expire when the paid or free period ends: at the renewal, or when the subscription ends | `purchase_or_renewal`, `free_period_start` |
+| `{"type": "duration", "value": "P30D"}` | an ISO 8601 duration (days, weeks, months or years, above 0), counted from the grant | `purchase` |
+| `{"type": "intervals", "value": 2}` | N intervals of the schedule after the slot of the credit (1 or more), and at the end of the paid streak at the latest | `schedule` (in `credit_schedule`) |
+
+### How a scheduled credit runs
+
+- The first payment of the subscription starts a paid streak: its time is the anchor of the
+  grid. The first credit comes at once, then one at each step of the grid: `day` at the time of
+  day of the anchor, `week` every 7 days, `month` on the anchor day (the last day of a shorter
+  month, then back to the anchor day).
+- A renewal moves nothing: the grid stays on the anchor. A credit comes only for a slot that a
+  payment covers: no credit in a free period, in a billing retry with no access or after the
+  subscription ends. A gap in paid time ends the streak; the next payment starts a new one, with a
+  credit at once.
+- In the store's billing grace period no slot is granted and no coin of the streak expires; a
+  payment in grace grants the missed slots.
+- Sandbox subscriptions get a credit about every 5 minutes, whatever the interval.
+- The interval cannot be longer than the product's billing period (a monthly schedule on a weekly
+  plan is refused). One mapping holds at most one schedule rule that is not stopped for each
+  interval.
+
+### Rule changes and the old fields
+
+- **A change of a rule reaches each user from their next payment;** until then they keep the old
+  values. A new schedule rule starts for a paying user at their next payment, on the grid of their
+  streak. A deleted rule (or mapping) gives the current paid period its slots and none after.
+  Only `stopped` acts at once.
+- A rule that the old fields cannot express (a schedule, an expiry after a duration, two rules of
+  one trigger) works only when the feature is on for the app ("Refusals the server sends").
+- **The old fields `credit_per_purchase`, `credit_per_cycle`, `expiring` and
+  `credit_on_trial_start` are deprecated:** a read still has them, with a value only when one rule
+  of their trigger exists and it expires never or at the period end (`expiring`), else `null`.
+  Never read the coins from them; read `rules`. A `null` old field on a mapping with rules is not an
+  empty mapping.
+
+Example of a subscription mapping, not values to copy:
+
+```json
+{"product_id": "<monthly plan uuid>", "product_type": "subscription", "rules": [
+  {"id": "<rule id as read>", "trigger": "purchase_or_renewal", "amount": 500, "expires": {"type": "period_end"}},
+  {"id": "<rule id as read>", "trigger": "schedule", "stopped": false,
+   "credit_schedule": {"interval": "week", "amount": 20, "expires": {"type": "intervals", "value": 2}}}
+]}
+```
 
 ## The mapping file and the MCP list
 
@@ -45,17 +109,21 @@ items in one upsert, one item for each product.
 
 ```json
 [
-  {"product_id": "<annual product uuid>", "product_type": "subscription", "credit_per_cycle": 50, "expiring": true, "credit_on_trial_start": null},
-  {"product_id": "<coin pack uuid>", "product_type": "one-time", "credit_per_purchase": 10}
+  {"product_id": "<annual product uuid>", "product_type": "subscription", "rules": [
+    {"trigger": "purchase_or_renewal", "amount": 50, "expires": {"type": "period_end"}}]},
+  {"product_id": "<coin pack uuid>", "product_type": "one-time", "rules": [
+    {"trigger": "purchase", "amount": 10}]}
 ]
 ```
 
-- **Each item is the whole mapping, with no merge of fields:** to change only the coins of a
-  subscription, send `expiring` and `credit_on_trial_start` as the read shows them.
-  `credit_on_trial_start` is required in each subscription item (`null` for none).
+- **Each item is the whole mapping, and its `rules` the whole list of its rules:** a rule left out
+  is deleted. To change one rule, send every other rule as the read shows it.
+- **Send each rule you keep with its `id` as read;** a new rule goes without an `id`. A stop or a
+  change of a rule keeps its `id`.
+- Send `rules` and none of the old fields.
 - The upsert never removes a mapping: a product it does not name keeps its mapping as it is.
 - The CLI checks the file before it reads or asks: not JSON, not a list or an empty list is exit
-  2, and nothing is sent.
+  2, and nothing is sent. It passes the items as written: the server checks the rules.
 - The answer is the currency with all its mappings and `changes`: `created`, `updated` and
   `unchanged`, each a list of product ids. Name them as products when you read it back.
 
@@ -65,20 +133,35 @@ From the read just before the write. The card names currencies and products, nev
 balance adjustment names the user by their ID and the currency by its code, as a user has no other
 name.
 
-**A mapping change:** one line for each item that differs from the read.
+**A mapping change:** one line for each rule that differs from the read. Say each rule as one
+sentence, in the currency's coins:
+
+| Rule | Sentence |
+|---|---|
+| `purchase` | `<coins> <currency> for each purchase` |
+| `purchase_or_renewal` | `<coins> <currency> at each payment` (never "once") |
+| `free_period_start` | `<coins> <currency> at each free period start` |
+| `schedule` | `scheduled credit: <coins> <currency> every <interval>` |
+
+Add the expiry when there is one: `, expire at the period end`, `, expire <duration> after the
+purchase`, `, expire <N> intervals later`.
 
 | The read has | The item | Card line |
 |---|---|---|
-| no mapping for the product | any | `<product>: new, <coins> <currency> for each purchase` (or `each paid period`) |
-| a mapping with other coins | new coins | `<product>: <old> → <new> <currency> for each purchase` (or `each paid period`) |
-| `expiring` or the trial coins | another value | `<product>: <field> <old> → <new>` (trial coins: `none` for `null`) |
-| every field the same | the same | leave it out of the card: the server reports it as `unchanged` |
+| no mapping for the product | any | `<product>: new, <sentence of each rule>` |
+| a rule | the same `id` with other values | `<product>: <old sentence> → <new sentence>` |
+| no such rule | a rule with no `id` | `<product>: new rule, <sentence>` |
+| a rule | no rule with its `id` | `<product>: <sentence> → none` |
+| a schedule rule | the same rule, `stopped` changed | `<product>: <sentence>, stopped` (or `started again`) |
+| every rule the same | the same | leave it out of the card: the server reports it as `unchanged` |
 
-Then: **purchases from now on credit the new numbers;** past purchases keep what they got.
+Then: **each user gets the new rules from their next payment;** past grants stay. For a stop:
+**no scheduled credit of that rule from now on, for any user.** For a one-time product: purchases
+from now on credit the new numbers.
 
-**A removal:** one product for each removal, as `<product>: <coins> <currency> for each paid
-period → none` (or `each purchase`), and **its purchases stop giving coins, with no ledger row to
-show it.**
+**A removal:** one product for each removal, as `<product>: <sentence of each rule> → none`, and
+**its purchases stop giving coins, with no ledger row to show it;** an open schedule finishes the
+current paid period.
 
 **A create:** the code, the name and each mapped product with its coins; **a currency can never be
 deleted and its code never changes;** the app then has one place fewer of its 20. Add one line: a balance belongs to one user profile, so an app whose players do not sign in
@@ -107,8 +190,15 @@ Say the reason in plain words and ask; never retry with changed values to get a 
 - **400 on create:** the code is used in the app, or the app has 20 currencies. The CLI and the
   tools pass the server's text as it is.
 - **400 on a mapping:** the server's text names the item and the reason: an unknown or a missing
-  field, coins below the minimum, or a product type that differs from the product or from the
-  stored mapping.
+  field, coins below the minimum, a product type that differs from the product or from the stored
+  mapping, a trigger or an `expires` type the product or the trigger does not allow (the text names
+  the allowed ones), a schedule interval longer than the billing period, a second schedule rule
+  with the same interval, or a reserved key.
+- **409 `mapping_rules_not_expressible`:** a write in the old fields over a mapping whose rules
+  those fields cannot express; nothing was written. Read the currency again and write `rules`.
+- **The feature is not on for the app:** the server refuses a rule that the old fields cannot
+  express, and nothing was written. Say so and stop; the rules that the old fields can express,
+  a stop and a removal still work.
 - **404 on a removal:** the product has no mapping in the currency (already removed?). Read the
   currency again.
 - **403:** the sign-in may read but not write, or the app belongs to another account.
