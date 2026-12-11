@@ -175,6 +175,7 @@ template, not the rule.
 - **One owner per fact; link, never restate.** Across skills, grep before you add: a rule about a
   question another skill also answers (a test's leader, a price, a user's coins) agrees with it,
   and the per-skill rule names the owner.
+- **A write procedure two skills both run lives in one skill; the other invokes it.**
 - **A fix replaces a sentence before it adds one.**
 - **Remove what loses its premise:** a rule the source disproves, a workaround for a bug fixed
   upstream, wording a null round showed inert. Remove its check and tests with it; never patch it
