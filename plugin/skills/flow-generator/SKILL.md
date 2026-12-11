@@ -1038,7 +1038,12 @@ the rest stays.
 >
 > `<only if the flow has custom elements:>`
 > `<n>` boxes are drawn by your app — `<Type>`/`<ID>`, … — and everyone sees their fallback until
-> an app release draws them. Want me to add those views to your app now?
+> an app release draws them. `<required when verify-config.py printed "Variables rows": each line
+> as it is, one bullet each, after:>` Your code and the builder's Variables section share these
+> names:
+> - `<the line>`
+>
+> Want me to add those views to your app now?
 >
 > `<the closing line, by the flow's status:>`
 > `dirty` — Until you publish, everyone continues to see the previous version.

@@ -127,8 +127,7 @@ fk.custom_element('lottie_animation', 'streak_plant', fixed_h=220,
 Give the element Data when the view needs a value the flow decides (a title, a zoom level, a
 mascot's picture, an answer from an earlier screen) or sends a value the flow uses (a picker's
 choice, a slider's position). It has two parts, built with `flowkit` and passed to
-`custom_element()`. Run the authoring script with `python3 -B edit.py` so the import leaves no
-bytecode in the installed skill directory.
+`custom_element()`.
 
 ```python
 name = fk.app_value('user_name', fallback='there')
@@ -197,7 +196,7 @@ in this shape. The shape to follow, not words to copy:
 > I can add that view to your app. Want me to?
 
 - Name the **Type and ID** exactly: the user types them into code or sees them in the builder.
-  With Data, also name each field the view reads and each field it sends, with its variable.
+  With Variables rows, give each line `verify-config.py` prints under "Variables rows", as it is.
 - Say what users see until the app draws it (the fallback), and that it ships with an **app
   release**.
 - Name the app's own SDK in the "In your app" line.

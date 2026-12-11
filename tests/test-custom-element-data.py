@@ -168,6 +168,32 @@ check('an element with no Data carries neither prop',
       not {'fixedValues', 'variableRows'} & set(fk.custom_element(
           'map', 'x', fixed_h=200, fallback=[fk.text('Map')])['props']))
 silent('valid Data of every value type and direction', good)
+
+
+def equations(cfg):
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
+        json.dump(cfg, f)
+    try:
+        out = subprocess.run([sys.executable, '-B', VERIFY, f.name], capture_output=True,
+                             text=True).stdout.splitlines()
+    finally:
+        os.unlink(f.name)
+    at = next((i for i, l in enumerate(out) if 'Variables rows, as the builder shows them' in l),
+              None)
+    return None if at is None else [l.strip() for l in out[at + 1:] if l.startswith('     ')]
+
+
+check('verify-config prints each row as the builder\'s equation, by variable name, with words',
+      equations(good) == [
+          'scr_main, `map`/`gyms`: `zoom` = `map_zoom` '
+          '(your view reads `zoom`, which holds the flow\'s `map_zoom`)',
+          'scr_main, `map`/`gyms`: `user_age` = `age` '
+          '(your view sends `age`, and the flow keeps it in `user_age`)',
+          'scr_main, `map`/`gyms`: `level` <-> `app_level` '
+          '(your view reads and sends `level`, which is the flow\'s `app_level`)'],
+      repr(equations(good)))
+check('verify-config prints no Variables rows block for a box without rows',
+      equations(build([element(v, rows=[])], v)) is None)
 token_only = build([element(v, fixed=[fk.data_field('title', 'text', [fk.Var(v['name'])])])], v)
 silent('a Default Text can consist of a variable token', token_only)
 

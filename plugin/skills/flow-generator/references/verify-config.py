@@ -1606,6 +1606,42 @@ def custom_element_data_findings(raw, where, eid, props, in_component, bad):
     return sends
 
 
+#: direction -> the builder's equation in its Variables section (the receiver on the left), and
+#: the same row in words for the developer.
+DATA_EQUATIONS = {
+    'toView': ('`{f}` = `{v}`', 'your view reads `{f}`, which holds the flow\'s `{v}`'),
+    'toVariable': ('`{v}` = `{f}`', 'your view sends `{f}`, and the flow keeps it in `{v}`'),
+    'both': ('`{f}` <-> `{v}`', 'your view reads and sends `{f}`, which is the flow\'s `{v}`'),
+}
+
+
+def data_equations(raw):
+    """One line per Variables row of every Type/ID box in `raw`, as the builder shows the row.
+    The field and the variable are the two names the developer's code and the builder share, so
+    the save reply prints these lines (SKILL.md, the save callout)."""
+    names = {v.get('id'): v.get('name') or v.get('id')
+             for v in raw.get('variables') or [] if isinstance(v, dict)}
+    holders = [(s.get('caption') or s.get('id'), s.get('elements') or {})
+               for s in raw.get('screens') or [] if isinstance(s, dict)]
+    holders += [(f'component {cid}', c or {}) for cid, c in (raw.get('components') or {}).items()
+                if isinstance(c, dict)]
+    out = []
+    for where, content in holders:
+        for e in (content.get('map') or {}).values():
+            if not (isinstance(e, dict) and e.get('type') == 'custom-element'):
+                continue
+            pr = e.get('props') or {}
+            rows = pr.get('variableRows')
+            for r in rows if isinstance(rows, list) else []:
+                if not (isinstance(r, dict) and r.get('direction') in DATA_EQUATIONS):
+                    continue
+                eq, words = DATA_EQUATIONS[r['direction']]
+                f, v = r.get('fieldName'), names.get(r.get('variableId'), r.get('variableId'))
+                out.append(f'{where}, `{pr.get("customType")}`/`{pr.get("customElementId")}`: '
+                           f'{eq.format(f=f, v=v)} ({words.format(f=f, v=v)})')
+    return out
+
+
 def _is_url_value(v):
     def node(n):
         if not isinstance(n, dict):
@@ -5622,4 +5658,9 @@ for path in args:
               f'fix one only after they say yes.')
         for sev, msg in old:
             print(f'   already ({sev}): {msg}')
+    equations = data_equations(unwrap(json.load(open(path, encoding='utf-8'))))
+    if equations:
+        print('   Variables rows, as the builder shows them; the save reply gives each line as it is:')
+        for line in equations:
+            print(f'     {line}')
 sys.exit(rc)
