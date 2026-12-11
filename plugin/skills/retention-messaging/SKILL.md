@@ -51,6 +51,8 @@ It does not own:
   segment only, saying it is for a Retention Messaging audience (Who hides a segment that filters
   on the subscription product, its expiration date, the paid access level or a virtual currency
   balance). Then the user picks it under Who on the Audiences page, or Show to on a new message.
+  Both also list templates, such as In free trial: name one that fits, since the user can pick it
+  instead of a new segment.
 
 ## How you sound
 
