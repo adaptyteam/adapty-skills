@@ -1098,8 +1098,8 @@ archives nothing, a scheduled one included: it names the flows and stops. A refu
 removed while it is in use.`) lists the A/B tests that use the flow in `error.data.ab_tests` (over
 MCP, `data.ab_tests` of the error): say them and archive nothing. An archive of a flow that is
 already archived succeeds again. A flow that is the only content of a placement is archived
-with no refusal, and the SDK keeps serving it from that placement: when you know a placement shows
-the flow, say so before you ask. When `$ADAPTY flows archive --help` and one
+with no refusal, and the SDK keeps serving it from that placement: read each placement with
+`placements get` (the list has no flows) and, when one shows the flow, say so before you ask. When `$ADAPTY flows archive --help` and one
 `npx --yes adapty@beta flows archive --help` say there is no such command, tell the user where to
 delete it in the dashboard.
 
