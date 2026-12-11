@@ -62,9 +62,8 @@ to find the flow it produced and put a placement on it. It does not implement th
 sites — that is `adapty-integration`. It does not judge whether a migration worked ("did the
 migration to flows work?", "how do the flows do against the old paywalls?") — that is
 `growth-advisor`, which compares the old paywalls with the flows. The migration does not delete or
-modify any existing placement, paywall or flow, and never offers or suggests deleting one: a
-placement is deleted only when the user explicitly asks
-([Retiring an old placement](#retiring-an-old-placement)).
+modify any existing placement, paywall or flow, and never offers or suggests deleting one, nor
+says how to ask for it ([Retiring an old placement](#retiring-an-old-placement)).
 
 ## CLI or MCP
 
@@ -777,10 +776,10 @@ report — with the call change above — not again here.
 
 ## Retiring an old placement
 
-**Never offer, suggest or attempt to retire or delete a paywall placement.** Delete one only when
-the user explicitly asks to delete that named placement; a request to migrate, clean up or finish
-is not that ask. Until no released app version requests the old ID, the old placement serves those
-users and is the rollback.
+**Never offer, suggest or attempt to retire or delete a paywall placement, and never tell the user
+how or when to ask for it.** Delete one only when the user explicitly asks to delete that named
+placement; a request to migrate, clean up or finish is not that ask. Until no released app version
+requests the old ID, the old placement serves those users and is the rollback.
 
 1. **Read it.** `$ADAPTY placements list --app "$APP" --json` gives its `id`;
    `$ADAPTY placements get --app "$APP" <id> --json` gives its audiences and A/B tests. Show its
