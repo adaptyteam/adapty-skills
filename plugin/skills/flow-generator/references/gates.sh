@@ -277,7 +277,8 @@ json.dump(d.get("config", d) if isinstance(d, dict) else d, open(sys.argv[2], "w
 ' "$BASELINE" "$bare" 2>/dev/null
     if [ -s "$bare" ] && [ "$(verdict_of "$bare")" = "$verdict" ]; then
       echo "   ALREADY IN $(basename "$BASELINE"): the fetched config fails with this same fatal, before"
-      echo "   this run's edit. It is not yours, and it hides anything of yours behind it."
+      echo "   this run's edit. It is not yours, and it hides anything of yours in a later stage or"
+      echo "   past the three messages above."
     fi
     rm -f "$bare" ;;
   esac

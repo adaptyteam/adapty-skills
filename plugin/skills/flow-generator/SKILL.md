@@ -646,8 +646,8 @@ baseline — a v9 config validates clean. The flow must already exist, so on new
 (it says what to do); run alone, `validate` is read as [validate.md](references/validate.md) says.
 
 > **Done here is a run that printed `valid: true` over the exact bytes you are about to write.**
-> It lists the errors of the first stage that fails and none of a later stage, so fix, re-run,
-> repeat — a shorter list is not progress.
+> It lists the errors of the first stage that fails and at most some action problems of a later
+> stage, so fix, re-run, repeat — a shorter list is not progress.
 
 **When `gates.sh` prints `ALREADY IN` under the verdict, the fatal was in the live flow before your
 edit.** Make your edit anyway:
@@ -918,7 +918,7 @@ jq '.config' flow.backup.json > restore.json
 $ADAPTY flows config update $FLOW --app $APP --config-file restore.json \
   --expected-updated-at "$(jq -r .updated_at flow.working.json)" \
   --remote-configs "$(jq -c '.remote_configs // []' flow.backup.json)" --json > write.json \
-  && mv write.json flow.working.json
+  && { jq -c '.validation // empty' write.json; mv write.json flow.working.json; }
 ```
 
 Verified byte-identical on a real flow — so the recovery is real, but only if phase 2 actually
@@ -939,8 +939,10 @@ write never refuses a config for it. `issues` are publish blockers, named as `va
 them: `valid: false` means the saved flow cannot be published, and
 [phase 3](#3-check-the-shape-then-clear-the-publish-gate) says what to do with one. `warnings`
 are values outside the JSON Schema, each at the JSON pointer of the config you sent, advisory
-like the schema step of `gates.sh`; one may also ask you to update the CLI and the skills.
-`checked: false` means the check did not run, which says nothing either way. A CLI or service
+like the schema step of `gates.sh`; one may also ask you to update the CLI and the skills, one
+may count the findings it could not place in your config, and one may say that the schema of the
+flow's version was not checked. The lists hold at most 50 entries, blockers first; `total` is
+their full number. `checked: false` means the check did not run, which says nothing either way. A CLI or service
 that does not send the key prints nothing.
 
 **Send the remote configs back on every write, restore included:** a write without
@@ -1122,7 +1124,7 @@ the printed replacement. A face update on a family other flows use needs a yes t
 ## Verify
 
 Walked in phase 3 **before** the two commands, because this finds every row at once locally where
-`validate` reports one per round trip.
+`validate` reports one stage per round trip.
 
 **`references/verify-config.py` ships and phase 3 runs it, and it mechanises all but two of the
 referential rows.** So do not re-derive them by eye: run it, and read its output as the checklist.

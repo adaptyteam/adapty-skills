@@ -1026,8 +1026,8 @@ to nothing here.
 ## The transform service is the authoritative validator
 
 Publishing runs the config through a **transform service**, and that is the only checker in this
-system whose verdict is binding. It answers with a request id, a single fatal `error`, and an
-`issues` array:
+system whose verdict is binding. It answers with a request id, a top-level `error` that names the
+first fatal, and an `issues` array:
 
 ```json
 {"error": "Unsupported flow input: flow._meta.screens[\"scr_duoPay\"].products is missing
@@ -1044,10 +1044,12 @@ Three things to take from that, all observed on a real 422:
 - **It fails with HTTP 422 and names the exact element.** The `error` string carries both the
   `_meta` path that is incomplete *and* the `props.product` path that demanded it. When a publish
   is rejected, read the paths — they identify the element, not just the screen.
-- **`severity` separates fatal from advisory.** A `warning` publishes fine. Only the top-level
-  `error` blocks. Do not report warnings to the user as though they stopped anything.
+- **`severity` separates fatal from advisory.** A `warning` publishes fine; the top-level `error`
+  and every `issues` entry of severity `error` block. Do not report warnings to the user as though
+  they stopped anything.
 - **This is a different and stricter gate than anything local.** `config update` saved this exact
-  config happily; the transform service refused it. So "it saved" never means "it will publish",
+  config happily; the transform service refused it. So "it saved" never means "it will publish"
+  (the `validation` of the write answer says whether it will),
   which is the same lesson trap 10 teaches about rendering, one layer further out.
 
 

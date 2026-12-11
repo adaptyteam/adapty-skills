@@ -283,8 +283,9 @@ These already live in `skills/flow-generator/references/verify-config.py`. `flow
 `audit-flow.py` is a defect in this skill, not a redundancy.
 
 The transformer-refusal rows below are why phase 4 runs the local gates *before*
-`flows config validate`: the service stops at the first stage that finds an error and lists only
-that stage's errors, so a defect of a later stage costs another network round trip, where
+`flows config validate`: the service stops at the first stage that finds an error and lists that
+stage's errors (with at most some action problems of a later stage), so a defect of a later stage
+costs another network round trip, where
 `verify-config.py` names them all in one local pass.
 
 | Check | Owner |

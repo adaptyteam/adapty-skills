@@ -18,7 +18,9 @@ as a 422 the first time someone opens the flow on a device.
 
 **`validate` reports one stage per run.** The transform service checks a config in ordered
 stages and stops at the first stage that finds an error. `issues` lists every error of that
-stage, and nothing of the stages after it; the top-level message names only the first of them.
+stage and, of the stages after it, at most some action problems (a navigation to a screen that
+does not exist, an action type the SDK does not know); the top-level message names only the first
+of them.
 
 A config with three independent defects (an undeclared product, a dangling `groupId`,
 and a default locale naming no configured locale) can return **one** issue: the earliest stage's.

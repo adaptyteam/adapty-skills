@@ -448,11 +448,12 @@ if you declare the products yourself, as above.
 > names every such product in one run.
 
 The reason is that **device preview is a stricter gate than `config update`.** The write endpoint
-does not run the transform service, so a config with no declaration saves cleanly. Device preview
-and publish both do run it, and it treats a missing `flowProductId` as an error rather than a
-warning. Two consequences worth stating plainly:
+never refuses a config for the transform service's verdict, so a config with no declaration saves
+cleanly. Device preview and publish both refuse it, and treat a missing `flowProductId` as an
+error rather than a warning. Two consequences worth stating plainly:
 
-- A clean `config update` says nothing about whether the flow will preview on a device.
+- A successful `config update` says nothing about whether the flow will preview on a device;
+  read the `validation` of its answer, and treat `valid: false` as a publish blocker.
 - For a newly authored flow, the first successful device preview is *after* the first publish.
 
 **Price variables authored before the declaration exists do resolve once it lands — verified.** The
