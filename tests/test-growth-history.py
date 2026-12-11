@@ -184,9 +184,47 @@ check('says once that the CLI lacks the results commands', text.count('This CLI 
 text, word = paywall_case('unclear', (3.0, 97.0), (240, 260), after=A)
 check('kept an arm the numbers do not back: UNCLEAR', word == 'UNCLEAR', text)
 
-# 8. P2BB not computed
+# 8. P2BB not computed: a read that succeeds gives null P2BB on every arm; a failed read leaves the arm unread
+text, word = paywall_case('null', (None, None), (240, 260))
+check('P2BB null on every arm of a read test: NOT COMPUTED, never NOT READ', word == 'NOT COMPUTED', text)
+check('every arm has viewers and fewer purchases than viewers: the model, never "more payers than viewers"',
+      'P2BB was not computed: the model gave no number' in text and 'more' not in text.split('OUTCOME')[1], text)
+check('the arms still print their purchases, P2BB said as not computed',
+      "'Annual first' purchases 260, P2BB not computed" in text and 'P2BB 0%' not in text, text)
 text, word = paywall_case('zero', (0.0, 0.0), (240, 260))
-check('P2BB 0 on every arm: NOT COMPUTED', word == 'NOT COMPUTED', text)
+check('P2BB 0 on every arm with purchases (an older API\'s not computed): NOT COMPUTED, never EVEN',
+      word == 'NOT COMPUTED' and 'P2BB is 0 on every arm, so it was not computed' in text, text)
+t = test_row(5)
+row = metrics_row(5, (None, None), (240, 260))
+row['items'][1]['views'] = 0
+text = run('blind', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
+           [row])
+check('an arm with purchases and no viewers: only one arm had viewers, and that arm named',
+      outcome(text, 'Plan order') == 'NOT COMPUTED' and "only 'Monthly first' had viewers, and P2BB needs two arms with viewers" in text
+      and "'Annual first' has purchases and no viewers" in text, text)
+t = test_row(7)
+row = metrics_row(7, (None, None), (240, 0))
+row['items'][1]['views'] = 0
+text = run('lone', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
+           [row])
+check('an arm with no viewers and no purchases next to one with viewers: NOT COMPUTED, no claim of more payers',
+      outcome(text, 'Plan order') == 'NOT COMPUTED' and "only 'Monthly first' had viewers" in text
+      and 'more purchases' not in text and 'no view was logged' not in text, text)
+t = test_row(8)
+row = metrics_row(8, (None, None), (240, 260))
+row['items'][1].update(views=5000, unique_profiles_views=200)
+text = run('over', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
+           [row])
+check('purchases above unique viewers on an arm: named as a possible cause beside the model, counted by unique viewers',
+      outcome(text, 'Plan order') == 'NOT COMPUTED'
+      and "'Annual first' has more purchases than viewers (purchases came in where no view was logged), or the model gave no number" in text, text)
+row = metrics_row(6, (3.0, 97.0), (240, 260))
+row['items'].pop()
+t = test_row(6)
+text = run('onearm', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
+           [row])
+check('an arm missing from the read: NOT READ, the read arm still printed',
+      outcome(text, 'Plan order') == 'NOT READ' and "'Annual first' not read" in text and 'did not return every arm' in text and "'Monthly first' purchases 240, P2BB 3%" in text, text)
 
 # 9. the test was the first thing the audience showed: neither arm is the old version
 text, word = paywall_case('first', (3.0, 97.0), (240, 260), before=None)
@@ -224,6 +262,15 @@ check('flow arms print their purchases and P2BB', "'Quiz long' purchases 310, P2
 check('no CLI note for a flow-only history', 'This CLI has no' not in text, text)
 check('a flow node is matched by its variation id and its name: the audience before is an arm',
       "before the test that audience showed 'Quiz short' (an arm)" in text and "right after it stopped: 'Quiz long' (an arm), the one they kept" in text, text)
+arms = [arm_node(A, 'flow', PRODS, None, 300), arm_node(B, 'flow', PRODS, None, 310)]
+text = run('flownull', [t], {t['ab_test_id']: [A, B]}, tree('flow', [(t, arms)], extra), None, now=None)
+check('flow arms with probability null in the tree: NOT COMPUTED', outcome(text, 'Quiz length') == 'NOT COMPUTED', text)
+for n in arms:
+    n.pop('probability')
+text = run('flownokey', [t], {t['ab_test_id']: [A, B]}, tree('flow', [(t, arms)], extra), None, now=None)
+check('flow arms with no probability key in the tree: NOT READ, never NOT COMPUTED',
+      outcome(text, 'Quiz length') == 'NOT READ' and "the placement's metrics did not carry them" in text
+      and 'arms over the test' not in text, text)
 NAMES.update({A: 'Monthly first', B: 'Annual first'})
 
 # 12. two tests with one title on one audience: each matched by its id, never by its title
