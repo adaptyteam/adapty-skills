@@ -69,8 +69,8 @@ The user reads your messages, not this file. Keep them short.
 
 **Four fixed blocks, and nothing else is fixed:** the approval ask before a write and the closing
 callout after one, both in phase 5; the **missing-assets block**, printed in phase 2 whenever a
-build has assets nobody has a file for; and the **placement ask** in phase 6, before an
-irreversible developer ID is spent. Fill their slots and do not pad them.
+build has assets nobody has a file for; and the **placement ask** in phase 6, before a developer
+ID is taken that only a delete of its placement frees. Fill their slots and do not pad them.
 
 The missing-assets block, when it goes out and its slots: [build.md → The missing-assets block](references/build.md#the-missing-assets-block).
 
@@ -180,7 +180,7 @@ Each file **owns** its facts; link rather than restate, or the copies drift.
 | [media.md](references/media.md) | The screen has an image: the upload's limits, element-versus-`fill` shapes, geometry, and when to rasterize |
 | [custom-elements.md](references/custom-elements.md) | The user wants something the builder has no element for that the app could draw — a Lottie or Rive animation, a map, a chart, a camera, a live coin balance or a spend button, a view from the app — and the templates in [custom-elements/](references/custom-elements/) |
 | [products.md](references/products.md) | Before touching a `product` element — `products create` writes to a live dashboard |
-| [history.md](references/history.md) | The user asks about an earlier version: the list, a look at one, a restore into the draft, a rollback of a publish, a duplicate to a new flow; a copy of a flow to another app (`flows duplicate --to-app`) |
+| [history.md](references/history.md) | The user asks about an earlier version: the list, a look at one, a restore into the draft, a rollback of a publish, a duplicate to a new flow; a copy of a flow to another app (`flows duplicate --to-app`); an archived flow to bring back (`flows restore`) |
 | [merge.md](references/merge.md) | The flow has been edited by a human since it was generated, or you are tempted to re-run a build script over an existing flow |
 | [transforms.md](references/transforms.md) | You hit a point where two answers are defensible and silence is the only wrong one |
 | [patterns.md](references/patterns.md) | You need a composite you cannot guess: tabs, progress bars, toggles, countdowns, a number or date the flow calculates (a formula), screen transitions, what the user sees after they buy, a screen that moves on by itself, an element that appears after a delay or animates in, plan cards |
@@ -347,6 +347,8 @@ $ADAPTY flows create --app <APP_UUID> --name <name>            # row only; alway
 $ADAPTY flows duplicate <FLOW_ID> --app <APP_UUID> [--version <FLOW_VERSION_ID>] --json  # copy to "<name>_copy", one draft
 $ADAPTY flows duplicate <FLOW_ID> --app <APP_UUID> --to-app <TARGET_APP_UUID> --json  # same name, one draft in another app: history.md
 $ADAPTY flows get    <FLOW_ID> --app <APP_UUID>
+$ADAPTY flows archive <FLOW_ID> --app <APP_UUID> --yes        # a delete: only on the user's yes (Safety)
+$ADAPTY flows restore <FLOW_ID> --app <APP_UUID> --json       # out of the archive, asks nothing: history.md
 $ADAPTY flows config get      <FLOW_ID> --app <APP_UUID> --json     # errors until first write
 $ADAPTY flows config validate <FLOW_ID> --app <APP_UUID> (--config-file <f|-> | --config <json>) --json
 $ADAPTY flows config preview  <CONFIG_FILE> [--screen <id>] [--device <id>] [--orientation …]
@@ -479,11 +481,11 @@ Decide this explicitly and say which you chose, because the two paths differ in 
 destroy.
 
 **Existing flow** — the user names it, or `flows list` and confirm the match back to them
-before touching it. Read its `status` with `flows get`: `archived` is a flow deleted in the
-dashboard. Every write to it is refused with `Flow is deleted`, and a `flows duplicate` with
-`flow_archived`. Say so, and ask the user to restore it from the archive in the dashboard; then
-you edit the restored flow. When they say it is restored, run `flows get` again, and go on only
-when its `status` is not `archived`; if it still is, say so and ask again. On a no:
+before touching it. Read its `status` with `flows get`: `archived` is a deleted flow, now in the
+archive. Every write to it is refused with `Flow is deleted`, and a `flows duplicate` with
+`flow_archived`. Say so and offer to bring it back (a request to recover it is the yes); restore it
+yourself ([history.md → Bring back an archived flow](references/history.md#bring-back-an-archived-flow)),
+then edit the restored flow. Go on only when `flows get` no longer reads `archived`. On a no:
 
 - **`draft.json` or `flow.backup.json` exists** (the flow was deleted during the run): fetch
   nothing. Keep these files and tell the user their names. A new flow made anyway takes
@@ -963,7 +965,7 @@ Never force
 past it and never re-send your local copy — that is the content that would erase their work. If
 their version differs in ways you did not author, ask rather than restore.
 
-**On `Flow is deleted`** someone deleted the flow in the dashboard after you read it: nothing was
+**On `Flow is deleted`** someone archived the flow after you read it: nothing was
 written, and no write to that id can succeed. Say so; your draft is intact in `draft.json`, and a
 new flow made anyway takes its content, with the remote configs of `flow.working.json` and no
 `--expected-updated-at`. Go on as for an `archived` flow in
@@ -1087,9 +1089,18 @@ to whether the flow already has a config, not to how confident you feel about th
 validate, a good screenshot and a user who liked the design are all upstream of the question and
 none of them is an approval.
 
-**Deleting a flow is a dashboard action.** There is no `flows delete`, so never claim to have
-removed one — including a throwaway you created yourself. Name the flow and tell the user where
-to delete it.
+**Deleting a flow is an archive, and it needs a yes.** There is no `flows delete`: `flows archive`
+moves the flow to the archive, and `flows restore` brings it back
+([history.md → Bring back an archived flow](references/history.md#bring-back-an-archived-flow)).
+Name the flow and ask, a throwaway you created yourself included, then run
+`$ADAPTY flows archive <FLOW_ID> --app <APP_UUID> --yes --json`. A refusal (`Flow can not be
+removed while it is in use.`) lists the A/B tests that use the flow in `error.data.ab_tests` (over
+MCP, `data.ab_tests` of the error): say them and archive nothing. An archive of a flow that is
+already archived succeeds again. A flow that is the only content of a placement is archived
+with no refusal, and the SDK keeps serving it from that placement: when you know a placement shows
+the flow, say so before you ask. When `$ADAPTY flows archive --help` and one
+`npx --yes adapty@beta flows archive --help` say there is no such command, tell the user where to
+delete it in the dashboard.
 
 **A font change that touches a stored face needs a yes:** the app's fonts are shared by all its
 flows. Follow [the font collision steps](references/media.md#uploading-a-font) and ask before you run

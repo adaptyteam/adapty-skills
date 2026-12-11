@@ -619,8 +619,8 @@ def propose_developer_id(original, taken, suffix='-flow'):
     """Propose a developer id for the NEW flow placement.
 
     The original can never be reused: placement IDs are unique across every
-    placement in the app whatever the type, and a placement cannot be
-    deleted, so a collision is permanent. The result is always shown to the
+    placement in the app whatever the type, and the old placement keeps
+    serving during the migration, so its ID stays taken. The result is always shown to the
     user for approval before anything is created.
     """
     if not original:
@@ -1208,9 +1208,9 @@ def _audience_problem(entry):
     # of the crash. `to_flow_audience` does `list(src.get('segment_ids') or [])`,
     # so an int raises TypeError -- noisy, recoverable -- but a STRING is
     # iterable, and "ab" becomes ['a','b'] silently. That is corrupted targeting
-    # written verbatim onto a placement that cannot be deleted, arriving as a
+    # written verbatim onto a live placement, arriving as a
     # clean-looking plan that every gate passes. A crash is recoverable; a wrong
-    # audience on a permanent placement is not.
+    # audience that users already see is not.
     segments = entry.get('segment_ids')
     if segments is not None:
         if isinstance(segments, str) or not isinstance(segments, list):

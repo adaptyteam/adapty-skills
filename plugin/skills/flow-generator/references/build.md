@@ -28,7 +28,7 @@ A source flow in another app of the account goes over with `flows duplicate --to
 replaces everything and generating over a flow with content discards that content. **Run
 `flows duplicate` or `flows create` once per new flow**, as one explicit command with its `--app`,
 never in a loop: neither deduplicates and there is no delete, so a second call leaves a second flow
-in the user's account for good. Then `flows get` the id to confirm it landed in that app. Keep the
+in the user's account until someone archives it. Then `flows get` the id to confirm it landed in that app. Keep the
 id it prints, and on any retry (a failed save, a read-back that looks wrong, a later turn) write to
 that id. Coming back without it, look for the name in `flows list` before making another.
 
@@ -48,7 +48,7 @@ before you build**, one question, and wait:
 
 > Do you want an exact copy of this, or the same structure in your app's own style and words?
 
-A wrong guess costs a whole build and a flow that cannot be deleted; the question costs one turn.
+A wrong guess costs a whole build and a flow to archive; the question costs one turn.
 **Only when nobody can answer** (an unattended run, or the user said not to wait) take **Adapt**
 and say so in one line.
 

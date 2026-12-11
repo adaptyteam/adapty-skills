@@ -345,7 +345,7 @@ Four transforms:
 - **Screens** — add, remove, or reorder, repairing the navigation that a deletion breaks
 - **Branching and conditions** — selectable groups, option IDs, and the conditional actions that route on them
 
-**It saves to a draft; publishing is a separate word from you.** A newer CLI has a publish command, but the skill never folds it into a save — it asks first. And the publish endpoint isn't in production yet, on any account, so for now it hands you the editor's publish button instead. There is no delete command at all, so removing a flow stays yours. Every write after the first carries the flow's `updated_at` as an optimistic lock, so a save can't quietly overwrite an edit someone else made in the meantime — it fails instead. It asks before creating a product. And because a config can save cleanly and still not render, the agent screenshots the preview and looks at it before telling you it's done.
+**It saves to a draft; publishing is a separate word from you.** A newer CLI has a publish command, but the skill never folds it into a save — it asks first. And the publish endpoint isn't in production yet, on any account, so for now it hands you the editor's publish button instead. It removes a flow only by archiving it, after your yes to that flow, and it brings an archived flow back when you ask. Every write after the first carries the flow's `updated_at` as an optimistic lock, so a save can't quietly overwrite an edit someone else made in the meantime — it fails instead. It asks before creating a product. And because a config can save cleanly and still not render, the agent screenshots the preview and looks at it before telling you it's done.
 
 ## Targeting who sees what
 
@@ -419,7 +419,9 @@ Move my app's paywall placements to flows
 
 That shape is what makes it safe: **your paywall placements are left untouched, and that is the rollback.** Ship the new call, and if anything looks wrong, point the app back at the old ID — nothing was taken away.
 
-The cost is the ID. A new placement **cannot reuse** the old developer ID (IDs are unique across every placement in the app, whatever its type) and a placement cannot be deleted, so a name you regret is permanent. Every proposed ID is shown to you for approval before anything is created.
+The cost is the ID. A new placement **cannot reuse** the old developer ID (IDs are unique across every placement in the app, whatever its type), and a name you regret stays until you delete that placement, which cannot be undone. Every proposed ID is shown to you for approval before anything is created.
+
+Later, when no released version of your app requests an old placement any more, ask it to retire that placement. It shows the placement's recent views, asks you whether any released version still requests the ID, and deletes it only after you say none does and then say yes to the effect it shows.
 
 One flow per distinct paywall, reused across every placement that pointed at it — two placements sharing a paywall get one flow, not two. You get back the old→new mapping, and the single call in your code that has to change.
 

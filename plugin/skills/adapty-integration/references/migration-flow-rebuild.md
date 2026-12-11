@@ -37,7 +37,7 @@ Two consequences, and neither is negotiable:
   `references/migration.md` section 3 already reserves the placement ID when the source's paywall
   came out of the source's own visual builder. A hand-built paywall reaches the same outcome by a
   different route: the flow needs that ID, and a **paywall** placement created on it blocks the flow
-  placement with that ID permanently. So while the flow is a draft or does not exist,
+  placement with that ID until someone deletes it. So while the flow is a draft or does not exist,
   `$ADAPTY placements create` is not a command you run at all — not for the source's
   default offering, not for one the code names, not "to have something to point the code at". Once
   the flow is published, create it as a **flow** placement on that reserved developer ID, per
