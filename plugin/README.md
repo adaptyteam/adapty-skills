@@ -421,8 +421,6 @@ That shape is what makes it safe: **your paywall placements are left untouched, 
 
 The cost is the ID. A new placement **cannot reuse** the old developer ID (IDs are unique across every placement in the app, whatever its type), and a name you regret stays until you delete that placement, which cannot be undone. Every proposed ID is shown to you for approval before anything is created.
 
-Later, when no released version of your app requests an old placement any more, ask it to retire that placement. It shows the placement's recent views, asks you whether any released version still requests the ID, and deletes it only after you say none does and then say yes to the effect it shows.
-
 One flow per distinct paywall, reused across every placement that pointed at it — two placements sharing a paywall get one flow, not two. You get back the old→new mapping, and the single call in your code that has to change.
 
 **The migration is not done when the placements exist.** Nothing reaches users until the app ships the new call, so the last row of the report is yours.

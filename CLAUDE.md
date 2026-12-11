@@ -25,7 +25,7 @@ Gemini CLI), all shipped in one plugin, `adapty-skills`:
 | `flow-generator` | Reads, transforms, builds and writes Flow Builder configs; attaches a published flow to a placement |
 | `growth-advisor` | Reads the app's subscription numbers through the read-only `analytics` topic and its prices through `product-prices`, and returns hypotheses to A/B test |
 | `health-check` | How the last days went against the app's own normal level, also as a check that runs on a schedule |
-| `migrate-placements` | Moves an app from paywall placements to flow placements, by creating new ones; later retires an old one on request |
+| `migrate-placements` | Moves an app from paywall placements to flow placements, by creating new ones; deletes an old one only when the user explicitly asks |
 | `onboarding-teardown` | Growth hypotheses for an onboarding sequence; touches nothing |
 | `paywall-compliance` | Read-only: would the App Store or Google Play reject this paywall or onboarding, or a regulator object, from a flow, screenshots or the app's code; `flow-audit` runs its checker |
 | `paywall-teardown` | Conversion hypotheses for a paywall screen; touches nothing |
@@ -281,7 +281,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 
 ### `migrate-placements`
 
-- **Create, never convert:** the migration writes only `placements create`; the old placements stay as the rollback. `placements delete` runs only in a later, separate request, after the user says no released app version requests the ID and then says yes.
+- **Create, never convert:** the migration writes only `placements create`; the old placements stay as the rollback. `placements delete` is never offered or suggested; it runs only when the user explicitly asks to delete that placement, after a running regular A/B test is stopped through `ab-tests`.
 - **The user approves every developer ID** before anything is created; IDs are permanent.
 - **Build, publish, then place.** Route on `Cannot attach a draft flow` (the backend sentence is the legacy form).
 - **An A/B test entry is skipped and named, never migrated:** a test on the default audience skips the whole placement; `to_flow_audience` and `build_create_command` raise on a test entry; the source placement never changes.
