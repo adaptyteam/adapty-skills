@@ -1,6 +1,6 @@
 ---
 name: ads-manager
-description: Use when managing Apple Search Ads through the Adapty CLI — reading campaign, ad group, keyword or ad performance, changing bids or budgets, getting keyword recommendations for an app, adding or pausing keywords, launching or pausing a campaign, creating a whole campaign structure in bulk from JSON or an Apple Ads template, harvesting search terms, setting up rule-based ad automations, finding who changed a campaign, bid or keyword and when, or turning campaigns, ad groups or keywords into Adapty segments so users from one campaign see their own paywall or flow, or setting up, checking or tuning the Adapty Autopilot (putting keywords or campaigns on autopilot, an autopilot target, Preview or Live mode, what the autopilot decided).
+description: Use when managing Apple Search Ads through the Adapty CLI — reading campaign, ad group, keyword or ad performance, changing bids or budgets, getting keyword recommendations for an app, adding or pausing keywords, launching or pausing a campaign, creating a whole campaign structure in bulk from JSON or an Apple Ads template, harvesting search terms, setting up rule-based ad automations, finding who changed a campaign, bid or keyword and when, or turning campaigns, ad groups or keywords into Adapty segments so users from one campaign see their own paywall or flow, or setting up, checking or tuning the Adapty Autopilot (putting keywords or campaigns on autopilot, an autopilot target, Preview or Live mode, what the autopilot decided), or the budget advisor (its budget recommendations — which campaigns to raise, cut or check — applying or dismissing one, its day 3 and day 7 results).
 ---
 
 # Apple Search Ads through the Adapty CLI
@@ -19,6 +19,8 @@ Open the reference a workflow names before running its commands:
   `search-terms low-volume`, `competitors summary`.
 - `references/autopilot-readiness.md` — the Adapty Autopilot: every autopilot request starts here
   (workflow 14); it links the launch, new-campaigns, review and tuning references.
+- `references/budget-advisor.md` — the budget advisor: its recommendations, apply, dismiss and the
+  day 3 and day 7 results (workflow 15).
 
 ## How you sound
 
@@ -312,6 +314,7 @@ ask for — propose that in the answer instead.
 ## Red Flags — STOP
 
 - A `list` with no scope filter — including the first one, and the one you are "only glancing at"
+  (`budget-advisor list` is the advisor's screen, not an account list, and needs none)
 - A scope filter on `orgs list`, `apps list` or `automations list`
 - A filter you did not read off that list's own row in the matrix — a create flag such as `--org`,
   or another list's filter, is not one
@@ -405,7 +408,9 @@ commands`. When the user wants bids or budgets moved toward a cost per paying us
 autopilot yet, offer it once (workflow 14). Then `keywords update <ids> --bid <amount>` on winners,
 `keywords update <ids> --status PAUSED` on losers, `campaigns update <id> --daily-budget <n>` to
 shift spend — each with its own `--idempotency-key`. Confirm the budget separately from the
-bids; separate decisions. → `references/asa-metrics.md`, `## Cohort windows`, and
+bids; separate decisions. Before a budget change read `budget-advisor list` once (over MCP only when
+its tool is listed): a campaign with a live recommendation there changes through workflow 15, since a
+manual change makes that recommendation stale. A `404` means the company has no advisor: go on. → `references/asa-metrics.md`, `## Cohort windows`, and
 `references/asa-management.md`.
 
 **6. Pause or resume.** Campaigns, ad groups, ads:
@@ -516,6 +521,23 @@ campaigns on it, set its target, switch Preview or Live, or explain what it deci
 Preview is the default and the mode is per app (keyword and budget separately); never switch an app to Live without the user's yes, and use all apps only when they asked. An OK the user gives up front
 to named steps or to all of them ("go Live now", "do all three") is the yes for each: run them in
 order, each with its own key and read-back, and say once which safeguard it skipped.
+
+**15. Budget advisor.** "Which campaigns should get more budget", "what does the advisor
+recommend", apply or dismiss a recommendation, how an applied one did: open
+`references/budget-advisor.md` first. It advises once a day and changes nothing until the user
+applies one recommendation; the budget autopilot (workflow 14) moves budgets by itself, so never
+offer one as the other. Read `summary` → `list` → `get <id>`; apply or dismiss only after naming
+each campaign's budget now and after and getting the yes, then run the command `get` printed, with
+`--yes` (it pins `--refreshed-at`, and `--resume` or `--abandon` when an apply is unfinished). A
+`404` "Budget advisor is not enabled for this company" means the company is not in its beta: say
+so and stop; never retry it or fall back to a manual budget change unasked.
+
+```
+$ADAPTY asa budget-advisor summary
+$ADAPTY asa budget-advisor list [--kind <add|move|check|early>] [--confidence <high|medium|low>]
+$ADAPTY asa budget-advisor get <recommendation-id>
+$ADAPTY asa budget-advisor journal --followups [--date-from <YYYY-MM-DD>] [--date-to <YYYY-MM-DD>]
+```
 
 ## Anything not covered here
 

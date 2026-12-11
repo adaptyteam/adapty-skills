@@ -231,6 +231,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **A rationalization-table row needs a byte-exact quote from a real run.**
 - **Keep the slots unguessable:** `--idempotency-key <key>` and `--<filter-from-that-list-s-matrix-row>` stay as they are.
 - **`SKILL.md` links into `asa-management.md` and `asa-metrics.md` by exact heading;** don't rename those headings.
+- **Budget advisor facts come from `src/cli/commands/asa/budget-advisor/*` and `docs/agent/asa-management.md`, `## Budget advisor`, in `adapty-cli`;** they live in `references/budget-advisor.md` alone, and its apply and dismiss run the command `get` printed, never one built from a later read.
 
 ### `audiences`
 
