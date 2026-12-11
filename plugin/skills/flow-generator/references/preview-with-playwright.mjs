@@ -173,7 +173,8 @@ export function localeCopy(flow, code) {
 /**
  * A copy that draws the dark appearance. The render page always draws each theme colour's `light`
  * version, whatever the browser's colour scheme, and a colour with no `dark` shows its `light` on a
- * device too; so the copy puts every `dark` in place of its `light`. Returns how many it swapped.
+ * device too; so the copy puts every `dark` in place of its `light`, and each image's or video's
+ * dark file in place of its light one. Returns how many colours it swapped, and how many files.
  */
 export function darkCopy(flow) {
   const colors = Array.isArray(flow?.theme?.colors) ? flow.theme.colors : []
@@ -183,7 +184,22 @@ export function darkCopy(flow) {
     swapped += 1
     return {...c, light: c.dark}
   })
-  return {flow: swapped ? {...flow, theme: {...flow.theme, colors: out}} : flow, swapped}
+  const themed = swapped ? {...flow, theme: {...flow.theme, colors: out}} : flow
+  // An image or video with a second file for dark mode (`imageDark`, `videoDark`) shows that file.
+  let media = 0
+  const withDarkMedia = (node) => {
+    if (Array.isArray(node)) return node.map(withDarkMedia)
+    if (!isRecord(node)) return node
+    const next = Object.fromEntries(Object.entries(node).map(([k, v]) => [k, withDarkMedia(v)]))
+    for (const [light, dark] of [['image', 'imageDark'], ['video', 'videoDark']]) {
+      if (next[dark] === undefined || next[dark] === null) continue
+      next[light] = next[dark]
+      media += 1
+    }
+    return next
+  }
+  const screens = Array.isArray(themed?.screens) ? withDarkMedia(themed.screens) : themed?.screens
+  return {flow: media ? {...themed, screens} : themed, swapped, media}
 }
 
 /**
@@ -656,9 +672,10 @@ async function main() {
   if (args.appearance === 'dark') {
     const copy = darkCopy(payload.flow)
     payload = {...payload, flow: copy.flow}
-    console.error(copy.swapped
-      ? `rendering the dark appearance: ${copy.swapped} theme colour${copy.swapped === 1 ? '' : 's'} with a dark version`
-      : 'no theme colour has a dark version, so the dark appearance looks like the light one')
+    const files = copy.media ? `, ${copy.media} image or video file${copy.media === 1 ? '' : 's'} for dark mode` : ''
+    console.error(copy.swapped || copy.media
+      ? `rendering the dark appearance: ${copy.swapped} theme colour${copy.swapped === 1 ? '' : 's'} with a dark version${files}`
+      : 'no theme colour and no image or video has a dark version, so the dark appearance looks like the light one')
   }
 
   if (args['preview-values']) {

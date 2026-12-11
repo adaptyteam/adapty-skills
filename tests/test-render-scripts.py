@@ -170,6 +170,22 @@ try:
               gc.get('only_light', {}).get('light') == {'hex': '#123456'})
         check('--appearance dark: the config file is unchanged',
               json.load(open(os.path.join(tmp, 'dark.json'), encoding='utf-8')) == themed)
+        # An image or video with a dark file shows that file in the dark copy; one without keeps its own.
+        media = copy.deepcopy(themed)
+        mp = media['screens'][0]['elements']['map']
+        mp['img_dark'] = {'id': 'img_dark', 'type': 'image',
+                          'props': {'image': {'_lid': 'lc_light'}, 'imageDark': {'_lid': 'lc_dark'}}}
+        mp['vid_dark'] = {'id': 'vid_dark', 'type': 'video',
+                          'props': {'video': {'_lid': 'lc_v'}, 'videoDark': {'_lid': 'lc_v_dark'}}}
+        mp['img_light'] = {'id': 'img_light', 'type': 'image', 'props': {'image': {'_lid': 'lc_only'}}}
+        r, got = save(media, '--appearance', 'dark', name='dark-media.json')
+        gm = ((got or {}).get('screens') or [{}])[0].get('elements', {}).get('map', {})
+        check('--appearance dark: an image and a video with a dark file show it',
+              r.returncode == 0 and gm.get('img_dark', {}).get('props', {}).get('image') == {'_lid': 'lc_dark'}
+              and gm.get('vid_dark', {}).get('props', {}).get('video') == {'_lid': 'lc_v_dark'}
+              and '2 image or video files for dark mode' in r.stderr, r.stderr)
+        check('--appearance dark: an image with no dark file keeps its own',
+              gm.get('img_light', {}).get('props', {}).get('image') == {'_lid': 'lc_only'})
         r, _ = save(themed, '--appearance', 'dim', name='dim.json')
         check('--appearance takes light or dark only: exit 2', r.returncode == 2 and 'light or dark' in r.stderr,
               r.stderr)

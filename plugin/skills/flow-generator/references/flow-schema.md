@@ -1283,7 +1283,7 @@ not name a colour `surface_fill_1` beside a layered `surface`.
 
 The render page draws the **light** version only, whatever the browser's colour scheme;
 `APPEARANCE=dark references/shoot.sh draft.json <screen>` renders a copy with each colour's
-`dark` in place of its `light`.
+`dark` in place of its `light`, and each `imageDark` and `videoDark` file in place of its light one.
 
 `flowkit.config(colors=...)` takes a stack as `light`/`dark` — `gradient(...)`,
 `image_fill(...)`, `fill(hexval=..., opacity=...)`, concatenated — and raises on every refusal
