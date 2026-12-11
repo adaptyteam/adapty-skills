@@ -276,7 +276,7 @@ Adapty's keyword autopilot manages the bid of the keywords you enroll and can pa
 
 | Command | Flags | Notes |
 |---|---|---|
-| `asa keyword-autopilot list` | optional `--status` (repeatable), `--paused-code` (repeatable), `--enabled` / `--no-enabled`, `--page`, `--page-size` (default `50`, max `200`) | Enrolled keywords, most recently updated first: `status`, `tier`, `paused_code`, the Apple bid as last synced, the last decision. Each row's `internal_id` is the **autopilot keyword id**. `--enabled` keeps the keywords it manages, `--no-enabled` the ones it does not (unenrolled, awaiting activation, paused by you in Apple Ads). |
+| `asa keyword-autopilot list` | optional `--status` (repeatable), `--paused-code` (repeatable), `--enabled` / `--no-enabled`, `--page`, `--page-size` (default `50`, max `200`) | Enrolled keywords, most recently updated first: `status`, `tier`, `paused_code`, the Apple bid as last synced, the last decision. `target_cpp` and `cap` are the ones in effect at the last check; `final_target_cpp` is the target it moves toward, by at most 15 % per check, and `target_source` is `client` (the client's own target for the app and country) or `enrollment`. Each row's `internal_id` is the **autopilot keyword id**. `--enabled` keeps the keywords it manages, `--no-enabled` the ones it does not (unenrolled, awaiting activation, paused by you in Apple Ads). |
 | `asa keyword-autopilot get <keyword-id>` | positional autopilot keyword id | One keyword's card: enrollment, current epoch (since the last bid change, with spend and funnel counts), recent decisions. |
 | `asa keyword-autopilot enroll` | `--targeting-keyword`, `--target-cpp`; optional `--cap`, `--country`, `--aggressiveness` | Enrolls one keyword. `--targeting-keyword` is the **targeting keyword id** (`internal_id`) from `asa keywords list`, not an autopilot id. |
 | `asa keyword-autopilot eligibility` | `--targeting-keyword` (repeatable, 1 to 200, at most 5 apps); optional `--target-cpp`, `--country`, applied to every keyword | Reads only, enrolls nothing. One line per keyword: `eligible`, or `not eligible` with a `reason`, and `default_cap`. |
@@ -286,7 +286,7 @@ Adapty's keyword autopilot manages the bid of the keywords you enroll and can pa
 | `asa keyword-autopilot status` | none | `enabled`, `dry_run` (the stored choice), `mode` (`dry_run` / `live`, the effective mode), `effective_enabled`, `live_available`. |
 | `asa keyword-autopilot update` | at least one of `--enable` / `--disable`, `--mode` (`dry_run` / `live`) | Turns the part on or off and sets the mode. MCP: `enabled`, `mode`. |
 | `asa keyword-autopilot decisions` | optional `--date-from`, `--date-to`, `--keyword`, `--severity` (`action` / `alert`, repeatable), `--limit` (default `100`, max `500`), `--offset` (max `10000`) | Bid changes, pauses and alerts, newest first, each with `text.title`, `text.saw`, `text.why`, `text.decision` and `bid_from`/`bid_to` or `status_from`/`status_to`. `--keyword` takes an autopilot keyword id. |
-| `asa keyword-autopilot report` | optional `--date-from`, `--date-to` (`YYYY-MM-DD`) | Per keyword for a window: status, tier, outcome numbers; `--json` has the daily rows. Heavy: at most 60 days; refused (422) for a company over its keyword limit or with more than 50000 journal entries in the window (for a company near the limit ask one day at a time); daily rows end at the last complete day. |
+| `asa keyword-autopilot report` | optional `--date-from`, `--date-to` (`YYYY-MM-DD`) | Per keyword for a window: status, tier, outcome numbers; `--json` has the daily rows. Heavy: at most 60 days; refused (422) for a company over its keyword limit or with more than 50000 journal entries in the window (the entry limit does not grow with the keyword limit: a large company asks one day at a time, and a much larger one is refused even for one day); daily rows end at the last complete day. |
 
 **Two ids.** `keyword-autopilot list` prints the autopilot keyword id; `get`, `unenroll` and
 `decisions --keyword` take it. `asa keywords list` prints the targeting keyword id; only `enroll
@@ -300,14 +300,14 @@ are in the account currency. Reasons: `not_found`, `autopilot_disabled`, `countr
 (the line also prints `company_limit` and `company_connected`). The launch table is
 `references/autopilot-launch.md`.
 
-**Company limit.** 10000 connected keywords by default, raised per company on the Adapty side; no
+**Company limit.** 50000 connected keywords by default, raised per company on the Adapty side; no
 command raises it. Unenrolled keywords do not count, but enrolling one again takes a place.
 
 **Enrolling.** `--target-cpp` is the target cost per paying user in the account currency (nothing is
 converted). `--cap` is the bid cap in the same currency, used instead of the computed one; it limits
 raises only while the keyword ramps and is tested, and a bid already above it at enrollment is not
 cut. `--aggressiveness` (positive, default `1.0`) multiplies the computed cap and has no effect with
-`--cap`. `--country` (two letters) is required when the campaign targets several. A keyword not
+`--cap`. While the client has a target for the app and country, the enrollment target there is not used (`set-target` below). `--country` (two letters) is required when the campaign targets several. A keyword not
 `ACTIVE` in an `ENABLED` campaign is still enrolled and waits (`enabled: false`,
 `disabled_reason: awaiting_activation`). Enrolling makes no Apple call and sets no bid; the autopilot
 acts at its next run (four a day plus one daily run) and counts from enrollment. Refusals: 404
@@ -345,7 +345,7 @@ resumes one; then the usual confirmation. There is no "not connected" state for 
 
 **Unenroll** makes no Apple call: bid and status stay (a paused keyword stays paused), history stays,
 the row stays with `enabled: false`; repeating is harmless. Enrolling again starts the test over
-(`ramp`, counters reset). Enrolling a still-enrolled keyword, even `paused` or `human_review`, answers
+(`ramp`, counters reset, the target in effect set to the new enrollment target). Enrolling a still-enrolled keyword, even `paused` or `human_review`, answers
 409: unenroll first.
 
 **Statuses and pause codes** (`status`, `paused_code`) and what to do about each:
@@ -376,8 +376,8 @@ guard pauses campaigns that spend without trials or payments.
 | `asa budget-autopilot decisions` | optional `--date-from`, `--date-to`, `--campaign`, `--campaign-group`, `--adam-id`, `--severity`, `--decision-kind`, `--execution-status` (last three repeatable), `--limit` (default `20`, max `200`), `--offset` (max `10000`) | Budget transfers, skips and spend guard pauses, newest first. |
 | `asa budget-autopilot exclude <campaign-id>` | campaign UUID from `asa campaigns list` | Stops the autopilot managing it. |
 | `asa budget-autopilot include <campaign-id>` | campaign UUID | Lifts the exclusion. |
-| `asa budget-autopilot set-target` | `--adam-id`, `--country`, `--target-cpp`, `--currency` | The client's own target for one app and country, in the account currency; applies from the next weekly review. |
-| `asa budget-autopilot reset-target` | `--adam-id`, `--country` | Back to the estimated target, from the next weekly review. |
+| `asa budget-autopilot set-target` | `--adam-id`, `--country`, `--target-cpp`, `--currency` | The client's own target for one app and country, in the account currency. Keyword bids move toward it from each keyword's next check, budgets from the next weekly review. |
+| `asa budget-autopilot reset-target` | `--adam-id`, `--country` | Drops the client's target: keyword bids go back to each keyword's enrolled target from its next check, budgets to the estimated target from the next weekly review. |
 
 **Not connected.** `enrolled: false` comes with `enabled: false`, `mode: dry_run`,
 `live_available: false`. `update` then stops with an error (exit 1, nothing sent) and `set-target`
@@ -390,8 +390,7 @@ another currency than the row's. `cpp` is the observed cost per paying user over
 ending at `data_complete_through`. `candidates` is slow: call it once; a 409 (too many campaigns), a
 503 (the economics source did not answer in time) and a 429 show the server's message. Never convert
 amounts between currencies. `set-target` sends the currency with the amount: pass `--currency` as
-`candidates` shows it; any other is refused. Both writes ask for confirmation, move no budget
-themselves, and a target moving 15 % or more from the stored one makes the campaigns of that app and
+`candidates` shows it; any other is refused. Both writes ask for confirmation. Keyword targets in effect move toward the change by at most 15 % per check (a reset sends them back to each keyword's enrolled target); budgets take it from the next weekly review and are not moved by the write itself. A target moving 15 % or more from the stored one makes the campaigns of that app and
 country skip one review.
 
 **Campaigns in `candidates`.** `skip_kind` says why a campaign is not eligible.

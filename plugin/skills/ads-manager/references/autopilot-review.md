@@ -126,8 +126,9 @@ number from you; it restarts the test and runs only through `references/autopilo
 - In Live the spend guard pauses and never resumes; do not suggest resuming before the cause is fixed.
 - A budget change shows in weekly numbers only weeks later.
 - The target belongs to the client. If they disagree with it: `set-target` sets their own,
-  `reset-target` returns to the estimate; both apply at the next weekly review (15 % or more skips
-  one). Show `target_cpp` (estimated) and `client_target_cpp` (own) beside the observed `cpp`, then
+  `reset-target` returns to the estimate; one target per app and country drives both the
+  keywords there (from their next check) and the budgets (at the next weekly review; 15 % or more
+  skips one). Compare it with `target_cpp`, `final_target_cpp` and `target_source` in `keyword-autopilot list`. Show `target_cpp` (estimated) and `client_target_cpp` (own) beside the observed `cpp`, then
   hand over to `references/autopilot-tuning.md`.
 
 ## Weekly re-check of the setup
