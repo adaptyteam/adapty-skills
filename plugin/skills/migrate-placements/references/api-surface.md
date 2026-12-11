@@ -425,7 +425,7 @@ dashboard — it does not split or drop a segment, because that is a targeting d
 
 ## Deleting a placement
 
-`SKILL.md` → "Retiring an old placement" owns when to delete and the two user statements before it.
+`SKILL.md` → "Retiring an old placement" owns when to delete and what comes before it.
 
 ```bash
 $ADAPTY placements delete <PLACEMENT_UUID> --app <APP_UUID> --yes --json

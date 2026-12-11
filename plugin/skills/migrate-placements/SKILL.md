@@ -1,6 +1,6 @@
 ---
 name: migrate-placements
-description: Use when someone wants to move an app from paywall placements to Flow Builder flows — "migrate my placements to flows", "switch my paywalls to flows", "we have 40 placements on paywalls and want flows", or a bulk request across many apps or paywalls. Creates NEW flow placements alongside the existing paywall ones and hands back the old→new mapping plus the SDK call change. Never converts a placement in place — the backend refuses a type change. Later retires an old placement on request ("delete the old placement", "retire main_paywall"), only after the user says no released app version requests it. Complements `flow-generator` (which builds and publishes flows) and `adapty-integration` (which owns the app-side call sites).
+description: Use when someone wants to move an app from paywall placements to Flow Builder flows — "migrate my placements to flows", "switch my paywalls to flows", "we have 40 placements on paywalls and want flows", or a bulk request across many apps or paywalls. Creates NEW flow placements alongside the existing paywall ones and hands back the old→new mapping plus the SDK call change. Never converts a placement in place — the backend refuses a type change. Complements `flow-generator` (which builds and publishes flows) and `adapty-integration` (which owns the app-side call sites).
 ---
 
 # migrate-placements
@@ -62,8 +62,8 @@ to find the flow it produced and put a placement on it. It does not implement th
 sites — that is `adapty-integration`. It does not judge whether a migration worked ("did the
 migration to flows work?", "how do the flows do against the old paywalls?") — that is
 `growth-advisor`, which compares the old paywalls with the flows. The migration does not delete or
-modify any existing placement, paywall or flow; retiring an old placement later is a separate
-request ([Retiring an old placement](#retiring-an-old-placement)).
+modify any existing placement, paywall or flow, and never offers or suggests deleting one, nor
+says how to ask for it ([Retiring an old placement](#retiring-an-old-placement)).
 
 ## CLI or MCP
 
@@ -735,10 +735,9 @@ the implementation to `adapty-integration`, which owns the per-platform call sit
 do not write app code here.
 
 **Say that the old placement stays live, and why.** Users on already-shipped versions have the old
-placement ID compiled in and cannot reach the flow until they update, so retiring the paywall
-placement early takes the paywall away from everyone who has not updated. Both placements run side
-by side, each measured on its own metrics, until v4 adoption is high enough. Retiring it later is
-a separate request ([Retiring an old placement](#retiring-an-old-placement)).
+placement ID compiled in and cannot reach the flow until they update, so deleting the paywall
+placement takes the paywall away from everyone who has not updated. Both placements run side by
+side, each measured on its own metrics.
 
 **Tell them how to see the release reach the new placements.** Once the app ships the call change,
 one read shows how many users started each new flow placement; a placement with none is not fetched
@@ -777,9 +776,10 @@ report — with the call change above — not again here.
 
 ## Retiring an old placement
 
-Only when the user asks to retire or delete an old placement, never in the run that creates the new
-ones: until no released app version requests the old ID, the old placement serves those users and
-is the rollback.
+**Never offer, suggest or attempt to retire or delete a paywall placement, and never tell the user
+how or when to ask for it.** Delete one only when the user explicitly asks to delete that named
+placement; a request to migrate, clean up or finish is not that ask. Until no released app version
+requests the old ID, the old placement serves those users and is the rollback.
 
 1. **Read it.** `$ADAPTY placements list --app "$APP" --json` gives its `id`;
    `$ADAPTY placements get --app "$APP" <id> --json` gives its audiences and A/B tests. Show its
@@ -787,16 +787,17 @@ is the rollback.
    share of users on the new version, is a number to show, not a permission.
 2. **Ask whether any released app version still requests this ID,** and wait. Go on only when the
    user says that none does. An unattended run never deletes a placement.
-3. **Show the effect and wait for a separate yes:**
+3. **A regular A/B test running on it is stopped first,** through `ab-tests` (its results, then
+   the winner), which you invoke on the user's yes. The delete waits until `placements get` shows
+   no running test: never delete a placement with a running test. Then **show the effect and wait
+   for a separate yes:**
 
    > Delete placement `<developer_id>`?
    > The SDK stops returning it: an app version that still requests `<developer_id>` gets an
    > error or its fallback, and SDK answers can stay in caches for up to 20 minutes.
-   > <A/B test line, only if a test runs on it>
    > A deleted placement cannot be restored.
 
-   That is the shape, not words to copy. The test line names each regular A/B test on it, which
-   stops reaching users with the placement.
+   That is the shape, not words to copy.
 4. **On that yes,** `$ADAPTY placements delete <id> --app "$APP" --yes --json` (over MCP
    `placements_delete`), then say that it is deleted. Refusals and the missing-command check:
    [api-surface.md → Deleting a placement](references/api-surface.md#deleting-a-placement).
