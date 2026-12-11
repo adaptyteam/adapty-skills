@@ -46,7 +46,11 @@ It does not own:
   order are on the Audiences page; Show to is set on the create page of a new promo or realtime
   text; a realtime text is made from Create message on the Messages page.
   The CLI and the tools see only default and promo messages; their list and reads leave realtime
-  texts out.
+  texts out. **The segment an audience needs is checked here:** look for it in `segments list
+  --page-size 100`. A missing one: offer to create it, and on a yes invoke `audiences` for the
+  segment only, saying it is for a Retention Messaging audience (Who hides a segment that filters
+  on the subscription product, its expiration date, the paid access level or a virtual currency
+  balance). Then the user picks it under Who on the Audiences page, or Show to on a new message.
 
 ## How you sound
 
