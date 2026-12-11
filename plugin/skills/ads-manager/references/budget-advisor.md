@@ -8,9 +8,10 @@ applies an advice. It is in beta and switched on per company by the Adapty team.
 
 Commands are written without `$ADAPTY`. Over MCP, `asa budget-advisor <command>` is the tool
 `asa_budget_advisor_<command>` (`summary`, `list`, `get`, `journal`, `apply`, `dismiss`), `--refreshed-at` is
-`refreshed_at`, `--resume` is `resume_action_id` and `--abandon` is `abandon_action_id`; take the other
-parameters from the tool's schema. While your list has no such tool, the step needs the CLI (`## CLI or MCP`
-in `SKILL.md`). Exact flags: `asa budget-advisor <command> --help`.
+`refreshed_at`, `--resume` is `resume_action_id`, `--abandon` is `abandon_action_id` and `--idempotency-key` is
+`idempotency_key`; take the other parameters from the tool's schema. The apply and dismiss tools have no preview:
+a valid call writes at once (`### Over MCP`). While your list has no such tool, the step needs the CLI (`## CLI or
+MCP` in `SKILL.md`). Exact flags: `asa budget-advisor <command> --help`.
 
 ## Which tool moves a budget
 
@@ -59,42 +60,98 @@ when it does not. An advice not issued again for 48 hours cannot be applied. Dec
 
 ## Apply
 
-1. **Read `get` right before the card,** and take the command from that read. Never build `--refreshed-at`
-   or `--resume` yourself.
-2. **Name the change and ask once:** each campaign, its budget now and after, and the rule set. The rule
-   set is one of: none, `--insurance` (on day 7 the budget goes back when the 7-day ROAS is below 0.6 of the
-   average it was judged against, with at least $100 spent; a daily ladder raises it 20% while it spends 90%
-   of it three days running, up to 1.4 times the budget before), or `--season-return` (the budget goes back
-   on the last day of the season window). Rules go only with a raise, at most one per apply.
-3. **Run it after the yes:** the `apply` command `get` printed, with the rule flag the user chose and
-   `--yes`. It carries `--refreshed-at`, so a card that changed since is refused, not applied. For another
-   step or an own amount, run the command with that change and without `--yes`: outside a terminal the CLI
-   prints the preview and exits 2 with the exact command that confirms it. Show that preview, ask again, then
-   run that command.
+1. **Read `get` right before the card,** and take the version, the budgets and the unfinished apply from that
+   read. Never build `--refreshed-at`, `--resume`, `refreshed_at` or `resume_action_id` yourself.
+2. **Name the change and ask once:** each campaign as Apple Ads names it, its budget now and after (both
+   campaigns of a move), the rule set with the rule that applies to this campaign (`## Rules`), and that
+   nothing else changes.
+3. **After the yes, write once,** the way below for the CLI or for MCP.
 4. **Read the answer.** `applied` → done; say when the day 3 and day 7 results arrive. `partial` → a move whose
    donor changed and whose receiver did not (`refused`: unchanged) or may have (`unknown`: Apple's answer was
-   lost). The apply is unfinished, nothing is reverted; the answer prints the `--resume <action_id>` command
-   that finishes it. Ask before running it.
+   lost). The apply is unfinished, nothing is reverted: show its state (`## Unfinished apply`) and ask before
+   finishing it.
 
 Example of the card's shape, not words to copy:
 
 > I'll raise **Generic US** from 100.00 to 120.00 USD a day (+20%, the recommended step), with no rules.
 > Expected: about $300 more revenue a month ($200–$400). Nothing else changes. Apply it?
 
-**Own amount.** `--daily-budget <amount>` is the new budget of the advice's campaign (for a move, the
-donor). A raise stays above the current budget and at most doubles it; a donor keeps at least half. A raise
-above +40% is applied without the ladder.
+### With the CLI
 
-**Unfinished apply.** When the last apply is unfinished, the next apply finishes it at its budget and with
-its rule set; the preview names it and the confirming command carries `--resume <action_id>`. Say which apply
-it finishes and when it started.
+Run the `apply` command `get` printed, with the rule flag the user chose and `--yes`. It carries
+`--refreshed-at`, so a card that changed since is refused, not applied. For another step or an own amount the
+CLI can show you the change first: run the command with that change and without `--yes`. Outside a terminal it
+sends nothing, prints the preview and exits 2 with the exact command that confirms it. Show that preview, ask
+again, then run that command.
+
+### Over MCP
+
+`asa_budget_advisor_apply` has no preview: every valid call writes to Apple Ads at once. Never call it to see
+what a step or an amount would do; "show me what happens with another amount" is answered from `get`, with no
+write call.
+
+1. Work the card out from `asa_budget_advisor_get`: `recommendation.daily_budget` (and
+   `receiver_daily_budget` for a move) are the budgets now; an offered variant's `daily_budget` (and
+   `receiver_daily_budget`) are the budgets after; an own amount gives the receiver what `## Own amount` says.
+   When the card has an unfinished apply, its budgets are the ones in `## Unfinished apply`, not a variant's.
+2. Show the card and get the yes to that exact change.
+3. Choose an `idempotency_key` of your own (a new UUID) for this change and keep it until the change is settled.
+4. Call `asa_budget_advisor_apply` once: `recommendation_id`, `refreshed_at` from that `get`, `variant_id` or
+   `daily_budget`, `insurance` or `season_return` if chosen, `resume_action_id` (= `last_action.action_id`) when
+   it finishes an unfinished apply, and your `idempotency_key`.
+5. A refusal sends nothing and names the current values: read `get` again, make a new card, ask again.
+
+## Own amount
+
+`--daily-budget <amount>` (`daily_budget`) is the new budget of the advice's campaign; for a move, the donor's.
+A raise stays above the current budget and at most doubles it; a donor stays below its budget and keeps at
+least half. A raise above +40% is applied without the ladder.
+
+For a move the server gives the receiver the spend the donor frees, not the whole cut:
+
+```
+S              = the move variant's daily_budget / 0.8   (the donor's 7-day average daily spend)
+receiver after = receiver now + max(min(S, donor now) - own amount, 0), rounded to the cent (half to even)
+```
+
+Donor 80.00 with a `move` variant of 64.00 gives S = 80.00; an own amount of 72.00 frees 8.00, so a receiver at
+50.00 goes to 58.00 (the offered variant: 64.00 and 66.00). Show both budgets this way. When the card has no
+`move` variant to read S from, offer the offered variant instead of a guess.
+
+## Rules
+
+Rules go only with a raise, at most one set per apply. Name the one that applies to this campaign:
+
+- **Insurance, campaign judged by a client CPA target** (`get` says "judged by a cost-per-install target";
+  in JSON `recommendation.card.campaigns[0].yardstick.metric` is `cpa`, and `yardstick.value` is the target in
+  USD): on day 7 the budget goes back when, over the last 7 days, the cost per install is above target / 0.6, or
+  there was no install, with at least $100 spent (both in the campaign's currency at the day's rate).
+- **Insurance, any other campaign:** on day 7 the budget goes back when the campaign's 7-day ROAS is below 0.6
+  of the 7-day net ROAS of the company, read at the apply (of the advice's app when
+  `card.campaigns[0].benchmark_source` is `app`), with at least $100 spent. The apply is refused when that ROAS
+  is not positive.
+- Both insurance kinds add a daily ladder that raises the budget 20% while it spends 90% of it three days
+  running, up to 1.4 times the budget before the apply (no ladder after a raise of +40% or more).
+- **Season return** (`--season-return`): the budget goes back on the last day of the season window; only for
+  advice issued inside one.
+
+## Unfinished apply
+
+When the last apply is unfinished (`partial` or `applying`), the next apply finishes it at its own budgets and
+with its own rule set; it never takes another amount. Show its state from `last_action.legs` of `get`, per
+campaign: `daily_budget_before` → `daily_budget_after` and `outcome` — `applied` (done), `refused` (unchanged),
+`unknown` or empty (not known: the server reads that budget at Apple when it finishes). Say what changed already,
+what is left, and when and via what it started. The CLI command carries `--resume <action_id>`; over MCP pass
+`resume_action_id`.
 
 ## Dismiss
 
 `asa budget-advisor dismiss <recommendation-id> --reason <disagree|no_budget|handled_elsewhere|other>
 [--comment <text>]` changes no budget and hides the same advice for 14 days. Ask the reason in the user's
 words and map it. Same flow as apply: card, yes, then the command the CLI prints (`--refreshed-at`, and
-`--abandon <action_id>` when a move is half done).
+`--abandon <action_id>` when a move is half done). Over MCP: the card from `get`, the yes, then one
+`asa_budget_advisor_dismiss` call with `refreshed_at`, `reason`, your own `idempotency_key`, and
+`abandon_action_id` (= `last_action.action_id`) when a move is half done.
 
 **Dismissing a half-done move ends its unfinished apply for good:** the budgets it changed stay, nothing is
 reverted, and it can no longer be finished. Put that in the card. While an apply is in flight or its answer
@@ -116,7 +173,8 @@ Report the change in spend and revenue per day after against before, and say tha
 
 ## Refusals and lost answers
 
-Every refusal exits 4 and sends nothing unless it says otherwise. Say what happened in plain words.
+A refusal (a 4xx of the service, or one the CLI finds on the card) exits 4 and sends nothing. A server error
+(5xx) also exits 4 but is not a refusal: a write may have landed (below). Say what happened in plain words.
 
 | The CLI says | Meaning | Next |
 |---|---|---|
@@ -129,7 +187,18 @@ Every refusal exits 4 and sends nothing unless it says otherwise. Say what happe
 | `budget_advisor_not_applicable_error`, `budget_advisor_variant_not_offered_error`, `budget_advisor_rules_not_allowed_error`, `budget_advisor_daily_budget_out_of_bounds_error` | advice only or cross-currency, a step it does not offer, rules it does not allow, an amount out of bounds | say which, offer what the advice allows |
 | `malformed_response` | the answer could not be read; for apply and dismiss, whether it changed anything is unknown | read `get` before anything else |
 
-**A lost answer (exit 5, a timeout) is not a no.** Before the request the CLI prints to stderr the command
-that repeats this very request with its idempotency key. Within ten minutes run that command, never a new
-apply: the server answers from the first call and writes nothing twice. After that, read `get` and the
-journal first.
+**A lost answer is not a no, and it is not a server error.** Tell the two apart:
+
+- **No answer at all** (CLI exit 5, the network dropped or the call timed out on your side). The server may
+  have finished the call and stored its answer under the key. Before the request the CLI prints to stderr the
+  command that repeats this very request with its idempotency key: within ten minutes run that command, never
+  a new apply; the server answers from the first call ("Already applied earlier") or says it is still running.
+  Over MCP, repeat the call with the same `idempotency_key` and the same parameters within ten minutes.
+- **A server error** (500, 502, 503 or 504 to apply or dismiss). A write may have landed: the donor of a move
+  may already have its new budget. The server keeps no answer for a 5xx and releases the key, so a repeat with
+  it runs the apply again rather than replaying. Never repeat it. Read `get` and `journal` first. When `get`
+  shows an unfinished apply, show its state (`## Unfinished apply`) and ask before finishing it; when it shows
+  the advice `applied` or `dismissed`, report that; when nothing changed, the advice is still open: a new card
+  and a new yes.
+
+Ten minutes after a lost answer, or whenever unsure, read `get` and `journal` first.

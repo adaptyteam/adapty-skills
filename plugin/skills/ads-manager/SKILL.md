@@ -528,7 +528,10 @@ recommend", apply or dismiss a recommendation, how an applied one did: open
 applies one recommendation; the budget autopilot (workflow 14) moves budgets by itself, so never
 offer one as the other. Read `summary` → `list` → `get <id>`; apply or dismiss only after naming
 each campaign's budget now and after and getting the yes, then run the command `get` printed, with
-`--yes` (it pins `--refreshed-at`, and `--resume` or `--abandon` when an apply is unfinished). A
+`--yes` (it pins `--refreshed-at`, and `--resume` or `--abandon` when an apply is unfinished). Over
+MCP the apply and dismiss tools have no preview and write on any valid call: build the card from
+`get`, and call the tool once, after the yes, with your own `idempotency_key`. A 5xx to a write is
+not a no and not a refusal: read `get` and `journal` before anything else. A
 `404` "Budget advisor is not enabled for this company" means the company is not in its beta: say
 so and stop; never retry it or fall back to a manual budget change unasked.
 
