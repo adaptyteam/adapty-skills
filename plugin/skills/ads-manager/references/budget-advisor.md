@@ -124,6 +124,7 @@ Every refusal exits 4 and sends nothing unless it says otherwise. Say what happe
 | `budget_advisor_screen_not_found_error` (404) | the advisor has not run for the company yet | try after the next daily run (09:20 UTC) |
 | `budget_advisor_recommendation_not_open_error` | the advice was issued again, closed, or the unfinished apply changed | the message carries what an apply now would do and its command: a new card and a new yes |
 | `budget_advisor_apply_unfinished_error` | an earlier apply is unfinished | the message carries the finish and its `--resume` command: a new card and a new yes |
+| `unfinished_apply_unknown` | the card says an apply is unfinished but names none; nothing was sent | read `get` again in a minute; until it names the apply, neither apply nor dismiss it |
 | `budget_advisor_campaign_managed_error` | something else manages the budget | `## Which tool moves a budget` |
 | `budget_advisor_not_applicable_error`, `budget_advisor_variant_not_offered_error`, `budget_advisor_rules_not_allowed_error`, `budget_advisor_daily_budget_out_of_bounds_error` | advice only or cross-currency, a step it does not offer, rules it does not allow, an amount out of bounds | say which, offer what the advice allows |
 | `malformed_response` | the answer could not be read; for apply and dismiss, whether it changed anything is unknown | read `get` before anything else |
