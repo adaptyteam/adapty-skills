@@ -3,7 +3,7 @@
 Entry point for every autopilot request. Read-only: it ends with a classification and a handover,
 never a write. Each write it names (a target, a campaign type, new campaigns) is handed over with
 its own yes. The autopilot is in beta: say once that the user can try it, that both parts start in
-Preview (dry run) and the user switches each to Live themselves, and promise no results.
+Preview (dry run) for every app and the user switches each app to Live themselves, and promise no results.
 
 Commands are written without `$ADAPTY`. Over MCP, `asa <topic> <command>` is the tool
 `asa_<topic>_<command>` (`asa keyword-autopilot list` is `asa_keyword_autopilot_list`). Two have no
@@ -22,8 +22,9 @@ Other autopilot references, opened only when the request reaches them:
 
 1. **Mode and company first.** `asa whoami` (access, Apple connection), `asa keyword-autopilot status`
    and `asa budget-autopilot status`: say in plain words whether each part is on, and Preview or
-   Live (`dry_run` is the stored choice; `mode` is the effective mode and reads `dry_run` while the
-   part is off or `live_available` is false). Currency: `asa orgs list`.
+   Live per app: the mode is per app and a company can mix both, so read `apps` (`adam_id`, `mode`),
+   not the company `dry_run` / `mode`, which read Live when any app is Live. An app reads `dry_run`
+   while the part is off or `live_available` is false, whatever is stored. Currency: `asa orgs list`.
 2. **Read rule automations before any enrollment** (`asa automations list`, then `get`): see
    `## Keyword checks: what you can verify`, item 7.
 3. Classify (`## Classify`), then hand over.
@@ -262,8 +263,9 @@ Say them in these words, not as field names:
 1. `asa budget-autopilot status`: `enrolled: false` means the company is not connected. Connecting
    (`asa budget-autopilot enroll`) is a write handed to `references/autopilot-launch.md`: always dry
    run; say it connects the whole company.
-2. Read `enabled`, `dry_run`, `live_available`; conclude nothing about the stored mode from `mode`.
-   Live cannot be chosen while `live_available` is false.
+2. Read `enabled`, `apps` and `live_available`; while the part is off or `live_available` is false
+   every app reads `dry_run`, so conclude nothing about a stored Live from it. Live cannot be chosen
+   while `live_available` is false.
 3. `asa budget-autopilot fronts` and `decisions` say which campaigns are managed and which skipped.
    A `fronts` row with `status: null` carries `skipped_no_economics`, `skipped_c_revised` or
    `skipped_no_data`. These appear only as `decisions` entries, never a row state:

@@ -19,8 +19,9 @@ with `with_campaigns`. Background (roles, bid strategy, Search Match):
 
 Cheapest first.
 
-0. `asa keyword-autopilot status` once: `enabled`, `effective_enabled`, `dry_run`, `mode`,
-   `live_available`.
+0. `asa keyword-autopilot status` once: `enabled`, `effective_enabled`, `apps` (`adam_id`, `mode`),
+   `live_available`. A company can mix Live and Preview apps: read an app's mode from `apps`, not
+   from the company `dry_run` / `mode`; `list` rows carry their app's `mode` too.
 1. One `asa keyword-autopilot list` for the scope: `status`, `tier`, `paused_code`, `enabled`,
    `disabled_reason`, the cap, the currency, the Apple bid as last synced, `apple_status`. Filter by
    `status` or `paused_code`, do not page everything.
@@ -39,7 +40,7 @@ Cheapest first.
   group under a custom product page A/B test looks like; infer state from `list`, `get` and the
   report. A keyword stuck in `ramp` whose `last_tick_at` does not move: "nothing runs for this
   keyword", the user checks with Adapty.
-- State the mode. In Preview nothing is sent to Apple Ads; decision text ends "(dry run: not sent to
+- State the mode of each app in scope. In Preview nothing is sent to Apple Ads; decision text ends "(dry run: not sent to
   Apple)". Stage, `tier` and the test window still advance, so a long Preview uses test time without
   a bid placed. A pause decided in Preview is only logged: the keyword stays under review, not
   `paused`, and the same pause can repeat. In Live compare `apple_status` and the Apple bid with the
@@ -100,12 +101,18 @@ number from you; it restarts the test and runs only through `references/autopilo
 ## Budget part
 
 - `status`: `enrolled` (false means not connected; `references/autopilot-launch.md` connects it, in
-  Preview), `enabled`, `dry_run`, `mode`, `live_available`, the last weekly run, `next_run_at`,
-  `next_guard_check_at`, spend guard alerts of the last 7 days. Report all four of `enabled`,
-  `dry_run`, `mode`, `live_available`; `mode` reads `dry_run` for a company that is off or while
-  `live_available` is false.
-- In Preview, decisions are plans (`execution_status: dry_run`). In Live read `execution_status`:
-  `applied`, `failed`, `retry_wait` and `planned` differ.
+  Preview), `enabled`, `apps` (`adam_id`, `mode`), `live_available`, the last weekly run, `next_run_at`,
+  `next_guard_check_at`, spend guard alerts of the last 7 days. Report `enabled`, the mode of each
+  app from `apps` and `live_available`; an app reads `dry_run` for a company that is off or while
+  `live_available` is false. The company `dry_run` / `mode` read Live when any app is Live, so they
+  hide a mixed company.
+- In Preview, decisions are plans (`execution_status: dry_run`); a decision carries the mode it was
+  made in, and a `fronts` row the mode of its app. In Live read `execution_status`: `applied`,
+  `failed`, `retry_wait` and `planned` differ.
+- Budget pairs only within one mode: Live apps with Live, Preview with Preview. A Live app with a
+  single campaign gets no transfer, and a planned transfer whose app went to Preview before sending
+  is not sent; do not read either as a fault. Campaigns of a Live app are locked, those of a Preview
+  app are released.
 - `fronts`: a row per managed or excluded campaign; `cpp`, `payers`, `spend`, `target_cpp` are as of
   the last weekly run, not live; budgets come from the synced copy. Amounts are in the account
   currency (`currency` of the row, `null` is USD), targets included; name it next to every amount,
@@ -155,7 +162,7 @@ silent manual bid, pause or budget change: the autopilot adopts, excludes or ign
 ## Output
 
 The answer, then a short "Needs you" list of items that need a user decision, each with entity,
-observed state and what would be done. State the keyword mode, that `apple_status` and the Apple bid
+observed state and what would be done. State the mode of each app, that `apple_status` and the Apple bid
 are a synced copy, and the currency next to every amount. Propose no cap, bid or budget; a target
 only as offered in `references/autopilot-readiness.md`, with the user's own number always accepted.
 

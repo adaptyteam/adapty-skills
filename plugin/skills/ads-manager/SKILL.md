@@ -513,7 +513,7 @@ continue from step 6 with the id they get there.
 campaigns on it, set its target, switch Preview or Live, or explain what it decided: open
 `references/autopilot-readiness.md` before any autopilot read or change, and follow its handover to
 `references/autopilot-launch.md`, `references/autopilot-review.md` or `references/autopilot-tuning.md`.
-Preview is the default; never switch to Live without the user's yes. An OK the user gives up front
+Preview is the default and the mode is per app (keyword and budget separately); never switch an app to Live without the user's yes, and use all apps only when they asked. An OK the user gives up front
 to named steps or to all of them ("go Live now", "do all three") is the yes for each: run them in
 order, each with its own key and read-back, and say once which safeguard it skipped.
 
