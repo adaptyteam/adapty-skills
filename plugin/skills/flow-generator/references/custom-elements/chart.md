@@ -11,8 +11,8 @@ by night, progress to a goal. The user can drag along it or tap a point to read 
 
 ## Where the numbers come from
 
-The flow cannot hand the chart its data. The usual case is an onboarding that asks for the
-numbers and a paywall that shows the chart; then:
+A Data field holds one value, never a list, so the flow cannot hand the chart a series. The usual
+case is an onboarding that asks for the numbers and a paywall that shows the chart; then:
 
 1. The **onboarding flow** asks with inputs (a `number-input` per value, format `integer` so the
    app reads the same digits in every locale), each with a `customId` the app reads.
@@ -23,9 +23,11 @@ numbers and a paywall that shows the chart; then:
    A cross-platform app has no per-flow registration: it hands the series to its native code
    before showing the paywall ([Cross-platform apps](../custom-elements.md#cross-platform-apps)).
 
-When the inputs are in the same flow as the chart, the app still has to read them from the flow's
-events before the chart's screen opens: say so, because the chart then shows the fallback for a
-user whose answers have not arrived. Two flows, onboarding then paywall, is the reliable shape.
+When the inputs are in the same flow as the chart and the view draws its curve from a few numbers
+(the current and the goal weight), a Set Variable copies each answer into a Number variable and a
+`field = variable` row passes it to the view
+([Data](../custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back)). A series
+the app works out keeps the two flows, onboarding then paywall.
 
 ## The box
 

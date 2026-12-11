@@ -111,6 +111,7 @@ python3 tests/test-theme-styles.py                                       # layer
 python3 tests/test-customid-analytics.py                                 # the customId an input/option reports under
 python3 tests/test-video-element.py                                      # the unset video + its fixed height, and the catalog contract
 python3 tests/test-custom-tags.py                                        # custom tags and app-set values: names, duplicates, logic, On app value routes, action arguments
+python3 tests/test-custom-element-data.py                                # a custom element's Data: flowkit's fields and rows, catalog_data, the graft, verify-config's refusals, silent on real exports
 python3 tests/test-system-variables.py                                   # system.platform: values, text and setVariable use
 python3 tests/test-device-locale.py                                      # system.region / system.language: shape, operators, legacy codes, writes, custom shadowing
 python3 tests/test-preview-values.py                                     # saved previewValues: set_preview_values merges and refuses, verify-config warns, silent on real exports

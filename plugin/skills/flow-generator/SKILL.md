@@ -37,6 +37,7 @@ write `"products": []`: absent and empty mean opposite things to the builder. Of
 plan and the rest: [products.md](references/products.md).
 When you do author, [`references/flowkit.py`](references/flowkit.py) owns the mechanical parts —
 the `hierarchy`/`map` split above all — and [patterns.md](references/patterns.md) owns the shapes.
+Run scripts that import `flowkit` with `python3 -B` to keep bytecode out of the installed skill.
 
 It also covers conditions (`when`/`ref`/`all_`/`not_empty`, and `platform_is` for one flow
 across iOS and Android, `region_is`/`language_is` for the device locale), `set_preview_values` for
@@ -91,7 +92,8 @@ but the app still answers it: say so and make the same offer.
 **A view the app can draw is a custom element, not a gap.** A Lottie or Rive animation that
 follows the user, a map, a chart of the user's data, a camera preview, a live coin balance or a
 spend button, any view the app already has: the flow gets a box with a Type and an ID, the app's code draws into it, and users the app
-does not serve see the box's fallback. Read
+does not serve see the box's fallback. Its Data passes flow values to the view, and a value the
+view sends writes a flow variable. Read
 [custom-elements.md](references/custom-elements.md) before you call any of these "not in the
 builder yet", and build it from its template in
 [custom-elements/](references/custom-elements/). An animation that plays the same for everyone
@@ -178,7 +180,7 @@ Each file **owns** its facts; link rather than restate, or the copies drift.
 | [custom-tags-code.md](references/custom-tags-code.md) | The user said yes to passing the flow's app values from their app's code |
 | [fidelity.md](references/fidelity.md) | A reference image was given — the per-element inventory, the gap-closing ladder, and what becomes a user ask |
 | [media.md](references/media.md) | The screen has an image: the upload's limits, element-versus-`fill` shapes, geometry, and when to rasterize |
-| [custom-elements.md](references/custom-elements.md) | The user wants something the builder has no element for that the app could draw — a Lottie or Rive animation, a map, a chart, a camera, a live coin balance or a spend button, a view from the app — and the templates in [custom-elements/](references/custom-elements/) |
+| [custom-elements.md](references/custom-elements.md) | The user wants something the builder has no element for that the app could draw — a Lottie or Rive animation, a map, a chart, a camera, a live coin balance or a spend button, a view from the app — or flow values passed to such a view and a value it sends back, and the templates in [custom-elements/](references/custom-elements/) |
 | [products.md](references/products.md) | Before touching a `product` element — `products create` writes to a live dashboard |
 | [history.md](references/history.md) | The user asks about an earlier version: the list, a look at one, a restore into the draft, a rollback of a publish, a duplicate to a new flow; a copy of a flow to another app (`flows duplicate --to-app`); an archived flow to bring back (`flows restore`) |
 | [merge.md](references/merge.md) | The flow has been edited by a human since it was generated, or you are tempted to re-run a build script over an existing flow |
@@ -533,8 +535,10 @@ straight into `draft.json`.
 **The text is in the catalog.** Every localizable field holds a `{_lid}` ref, and its per-locale
 values live in `localization.content` — so a copy edit or a translation changes
 `content[id].values[<localeId>]` and keeps every id, and an entry several fields share changes all
-of them ([transforms.md](references/transforms.md) decision 1). Anything you write inline — a
-`flowkit` fragment, a catalog template, a hand-written value — gets catalogued before phase 3:
+of them ([transforms.md](references/transforms.md) decision 1). For a [custom element field with
+Include in Localizations off](references/custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back),
+edit the Default value only and leave its saved translations in place. Anything you write inline
+— a `flowkit` fragment, a catalog template, a hand-written value — gets catalogued before phase 3:
 
 ```bash
 python3 references/localization.py catalog draft.json
@@ -1036,7 +1040,12 @@ the rest stays.
 >
 > `<only if the flow has custom elements:>`
 > `<n>` boxes are drawn by your app — `<Type>`/`<ID>`, … — and everyone sees their fallback until
-> an app release draws them. Want me to add those views to your app now?
+> an app release draws them. `<required when verify-config.py printed "Variables rows": each line
+> as it is, one bullet each, after:>` Your code and the builder's Variables section share these
+> names:
+> - `<the line>`
+>
+> Want me to add those views to your app now?
 >
 > `<the closing line, by the flow's status:>`
 > `dirty` — Until you publish, everyone continues to see the previous version.

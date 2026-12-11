@@ -34,6 +34,12 @@ yourself *before* the first run rather than using `validate` as a discovery loop
 cheap and local, and it finds the other four defects while `validate` is still telling you about
 the first.
 
+The advisory schema check can still say “unknown property” for a Custom element's
+`fixedValues` or `variableRows` when its public schema is older than the service you are
+validating against. If the local verifier and `flows config validate` pass, keep the fields.
+Use `validate-with-schema.mjs --refresh` to refresh its public schema cache or
+`--schema <path>` to check against the schema that matches your service.
+
 ## Unsettled products hide everything else
 
 The stages are ordered and binding comes early, so an unsatisfied product binding fails there and

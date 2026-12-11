@@ -6,9 +6,10 @@ is particular to the camera.
 **Fits** a live camera on a screen: a preview before a body or skin scan, a mirror, a barcode or
 document scanner, a "point at your plant" step in an onboarding.
 
-**Does not fit** a result the app works out from the camera and the flow then branches on: the
-camera view cannot tell the flow anything. When the next screen depends on the scan, the scan is
-the app's own screen, reached through a custom action, and the flow continues as a second flow.
+**A result the flow branches on** (a scanned code, a detected skin type) goes back in the
+element's message: a `variable = field` row writes it to an app-set String, and an On app value
+route on that variable moves the flow
+([Data](../custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back)).
 
 ## The box
 

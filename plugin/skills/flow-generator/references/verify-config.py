@@ -51,6 +51,7 @@ not count toward the exit code.
 Exit 0 if every file is clean (warnings allowed), 1 if any invariant is violated.
 """
 import json, re, sys, os
+from collections import Counter
 
 # `icons.py` (the Phosphor bundle) sits beside this file. It is OPTIONAL on purpose: this
 # script is also run by `flow-audit` as a sibling-skill path, and a directory-copy install of
@@ -92,6 +93,7 @@ try:
     # opaque `{_lid}` and half the checks below would pass by seeing nothing.
     import localization as _loc
     import device_locale
+    from custom_element_identity import CUSTOM_TYPE, rendered_custom_element_pairs
 finally:
     sys.dont_write_bytecode = _bytecode
 
@@ -103,9 +105,6 @@ GROUP_TYPES = {'single_choice', 'multi_choice', 'product', 'toggle'}
 # its own input-type map (read from the transformer's source).
 # `password-input` is deliberately NOT here: the transformer omits it and the docs say a
 # password field sends no event.
-# A custom element's Type, as the builder's publish check accepts it. Same pattern as flowkit.
-CUSTOM_TYPE = re.compile(r'^[a-z0-9_]+$')
-
 REPORTING_INPUT_TYPES = {'text-input', 'email-input', 'number-input', 'phone-input',
                          'date-picker', 'time-picker', 'date-time-picker', 'wheel-range-picker'}
 
@@ -1302,10 +1301,14 @@ def catalog_findings(raw):
                    f'and every translation is compared against a locale that does not exist')
 
     inline, dangling, wrong_kind, used = [], [], [], {}
+    custom_text = set()
     for where, kind, holder, key in _loc.iter_fields(raw):
         v = holder[key]
+        # Only the custom element's Payload fields use the key 'value' here.
+        is_fixed_value = key == 'value'
         if _loc.is_inline(v):
-            inline.append(f'{where}.{key}')
+            if not is_fixed_value:  # Custom Data checks give the correct catalog_data() command.
+                inline.append(f'{where}.{key}')
             continue
         if isinstance(v, dict) and v.get('type') == 'switch' and kind != 'rich-text':
             bad.append(f'{where}.{key}: a conditional switch on a {kind} field — only text '
@@ -1315,7 +1318,10 @@ def catalog_findings(raw):
             if not isinstance(e, dict):
                 dangling.append(f'{where}.{key} -> {lid}')
                 continue
-            used.setdefault(lid, []).append(f'{where}.{key}')
+            if not is_fixed_value or holder.get('includeInLocalizations') is True:
+                used.setdefault(lid, []).append(f'{where}.{key}')
+                if is_fixed_value and kind == 'rich-string' and e.get('kind') == kind:
+                    custom_text.add(lid)
             if e.get('kind') != kind:
                 wrong_kind.append(f'{lid} is {e.get("kind")!r}, used as {kind} at {where}.{key}')
             elif key == 'url':
@@ -1420,7 +1426,13 @@ def catalog_findings(raw):
         src_vars = _var_ids(src)
         for loc in others:
             v = vals.get(loc)
-            if _loc.is_empty(kind, v):
+            if lid in custom_text:
+                if not _loc.has_custom_element_value(kind, v, translation=True):
+                    untranslated.setdefault(loc, []).append(label)
+                elif Counter(_var_ids(v)) != Counter(src_vars):
+                    bad.append(f'{used[lid][0]}: custom element Text in locale {loc}: variable nodes '
+                               f'differ from {dflt} — keep the same variable tokens when translating')
+            elif _loc.is_empty(kind, v):
                 untranslated.setdefault(loc, []).append(label)
             elif _var_ids(v) != src_vars:
                 # A custom tag may differ per locale: each string's fallback comes from its own tag,
@@ -1457,6 +1469,179 @@ def catalog_findings(raw):
     return bad, warn
 
 
+DATA_VALUE_TYPES = ('text', 'number', 'boolean', 'image')
+DATA_DIRECTIONS = ('toView', 'toVariable', 'both')
+DATA_ENTRY_KINDS = {'text': 'rich-string', 'image': 'image'}
+_DATA_FIELD_KEYS = {'id', 'name', 'valueType', 'value', 'includeInLocalizations'}
+_DATA_ROW_KEYS = {'id', 'fieldName', 'variableId', 'direction'}
+
+
+def _data_name_issue(name):
+    if not isinstance(name, str):
+        return 'not a string'
+    if not name:
+        return 'empty'
+    if name != name.strip(_JS_TRIM_WHITESPACE):
+        return 'padded with spaces'
+    return None
+
+
+def _is_data_text(v):
+    """A Text field value: plain text, or text and variable nodes — never paragraphs or marks."""
+    def node(n):
+        if not isinstance(n, dict):
+            return False
+        if n.get('type') == 'text':
+            return isinstance(n.get('text'), str)
+        if n.get('type') == 'variable':
+            attrs = n.get('attrs')
+            return isinstance(attrs, dict) and isinstance(attrs.get('variableId'), str)
+        return False
+    return isinstance(v, str) or (isinstance(v, list) and all(node(n) for n in v))
+
+
+def custom_element_data_findings(raw, where, eid, props, in_component, bad):
+    """The publish rules of one custom element's Data (`fixedValues`, `variableRows`); see
+    custom-elements.md. Returns True when the element has a row its message writes."""
+    content = ((raw.get('localization') or {}).get('content')) or {}
+    dflt = (raw.get('localization') or {}).get('defaultLocale')
+    variables = {v.get('id'): v for v in raw.get('variables') or [] if isinstance(v, dict)}
+    fields, rows = props.get('fixedValues'), props.get('variableRows')
+    here = f'{where}: custom element {eid}'
+    for key, val in (('fixedValues', fields), ('variableRows', rows)):
+        if key in props and not isinstance(val, list):
+            bad.append(f'{here}: {key} is a list, not {type(val).__name__}')
+    names = set()
+    for i, f in enumerate(fields if isinstance(fields, list) else []):
+        at = f'{here} fixedValues[{i}]'
+        if not (isinstance(f, dict) and {'id', 'name', 'valueType', 'value'} <= set(f)
+                and set(f) <= _DATA_FIELD_KEYS and isinstance(f.get('id'), str)):
+            bad.append(f'{at} is not {{id, name, valueType, value[, includeInLocalizations]}} '
+                       f'— the publish stops at the row')
+            continue
+        name, vt, val = f['name'], f['valueType'], f['value']
+        issue = _data_name_issue(name)
+        if issue:
+            bad.append(f'{at}: field name {name!r} is {issue} — the publish stops')
+            continue
+        if name in names:
+            bad.append(f'{at}: two fields are named {name!r} — a name is one key for the view '
+                       f'across all value types, and the publish stops')
+        names.add(name)
+        if vt not in DATA_VALUE_TYPES:
+            bad.append(f'{at}: valueType {vt!r} is not one of {", ".join(DATA_VALUE_TYPES)}')
+            continue
+        if 'includeInLocalizations' in f and (not isinstance(f['includeInLocalizations'], bool)
+                                              or vt not in DATA_ENTRY_KINDS):
+            bad.append(f'{at}: includeInLocalizations is a true or false on a Text or Image '
+                       f'field only')
+        if vt == 'number':
+            if (isinstance(val, bool) or not isinstance(val, (int, float))
+                    or val != val or val in (float('inf'), float('-inf'))):
+                bad.append(f'{at}: a Number field holds a finite number, not {val!r}')
+            continue
+        if vt == 'boolean':
+            if not isinstance(val, bool):
+                bad.append(f'{at}: a Boolean field holds true or false, not {val!r}')
+            continue
+        kind = DATA_ENTRY_KINDS[vt]
+        if not (isinstance(val, dict) and set(val) == {'_lid'} and isinstance(val['_lid'], str)):
+            bad.append(f'{at}: a {vt} field value is a {{"_lid"}} ref to a {kind} catalog entry, '
+                       f'not {json.dumps(val)[:60]} — build it with flowkit.data_field() and run '
+                       f'flowkit.catalog_data() over the document')
+            continue
+        e = content.get(val['_lid'])
+        if not isinstance(e, dict):
+            bad.append(f'{at}: ref {val["_lid"]} names no catalog entry')
+            continue
+        if e.get('kind') != kind:
+            bad.append(f'{at}: entry {val["_lid"]} is {e.get("kind")!r}; a {vt} field needs a '
+                       f'{kind} entry')
+            continue
+        vals = e.get('values') if isinstance(e.get('values'), dict) else {}
+        if not _loc.has_custom_element_value(kind, vals.get(dflt)):
+            bad.append(f'{at}: field {name!r} has no {dflt!r} value — the default language is '
+                       f'what every other language falls back to, and the publish stops')
+        if vt == 'text' and not all(_is_data_text(v) for v in vals.values()):
+            bad.append(f'{at}: entry {val["_lid"]} is not plain text with variable tokens — a '
+                       f'Text field has no paragraphs, colour, font or link')
+    reads, writes, sends = set(), set(), False
+    for i, r in enumerate(rows if isinstance(rows, list) else []):
+        at = f'{here} variableRows[{i}]'
+        if not (isinstance(r, dict) and set(r) == _DATA_ROW_KEYS
+                and isinstance(r.get('id'), str)):
+            bad.append(f'{at} is not {{id, fieldName, variableId, direction}} — the publish '
+                       f'stops at the row')
+            continue
+        fname, vid, way = r['fieldName'], r['variableId'], r['direction']
+        if way not in DATA_DIRECTIONS:
+            bad.append(f'{at}: direction {way!r} is not one of {", ".join(DATA_DIRECTIONS)}')
+            continue
+        issue = _data_name_issue(fname)
+        if issue:
+            bad.append(f'{at}: field name {fname!r} is {issue} — the publish stops')
+            continue
+        for seen, sides, what in ((reads, ('toView', 'both'), 'read'),
+                                  (writes, ('toVariable', 'both'), 'written')):
+            if way in sides:
+                if fname in seen:
+                    bad.append(f'{at}: field {fname!r} is {what} by two rows of the element — '
+                               f'the publish stops')
+                seen.add(fname)
+        if way != 'toView':
+            sends = True
+            if in_component:
+                bad.append(f'{at}: a row the view\'s message writes sits in a reusable component '
+                           f'— the publish stops. Put the element on the screen')
+        v = variables.get(vid) if isinstance(vid, str) else None
+        if v is None:
+            bad.append(f'{at}: variable {vid!r} is not declared in `variables` — the row has no '
+                       f'variable and the publish stops')
+        elif v.get('valueType') not in ('string', 'number', 'boolean'):
+            bad.append(f'{at}: variable {v.get("name")!r} is a {v.get("valueType")}; a row takes '
+                       f'a String, Number or Boolean')
+        elif way != 'toView' and not is_app_set(v):
+            bad.append(f'{at}: the view\'s message writes variable {v.get("name")!r}, which is '
+                       f'not app-set — mark it "Set by the app" (appSet: true)')
+    return sends
+
+
+#: direction -> the builder's equation in its Variables section (the receiver on the left), and
+#: the same row in words for the developer.
+DATA_EQUATIONS = {
+    'toView': ('`{f}` = `{v}`', 'your view reads `{f}`, which holds the flow\'s `{v}`'),
+    'toVariable': ('`{v}` = `{f}`', 'your view sends `{f}`, and the flow keeps it in `{v}`'),
+    'both': ('`{f}` <-> `{v}`', 'your view reads and sends `{f}`, which is the flow\'s `{v}`'),
+}
+
+
+def data_equations(raw):
+    """One line per Variables row of every Type/ID box in `raw`, as the builder shows the row.
+    The field and the variable are the two names the developer's code and the builder share, so
+    the save reply prints these lines (SKILL.md, the save callout)."""
+    names = {v.get('id'): v.get('name') or v.get('id')
+             for v in raw.get('variables') or [] if isinstance(v, dict)}
+    holders = [(s.get('caption') or s.get('id'), s.get('elements') or {})
+               for s in raw.get('screens') or [] if isinstance(s, dict)]
+    holders += [(f'component {cid}', c or {}) for cid, c in (raw.get('components') or {}).items()
+                if isinstance(c, dict)]
+    out = []
+    for where, content in holders:
+        for e in (content.get('map') or {}).values():
+            if not (isinstance(e, dict) and e.get('type') == 'custom-element'):
+                continue
+            pr = e.get('props') or {}
+            rows = pr.get('variableRows')
+            for r in rows if isinstance(rows, list) else []:
+                if not (isinstance(r, dict) and r.get('direction') in DATA_EQUATIONS):
+                    continue
+                eq, words = DATA_EQUATIONS[r['direction']]
+                f, v = r.get('fieldName'), names.get(r.get('variableId'), r.get('variableId'))
+                out.append(f'{where}, `{pr.get("customType")}`/`{pr.get("customElementId")}`: '
+                           f'{eq.format(f=f, v=v)} ({words.format(f=f, v=v)})')
+    return out
+
+
 def _is_url_value(v):
     def node(n):
         if not isinstance(n, dict):
@@ -1478,7 +1663,9 @@ def _var_ids(v):
     def grab(o):
         if isinstance(o, dict):
             if o.get('type') == 'variable':
-                out.append((o.get('attrs') or {}).get('variableId'))
+                attrs = o.get('attrs')
+                var_id = attrs.get('variableId') if isinstance(attrs, dict) else None
+                out.append(var_id if isinstance(var_id, str) else None)
             for x in o.values():
                 grab(x)
         elif isinstance(o, list):
@@ -4659,12 +4846,15 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # ---- custom elements: a box the app fills with its own view, its children the fallback.
     # The rules come from the builder's publish check and the transformer's refusals; see
     # custom-elements.md. Screens and components alike, since a component can carry one.
-    ce_holders = [(f'screen {s["id"]}', s['elements']['map'], s['elements']['hierarchy'])
-                  for s in d.get('screens', [])]
-    ce_holders += [(f'component {cid}', c.get('map', {}), c.get('hierarchy', {}))
+    raw_components = raw.get('components') or {}
+    ce_holders = [(f'screen {s["id"]}', s['elements'], original.get('elements') or {}, False)
+                  for s, original in zip(d.get('screens', []), raw.get('screens', []))]
+    ce_holders += [(f'component {cid}', c, raw_components[cid], True)
                    for cid, c in (d.get('components') or {}).items()]
-    for where, m, hroot in ce_holders:
-        nodes, parent = {}, {}
+    for where, content, original, in_component in ce_holders:
+        m, hroot = content.get('map', {}), content.get('hierarchy', {})
+        original_map = original.get('map') or {}
+        nodes, parent, senders = {}, {}, set()
 
         def _ce_idx(n):
             nodes[n.get('id')] = n
@@ -4673,16 +4863,17 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                 _ce_idx(c)
 
         _ce_idx(hroot)
-        pairs = {}
         for eid, e in m.items():
             if e.get('type') != 'custom-element':
                 continue
             pr = e.get('props') or {}
-            ctype, cid_ = pr.get('customType'), pr.get('customElementId')
+            ctype = pr.get('customType')
             if not (isinstance(ctype, str) and CUSTOM_TYPE.match(ctype)):
                 bad.append(f'{where}: custom element {eid} has Type {ctype!r} — lowercase letters, '
                            f'digits and underscores only, never empty, or the flow does not publish')
-            pairs.setdefault((ctype, cid_), []).append(eid)
+            stored_props = (original_map.get(eid) or {}).get('props') or {}
+            if custom_element_data_findings(raw, where, eid, stored_props, in_component, bad):
+                senders.add(eid)
             for st, sp in (e.get('propsByState') or {}).items():
                 if isinstance(sp, dict) and {'customType', 'customElementId'} & set(sp):
                     bad.append(f'{where}: custom element {eid} sets its Type or ID in state {st!r} '
@@ -4729,8 +4920,20 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                                 f'the box outside selectable elements')
                 seen_kinds.add(ut)
                 up = parent.get(up)
-        for (ctype, cid_), eids in pairs.items():
-            if len(eids) > 1:
+        if in_component:
+            continue
+        for (ctype, cid_), boxes in rendered_custom_element_pairs(
+                content, d.get('components') or {}).items():
+            if len(boxes) < 2:
+                continue
+            eids = [eid for eid, _ in boxes]
+            message_senders = [eid for eid, mounted in boxes if not mounted and eid in senders]
+            if message_senders:
+                bad.append(f'{where}: custom elements {eids} share Type {ctype!r} and ID '
+                           f'{cid_!r}, and {message_senders} has a row its message writes — the '
+                           f'flow cannot tell which box sent it, so the publish stops. Give each '
+                           f'its own ID')
+            else:
                 warn.append(f'{where}: custom elements {eids} share Type {ctype!r} and ID '
                             f'{cid_!r} — the app cannot tell them apart; give each its own ID')
 
@@ -5455,4 +5658,9 @@ for path in args:
               f'fix one only after they say yes.')
         for sev, msg in old:
             print(f'   already ({sev}): {msg}')
+    equations = data_equations(unwrap(json.load(open(path, encoding='utf-8'))))
+    if equations:
+        print('   Variables rows, as the builder shows them; the save reply gives each line as it is:')
+        for line in equations:
+            print(f'     {line}')
 sys.exit(rc)

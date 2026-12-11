@@ -848,31 +848,36 @@ def resolve_locales(snippet, config, payload):
     for text only: an image, a video, a link or an empty text falls back with nothing to translate.
 
     The one fill is the destination's DEFAULT locale: every other locale falls back to it, so
-    a value without it shows nothing anywhere the snippet lacks a translation. It is filled
-    from the snippet's own default and reported (`filled`), because that text is in the wrong
-    language until someone translates it."""
+    a value without it shows nothing anywhere the snippet lacks a translation. A missing
+    Default or an empty Payload field Default is filled from the snippet's own default and
+    reported (`filled`)."""
     dest = [l['id'] for l in config.get('locales') or []]
     dest_default = config.get('defaultLocale') or (dest[0] if dest else None)
     src_default = snippet['dependencies'].get('defaultLocale') or dest_default
     dropped, filled, untranslated = set(), set(), set()
+    fixed_values = {}
 
     def visit(o):
+        for _, kind, field in _loc._custom_fixed_value_slots(o):
+            fixed_values[id(field['value'])] = (kind, field.get('includeInLocalizations') is True)
         if not (isinstance(o, dict) and o.get('_localizable') is True):
             return
         vals = o.get('values')
-        if not isinstance(vals, dict):
+        if not isinstance(vals, dict) or not vals:
             return
+        base = vals.get(src_default) or vals[sorted(vals)[0]]
         for code in list(vals):
             if code not in dest:
                 dropped.add(code)
                 del vals[code]
-        if not vals:
-            return
-        if dest_default and dest_default not in vals:
-            base = vals.get(src_default) or vals[sorted(vals)[0]]
+        kind, localized = fixed_values.get(id(o), (None, True))
+        needs_default = dest_default not in vals or (
+            kind is not None and not _loc.has_custom_element_value(
+                kind, vals[dest_default], translation=dest_default != src_default))
+        if dest_default and needs_default:
             vals[dest_default] = json.loads(json.dumps(base))
             filled.add(dest_default)
-        if not _has_words(vals.get(dest_default)):
+        if not localized or not _has_words(vals.get(dest_default)):
             return
         for code in dest:
             if code not in vals:
@@ -1031,6 +1036,8 @@ def resolve_identity(snippet, config, screen_id, catalog_path, will_declare=()):
                           f'Flow Builder after the write, or the flow will not publish.'})
 
     have = _producers_in(config) | set(dep.get('producesInternally') or [])
+    for variables in (config.get('variables'), dep.get('variables')):
+        have.update(v['id'] for v in variables or [])
     for c in dep.get('consumes') or []:
         head = c.split('.')[0]
         if head in product_ids:
@@ -1281,7 +1288,10 @@ def build_plan(snippet, config, screen_id, parent, index, catalog):
     # which strands every `navigate` naming it.
     if ren['screens'] and (payload.get('screen') or {}).get('id') in ren['screens']:
         payload['screen']['id'] = ren['screens'][payload['screen']['id']]
-    locales = resolve_locales(snippet, config, payload)
+    # Resolve the component definitions the graft will write, leaving reused ones alone.
+    carried = theme['carry']
+    carried['components'] = json.loads(json.dumps(carried['components']))
+    locales = resolve_locales(snippet, config, [payload, carried['components']])
     declares = plan_declarations(snippet, payload, screen_id)
     same_app = snippet.get('intendedScope', 'same-app') != 'any-app'
     ident = resolve_identity(snippet, config, screen_id, catalog,
@@ -1469,7 +1479,7 @@ def apply_plan(config, snippet, plan):
     for cid, cdef in plan['carry']['components'].items():
         comps.setdefault(cid, cdef)
 
-    payload = plan['_payload']
+    payload = json.loads(json.dumps(plan['_payload']))
     kind = snippet['kind']
 
     # Product bindings the resolver rebound. PATH-KEYED, for the same reason the id
@@ -1698,6 +1708,16 @@ def main(argv):
         if a2.screen:
             _screen_by_id(cfg, a2.screen)
         pl = build_plan(snip, cfg, a2.screen, a2.parent, a2.index, a2.catalog)
+        # A catalogued plan reports the publish problems of the same draft that graft writes.
+        # Keep legacy plans read-only even when their source version cannot be catalogued here.
+        if args.cmd == 'graft' or _loc.is_catalog(stored):
+            try:
+                out, lost = _loc.catalog(apply_plan(stored, snip, pl))
+                issues = []
+                _fk.catalog_data(out, issues=issues)
+                pl['needs'].extend({'level': '!', 'text': issue} for issue in issues)
+            except (_loc.MigrationError, ValueError) as exc:
+                die(f'cannot {args.cmd} into {a2.config}: {exc}')
         if a2.json:
             print(json.dumps(pl))   # `_payload` included: it is how the suite checks
                                     # the rewriter without needing a graft
@@ -1705,12 +1725,6 @@ def main(argv):
             print(render_plan(pl, snip, cfg, a2.screen))
         if args.cmd == 'plan':
             return 1 if pl['needs'] else 0
-        # Written into the STORED destination, then catalogued: only the grafted values are
-        # promoted, under fresh ids, and every existing ref and translation stays as it was.
-        try:
-            out, lost = _loc.catalog(apply_plan(stored, snip, pl))
-        except _loc.MigrationError as exc:
-            die(f'cannot graft into {a2.config}: {exc}')
         for w in lost:
             print(f'DROPPED  {w["path"]}: {w["message"]}')
         with open(a2.out, 'w', encoding='utf-8') as fh:
