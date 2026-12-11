@@ -1,6 +1,6 @@
 ---
 name: audiences
-description: Use when a user wants different users to see different paywalls or flows at the same placement — by country, language, app version, platform, revenue, subscription state, install date, a coin balance, a custom attribute, or attribution — or wants to create, edit or reuse an Adapty segment through the CLI. Triggers on "show this paywall only to users in Germany", "target users on version 2.0", "a cheaper paywall for non-payers", "users with my custom attribute should see…", "create a segment", "add an audience to my placement", "who sees which paywall".
+description: Use when a user wants different users to see different paywalls or flows at the same placement — by country, language, app version, platform, revenue, subscription state, install date, a coin balance, a custom attribute, or attribution — or wants to create, edit, reuse or see the uses of an Adapty segment through the CLI. Triggers on "show this paywall only to users in Germany", "target users on version 2.0", "a cheaper paywall for non-payers", "users with my custom attribute should see…", "create a segment", "add an audience to my placement", "who sees which paywall", "where is this segment used".
 ---
 
 # Audiences: who sees what at a placement
@@ -199,7 +199,7 @@ if it works). Two refusals are not flag problems, so do not retry with variation
 
 | Command | What it does |
 |---|---|
-| `segments list --app <app> --page-size 100` | `id`, `title`, `description` only — no filters |
+| `segments list --app <app> --page-size 100 --json` | `id`, `title`, `description` and `used_in` (`placements`, `ab_tests`: how many placements and A/B tests that are not deleted or archived use the segment; Retention Messaging audiences are not counted) — no filters. Without `--json` the line is `Used in: 2 placements, 1 A/B test`, or `Used in: -` |
 | `segments get --app <app> <id> --json` | adds `filters[]`, `profile_count`, `refresh_in_progress` |
 | `segments create --app <app> --title <t> --filter <f> [--filter <f>…] [--description <d>]` | filters are ANDed |
 | `segments update --app <app> <id> --title <t> --filter <f> […]` | **replaces the whole segment** |
@@ -219,6 +219,17 @@ A segment that a Retention Messaging audience uses cannot get `subscription_prod
 `segment_field_blocked_by_retention_audiences`, and the message names those audiences. Do not
 retry: offer a new segment with the filter, or the user first moves those audiences to another
 segment on Retention Messaging's Audiences page (Edit audience).
+
+**Before `segments update`, read the segment's `used_in` in `segments list --json`.** A count above
+0: tell the user how many placements and A/B tests use the segment, that the change reaches the
+users of each of them, and ask whether to change it or make a new segment; update only on their
+answer. Both counts 0: say nothing about uses. No `used_in` in the answer: the server does not
+count uses yet, so say the uses are unknown, never that there are none.
+
+Example of the shape, not words to copy:
+
+> "Churn risk" is used in 2 placements and 1 A/B test, so this change reaches their users too.
+> Should I change it, or make a new segment for this request?
 
 ## Field names and values come from this table, never from a guess
 
@@ -338,8 +349,8 @@ building, and say what each option means. Labels are the dashboard's (https://ad
   table above; the server accepts a wrong value and the segment matches nobody.
 - **Never put a flow id in `paywall_id`**, or an entry without `content_type`.
 - **Never `segments update` with only the filter you changed** — it replaces the segment; read it
-  and pass back every filter you keep. A segment can serve several placements and A/B tests, so
-  name that before editing a shared one; a new segment is often the safer change.
+  and pass back every filter you keep. A used segment gets the uses check before it (after the
+  command table); a new segment is often the safer change.
 - **Never use `placements --paywall-id`.** It rewrites every audience into one default.
 
 ## Rationalizations
@@ -361,6 +372,8 @@ Quotes are verbatim from baseline runs without this skill (2026-10-12).
 - An `--audiences` array with fewer entries than `placements get` returned, plus one
 - A placement write that stops, starts or moves a test
 - A `placements update` with no `placements get` just before it
+- A `segments update` on a segment whose `used_in` is above 0, with no message to the user that
+  names its uses before it
 - An `ab_test_id` in the array that no audience of this placement carried when you read it
 - A `field_name` or a value not in the table, or a custom attribute key nobody read off a segment, the code or the user
 - An app version with fewer than three parts
