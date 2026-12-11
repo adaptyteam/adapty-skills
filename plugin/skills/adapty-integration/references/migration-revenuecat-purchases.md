@@ -36,8 +36,8 @@ offer automatically, based on how the offer is attached to the product in that p
 parameter to pass one in.
 
 So the app-side selection code is deleted, and the intent behind it moves to Adapty, in two parts.
-The offer is added to its product with `product-offers create` (SKILL.md Step 4, "Offers on these
-products") when its store offer ID is in the code or config; never infer one. Then it has to be
+The offer is added to its product with `product-offers create` (`references/offers.md`, "Adding an
+offer that is in the store") when its store offer ID is in the code or config; never infer one. Then it has to be
 picked for the right product on the right paywall, or it will never apply. That part is paywall
 configuration the CLI cannot do (a flow picks it through `flow-generator`), so it belongs in
 `ADAPTY_SETUP.md` (`references/migration.md` section 5, subsection 3), stated next to the paywall it

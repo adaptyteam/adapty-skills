@@ -58,7 +58,7 @@ const isMigrationReference = (reference) => reference.startsWith('migration')
  * reason. Named one by one: a file missing here is read as a platform and the
  * lint fails on its missing `<name>-llms-full.txt`, which is loud, not silent.
  */
-const CROSS_PLATFORM_REFERENCES = new Set(['fallbacks'])
+const CROSS_PLATFORM_REFERENCES = new Set(['fallbacks', 'offers'])
 
 const isCrossPlatformReference = (reference) =>
   isMigrationReference(reference) || CROSS_PLATFORM_REFERENCES.has(reference)
