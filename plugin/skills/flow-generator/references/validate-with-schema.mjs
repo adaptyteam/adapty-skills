@@ -86,7 +86,9 @@ async function loadSchema(source, refresh) {
     !refresh &&
     (() => {
       try {
-        return Date.now() - statSync(CACHE_PATH).mtimeMs < CACHE_MAX_AGE_MS
+        // A folder by that name is not a cache: fetch, and skip the write that would fail on it.
+        const st = statSync(CACHE_PATH)
+        return st.isFile() && Date.now() - st.mtimeMs < CACHE_MAX_AGE_MS
       } catch {
         return false
       }
