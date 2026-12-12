@@ -107,6 +107,7 @@ python3 tests/test-icon-assets.py                                        # the v
 python3 tests/test-id-hygiene.py                                         # id charset, cross-screen dupes, locale codes
 python3 tests/test-color-shape.py                                        # every IColor is hex or color-style
 python3 tests/test-text-gradient.py                                      # text gradient: verify-config refuses undrawn ones and gradients elsewhere, warns on stop alpha and legibility; text_gradient() guards
+python3 tests/test-inline-colors.py                                      # per-state span colours: verify-config warns on a dark/light swap that leaves coloured words and on ignored inlineColors; on_selected(inline_colors=) guards
 python3 tests/test-theme-styles.py                                       # layered theme colours: refusals, transparent text, flowkit stacks
 python3 tests/test-customid-analytics.py                                 # the customId an input/option reports under
 python3 tests/test-video-element.py                                      # the unset video + its fixed height, and the catalog contract
