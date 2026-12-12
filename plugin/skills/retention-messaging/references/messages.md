@@ -24,7 +24,10 @@ turned down at least one language; offer a changed version.
 - `name`, `title`, `body` required. `title` up to 66 characters, `body` up to 144, `alt_text` up
   to 150, a bullet text 1–66 after trimming spaces. Every language has the same limits.
 - Up to 5 bullet points, default messages only. Each language has a text for every bullet point.
-- `locale` 2–35 characters, no repeat, never `en-US`.
+- `locale` is an App Store Connect locale code, exact case: a language (`ru`, `ja`), a language
+  and script (`zh-Hans`, `zh-Hant`) or a language and region (`de-DE`, `pt-BR`); Russian is `ru`,
+  not `ru-RU`. No repeat, never `en-US`. The server refuses any other code: "A refused locale"
+  below.
 - Header image (default messages only): PNG, 3840 px wide, 160–2160 px tall, no transparency, up
   to 10 MB. Bullet icon: PNG, 1024 × 1024 px, no transparency, up to 10 MB. The CLI checks each
   file before it asks or sends anything; a bad file, damaged PNG data too, is exit 2 naming the file and the rule.
@@ -147,3 +150,16 @@ https://adapty.io/docs/retention-messaging-analytics
 | `retention_default_association_invalid`, `retention_promo_association_invalid`, `retention_message_type_immutable` | the wrong link for the type | fix the links |
 | `retention_message_not_found` | no such message in this app, or a realtime text | take the id from the list; a realtime text is the dashboard's |
 | `permission_denied` | not the user's app, or a read-only MCP sign-in | another app, or sign in with write access |
+
+### A refused locale
+
+Apple takes only App Store Connect locale codes, so the server refuses any other `locale` on a
+create or an edit, over the CLI (exit 4) and MCP alike, and stores nothing. The error is on
+`localizations.<N>.locale`, in this shape, not words to copy:
+
+> Unsupported Retention Messaging locale "ru-RU". Use "ru". Supported App Store Connect locale codes: ar-SA, bn-BD, ca, …
+
+`Use` comes only when one code has that language (`nb` and `nb-NO` get `no`); the list is every
+supported code, and the Developer API reference of a message create or update has the same list,
+as the `locale` enum in the schema of its `data` part. Write again with the code from `Use`, or
+with the code that the user picks from the list, only after the user's yes.
