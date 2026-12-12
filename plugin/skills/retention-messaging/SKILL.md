@@ -203,8 +203,17 @@ Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. 
 | `plan-switches suggest <product_id>` | `plan_switches_suggest` | plans a product can switch to | no |
 
 The body and change files, the limits, the image rules, the numbers and the server's refusals:
-[references/messages.md](references/messages.md). Without `--yes`, a write asks at a terminal and,
-in a pipe or with `--json`, exits 6 and sends nothing; a "no" at the terminal is exit 1. Exit 2 is
+[references/messages.md](references/messages.md). **A language is its App Store Connect locale
+code, exact case:** most languages are the language code alone (`ru`, `ja`, `it`, `ko`, `pl`,
+`sv`); a region or a script is part of the code only when App Store Connect lists it (`de-DE`,
+`pt-BR`, `en-GB`, `zh-Hant`). The full list is Apple's
+[locale shortcode table](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes).
+When a code is refused, tell the user that a locale is an exact App Store Connect code, with both
+shapes (`ru`, `de-DE`); that the server refuses any other code, with a suggested code where one
+fits; and that the refusal and Apple's table list every supported code. Then follow
+`references/messages.md`, "A refused locale".
+Without `--yes`, a write asks at a terminal and, in a pipe or with `--json`, exits 6 and sends
+nothing; a "no" at the terminal is exit 1. Exit 2 is
 a refusal before anything was sent, 3 a missing or refused sign-in or right, 4 the server's
 refusal with its own text, 5 no answer from the server.
 
