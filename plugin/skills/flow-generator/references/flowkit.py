@@ -479,17 +479,17 @@ def visible():
 # transformer's most common refusals, and they come from hand-written trees: a missing helper
 # is a missing capability, and the hand-written version is what the service rejects.
 
-# Every expression `type` the transform service's condition walker knows. The published schema
-# types a condition as an unconstrained value, so this list is the only check on it.
+# Every expression `type` the transform service's condition walker knows. A schema checks a
+# condition's shape at most, never its references or empty ids, so this list stays the check.
 EXPR_TYPES = ('const', 'switch', '&&', '||', '==', '!=', 'has', 'notHas', 'empty',
               'notEmpty', 'in', 'notIn', '>', '<', 'size', 'var', 'assign', 'concat',
               'productRef', 'elementState')
 
 # ...and the one member the condition walker has NO case for, so it falls through to
-# `default: return `${path}.type`` and the flow is refused. `assign` is schema-legal and is
+# `default: return `${path}.type`` and the flow is refused. `assign` is in the expression enum and
 # genuinely legal inside a `setVariable` payload — it is illegal only as a CONDITION, which
-# is why this set is applied here and never to expressions generally. Neither the schema check
-# (conditions are untyped there) nor `config preview` objects. 0 of 7 tracked fixtures
+# is why this set is applied here and never to expressions generally. Only a schema that types
+# conditions objects (an older one does not); `config preview` never does. 0 of 7 tracked fixtures
 # use it anywhere.
 COND_ILLEGAL_TYPES = ('assign',)
 
@@ -555,7 +555,7 @@ def _bad_expr_path(v, path):
         return path
     t = v['type']
     if t in COND_ILLEGAL_TYPES:
-        return f'{path}.type ({t!r} is schema-legal but has no case in the condition walker)'
+        return f'{path}.type ({t!r} is in the expression enum but has no case in the condition walker)'
     if t == 'const':
         return None
     if t == 'var':
