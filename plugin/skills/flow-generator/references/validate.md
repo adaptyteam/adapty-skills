@@ -99,8 +99,9 @@ local schema step of `gates.sh` is the fallback.
 `gates.sh` prints each schema warning with its path and message, and validates the `BASELINE`
 config too when the draft gets one. A draft warning is `ALREADY IN` the fetched flow when the
 fetched config gets a warning with the same code, the same message and the same path, read with
-`/screens/<n>` as that screen's id (element paths already name the element by id), and then it does
-not block. Without an answer for the fetched config, the same value at that screen-id path counts
+`/screens/<n>` as that screen's id (element paths already name the element by id), and for
+`schema_value_not_allowed` and `schema_wrong_type` the same value at that path; then it does not
+block. Without an answer for the fetched config, the same value at that screen-id path counts
 instead; without `BASELINE`, every warning counts as the draft's. A path listed in
 `SCHEMA_KEEP='<path> <path>'` (as the gate prints it, `(root)` for `""`) is a value the user chose
 to keep, and does not block. Any other warning blocks the write: the last line says

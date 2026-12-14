@@ -163,7 +163,8 @@ note does not repeat it.
 **Never offer to correct a value you chose as a later step.** A value of yours outside the schema
 is corrected before the save, or by one more write before the reply
 ([phase 3](#3-check-the-shape-then-clear-the-publish-gate)); a schema warning the flow already had
-is named in one line and left as it is.
+is named in one line and left as it is, and a value the user chose to keep is reported in one line
+as kept, with no new offer to change it.
 
 Do not narrate phases, restate the config back, list other warnings you did not act on, or explain
 the CLI to someone who asked for a flow.
@@ -963,7 +964,8 @@ them: `valid: false` means the saved flow cannot be published, and
 are values outside the JSON Schema, each at the JSON pointer of the config you sent. **One on a
 value you chose is corrected by one more write before you reply,** with no new yes: run
 `gates.sh` on the corrected draft, write with the `updated_at` the `mv` stored, and say in one
-line what you corrected. If one still stands after that write, name it and stop; no more writes.
+line what you corrected. If one still stands after that write, name it in the reply as not
+corrected and stop: no more writes, and no offer of another save.
 One on a value the user gave is named in the reply with the valid value, as a question; it is
 never changed unasked. One may also ask you to update the CLI and the skills, one may count the
 findings it could not place in your config, and one may say that the schema of the flow's

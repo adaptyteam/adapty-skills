@@ -14,6 +14,8 @@
 # TO WRITE); one the fetched config also gets is listed and does not, and so does one whose path
 # the user chose to keep: SCHEMA_KEEP='<path> <path>' (as the gate prints it; `(root)` for "").
 # `validate` needs an existing flow id purely as a target; the call is read-only and saves nothing.
+# `sh gates.sh` runs it in a shell with no `pipefail`: start again under bash.
+[ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFG="${1:?usage: gates.sh <config.json> [APP_UUID FLOW_ID]}"
@@ -277,7 +279,14 @@ else:
   bare="$(mktemp "${TMPDIR:-/tmp}/adapty-baseline.XXXXXX")"
   base_verdict=""
   if [ -n "${BASELINE:-}" ] && [ -f "$BASELINE" ] \
-      && { case "$verdict" in "valid: false"*) true ;; *) grep -q '"schema_' "$VRAW" ;; esac; } \
+      && { case "$verdict" in "valid: false"*) true ;; *) $PY -c '
+import json, sys
+try: ws = json.load(open(sys.argv[1], encoding="utf-8")).get("warnings")
+except Exception: ws = None
+notes = ("schema_not_checked", "schema_findings_not_listed")
+sys.exit(0 if isinstance(ws, list) and any(isinstance(w, dict) and str(w.get("code") or "")
+         .startswith("schema_") and w.get("code") not in notes for w in ws) else 1)
+' "$VRAW" 2>/dev/null ;; esac; } \
       && $PY -c '
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -337,7 +346,11 @@ def at(doc, ps):
         else:
             return MISSING
     return doc
-base_ws = schema_warnings(base_answer) if isinstance(base_answer, dict) and 'valid' in base_answer else None
+def same_value(path):
+    was = at(base, by_screen_id(draft, path))
+    return was is not MISSING and was == at(draft, parts(path))
+base_ws = schema_warnings(base_answer) if isinstance(base_answer, dict) and 'valid' in base_answer \
+    and isinstance(base_answer.get('warnings'), list) else None
 seen = Counter(key(base, w) for w in base_ws) if base_ws is not None else Counter()
 mine, old, kept, notes = [], [], [], []
 for w in ws:
@@ -346,12 +359,12 @@ for w in ws:
     line = f'{code} {shown}: {w.get("message")}'
     if code in NOTES:
         notes.append(f'{code}: {w.get("message")}')
-    elif base_ws is not None and seen[key(draft, w)] > 0:
+    elif base_ws is not None and seen[key(draft, w)] > 0 and (
+            code not in ('schema_value_not_allowed', 'schema_wrong_type')
+            or same_value(path)):   # a message that names no value: the value itself must match
         seen[key(draft, w)] -= 1
         old.append(line)
-    elif base_ws is None and base is not None and path and \
-            at(base, by_screen_id(draft, path)) is not MISSING and \
-            at(base, by_screen_id(draft, path)) == at(draft, parts(path)):
+    elif base_ws is None and base is not None and path and same_value(path):
         old.append(line)   # no answer for the fetched config: the same value at the same place
     elif shown in keep:
         kept.append(line)

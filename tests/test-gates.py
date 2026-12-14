@@ -232,8 +232,13 @@ if 'bogus' in cfg:
 if not isinstance((cfg.get('a/b') or {}).get('x~y', 0), int):
     ws.append(w('schema_wrong_type', '/a~1b/x~0y', 'x~y must be a number'))
 mode = os.environ.get('FAKE_MODE', '')
-if mode == 'base-fails' and 'adapty-baseline' in args[args.index('--config-file') + 1]:
+fetched = 'adapty-baseline' in args[args.index('--config-file') + 1]
+if fetched:
+    open(os.environ['FAKE_STATE'] + '/fetched-validated', 'a').write('1\n')
+if mode == 'base-fails' and fetched:
     print(json.dumps({'error': {'code': 'http_500', 'message': 'Internal error'}})); sys.exit(4)
+if mode == 'base-no-warnings' and fetched:
+    print(json.dumps({'valid': True, 'issues': []})); sys.exit(0)
 if mode == 'notes':
     ws += [w('schema_findings_not_listed', '', '3 findings are not listed'),
            w('schema_not_checked', '', 'The schema of this version was not checked.')]
@@ -303,6 +308,11 @@ ROWS = [
     ('SCHEMA no-answer: the fetched config gets no answer -> the same value at the same screen id',
      fit('contain'), drop_first_screen, {'FAKE_MODE': 'base-fails'}, None,
      ['ALREADY IN the fetched flow'], ['NOT READY TO WRITE']),
+    ('SCHEMA swap: the flow\'s wrong value swapped for another wrong one -> the draft\'s, blocks',
+     fit('contain'), fit('stretch'), {}, 1, ['NOT READY TO WRITE'], ['ALREADY IN the fetched']),
+    ('SCHEMA base-no-warnings: the fetched config\'s answer has no warnings list -> value fallback',
+     fit('contain'), lambda d: None, {'FAKE_MODE': 'base-no-warnings'}, 0,
+     ['ALREADY IN the fetched flow', 'ALL GATES PASS'], ['NOT READY TO WRITE']),
     ('SCHEMA container: a finding on the props object, a sibling key edited -> already in',
      both(fit('fit'), ZZ), fit('cover'), {}, 0, ['ALREADY IN the fetched flow', 'unknown key zz'],
      ['NOT READY TO WRITE']),
@@ -314,7 +324,7 @@ ROWS = [
     ('SCHEMA notes: schema_findings_not_listed and schema_not_checked print as notes, gate passes',
      fit('fit'), lambda d: None, {'FAKE_MODE': 'notes'}, 0,
      ['note — schema_findings_not_listed', 'note — schema_not_checked', 'ALL GATES PASS'],
-     ['NOT READY TO WRITE']),
+     ['NOT READY TO WRITE'], lambda tmp: not os.path.exists(tmp + '/state/fetched-validated')),
     ('SCHEMA invalid: schema warnings beside valid: false -> both shown, exit 1',
      fit('fit'), fit('contain'), {'FAKE_MODE': 'invalid'}, 1,
      ['valid: false', 'objectFit must be one of', 'NOT READY TO WRITE'], []),
@@ -332,7 +342,7 @@ ROWS = [
      ['NOT READY TO WRITE']),
 ]
 
-for row, mk_base, mk_draft, extra, want_exit, want, not_want in ROWS:
+for row, mk_base, mk_draft, extra, want_exit, want, not_want, *state_ok in ROWS:
     with tempfile.TemporaryDirectory() as tmp:
         svc = os.path.join(tmp, 'service.py')
         open(svc, 'w').write(FAKE_SERVICE)
@@ -353,8 +363,17 @@ for row, mk_base, mk_draft, extra, want_exit, want, not_want in ROWS:
         r = subprocess.run(['/bin/bash', GATES, path, APP, FLOW], env=env, capture_output=True,
                            text=True, timeout=120)
         check(row, (want_exit is None or r.returncode == want_exit)
-              and all(w in r.stdout for w in want) and not any(w in r.stdout for w in not_want),
+              and all(w in r.stdout for w in want) and not any(w in r.stdout for w in not_want)
+              and all(ok(tmp) for ok in state_ok),
               f'exit {r.returncode}, wanted {want_exit}\n{r.stdout}')
+
+# An agent ran `sh gates.sh`; a POSIX sh has no `pipefail`, so the script starts again under bash.
+with tempfile.TemporaryDirectory() as tmp:
+    r = subprocess.run(['/bin/sh', GATES, FIXTURE], env=env_for(tmp), capture_output=True,
+                       text=True, timeout=120)
+    check('SH: run with sh, the gate still runs (no "Illegal option")',
+          'Illegal option' not in r.stdout + r.stderr and '-- 1/4 structure' in r.stdout,
+          r.stdout + r.stderr)
 
 print()
 if fails:
