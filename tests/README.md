@@ -95,6 +95,8 @@ python3 tests/test-store-review.py                                       # the a
 python3 tests/test-store-check.py                                        # paywall-compliance alone, and the seam flow-audit calls it through
 python3 tests/test-unmapped-elements.py                                  # old-price: the guarded set vs the corpus
 python3 tests/test-schema-baseline.py                                    # schema --baseline matches by screen id, not position
+python3 tests/test-schema-refresh.py                                     # a schema cached before a release is fetched again, not reported
+python3 tests/test-fill-rules.py                                        # conditional screen background: flowkit helpers, option IDs, verify-config
 python3 tests/test-legibility.py                                         # text-vs-background, both appearance variants
 python3 tests/test-text-fit.py                                           # autoShrink outside a bounded box, a long translation in one
 python3 tests/test-price-literals.py                                     # placeholder + baseline-relative price literals
@@ -104,10 +106,13 @@ python3 tests/test-icon-declarations.py                                  # icon 
 python3 tests/test-icon-assets.py                                        # the vendored phosphor bundle
 python3 tests/test-id-hygiene.py                                         # id charset, cross-screen dupes, locale codes
 python3 tests/test-color-shape.py                                        # every IColor is hex or color-style
+python3 tests/test-text-gradient.py                                      # text gradient: verify-config refuses undrawn ones and gradients elsewhere, warns on stop alpha and legibility; text_gradient() guards
+python3 tests/test-inline-colors.py                                      # per-state span colours: verify-config warns on a dark/light swap that leaves coloured words and on ignored inlineColors; on_selected(inline_colors=) guards
 python3 tests/test-theme-styles.py                                       # layered theme colours: refusals, transparent text, flowkit stacks
 python3 tests/test-customid-analytics.py                                 # the customId an input/option reports under
 python3 tests/test-video-element.py                                      # the unset video + its fixed height, and the catalog contract
-python3 tests/test-custom-tags.py                                        # custom tags: names, duplicates, logic and script-context use
+python3 tests/test-custom-tags.py                                        # custom tags and app-set values: names, duplicates, logic, On app value routes, action arguments
+python3 tests/test-custom-element-data.py                                # a custom element's Data: flowkit's fields and rows, catalog_data, the graft, verify-config's refusals, silent on real exports
 python3 tests/test-system-variables.py                                   # system.platform: values, text and setVariable use
 python3 tests/test-device-locale.py                                      # system.region / system.language: shape, operators, legacy codes, writes, custom shadowing
 python3 tests/test-preview-values.py                                     # saved previewValues: set_preview_values merges and refuses, verify-config warns, silent on real exports
@@ -143,14 +148,13 @@ Measured 2026-08-20 by injecting the two defects from `flow-schema.md` trap 10 i
 
 | Defect | `verify-config` | `render-check` blank test | `render-check` baseline diff |
 | :--- | :--- | :--- | :--- |
-| 108 elements missing `states` | **caught** | passed | caught — 1.2% |
 | group typed `tabs` not `single_choice` | **caught** | passed | caught — 1.2% |
 | every screen emptied | caught | **caught** | — |
 
 Two things follow, and both are easy to get backwards:
 
-**The structural checks are the trap-10 defense, not the render.** Both broken configs draw
-pixels; they just lose a selected-tab highlight. "Did anything render" is blind to that.
+**The structural checks are the trap-10 defense, not the render.** The broken config draws
+pixels; it just loses a selected-tab highlight. "Did anything render" is blind to that.
 
 **The baseline diff works but is not portable.** The control — an unmodified config against its
 own baseline — is 0.00%, so there is no false-positive floor to tune around, which is what makes
@@ -159,7 +163,7 @@ one taken in Linux CI. `render-baseline/` is gitignored deliberately: it is a lo
 "I changed a skeleton, did the render move?", and calling it a CI gate would be false.
 
 **And a preview is not the builder.** The preview page and the Flow Builder's editor are
-different renderers. Both configs that broke the builder render fine here, so a clean render
+different renderers. A config that broke the builder renders fine here, so a clean render
 means "this looked right at this size", never "the flow opens".
 
 
@@ -222,28 +226,23 @@ report. `test-store-check.py` covers the checker alone and a `flow-audit` copied
 Their calibration lives in
 [store-review.md](../plugin/skills/paywall-compliance/references/store-review.md).
 
-## `test-id-hygiene.py` — the black-screen class, and the scope that is the finding
+## `test-id-hygiene.py` — script names, cross-screen ids and locale codes
 
-Three checks: element-id charset, the same element id on two screens, and locale-code shape. Each
-is a defect no reachable gate can see — `flows config validate` passes a hyphenated id, the schema
-types ids as bare strings, and `config preview` draws the *config*, so the screen renders
-correctly while a device renders black.
+Three checks: two element ids that come out as the same script name, the same element id on two
+screens, and locale-code shape.
 
-**The scope is the part worth reading before changing anything.** Two of the three checks are
-narrower than the rule they came from, and the corpus is why:
-
-- **Screen ids are excluded.** 4 of 36 screen ids across the tracked and raw fixtures are bare
-  UUIDs, each the entry screen of a `published` flow — and the raw copies carry UUIDs too, so it
-  is real builder output rather than a sanitization artifact. Element ids have no such exception:
-  911 of 911 are clean. Negative-tested — extending the check to screen ids reddens 4 corpus
-  lines plus the pinned UUID case.
+- **A character outside `[A-Za-z0-9_$]` in an element id is fine on its own.** The transformer
+  writes it as `_` in the generated script, and a hyphenated id gives byte-identical output to
+  its underscored twin. Two different ids that end up the same name (`el-hero` and `el_hero`,
+  on one screen or two) are refused at publish with a script syntax error that names neither
+  element, so that pair is what fires.
 - **The locale pattern allows a script subtag.** The obvious `^[a-z]{2}(-[A-Z]{2})?$` would flag
   `sr-Latn`, a real code in `onboarding-multilocale.json`. Negative-tested — that regex reddens
   the fixture plus `zh-Hans`, `zh-Hant-HK`, `es-419` and `fil`.
 
-Each of the three mechanisms was also disabled in turn, reddening exactly its own cases (4 / 1 /
-3 / 6 across charset, cross-screen dupes, the soft identifier family and locale codes) and nothing
-else. `flowkit` refuses to build any of these shapes, with matching checks in `test-flowkit.py`.
+Group ids, input `customId`s and custom variable ids warn when they leave `[A-Za-z0-9_]`.
+`flowkit` refuses to build the colliding pair, the cross-screen reuse and the bad locale code,
+with matching checks in `test-flowkit.py`.
 
 ## `test-flowkit.py` — the guardrail on the authoring helpers
 
@@ -393,7 +392,7 @@ loss. `diff-config.py` reports all three directions (dropped, emptied, reordered
 Adapty's dashboard converts a Paywall Builder paywall into a flow in one click
 (**Move to new builder**), leaving a **draft** flow that carries the real layout, copy and
 products. So `migrate-placements` must assume some paywalls already have a flow, or it creates a
-second, emptier one for them — permanently, since there is no `flows delete`.
+second, emptier one for them, which stays until someone archives it.
 
 `inventory` reads `flows list` and `paywalls list` (the paywalls for their **titles**: an audience
 carries `paywall_id` and no name), and `plan` proposes candidates per paywall.

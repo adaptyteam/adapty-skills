@@ -1,0 +1,85 @@
+# A PR whose test rounds are pending stays a draft, and a behaviour change shows its rounds in the
+# PR body (CLAUDE.md, "Editing skills"). This check turns red on a ready PR whose body still says its
+# rounds are pending, and on a ready PR that changes a file under plugin/skills/ with a body that
+# neither shows rounds nor says why none were needed. It runs again when the body is edited or the
+# PR changes between draft and ready. It blocks a merge only once it is a required status check of
+# the main branch.
+
+name: rounds-gate
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review, converted_to_draft]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  rounds-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: A ready PR shows its test rounds, or says why none were needed
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          if [ "$DRAFT" = "true" ]; then echo "A draft: not checked."; exit 0; fi
+          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' > "$RUNNER_TEMP/files.txt"
+          python3 - "$RUNNER_TEMP/files.txt" <<'EOF'
+          import os, re, sys
+
+          body = (os.environ.get('BODY') or '').replace('\r\n', '\n')
+          with open(sys.argv[1]) as f:
+              files = f.read().split()
+
+          pending = [
+              # "test rounds are pending", but not a quote of the rule ("a PR whose rounds are pending")
+              r'(?<!whose )(?<!whose test )\brounds (?:are |is )?(?:still )?pending',
+              # "Test rounds: pending"
+              r'\brounds?:[ \t*_]*(?:still )?pending',
+              # a "Test rounds" heading whose text starts with "Pending", "Not run yet", "Planned", "TBD"
+              r'^#+[^\n]*\brounds?\b[^\n]*\n+[ \t]*(?:pending|not (?:yet run|run yet)|planned|tbd|to ?do)\b',
+          ]
+          for pattern in pending:
+              match = re.search(pattern, body, re.I | re.M)
+              if match:
+                  print('::error::This PR says its test rounds are pending: "'
+                        + match.group(0).strip().replace('\n', ' ') + '". Put the rounds in the '
+                        'body, or convert it back to a draft.')
+                  sys.exit(1)
+
+          if not any(path.startswith('plugin/skills/') for path in files):
+              print('No file under plugin/skills/ changed: no rounds asked for.')
+              sys.exit(0)
+
+          # A line that says what the rounds were or why none ran: "No rounds needed: <reason>",
+          # "No test round for the fixes: <reason>", "Test rounds: two clean rounds of ...".
+          statement = re.search(
+              r'^[ \t>*_-]*(?:no |behaviou?r )?(?:test |agent )?rounds?\b'
+              r'(?:[^\n:]{0,100}:|[,.]| needed| (?:were|was) run)'
+              r'[^\n]*?\w+\W+\w', body, re.I | re.M)
+          if statement:
+              print('The body says what the test rounds were, or why none ran: "' + statement.group(0).strip() + '".')
+              sys.exit(0)
+
+          # A heading that names the rounds (or an old-against-new test) with text in its section, up to the
+          # next heading of the same or a higher level.
+          for heading in re.finditer(r'^(#{1,6})[ \t][^\n]*\b(?:rounds?|old against new)\b[^\n]*$', body, re.I | re.M):
+              rest = body[heading.end():]
+              following = re.search(r'^#{1,%d}[ \t]' % len(heading.group(1)), rest, re.M)
+              section = rest[:following.start()] if following else rest
+              if re.search(r'\w', section):
+                  print('Test rounds are in the body: "' + heading.group(0).strip() + '".')
+                  sys.exit(0)
+
+          print('::error::This PR changes a skill under plugin/skills/ but its body shows no test rounds '
+                '(CLAUDE.md, "Editing skills"). Add a "## Test rounds" section: what ran, how many runs, '
+                'against what, and the two consecutive clean rounds. For a change that alters no agent '
+                'behaviour (a fact, a link, a typo, code covered by tests), add a line "No rounds needed: '
+                '<reason>" instead. Or keep the PR a draft until the rounds are done.')
+          sys.exit(1)
+          EOF

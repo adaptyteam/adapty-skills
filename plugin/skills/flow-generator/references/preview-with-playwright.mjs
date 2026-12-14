@@ -31,6 +31,9 @@
  *   --appearance dark   render the dark appearance: a copy where each theme colour with a dark
  *                       version shows it; the page itself always draws light
  *   --no-previews       drop every image `previewValue` (shoot.sh uses it to shorten a URL)
+ *   --settled           render each screen as it stands once its On Appear Show and Hide actions
+ *                       have run: an element that starts hidden and On Appear shows draws shown.
+ *                       The page itself never runs On Appear; the screen still does not move on
  *   --preview-values <p> render with the sample values in this JSON object, laid over the config's
  *                       own `previewValues`; `system.region` and `system.language` replace that
  *                       operand in every condition; the config file itself is never changed
@@ -72,7 +75,7 @@ const REVIEW = {device: 'iphone-14', height: 2532, orientation: 'portrait', scal
 const USAGE =
   'Usage: node preview-with-playwright.mjs --config <flow.json> [--screen <id> ...]\n' +
   '         [--out shot.png | --out <dir>/shot-{screen}.png] [--device iphone-14] [--orientation portrait]\n' +
-  '         [--locale <code>] [--appearance light|dark] [--no-previews] [--preview-values <samples.json>] [--save-config <path>]\n' +
+  '         [--locale <code>] [--appearance light|dark] [--settled] [--no-previews] [--preview-values <samples.json>] [--save-config <path>]\n' +
   '         [--time-limit <s>] [--app-url <url>]\n' +
   '         [--review-screenshot]  (iPhone 14 portrait at 3x, JPEG; --out defaults to review.jpg)'
 
@@ -170,7 +173,8 @@ export function localeCopy(flow, code) {
 /**
  * A copy that draws the dark appearance. The render page always draws each theme colour's `light`
  * version, whatever the browser's colour scheme, and a colour with no `dark` shows its `light` on a
- * device too; so the copy puts every `dark` in place of its `light`. Returns how many it swapped.
+ * device too; so the copy puts every `dark` in place of its `light`, and each image's or video's
+ * dark file in place of its light one. Returns how many colours it swapped, and how many files.
  */
 export function darkCopy(flow) {
   const colors = Array.isArray(flow?.theme?.colors) ? flow.theme.colors : []
@@ -180,7 +184,55 @@ export function darkCopy(flow) {
     swapped += 1
     return {...c, light: c.dark}
   })
-  return {flow: swapped ? {...flow, theme: {...flow.theme, colors: out}} : flow, swapped}
+  const themed = swapped ? {...flow, theme: {...flow.theme, colors: out}} : flow
+  // An image or video with a second file for dark mode (`imageDark`, `videoDark`) shows that file.
+  let media = 0
+  const withDarkMedia = (node) => {
+    if (Array.isArray(node)) return node.map(withDarkMedia)
+    if (!isRecord(node)) return node
+    const next = Object.fromEntries(Object.entries(node).map(([k, v]) => [k, withDarkMedia(v)]))
+    for (const [light, dark] of [['image', 'imageDark'], ['video', 'videoDark']]) {
+      if (next[dark] === undefined || next[dark] === null) continue
+      next[light] = next[dark]
+      media += 1
+    }
+    return next
+  }
+  const screens = Array.isArray(themed?.screens) ? withDarkMedia(themed.screens) : themed?.screens
+  return {flow: media ? {...themed, screens} : themed, swapped, media}
+}
+
+/**
+ * The config as each screen stands once its On Appear `showElement` and `hideElement` actions have
+ * run, in their order: the page draws the first frame, so text an On Appear reveal shows would
+ * otherwise render empty. Only a plain `hidden`/`visible` changes; a conditional visibility is the
+ * condition's to decide. Returns the copy and how many elements changed.
+ */
+export function settledCopy(flow) {
+  let changed = 0
+  const screens = (flow?.screens ?? []).map((screen) => {
+    const map = screen?.elements?.map
+    if (!isRecord(map)) return screen
+    const next = {...map}
+    for (const el of Object.values(map)) {
+      for (const it of el?.interactions ?? []) {
+        if (it?.trigger !== 'screen-appear') continue
+        for (const action of it.actions ?? []) {
+          const to = action?.type === 'showElement' ? 'visible' : action?.type === 'hideElement' ? 'hidden' : null
+          if (!to) continue
+          for (const id of action.payload?.elements ?? []) {
+            const target = next[id]
+            const now = target?.props?.visibility?.type
+            if (!isRecord(target) || !['visible', 'hidden'].includes(now ?? 'visible') || (now ?? 'visible') === to) continue
+            next[id] = {...target, props: {...target.props, visibility: {type: to}}}
+            changed += 1
+          }
+        }
+      }
+    }
+    return {...screen, elements: {...screen.elements, map: next}}
+  })
+  return {flow: changed ? {...flow, screens} : flow, changed}
 }
 
 /**
@@ -293,8 +345,10 @@ export function pageIsBlank(selector) {
 
 /**
  * Hides everything the page draws over the screen that is not part of it: a toast, a maintenance
- * banner, any notice. Only the branches BESIDE the screen's own subtree are touched, so nothing the
- * flow draws can be hidden. Returns a short label for each thing hidden.
+ * banner, any notice. Only the branches BESIDE the screen's own subtree are touched, and only one
+ * painted ABOVE the screen, so nothing the flow draws can be hidden: the page draws a screen's
+ * conditional background in a layer beside the content and under it. Returns a short label for
+ * each thing hidden.
  */
 export function pageHideOverlays(selector) {
   const content = document.querySelector(selector)
@@ -305,12 +359,26 @@ export function pageHideOverlays(selector) {
     const s = getComputedStyle(el)
     return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0 && overlaps(el.getBoundingClientRect())
   }
+  // Above the screen: the browser's own paint order at the middle of the overlap. A layer that
+  // takes no hit test (`pointer-events: none`) is not in that list; then a later sibling paints
+  // over an earlier one.
+  const above = (node, sibling, el) => {
+    const b = el.getBoundingClientRect()
+    const x = (Math.max(b.left, r.left) + Math.min(b.right, r.right)) / 2
+    const y = (Math.max(b.top, r.top) + Math.min(b.bottom, r.bottom)) / 2
+    const stack = document.elementsFromPoint(x, y)
+    const mine = stack.findIndex((e) => sibling.contains(e))
+    if (mine === -1) return Boolean(node.compareDocumentPosition(sibling) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const screen = stack.findIndex((e) => content.contains(e))
+    return screen === -1 || mine < screen
+  }
 
   const hidden = []
   for (let node = content; node.parentElement; node = node.parentElement) {
     for (const sibling of node.parentElement.children) {
       if (sibling === node || /^(SCRIPT|STYLE|LINK|META|TEMPLATE)$/.test(sibling.tagName)) continue
-      if (![sibling, ...sibling.querySelectorAll('*')].some(drawn)) continue
+      const first = [sibling, ...sibling.querySelectorAll('*')].find(drawn)
+      if (!first || !above(node, sibling, first)) continue
       sibling.style.setProperty('opacity', '0', 'important')
       hidden.push((sibling.innerText ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) || `a ${sibling.tagName.toLowerCase()} with no text`)
     }
@@ -563,6 +631,7 @@ async function main() {
         'review-screenshot': {type: 'boolean'},
         'save-config': {type: 'string'},
         screen: {multiple: true, type: 'string'},
+        settled: {type: 'boolean'},
         'time-limit': {type: 'string'},
       },
     }))
@@ -603,9 +672,10 @@ async function main() {
   if (args.appearance === 'dark') {
     const copy = darkCopy(payload.flow)
     payload = {...payload, flow: copy.flow}
-    console.error(copy.swapped
-      ? `rendering the dark appearance: ${copy.swapped} theme colour${copy.swapped === 1 ? '' : 's'} with a dark version`
-      : 'no theme colour has a dark version, so the dark appearance looks like the light one')
+    const files = copy.media ? `, ${copy.media} image or video file${copy.media === 1 ? '' : 's'} for dark mode` : ''
+    console.error(copy.swapped || copy.media
+      ? `rendering the dark appearance: ${copy.swapped} theme colour${copy.swapped === 1 ? '' : 's'} with a dark version${files}`
+      : 'no theme colour and no image or video has a dark version, so the dark appearance looks like the light one')
   }
 
   if (args['preview-values']) {
@@ -617,6 +687,14 @@ async function main() {
       if (error instanceof UsageError) fail(error.message)
       fail(`Could not read ${args['preview-values']}: ${error.message}`)
     }
+  }
+
+  if (args.settled) {
+    const copy = settledCopy(payload.flow)
+    payload = {...payload, flow: copy.flow}
+    console.error(copy.changed
+      ? `rendering each screen after its On Appear: ${copy.changed} element${copy.changed === 1 ? '' : 's'} shown or hidden as it would be`
+      : 'no On Appear shows or hides an element, so the screens look as they first appear')
   }
 
   if (args['no-previews']) payload = withoutPreviews(payload)

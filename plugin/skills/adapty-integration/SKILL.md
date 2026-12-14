@@ -11,6 +11,8 @@ You are an implementation agent. Your job: analyze the user's project, configure
 
 Do not write code until you have read the relevant documentation for that stage.
 
+**Asked only for a store offer on a product that already exists** (create, push or add an offer or a trial, nothing about the app's code), also when another skill invokes this one for it: run Phase 0, "CLI or MCP" and Phase 3 Step 1, find the app with `apps list` and the product with `products list`, then follow `references/offers.md`. Skip the project analysis, the setup questions, the part lines and `ADAPTY_SETUP.md`.
+
 ## How you sound
 
 Every message, not only the fixed blocks in `## What you print`:
@@ -450,7 +452,7 @@ Google Play blocks creating in-app products and subscriptions until at least one
 
 **So the two stores are asymmetric here, and it is worth saying out loud.** On iOS, "no products yet" is never a blocker — path B or C can run immediately, and a defer is the user choosing to wait. On an Android-first or Android-only app it *is* a blocker, and circular on this run: products need an uploaded build, the build comes out of Phase 4, and Phase 4 has not happened yet. That is the case the deferred `ADAPTY_SETUP.md` commands exist for. Do not describe an iOS defer as though it were forced.
 
-**A store product ID is not fixable from here, so never guess one — and treat it as required even though the CLI does not.** `products update` accepts `--title`, `--access-level-id` and a first `--price-usd`, nothing else, and there is no `products delete`, so a product created with a wrong store ID **cannot be corrected or removed by the CLI at all**. `--ios-product-id` and `--android-product-id` are **optional flags**, so a store-less product is accepted; the only thing that completes it is a `products push` (path C). The dashboard *can* edit connected store IDs, but Adapty's docs advise against it (it muddies analytics), so treat that as a repair, never as a plan. Before every `products create`, check the argv: if it carries neither `--ios-product-id` nor `--android-product-id`, **run it only on path C, after the store connection check there passes, with its push next**. When real IDs don't exist yet, create no products — write the exact ready-to-run `products create` commands (with `<REAL_PRODUCT_ID>` slots) into ADAPTY_SETUP.md instead, and for Android explain the ordering: build → upload a signed AAB to internal testing → create the real products in Google Play Console (see `references/store-setup-android.md`, Part 1) → run the deferred commands.
+**A store product ID is not fixable from here, so never guess one — and treat it as required even though the CLI does not.** `products update` accepts `--title`, `--access-level-id` and a first `--price-usd`, nothing else, so a product created with a wrong store ID **cannot be corrected by the CLI**: the only repair is `products delete` (in Adapty only, no restore, on the user's yes) and a new product. `--ios-product-id` and `--android-product-id` are **optional flags**, so a store-less product is accepted; the only thing that completes it is a `products push` (path C). The dashboard *can* edit connected store IDs, but Adapty's docs advise against it (it muddies analytics), so treat that as a repair, never as a plan. Before every `products create`, check the argv: if it carries neither `--ios-product-id` nor `--android-product-id`, **run it only on path C, after the store connection check there passes, with its push next**. When real IDs don't exist yet, create no products — write the exact ready-to-run `products create` commands (with `<REAL_PRODUCT_ID>` slots) into ADAPTY_SETUP.md instead, and for Android explain the ordering: build → upload a signed AAB to internal testing → create the real products in Google Play Console (see `references/store-setup-android.md`, Part 1) → run the deferred commands.
 
 **First establish where the products will come from, because one of the three answers reorders the run.** Ask before collecting any IDs:
 
@@ -463,13 +465,13 @@ Google Play blocks creating in-app products and subscriptions until at least one
 
 **C inverts it, and that is the whole reason to ask.** `products push` writes into App Store Connect / Google Play on the user's behalf, so **the store connection has to exist before the product does** — the opposite of the order every other path uses. Say this up front rather than letting them discover it at a refused push:
 
-- **App Store needs the App Store Connect API key**, which is **a different key pair from the In-App Purchase key** — both label their fields "Issuer ID" and "Key ID", and having one does not give you the other. See `references/store-setup-ios.md`, Part 2d.
+- **App Store needs the App Store Connect API key**, which is **a different key pair from the In-App Purchase key** — both label their fields "Issuer ID" and "Key ID", and having one does not give you the other. See `references/store-setup-ios.md`, Part 2e.
 - **Google Play needs no second key** — the push runs on the same service account as everything else, enabled by the **Manage store presence** permission from the four granted in Part 2a. A subset grant reads and validates fine and fails only here. The **AAB gate** applies too: no Android products until a signed build is uploaded, whoever creates them. See `references/store-setup-android.md`, Part 2c.
 - **The first product for an app must be submitted for review manually** in App Store Connect. It is a one-time gate, the status updates in Adapty automatically when review finishes, and until then that product is not purchasable — so sandbox testing waits on it. Say so before they choose C, not after.
 - A push needs a **USD base price**; the store derives regional prices from it. It is set once and cannot change from the CLI after, so the user confirms it.
 - **Every App Store push carries a review screenshot** of the paywall (see "The review screenshot" below). A subscription also goes into a **subscription group**.
 
-On C, route the user to store connection now (`references/store-setup-ios.md` Parts 2a-2d, `references/store-setup-android.md` Part 2). Then check it before creating anything: `$ADAPTY product-groups list --app <APP_ID> --store app_store` (or `play_store`) exits 4 with `missing_store_credentials` while the connection is missing. Only when it lists, per product, collect the same fields as path A (the store product IDs are new ones the user approves, since they are permanent) plus the USD price, and run:
+On C, route the user to store connection now: the `store-connection` skill when installed, else `references/store-setup-ios.md` Parts 2a-2e and `references/store-setup-android.md` Part 2, which write the keys through the CLI's `stores` topic with the dashboard as the fallback. Then check it before creating anything: `$ADAPTY product-groups list --app <APP_ID> --store app_store` (or `play_store`) exits 4 with `missing_store_credentials` while the connection is missing. Only when it lists, per product, collect the same fields as path A (the store product IDs are new ones the user approves, since they are permanent) plus the USD price, and run:
 
 ```bash
 # 1. The Adapty product, with no store ID (the push adds it) and the USD base price
@@ -523,8 +525,8 @@ After an App Store push, tell the user what it named the product: the display na
 # HARD RULE: every products create you run carries at least one real store product ID,
 # except on path C, where products push adds it. The CLI does NOT enforce this --
 # --ios-product-id and --android-product-id are optional, so a store-less product is
-# accepted, can be completed only by a push, and cannot be removed (there is no
-# products delete). Off path C, with no real ID for either store, run nothing and defer.
+# accepted, can be completed only by a push, and can only be deleted, never
+# corrected. Off path C, with no real ID for either store, run nothing and defer.
 # iOS
 $ADAPTY products create \
   --app <APP_ID> \
@@ -550,33 +552,18 @@ coins each period), Adapty credits them only once the product is mapped to a vir
 After the products exist, offer it as an outcome ("I can set up how many gems each pack gives")
 and invoke `virtual-currencies` on a yes.
 
-**Offers on these products.** An offer set up in the store applies only once it is also added to the product in Adapty, and a missing one fails silently: the buyer pays full price and nothing reports it. What gets added ([Add offers to Adapty](https://adapty.io/docs/create-offer.md)):
+**Offers on these products.** An offer applies only once it is on the product in Adapty, and a missing one fails silently: the buyer pays full price and nothing reports it. Once the products exist, ask once, naming only the stores the app targets:
 
-- App Store promotional and win-back offers.
-- **Every Google Play offer on a base plan, free trials included:** on Google Play a trial is an offer, so an Android trial that is not added never applies.
-- Never an App Store introductory offer (an iOS free trial or intro price). It applies on its own, and the CLI has no type for it.
+- **Path A or B:** "Do these products have offers in App Store Connect or Google Play, or should I create one — a free trial, an intro price, a promotional or a win-back offer?" A "no" or an empty answer skips this.
+- **Path C:** the pushed products have no offers in the store yet. Use `AskUserQuestion`: "Do you want to create offers in the stores as well?" with "Yes" / "Defer". On "Defer", write one line into `ADAPTY_SETUP.md`: `product-offers push` can later create an offer in the store and on the product in one step, previewed first. Then go on. On "Yes", ask which ones in a multi-select built from the target stores: App Store "Free trial or intro price" and "Promotional offer", Google Play "Free trial or discount". Push each pick as a new offer.
 
-Once the products exist, ask once, naming only the stores the app targets: "Do any of these products have offers in App Store Connect or Google Play — a Google Play free trial, a promotional or a win-back offer?" A "no" or an empty answer skips this. Per offer, take the product, its store offer ID in each store, and whether it is win-back. Like a store product ID, an offer ID comes from the user, the code or config, never from a guess: `product-offers update` can correct an ID, but there is no `product-offers delete`.
-
-```bash
-# --type: promotional, or win_back (App Store only: never with --android-offer-id).
-# A Google Play trial or discount is promotional, with --android-offer-id.
-# Every offer carries at least one real store offer ID; the CLI refuses one with none.
-$ADAPTY product-offers create \
-  --app <APP_ID> \
-  --product <PRODUCT_UUID> \
-  --title "Free trial" \
-  --type promotional \
-  --android-offer-id "<STORE_OFFER_ID>"
-```
-
-An added offer applies only where a paywall or flow picks it for that product. A flow picks it in `flow-generator` (Step 5 hands the offer over with the product). A paywall picks it in the dashboard, because `paywalls create` takes products only: put that step in `ADAPTY_SETUP.md` beside the paywall. A deferred product defers its offers too: write their `product-offers create` commands into `ADAPTY_SETUP.md` after its `products create`, with `<STORE_OFFER_ID>` slots.
+An offer that is already in the store is added, and a new one pushed to the store, with `references/offers.md`: "Adding an offer that is in the store" and "Pushing a new offer to the store". A flow picks the offer in `flow-generator` (Step 5 hands the offer over with the product). A paywall picks it in the dashboard: put that step in `ADAPTY_SETUP.md` beside the paywall. A deferred product defers its offers too: write their `product-offers create` commands, or the push request and command, into `ADAPTY_SETUP.md` after its `products create`, with `<STORE_OFFER_ID>` slots.
 
 ### Step 5: Create paywall/flow and placement
 
 **Prerequisite: do not start this step until at least one product has been successfully created (or confirmed to exist) in Step 4.** A paywall/flow without products is a non-functional empty shell — if Step 4 deferred product creation, defer this step the same way: create nothing now and put the full command sequence (paywall, then placement) into ADAPTY_SETUP.md right after the deferred `products create` commands, keeping the placement ID consistent with the one used in code. On the Flow Builder path that sequence has no paywall and no placement command in it at all — see the rule in that branch below.
 
-**If `migrationSource` is not empty:** skip the locations interview below. Placements come from the source's offerings, not from the project's UI: create one per offering the app actually uses — the source's current/default one plus any referenced in code by name — with the developer ID equal to the source's own offering identifier, per `references/migration.md` section 3. Offerings the app never uses get listed in `ADAPTY_SETUP.md`, not created. When `paywallApproach` is `flow_builder`, **every** placement on this run is a flow placement, created only once the flow it points at is published — whether the source's paywall was built in its own visual builder or rendered by the app — because a placement's type is fixed at creation and a paywall placement on that ID blocks the flow permanently; read `references/migration-flow-rebuild.md` first. On a `custom` run an offering whose paywall was built in the source's visual builder is mapped like any other: a paywall placement on its identifier. `main` in this step's examples is greenfield-only — use the source's identifier instead, and when you defer a command into `ADAPTY_SETUP.md` for an identifier you inferred rather than recovered, write a `<PLACEMENT_ID>` slot, never a literal (`references/migration.md` section 5).
+**If `migrationSource` is not empty:** skip the locations interview below. Placements come from the source's offerings, not from the project's UI: create one per offering the app actually uses — the source's current/default one plus any referenced in code by name — with the developer ID equal to the source's own offering identifier, per `references/migration.md` section 3. Offerings the app never uses get listed in `ADAPTY_SETUP.md`, not created. When `paywallApproach` is `flow_builder`, **every** placement on this run is a flow placement, created only once the flow it points at is published — whether the source's paywall was built in its own visual builder or rendered by the app — because a placement's type is fixed at creation and a paywall placement on that ID blocks the flow until that placement is deleted; read `references/migration-flow-rebuild.md` first. On a `custom` run an offering whose paywall was built in the source's visual builder is mapped like any other: a paywall placement on its identifier. `main` in this step's examples is greenfield-only — use the source's identifier instead, and when you defer a command into `ADAPTY_SETUP.md` for an identifier you inferred rather than recovered, write a `<PLACEMENT_ID>` slot, never a literal (`references/migration.md` section 5).
 
 First, analyze the project to identify natural locations to show the paywall/flow. Look for:
 - Onboarding flows (welcome screens, feature intro screens)
@@ -599,14 +586,14 @@ Then branch by `paywallApproach`:
 
 **The division on this path is conditional, so establish which side of it you are on before promising anything.** The **`flow-generator`** skill authors the config and saves it as a draft; from there the CLI can publish the flow (`flows publish`) and create a placement whose audience points at it. Two things gate both routes and **neither of them is the account**: the **CLI version** (`flows publish` is not in every build — including not in the `0.8.3` release — so check `flows publish --help` rather than a version number) and the **API deployment**. The flow-audience half **has shipped**, so `audiences.0.paywall_id: Field required` means the deployment you are on is behind, not that the capability is missing; `flows publish`'s route is **unverified** — it has been observed answering `http_404`, so run it rather than assuming either way. On either error, take Route D below — the fallback, not a fossil — and know that switching accounts changes nothing. On Route B, `flow-generator` owns building the flow and — each on the user's own word, asked there — publishing it and attaching its placement; you verify what it reports instead of repeating either step.
 
-**If you do create the placement here, create a *flow* placement — never a paywall one as a stopgap, and not "so the code has an ID to point at".** A placement carries a type — flow, paywall, or onboarding — fixed at creation and not convertible afterwards (the backend refuses with `Placement type can not be changed.`), and a developer ID cannot be changed or reused. So a paywall placement created here permanently blocks the flow placement with that ID: the user has to invent a different ID in the dashboard and you have to edit the code to match. This is the same reservation `references/migration.md` section 3 applies to a source's visual-builder paywalls, reached from the greenfield side. When this step is deferred for missing products (see the prerequisite above), the deferred sequence carries the `products create` commands only — no `paywalls create`, and no `placements create`, because the flow it would point at does not exist yet — and the flow placement stays a step in `ADAPTY_SETUP.md`, written with the exact developer ID the code uses.
+**If you do create the placement here, create a *flow* placement — never a paywall one as a stopgap, and not "so the code has an ID to point at".** A placement carries a type — flow, paywall, or onboarding — fixed at creation and not convertible afterwards (the backend refuses with `Placement type can not be changed.`), and a developer ID cannot be changed and stays taken until its placement is deleted. So a paywall placement created here blocks the flow placement with that ID: the user has to delete that placement (no undo) or invent a different ID, and then you edit the code to match. This is the same reservation `references/migration.md` section 3 applies to a source's visual-builder paywalls, reached from the greenfield side. When this step is deferred for missing products (see the prerequisite above), the deferred sequence carries the `products create` commands only — no `paywalls create`, and no `placements create`, because the flow it would point at does not exist yet — and the flow placement stays a step in `ADAPTY_SETUP.md`, written with the exact developer ID the code uses.
 
 **Preconditions — all five, checked before you run anything:**
 
 1. **The flow exists** — `$ADAPTY flows list --app <APP_ID>`. Flows are their own topic; `paywalls list` never shows them.
 2. **Its status is `published`** — `$ADAPTY flows get <FLOW_ID> --app <APP_ID>`. A draft is refused — `Cannot attach a draft flow to a placement — publish it first.`, or on an older CLI the backend's own `Flow must be published before placing in a placement.`
 3. **`content_type` is present** on every audience entry — without it the CLI exits 2 and sends no request.
-4. **The developer ID is not already taken** — check `placements list` first. IDs are unique across every placement in the app whatever its type, and a collision is permanent.
+4. **The developer ID is not already taken** — check `placements list` first. IDs are unique across every placement in the app whatever its type, and a taken ID stays taken until its placement is deleted.
 5. **Neither call has been refused for want of the deployment** — `flows publish` answering `http_404`, or `placements create` answering `audiences.0.paywall_id: Field required`. They are two different failures with two different causes, and either one sends you to Route D. Treat either as something you observed, never as something you expected.
 
 Only then, the command:
@@ -623,7 +610,7 @@ $ADAPTY placements create --app <APP_ID> --title "Main" --developer-id "main" --
 $ADAPTY flows list --app <APP_ID>
 ```
 
-There is no `flows delete`, so a flow created for a location that already had one is a duplicate the account keeps forever. Asking "do you already have a flow?" blind invites that answer to be wrong from memory; the list answers it. `flows list` paginates at 20 — page through `meta.pagination.pages` before concluding the account is empty.
+A flow created for a location that already had one is a duplicate the account keeps until someone archives it. Asking "do you already have a flow?" blind invites that answer to be wrong from memory; the list answers it. `flows list` paginates at 20 — page through `meta.pagination.pages` before concluding the account is empty.
 
 Then ask once per location, with the options that actually apply — offer the first only when the list returned something:
 

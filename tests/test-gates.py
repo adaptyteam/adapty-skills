@@ -16,6 +16,7 @@ its `validate` call across every gates.sh run on the machine, and retries a gate
     RETRY   -- a 502 then a verdict reads as the verdict
     STDERR  -- a warning the CLI prints on stderr (a non-default API URL) leaves the verdict intact
     IDS     -- a product the app lacks, or an offer not of its product, stops the gate
+    ERRORS  -- a refusal whose issues open with warnings names its errors, and counts the warnings
 
 Usage: python3 tests/test-gates.py     # 0 all pass, 1 a case regressed
 """
@@ -41,6 +42,7 @@ if [ "$n" -le "${FAKE_502:-0}" ]; then
   printf '{"error": {"code": "http_502", "message": "Bad Gateway", "status": 502}}\n'
   exit 4
 fi
+if [ -n "${FAKE_BODY:-}" ]; then printf '%s\n' "$FAKE_BODY"; exit 0; fi
 printf '{"valid": true, "issues": []}\n'
 '''
 
@@ -124,6 +126,28 @@ with tempfile.TemporaryDirectory() as tmp:
     out = gates(env_for(tmp, FAKE_WARN='1', FAKE_502='1'), APP, FLOW).communicate(timeout=120)[0]
     check('STDERR: with a warning on stderr, a 502 is still retried',
           'retrying once' in out and 'ALL GATES PASS' in out, out)
+
+# A refusal's `issues` can open with dozens of warnings ahead of the error that refused the flow.
+# Reading the first three entries showed warnings only, and the error never reached the agent.
+_W = {'severity': 'warning', 'code': 'unsupported_text_typography_setting',
+      'path': 'screens["s"].elements.map["el_t"].props.verticalAlign',
+      'message': 'Text verticalAlign is not supported by the SDK transformer and will be ignored'}
+_E = {'severity': 'error', 'code': 'missing_flow_product_id', 'path': 'screens["s"].elements.map["el_c"]',
+      'message': 'products is missing flowProductId for product "p1"'}
+with tempfile.TemporaryDirectory() as tmp:
+    body = json.dumps({'valid': False, 'issues': [_W, _W, _W, _W, _E], 'warnings': []})
+    out = gates(env_for(tmp, FAKE_BODY=body), APP, FLOW).communicate(timeout=120)[0]
+    verdict = next((l for l in out.splitlines() if 'valid: false' in l), '')
+    check('ERRORS: the verdict names the error, not the warnings ahead of it',
+          '1 error(s)' in verdict and 'missing flowProductId' in verdict
+          and 'verticalAlign' not in verdict, out)
+    check('ERRORS: the warnings are counted on their own line',
+          '4 warning(s)' in out and 'NOT CLEAR' in out, out)
+with tempfile.TemporaryDirectory() as tmp:
+    body = json.dumps({'valid': True, 'issues': [], 'warnings': [_W]})
+    out = gates(env_for(tmp, FAKE_BODY=body), APP, FLOW).communicate(timeout=120)[0]
+    check('ERRORS: a pass with a warning stays a pass and shows the warning',
+          'valid: true' in out and '1 warning(s)' in out and 'ALL GATES PASS' in out, out)
 
 # The ids step. `validate` passes an unknown product, a store code as offerId and an offer of
 # another product, so the script reads them: one `products list`, one `product-offers list` per

@@ -174,6 +174,40 @@ def is_empty(kind, value):
     return False
 
 
+def _custom_fixed_value_slots(element):
+    if element.get('type') != 'custom-element':
+        return
+    props = element.get('props')
+    fields = props.get('fixedValues') if _rec(props) else None
+    if not isinstance(fields, list):
+        return
+    for index, field in enumerate(fields):
+        if not _rec(field) or 'value' not in field:
+            continue
+        if field.get('valueType') == 'text':
+            yield index, 'rich-string', field
+        elif field.get('valueType') == 'image':
+            yield index, 'image', field
+
+
+def has_custom_element_value(kind, value, *, translation=False):
+    """Whether a Payload field has publishable content. Blank translations fall back."""
+    def has_nonblank_text(text):
+        return isinstance(text, str) and bool(re.search(r'[^\s\ufeff]', text))
+
+    def has_text(text):
+        return has_nonblank_text(text) if translation else isinstance(text, str) and bool(text)
+
+    if kind == 'image':
+        return has_nonblank_text(value.get('url') if _rec(value) else value)
+    if isinstance(value, str):
+        return has_text(value)
+    return isinstance(value, list) and any(
+        _rec(node) and (node.get('type') in ('variable', 'token') or
+                        (node.get('type') == 'text' and has_text(node.get('text'))))
+        for node in value)
+
+
 def is_catalog(flow):
     """The document keeps its locales under `localization`."""
     return _rec(flow) and _rec(flow.get('localization'))
@@ -604,6 +638,10 @@ def resolve(flow):
             table = LOCALIZABLE.get(el.get('type'))
             if table and _rec(el.get('props')):
                 walk_fields(el['props'], table)
+            for _, _, field in _custom_fixed_value_slots(el):
+                ref = field['value']
+                if is_ref(ref) and ref['_lid'] in content:
+                    field['value'] = inline(ref)
             for it in el.get('interactions') or []:
                 for a in (it.get('actions') or []) if _rec(it) else []:
                     walk_action(a)
@@ -622,10 +660,9 @@ def resolve(flow):
 def iter_fields(flow):
     """Yield `(where, kind, holder, key)` for every localizable field in the document, where
     `holder[key]` is the stored value (a ref, a switch of refs, or -- before `catalog()` -- an
-    inline value). `where` names the element or action, for messages. Walks what migration 013
-    walks: screen and component element maps, their interactions, and conditional actions; and,
-    as the builder's catalog reader does, the `onResult` lists of a purchase, restore or permission
-    request."""
+    inline value). `where` names the element or action, for messages. Walks screen and component
+    element maps, custom Payload fields, interactions, conditional actions, and the `onResult`
+    lists of a purchase, restore or permission request."""
     def fields(holder, table, where):
         for key, kind in table.items():
             if key in holder:
@@ -662,6 +699,8 @@ def iter_fields(flow):
             table = LOCALIZABLE.get(el.get('type'))
             if table and _rec(el.get('props')):
                 yield from fields(el['props'], table, where)
+            for index, kind, field in _custom_fixed_value_slots(el):
+                yield f'{where}.props.fixedValues[{index}]', kind, field, 'value'
             for it in el.get('interactions') or []:
                 for a in (it.get('actions') or []) if _rec(it) else []:
                     yield from action(a, where)

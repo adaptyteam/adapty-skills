@@ -13,7 +13,7 @@ It answers a third question the other two gates do not. `flows config validate` 
 this publishable* and skips most prop shapes; a schema check answers *are these props
 well-formed* and knows nothing about publishability; this answers *do the document's internal
 references agree* — and it owns outright the rows neither of the others looks at, notably
-anything to do with an image, a top-level `status`/`id`, and a missing `states` key.
+anything to do with an image and a top-level `status`/`id`.
 
 It ships with the skill, never under `tests/`: the rules escalated from prose to a mechanical
 check here are only real on an install that carries this file.
@@ -51,6 +51,7 @@ not count toward the exit code.
 Exit 0 if every file is clean (warnings allowed), 1 if any invariant is violated.
 """
 import json, re, sys, os
+from collections import Counter
 
 # `icons.py` (the Phosphor bundle) sits beside this file. It is OPTIONAL on purpose: this
 # script is also run by `flow-audit` as a sibling-skill path, and a directory-copy install of
@@ -92,6 +93,7 @@ try:
     # opaque `{_lid}` and half the checks below would pass by seeing nothing.
     import localization as _loc
     import device_locale
+    from custom_element_identity import CUSTOM_TYPE, rendered_custom_element_pairs
 finally:
     sys.dont_write_bytecode = _bytecode
 
@@ -103,9 +105,6 @@ GROUP_TYPES = {'single_choice', 'multi_choice', 'product', 'toggle'}
 # its own input-type map (read from the transformer's source).
 # `password-input` is deliberately NOT here: the transformer omits it and the docs say a
 # password field sends no event.
-# A custom element's Type, as the builder's publish check accepts it. Same pattern as flowkit.
-CUSTOM_TYPE = re.compile(r'^[a-z0-9_]+$')
-
 REPORTING_INPUT_TYPES = {'text-input', 'email-input', 'number-input', 'phone-input',
                          'date-picker', 'time-picker', 'date-time-picker', 'wheel-range-picker'}
 
@@ -120,8 +119,7 @@ UNMAPPED_ELEMENT_TYPES = {
 }
 
 # The closed set of product-variable fields, from the public docs page the skill already links
-# (adapty.io/docs/onboarding-variables.md) plus the four `intro_*` / `has_intro_price` fields of
-# the builder's product field list. A field outside it is refused by the transform
+# (adapty.io/docs/onboarding-variables.md). A field outside it is refused by the transform
 # service as `unknown_product_field` -- which the service treats as the author's own typo, i.e.
 # fixable, unlike the product-registry codes beside it. Verified closed against the corpus: the
 # 15 distinct variableIds there use only `prod_price`, `prod_price_per_month` and
@@ -135,6 +133,8 @@ PRODUCT_FIELDS = {
     'is_free_trial', 'is_pay_up_front', 'is_pay_as_you_go', 'is_monthly_plan',
     'intro_price', 'intro_billing_period', 'intro_full_duration', 'has_intro_price',
 }
+# The product fields no SDK resolves natively: a text that shows one is bound to the flow script.
+SCRIPT_PRODUCT_FIELDS = {'intro_price', 'intro_billing_period', 'intro_full_duration'}
 
 # ---- prices, discounts and durations written as literal text -----------------------------
 # The failure this exists for is the one this repo already shipped: `patterns.md` carried a
@@ -184,9 +184,9 @@ MIN_OPAQUE_ALPHA = 0.8
 
 
 # ---- the transform service's own condition walker, ported --------------------------------
-# `flows config validate` reports ONE fatal per run, so a document with three condition
-# defects costs three network round trips; this names all of them in one local pass. The
-# service validates `props.visibility.condition` and `states[].condition` with a single
+# `flows config validate` lists a stage's problems only once every earlier stage passes, so a
+# condition defect can wait behind an element defect for a second round trip; this names them
+# all in one local pass. The service validates `props.visibility.condition` and `states[].condition` with a single
 # function (`findInvalidExpressionPath`), which is why two codes share one walker here.
 # Both are frequent transformer refusals.
 EXPR_TYPES = {'const', 'switch', '&&', '||', '==', '!=', 'has', 'notHas', 'empty',
@@ -332,6 +332,8 @@ def _bad_operand(v, path):
 
 # The unary types whose `null` operand the service's `findBlankOperandPath` sees as blank.
 _BLANK_UNARY_SERVICE = ('empty', 'notEmpty')
+# A rule of a conditional background is a draft, and skipped, when a side of one of these is unset.
+_UNARY_FILL_RULE = ('empty', 'notEmpty')
 
 
 def blank_operand_path(v, path, unary=_UNARY, *, locale_ids=frozenset()):
@@ -364,14 +366,32 @@ def blank_operand_path(v, path, unary=_UNARY, *, locale_ids=frozenset()):
     return None
 
 
+def usable_fill_rules(screen):
+    """(index, rule) for each rule of a conditional screen background that the service compiles:
+    a condition with no unset side and a fill with a layer. Any other rule is skipped whole."""
+    rules = (screen.get('props') or {}).get('fillRules') if isinstance(screen, dict) else None
+    out = []
+    for i, r in enumerate(rules if isinstance(rules, list) else []):
+        when = r.get('when') if isinstance(r, dict) else None
+        if (isinstance(when, dict) and isinstance(when.get('type'), str)
+                and not blank_operand_path(when, '', _UNARY_FILL_RULE)
+                and isinstance(r.get('fill'), list) and r['fill']):
+            out.append((i, r))
+    return out
+
+
 def iter_conditions(d):
     """(screen_id, element_id, where, tree) for every condition the service compiles.
 
-    Only the two it actually validates: conditional visibility, and a state condition it
-    reads (a `disabled` system state, or any custom state). A `selected`/`focused` condition
-    is overwritten by the service before use, so flagging one would be a false positive.
+    The three it actually validates: conditional visibility, a state condition it reads (a
+    `disabled` system state, or any custom state), and the condition of a usable rule of a
+    conditional screen background (its element id is `props`). A `selected`/`focused`
+    condition is overwritten by the service before use, so flagging one would be a false
+    positive.
     """
     for s in d.get('screens', []):
+        for i, r in usable_fill_rules(s):
+            yield s.get('id'), 'props', f'fillRules[{i}].when', r['when']
         for eid, e in s.get('elements', {}).get('map', {}).items():
             vis = (e.get('props') or {}).get('visibility')
             if isinstance(vis, dict) and vis.get('type') == 'conditional' and vis.get('condition'):
@@ -428,21 +448,6 @@ def expr_var_ids(o, out):
     return out
 
 
-def rich_var_ids(o, out):
-    """Every rich-text `variable` node's id in a subtree (not expression `var` operands)."""
-    if isinstance(o, dict):
-        if (o.get('type') == 'variable' and isinstance(o.get('attrs'), dict)
-                and isinstance(o['attrs'].get('variableId'), str)
-                and o['attrs'].get('productRef') is None):
-            out.add(o['attrs']['variableId'])
-        for v in o.values():
-            rich_var_ids(v, out)
-    elif isinstance(o, list):
-        for v in o:
-            rich_var_ids(v, out)
-    return out
-
-
 # Custom tag names. Kept identical to `flowkit.RESERVED_TAG_NAMES` -- a test ties the two.
 RESERVED_TAG_NAMES = frozenset({
     'TITLE', 'DESCRIPTION', 'PRICE', 'PRICE_AMOUNT', 'PRICE_AMOUNT_INTEGER',
@@ -455,6 +460,67 @@ RESERVED_TAG_NAMES = frozenset({
 })
 TAG_NAME_RE = re.compile(r'[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*')
 TAG_VALUE_TYPES = ('string',)
+# App-set variables ("Set by the app"): the marker, the types it takes and the On app value
+# trigger. Kept identical to flowkit's.
+APP_SET_KEY = 'appSet'
+APP_SET_VALUE_TYPES = ('string', 'number', 'boolean')
+APP_VALUE_TRIGGER = 'app-value'
+
+
+# The same whitespace as JavaScript String.trim() in the publish rule.
+_JS_TRIM_WHITESPACE = ('\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005'
+                       '\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff')
+
+
+def is_app_set(v):
+    """`appSet: true` on a string, number or boolean, or a string with the legacy custom tag
+    field `external: true`: both are app-set."""
+    if not isinstance(v, dict):
+        return False
+    if v.get(APP_SET_KEY) is True:
+        return v.get('valueType') in APP_SET_VALUE_TYPES
+    return v.get('external') is True and v.get('valueType') == 'string'
+
+
+def is_text_tag(v):
+    """An app-set string: a custom tag in text, which the SDK tag resolver can fill by name."""
+    return is_app_set(v) and v.get('valueType') == 'string'
+
+
+LEAVING_ACTIONS = ('navigate', 'navigateNext', 'navigateBack', 'closeFlow')
+
+
+def _holds_leaving_action(o):
+    """True when an action list or interaction holds a leaving action at any depth."""
+    if isinstance(o, dict):
+        return (o.get('type') in LEAVING_ACTIONS
+                or any(_holds_leaving_action(v) for v in o.values()))
+    if isinstance(o, list):
+        return any(_holds_leaving_action(v) for v in o)
+    return False
+
+
+def app_value_only_way_on(screen, components):
+    """True when a screen's On app value routes lead on and nothing else on it does.
+
+    Elements of a reusable component the screen's hierarchy uses count as the screen's own.
+    Kept identical to flowkit's."""
+    maps = [((screen.get('elements') or {}).get('map') or {})]
+    stack = [(screen.get('elements') or {}).get('hierarchy') or {}]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        if node.get('id') in components:
+            maps.append(((components[node['id']] or {}).get('map') or {}))
+        stack.extend(node.get('children') or [])
+    routes, others = [], []
+    for m in maps:
+        for e in m.values():
+            for it in (e.get('interactions') or []) if isinstance(e, dict) else []:
+                if isinstance(it, dict):
+                    (routes if it.get('trigger') == APP_VALUE_TRIGGER else others).append(it)
+    return _holds_leaving_action(routes) and not _holds_leaving_action(others)
 
 
 def tag_name_issue(name):
@@ -672,7 +738,76 @@ def icolor_problem(v):
             return f'{json.dumps(v)} has no string `hex`'
         if t == 'color-style':
             return f'{json.dumps(v)} has no `colorId`'
+        if t == 'gradient':
+            return ('a gradient, which only a `text` element\'s own `color` takes; this position '
+                    'takes one colour (a rich-text span, an old price, a number wheel and a loader '
+                    'too). For an accent word in a gradient, make it its own `text`')
     return f'{json.dumps(v)} is not a colour object'
+
+
+def is_text_paint_path(etype, key):
+    """True for the one place a gradient is a colour: a `text` element's own `color`, in its
+    props or in a state override."""
+    return etype == 'text' and re.fullmatch(r'props\.color|propsByState\.[^.]+\.color', key) is not None
+
+
+# The hex forms publishing reads: 3, 4, 6 or 8 digits, the `#` optional.
+SDK_HEX = re.compile(r'#?(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})')
+TEXT_GRADIENT_KEYS, TEXT_STOP_KEYS = {'type', 'stops', 'angle'}, {'color', 'position'}
+
+
+def text_gradient_problem(v, styles=None):
+    """None when a text's gradient colour is drawn, else why not. Publishing draws it only when
+    `angle` is a number and every stop has a numeric `position` and a colour of the right shape,
+    and then only the stops whose colour it can read: a hex, or a theme colour (`styles`: id ->
+    theme entry) that is one solid colour in each appearance. Otherwise it warns
+    text_gradient_not_drawn and the text has no colour of its own. A malformed colour inside a
+    stop is reported by the colour-shape check as well."""
+    stops = v.get('stops')
+    if not isinstance(stops, list) or not stops:
+        return 'has no stops'
+    if not isinstance(v.get('angle'), (int, float)) or isinstance(v.get('angle'), bool):
+        return f'needs a numeric `angle`, not {json.dumps(v.get("angle"))}'
+    for i, st in enumerate(stops):
+        if not isinstance(st, dict) or not isinstance(st.get('color'), dict):
+            return f'stop {i} has no `color`'
+        pos = st.get('position')
+        if not isinstance(pos, (int, float)) or isinstance(pos, bool):
+            return f'stop {i} needs a numeric `position`, not {json.dumps(pos)}'
+    if styles is None:
+        return None
+
+    def readable(c):
+        if c.get('type') == 'hex':
+            return isinstance(c.get('hex'), str) and SDK_HEX.fullmatch(c['hex']) is not None
+        if c.get('type') == 'color-style':
+            return c.get('colorId') in styles and solid_style_hexes(styles[c['colorId']]) is not None
+        return False
+    if not any(readable(st['color']) for st in stops):
+        return ('has no stop colour publishing can read: a stop takes a #RRGGBB hex or a theme '
+                'colour that is one solid colour in each appearance')
+    return None
+
+
+def text_gradient_extras(v):
+    """Keys the schema refuses on a text gradient or its stops (both are closed objects)."""
+    out = sorted(set(v) - TEXT_GRADIENT_KEYS)
+    for i, st in enumerate(v.get('stops') if isinstance(v.get('stops'), list) else []):
+        if isinstance(st, dict):
+            out += [f'stops[{i}].{k}' for k in sorted(set(st) - TEXT_STOP_KEYS)]
+    return out
+
+
+def text_stop_alpha(c):
+    """True when a stop colour asks for transparency, which a text gradient does not draw: an
+    `opacity` under 100 (publishing reads it as a 0-100 percentage) or an 8-digit hex's alpha."""
+    if not isinstance(c, dict) or c.get('type') != 'hex':
+        return False
+    op = c.get('opacity')
+    if isinstance(op, (int, float)) and not isinstance(op, bool) and op < 100:
+        return True
+    h = c.get('hex')
+    return isinstance(h, str) and len(h.lstrip('#')) == 8 and h.lstrip('#')[6:].upper() != 'FF'
 
 
 # ---- colour resolution, for the legibility check. See MIN_LEGIBLE_CONTRAST above. --------
@@ -872,6 +1007,29 @@ def gradient_stops(fill):
         return None
     out = [st.get('color') for st in stops if isinstance(st, dict) and isinstance(st.get('color'), dict)]
     return out or None
+
+def rule_fill_translucent(fill, pal):
+    """True when every layer of a fill is a colour or gradient that resolves and none of them is
+    fully opaque. An image, a video or a colour that does not resolve counts as opaque: unknown
+    means skip, never report."""
+    if not (isinstance(fill, list) and fill):
+        return False
+    for layer in fill:
+        if not isinstance(layer, dict):
+            return False
+        if layer.get('type') == 'color':
+            got = resolve_color(layer.get('color'), pal)
+            if not got or got[1] >= 0.999:
+                return False
+        elif layer.get('type') == 'gradient':
+            stops = [st.get('color') for st in layer.get('stops') or [] if isinstance(st, dict)]
+            got = [resolve_color(c, pal) for c in stops]
+            if not got or any(g is None for g in got) or all(g[1] >= 0.999 for g in got):
+                return False
+        else:
+            return False
+    return True
+
 
 def fill_backgrounds(fill, pal):
     """The opaque background colour(s) a fill establishes -> tuple of rgb, or None for none.
@@ -1142,10 +1300,14 @@ def catalog_findings(raw):
                    f'and every translation is compared against a locale that does not exist')
 
     inline, dangling, wrong_kind, used = [], [], [], {}
+    custom_text = set()
     for where, kind, holder, key in _loc.iter_fields(raw):
         v = holder[key]
+        # Only the custom element's Payload fields use the key 'value' here.
+        is_fixed_value = key == 'value'
         if _loc.is_inline(v):
-            inline.append(f'{where}.{key}')
+            if not is_fixed_value:  # Custom Data checks give the correct catalog_data() command.
+                inline.append(f'{where}.{key}')
             continue
         if isinstance(v, dict) and v.get('type') == 'switch' and kind != 'rich-text':
             bad.append(f'{where}.{key}: a conditional switch on a {kind} field — only text '
@@ -1155,7 +1317,10 @@ def catalog_findings(raw):
             if not isinstance(e, dict):
                 dangling.append(f'{where}.{key} -> {lid}')
                 continue
-            used.setdefault(lid, []).append(f'{where}.{key}')
+            if not is_fixed_value or holder.get('includeInLocalizations') is True:
+                used.setdefault(lid, []).append(f'{where}.{key}')
+                if is_fixed_value and kind == 'rich-string' and e.get('kind') == kind:
+                    custom_text.add(lid)
             if e.get('kind') != kind:
                 wrong_kind.append(f'{lid} is {e.get("kind")!r}, used as {kind} at {where}.{key}')
             elif key == 'url':
@@ -1226,7 +1391,7 @@ def catalog_findings(raw):
     others = [i for i in ids if i != dflt]
     untranslated = {}
     tag_ids = {v['id'] for v in raw.get('variables') or []
-               if isinstance(v, dict) and v.get('external') is True and v.get('id')}
+               if is_text_tag(v) and v.get('id')}
     per_locale_tags = set()
     copies, copied_bytes = {}, 0
     for lid in used:
@@ -1260,12 +1425,19 @@ def catalog_findings(raw):
         src_vars = _var_ids(src)
         for loc in others:
             v = vals.get(loc)
-            if _loc.is_empty(kind, v):
+            if lid in custom_text:
+                if not _loc.has_custom_element_value(kind, v, translation=True):
+                    untranslated.setdefault(loc, []).append(label)
+                elif Counter(_var_ids(v)) != Counter(src_vars):
+                    bad.append(f'{used[lid][0]}: custom element Text in locale {loc}: variable nodes '
+                               f'differ from {dflt} — keep the same variable tokens when translating')
+            elif _loc.is_empty(kind, v):
                 untranslated.setdefault(loc, []).append(label)
             elif _var_ids(v) != src_vars:
-                # A custom tag may differ per locale: each string's fallback comes from its own tag,
-                # which is the one way to translate a fallback. A price or any other variable may not.
-                shape = lambda ids: [None if i in tag_ids else i for i in ids]
+                # A custom tag may differ per locale, or be left out of one: each string's
+                # fallback comes from its own tag, and publishing checks no variable parity
+                # across locales. A price or any other variable may not differ.
+                shape = lambda ids: [i for i in ids if i not in tag_ids]
                 if shape(_var_ids(v)) == shape(src_vars):
                     per_locale_tags.update(i for i in _var_ids(v) + src_vars if i in tag_ids)
                     continue
@@ -1276,7 +1448,8 @@ def catalog_findings(raw):
         names = sorted((v.get('name') or v['id']) for v in raw.get('variables') or []
                        if isinstance(v, dict) and v.get('id') in per_locale_tags)
         warn.append(f'custom tags differ between locales ({", ".join(names)}): this publishes, and '
-                    f'each locale shows its own tag\'s fallback, but the app must pass the value '
+                    f'each locale shows only the tags in its own text, each with its own fallback; '
+                    f'if a translation lost a tag, put it back. The app must pass the value '
                     f'under every one of these names, or those locales show the fallback')
     for loc, labels in untranslated.items():
         warn.append(f'locale {loc}: {len(labels)} field(s) untranslated, so they show the {dflt} '
@@ -1295,6 +1468,179 @@ def catalog_findings(raw):
             f'media value only where that locale gets a DIFFERENT file. If this run wrote the '
             f'copies, delete them; if they came with the fetched config, report them and ask')
     return bad, warn
+
+
+DATA_VALUE_TYPES = ('text', 'number', 'boolean', 'image')
+DATA_DIRECTIONS = ('toView', 'toVariable', 'both')
+DATA_ENTRY_KINDS = {'text': 'rich-string', 'image': 'image'}
+_DATA_FIELD_KEYS = {'id', 'name', 'valueType', 'value', 'includeInLocalizations'}
+_DATA_ROW_KEYS = {'id', 'fieldName', 'variableId', 'direction'}
+
+
+def _data_name_issue(name):
+    if not isinstance(name, str):
+        return 'not a string'
+    if not name:
+        return 'empty'
+    if name != name.strip(_JS_TRIM_WHITESPACE):
+        return 'padded with spaces'
+    return None
+
+
+def _is_data_text(v):
+    """A Text field value: plain text, or text and variable nodes — never paragraphs or marks."""
+    def node(n):
+        if not isinstance(n, dict):
+            return False
+        if n.get('type') == 'text':
+            return isinstance(n.get('text'), str)
+        if n.get('type') == 'variable':
+            attrs = n.get('attrs')
+            return isinstance(attrs, dict) and isinstance(attrs.get('variableId'), str)
+        return False
+    return isinstance(v, str) or (isinstance(v, list) and all(node(n) for n in v))
+
+
+def custom_element_data_findings(raw, where, eid, props, in_component, bad):
+    """The publish rules of one custom element's Data (`fixedValues`, `variableRows`); see
+    custom-elements.md. Returns True when the element has a row its message writes."""
+    content = ((raw.get('localization') or {}).get('content')) or {}
+    dflt = (raw.get('localization') or {}).get('defaultLocale')
+    variables = {v.get('id'): v for v in raw.get('variables') or [] if isinstance(v, dict)}
+    fields, rows = props.get('fixedValues'), props.get('variableRows')
+    here = f'{where}: custom element {eid}'
+    for key, val in (('fixedValues', fields), ('variableRows', rows)):
+        if key in props and not isinstance(val, list):
+            bad.append(f'{here}: {key} is a list, not {type(val).__name__}')
+    names = set()
+    for i, f in enumerate(fields if isinstance(fields, list) else []):
+        at = f'{here} fixedValues[{i}]'
+        if not (isinstance(f, dict) and {'id', 'name', 'valueType', 'value'} <= set(f)
+                and set(f) <= _DATA_FIELD_KEYS and isinstance(f.get('id'), str)):
+            bad.append(f'{at} is not {{id, name, valueType, value[, includeInLocalizations]}} '
+                       f'— the publish stops at the row')
+            continue
+        name, vt, val = f['name'], f['valueType'], f['value']
+        issue = _data_name_issue(name)
+        if issue:
+            bad.append(f'{at}: field name {name!r} is {issue} — the publish stops')
+            continue
+        if name in names:
+            bad.append(f'{at}: two fields are named {name!r} — a name is one key for the view '
+                       f'across all value types, and the publish stops')
+        names.add(name)
+        if vt not in DATA_VALUE_TYPES:
+            bad.append(f'{at}: valueType {vt!r} is not one of {", ".join(DATA_VALUE_TYPES)}')
+            continue
+        if 'includeInLocalizations' in f and (not isinstance(f['includeInLocalizations'], bool)
+                                              or vt not in DATA_ENTRY_KINDS):
+            bad.append(f'{at}: includeInLocalizations is a true or false on a Text or Image '
+                       f'field only')
+        if vt == 'number':
+            if (isinstance(val, bool) or not isinstance(val, (int, float))
+                    or val != val or val in (float('inf'), float('-inf'))):
+                bad.append(f'{at}: a Number field holds a finite number, not {val!r}')
+            continue
+        if vt == 'boolean':
+            if not isinstance(val, bool):
+                bad.append(f'{at}: a Boolean field holds true or false, not {val!r}')
+            continue
+        kind = DATA_ENTRY_KINDS[vt]
+        if not (isinstance(val, dict) and set(val) == {'_lid'} and isinstance(val['_lid'], str)):
+            bad.append(f'{at}: a {vt} field value is a {{"_lid"}} ref to a {kind} catalog entry, '
+                       f'not {json.dumps(val)[:60]} — build it with flowkit.data_field() and run '
+                       f'flowkit.catalog_data() over the document')
+            continue
+        e = content.get(val['_lid'])
+        if not isinstance(e, dict):
+            bad.append(f'{at}: ref {val["_lid"]} names no catalog entry')
+            continue
+        if e.get('kind') != kind:
+            bad.append(f'{at}: entry {val["_lid"]} is {e.get("kind")!r}; a {vt} field needs a '
+                       f'{kind} entry')
+            continue
+        vals = e.get('values') if isinstance(e.get('values'), dict) else {}
+        if not _loc.has_custom_element_value(kind, vals.get(dflt)):
+            bad.append(f'{at}: field {name!r} has no {dflt!r} value — the default language is '
+                       f'what every other language falls back to, and the publish stops')
+        if vt == 'text' and not all(_is_data_text(v) for v in vals.values()):
+            bad.append(f'{at}: entry {val["_lid"]} is not plain text with variable tokens — a '
+                       f'Text field has no paragraphs, colour, font or link')
+    reads, writes, sends = set(), set(), False
+    for i, r in enumerate(rows if isinstance(rows, list) else []):
+        at = f'{here} variableRows[{i}]'
+        if not (isinstance(r, dict) and set(r) == _DATA_ROW_KEYS
+                and isinstance(r.get('id'), str)):
+            bad.append(f'{at} is not {{id, fieldName, variableId, direction}} — the publish '
+                       f'stops at the row')
+            continue
+        fname, vid, way = r['fieldName'], r['variableId'], r['direction']
+        if way not in DATA_DIRECTIONS:
+            bad.append(f'{at}: direction {way!r} is not one of {", ".join(DATA_DIRECTIONS)}')
+            continue
+        issue = _data_name_issue(fname)
+        if issue:
+            bad.append(f'{at}: field name {fname!r} is {issue} — the publish stops')
+            continue
+        for seen, sides, what in ((reads, ('toView', 'both'), 'read'),
+                                  (writes, ('toVariable', 'both'), 'written')):
+            if way in sides:
+                if fname in seen:
+                    bad.append(f'{at}: field {fname!r} is {what} by two rows of the element — '
+                               f'the publish stops')
+                seen.add(fname)
+        if way != 'toView':
+            sends = True
+            if in_component:
+                bad.append(f'{at}: a row the view\'s message writes sits in a reusable component '
+                           f'— the publish stops. Put the element on the screen')
+        v = variables.get(vid) if isinstance(vid, str) else None
+        if v is None:
+            bad.append(f'{at}: variable {vid!r} is not declared in `variables` — the row has no '
+                       f'variable and the publish stops')
+        elif v.get('valueType') not in ('string', 'number', 'boolean'):
+            bad.append(f'{at}: variable {v.get("name")!r} is a {v.get("valueType")}; a row takes '
+                       f'a String, Number or Boolean')
+        elif way != 'toView' and not is_app_set(v):
+            bad.append(f'{at}: the view\'s message writes variable {v.get("name")!r}, which is '
+                       f'not app-set — mark it "Set by the app" (appSet: true)')
+    return sends
+
+
+#: direction -> the builder's equation in its Variables section (the receiver on the left), and
+#: the same row in words for the developer.
+DATA_EQUATIONS = {
+    'toView': ('`{f}` = `{v}`', 'your view reads `{f}`, which holds the flow\'s `{v}`'),
+    'toVariable': ('`{v}` = `{f}`', 'your view sends `{f}`, and the flow keeps it in `{v}`'),
+    'both': ('`{f}` <-> `{v}`', 'your view reads and sends `{f}`, which is the flow\'s `{v}`'),
+}
+
+
+def data_equations(raw):
+    """One line per Variables row of every Type/ID box in `raw`, as the builder shows the row.
+    The field and the variable are the two names the developer's code and the builder share, so
+    the save reply prints these lines (SKILL.md, the save callout)."""
+    names = {v.get('id'): v.get('name') or v.get('id')
+             for v in raw.get('variables') or [] if isinstance(v, dict)}
+    holders = [(s.get('caption') or s.get('id'), s.get('elements') or {})
+               for s in raw.get('screens') or [] if isinstance(s, dict)]
+    holders += [(f'component {cid}', c or {}) for cid, c in (raw.get('components') or {}).items()
+                if isinstance(c, dict)]
+    out = []
+    for where, content in holders:
+        for e in (content.get('map') or {}).values():
+            if not (isinstance(e, dict) and e.get('type') == 'custom-element'):
+                continue
+            pr = e.get('props') or {}
+            rows = pr.get('variableRows')
+            for r in rows if isinstance(rows, list) else []:
+                if not (isinstance(r, dict) and r.get('direction') in DATA_EQUATIONS):
+                    continue
+                eq, words = DATA_EQUATIONS[r['direction']]
+                f, v = r.get('fieldName'), names.get(r.get('variableId'), r.get('variableId'))
+                out.append(f'{where}, `{pr.get("customType")}`/`{pr.get("customElementId")}`: '
+                           f'{eq.format(f=f, v=v)} ({words.format(f=f, v=v)})')
+    return out
 
 
 def _is_url_value(v):
@@ -1318,7 +1664,9 @@ def _var_ids(v):
     def grab(o):
         if isinstance(o, dict):
             if o.get('type') == 'variable':
-                out.append((o.get('attrs') or {}).get('variableId'))
+                attrs = o.get('attrs')
+                var_id = attrs.get('variableId') if isinstance(attrs, dict) else None
+                out.append(var_id if isinstance(var_id, str) else None)
             for x in o.values():
                 grab(x)
         elif isinstance(o, list):
@@ -1353,7 +1701,7 @@ def unnamed_labels(screens, reserved=frozenset()):
     return out
 
 
-def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
+def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), baseline_spans=None):
     raw = unwrap(json.load(open(path, encoding='utf-8')))
     bad, warn = catalog_findings(raw)
     # Every check below reads THIS: the same document with each `{_lid}` ref inlined, so a check
@@ -1429,29 +1777,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         if orphans:
             warn.append(f'component {cid}: in map but not in hierarchy (legal — do not prune): {orphans}')
 
-    # Element well-formedness, not just referential integrity. `states` is present on
-    # 100% of screen elements in every real export (76/76 in comparison-paywall) and on
-    # NO element inside `components`. A screen element without it crashed the Flow
-    # Builder on import — the transformer's minimized fixtures omit `states`, so copying
-    # their shape produces an element the builder cannot read.
-    # A fetched flow can arrive this way (field reports name builder-migrated flows that validate
-    # and publish), and no stored export shows the shape, so the severity stays; what was missing
-    # was the way out. `--baseline` already lists a fetched flow's own as ALREADY IN.
-    stateless = 0
+    # Element well-formedness, not just referential integrity. `states` may be absent: the
+    # builder opens a screen element without it.
     for s in d.get('screens', []):
         for eid, e in s['elements']['map'].items():
-            if 'states' not in e:
-                stateless += 1
-                bad.append(f'screen element {eid} ({e.get("type")}) has no `states` key '
-                           f'— present on every screen element in every real export')
             if 'id' not in e or 'type' not in e or 'props' not in e:
                 miss = [k for k in ('id', 'type', 'props') if k not in e]
                 bad.append(f'screen element {eid} missing required key(s) {miss}')
-    if stateless:
-        warn.append(f'{stateless} screen element(s) have no `states` key. If they came in the '
-                    f'flow you fetched, run again with --baseline <the backup> (gates.sh: '
-                    f'BASELINE=<the backup>): the flow\'s own are then listed apart and do not '
-                    f'block your edit. Give `"states": []` only to elements you wrote')
 
     sids = real_sids
     tg = []
@@ -1680,6 +2012,34 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             elif ((smap[t].get('props') or {}).get('visibility') or {}).get('type') == 'conditional':
                 warn.append(f'screen {s["id"]}: {t} has a conditional visibility, so an animated '
                             f'Show / Hide on it plays at once with no animation')
+        # An entrance starts hidden, and the builder canvas never plays On Appear: content that
+        # enters this way leaves the editor showing an empty screen.
+        entering = sorted({t for e in smap.values() for it in e.get('interactions') or []
+                           if isinstance(it, dict) and it.get('trigger') == 'screen-appear'
+                           for t in _animated(it.get('actions'), [])
+                           if t in smap and ((smap[t].get('props') or {}).get('visibility')
+                                             or {}).get('type') == 'hidden'})
+        sub = {}
+        def _ids(n, inside):
+            if isinstance(n, dict):
+                here = inside | ({n.get('id')} & set(entering))
+                for x in here:
+                    sub.setdefault(x, []).append(n.get('id'))
+                for c in n.get('children') or []:
+                    _ids(c, here)
+        _ids(s.get('elements', {}).get('hierarchy') or {}, set())
+        sells = [t for t in entering if any(
+            (smap.get(i) or {}).get('type') == 'product'
+            or any(isinstance(o, dict) and o.get('type') == 'purchase'
+                   for o in _iter_dicts((smap.get(i) or {}).get('interactions') or []))
+            for i in sub.get(t, [t]))]
+        if len(entering) >= 3 or sells:
+            warn.append(f'screen {s["id"]}: hidden until On Appear shows them: '
+                        f'{", ".join(entering)}. The builder canvas and the preview never play '
+                        f'On Appear and draw the screen without them'
+                        f'{" (with no plan or buy button)" if sells else ""}, an empty '
+                        f'skeleton the user takes for a broken screen. Keep the content visible '
+                        f'and animate one or two accents, unless the user said yes to that cost')
     for cid, comp in (d.get('components') or {}).items():
         if any(isinstance(o, dict) and o.get('type') in ('showElement', 'hideElement')
                and _moving((o.get('payload') or {}).get('animation'))
@@ -1754,31 +2114,23 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             bad.append(f"{label} declared more than once: "
                        f"{', '.join(str(x) for x in dupes)}")
 
-    # --- id hygiene: the black-screen class ------------------------------------------------
+    # --- id hygiene ----------------------------------------------------------------------
     #
-    # An element id becomes an IDENTIFIER in the generated runtime script. A character outside
-    # `[A-Za-z0-9_]` therefore produces a syntactically broken script, and the flow draws a
-    # BLACK SCREEN on device while every gate here is green: `flows config validate` passes a
-    # hyphenated id, the schema types ids as bare strings, and `config preview` renders the
-    # config rather than the transformer's output, so it draws the screen correctly.
-    #
-    # SCREEN IDS ARE DELIBERATELY EXCLUDED, and this is a correction rather than an omission.
-    # The rule as stated upstream covers screen ids too, and the corpus refutes that: 4 of 36
-    # screen ids across the tracked and raw exports are bare UUIDs (hyphens and all), each the
-    # ENTRY screen of a flow whose status is `published` — `comparison-paywall.json`'s only
-    # screen is one. A check that fires on real published builder output is worse than none.
-    # Element ids carry no such exception: 911 of 911 across the same 12 configs are clean.
-    off = [(s_['id'], eid) for s_ in d.get('screens') or []
-           for eid in (s_.get('elements') or {}).get('map', {})
-           if not _ID_RE.fullmatch(str(eid))]
-    if off:
-        bad.append(f"element id(s) outside [A-Za-z0-9_]: "
-                   f"{', '.join(f'{a}/{b}' for a, b in off[:4])}"
-                   f"{', …' if len(off) > 4 else ''} — the id becomes an identifier in the "
-                   f"generated runtime script, so a hyphen or a dot breaks the script and the "
-                   f"screen renders BLACK on device. Nothing else catches it: validate passes "
-                   f"it, the schema types ids as plain strings, and the preview draws the "
-                   f"config rather than the transformer's output")
+    # The transformer writes an element id into the generated runtime script with every
+    # character outside `[A-Za-z0-9_$]` turned into `_`, so `el-hero` is fine on its own. Two
+    # DIFFERENT ids that come out the same (`el-hero` and `el_hero`, on one screen or two) are
+    # not: the publish refuses the flow with a script syntax error that names neither element.
+    named = {}
+    for s_ in d.get('screens') or []:
+        for eid in (s_.get('elements') or {}).get('map', {}):
+            named.setdefault(re.sub(r'[^A-Za-z0-9_$]', '_', str(eid)), set()).add(str(eid))
+    clash = [sorted(v) for v in named.values() if len(v) > 1]
+    if clash:
+        bad.append("element ids that differ only in a character outside [A-Za-z0-9_$]: "
+                   + '; '.join(' and '.join(c) for c in clash[:4])
+                   + (', …' if len(clash) > 4 else '')
+                   + " — the generated script writes both with `_` in that place, and the "
+                     "publish refuses the flow with a script syntax error. Rename one of each")
 
     # One script per flow, so an id reused on a second screen collides in it — and it is the
     # same argument as every other duplicate above: a repeated id makes one entry unreachable
@@ -1831,8 +2183,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # The same script surface, one tier weaker: these are the heads of `<customId>.value`,
     # `<groupId>.selectedOptionId` and custom variables, so a malformed one lands in the
     # generated script too. Corpus-clean (0 off-charset across group ids, customIds and
-    # variable ids in all 12 configs) but with no reproduced black screen behind it, so it
-    # warns where an element id errors.
+    # variable ids in all 12 configs) but with no reproduced failure behind it, so it warns.
     soft = []
     for s_ in d.get('screens') or []:
         for g in s_.get('selectableGroups') or []:
@@ -2422,18 +2773,23 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                    'phone-input', 'date-picker', 'time-picker', 'date-time-picker',
                    'wheel-range-picker'}
     produced = {(e.get('props') or {}).get('customId')
-                for _, e in els() if e['type'] in INPUT_TYPES}
+                for _, _, e in iter_elements(d) if e['type'] in INPUT_TYPES}
     group_ids = {g['id'] for s_ in d.get('screens', [])
                  for g in (s_.get('selectableGroups') or [])}
-    for v in sorted(set(vids)):
-        parts = v.split('.')
+    def missing_input_id(variable_id):
+        parts = variable_id.split('.')
         if len(parts) != 2 or parts[1] != 'value':
-            continue
-        if parts[0] in group_ids or parts[0] in allprod or parts[0] in bound_products:
-            continue                      # a group/product variable, not an input
-        if parts[0] not in produced:
+            return None
+        head = parts[0]
+        if head in group_ids or head in allprod or head in bound_products or head in produced:
+            return None
+        return head
+
+    for v in sorted(set(vids)):
+        missing = missing_input_id(v)
+        if missing is not None:
             warn.append(f'variable {v} has no producer: no input element carries '
-                        f'customId {parts[0]!r} (invariant 12 — the publish refuses it as '
+                        f'customId {missing!r} (invariant 12 — the publish refuses it as '
                         f'unknown_variable_ref, and the consumers are often on screens you '
                         f'never opened)')
 
@@ -2614,12 +2970,39 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # advisory schema check sees it. The two shapes an author actually writes are named, because
     # each is a different mix-up: a theme colour ENTRY (`{id}`) where a reference belongs, and a
     # fill LAYER (`{type: color, color}`) where a plain colour belongs.
-    bad_colors = []
+    # The one exception is a `text` element's own `color`, which may also be a linear gradient
+    # (`text_gradient_problem`).
+    bad_colors, undrawn, faded, extra = [], [], [], []
+    styles = {c['id']: c for c in theme.get('colors') or [] if isinstance(c, dict) and 'id' in c}
     for where, eid_, e in iter_elements(d):
         for key, v in iter_color_values(e):
+            if (isinstance(v, dict) and v.get('type') == 'gradient'
+                    and is_text_paint_path(e.get('type'), key)):
+                problem = text_gradient_problem(v, styles)
+                if problem:
+                    undrawn.append(f'{where}/{eid_} {key} {problem}')
+                stops = v.get('stops') if isinstance(v.get('stops'), list) else []
+                if any(isinstance(st, dict) and text_stop_alpha(st.get('color')) for st in stops):
+                    faded.append(f'{where}/{eid_} {key}')
+                extra += [f'{where}/{eid_} {key}.{k}' for k in text_gradient_extras(v)]
+                continue
             problem = icolor_problem(v)
             if problem:
                 bad_colors.append(f'{where}/{eid_} {key}: {problem}')
+    if undrawn:
+        bad.append(f'{len(undrawn)} gradient text colour(s) are not drawn: publishing warns '
+                   f'text_gradient_not_drawn and the text has no colour of its own. A text '
+                   f'gradient is {{"type": "gradient", "angle": <number>, "stops": [{{"color": '
+                   f'<colour>, "position": <0..1>}}, ...]}}: ' + '; '.join(undrawn[:6])
+                   + (f'; and {len(undrawn) - 6} more' if len(undrawn) > 6 else ''))
+    if faded:
+        warn.append(f'a text gradient is drawn opaque, so the alpha of its stops is ignored (the '
+                    f'Flow Builder offers none either): {", ".join(faded[:6])}. To fade the '
+                    f'whole text, set the element\'s opacity')
+    if extra:
+        warn.append(f'a text gradient holds only `type`, `angle` and `stops`, and a stop only '
+                    f'`color` and `position`; the schema refuses anything else: '
+                    f'{", ".join(extra[:6])}. Remove it')
     if bad_colors:
         bad.append(f'{len(bad_colors)} colour value(s) are not a valid colour — the Flow Builder '
                    f'crashes on open, while validate and the device pass it. A colour is '
@@ -3185,7 +3568,9 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             # Two markers that differ are both unique: take the one with the smaller
             # signature, the same marker on every screen, so its index moves with the step.
             odd = [sig.index(min(sig))]
-        return len(kids), (odd[0] if len(odd) == 1 else None)
+        # The row's look (its kinds of marker) joins the key: rows that only share a length,
+        # say two unrelated three-child stacks, are not the same row on two screens.
+        return (len(kids), tuple(sorted(set(sig)))), (odd[0] if len(odd) == 1 else None)
 
     _rows = {}
     for _s in d.get('screens', []):
@@ -3193,7 +3578,9 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
 
         def _collect(n):
             kids = n.get('children') or []
-            if len(kids) >= 2 and all(not c.get('children') for c in kids):
+            # A marker may hold children (a chip with the step number): only the row's
+            # dot leaves must be leaves, so the guard sees the whole row either way.
+            if len(kids) >= 2 and any(not c.get('children') for c in kids):
                 ln, odd = _row_marker(n, _m)
                 if odd is not None:
                     _rows.setdefault(ln, []).append((_s['id'], n.get('id'), odd))
@@ -3413,6 +3800,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     f'state replaces each prop whole, so the left-out key falls back to its '
                     f'default in that state instead of keeping the base value. Repeat it in the '
                     f'override. See flow-schema.md, trap 17')
+    inline_color_findings(d, bad, warn, baseline_spans)
     # A `product` ELEMENT WITH NOTHING IN IT. The single-plan shape where the plan's name and price
     # are loose text beside an empty (often hidden) `product` "attach point". The builder draws the
     # empty element as a 1x1 box the user has to find and delete by hand, while `config preview`
@@ -3594,20 +3982,44 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                         _switches(v, f'{path}[{i}]')
             _switches(e.get('props'), 'props')
 
-    # The publish refuses an unresolved id (`unknown_variable_ref`, with the path of the node).
-    # The same id in rich text is refused too; this check reads only conditions, and the rich-text
-    # case stays the warning above.
-    all_custom_ids = {(e.get('props') or {}).get('customId')
-                      for _, e in els() if (e.get('props') or {}).get('customId')}
-    system_ids = set(SYSTEM_VARIABLES) - custom_vars
-    for v in sorted(cond_var_ids):
-        head = v.split('.')[0]
-        if (v in system_ids or v in locale_ids or v in custom_vars
-                or head in all_custom_ids or head in group_ids
-                or head in allprod or head in bound_products or head in product_groups):
+    # ---- a conditional screen background (`props.fillRules`, flow-schema.md trap 30). A rule with
+    # an unset side or no layers is skipped whole on the device and in the builder. A rule fill
+    # with no opaque layer does NOT show the Otherwise behind it: the screen shows black there.
+    for s in d.get('screens', []):
+        sp = s.get('props') or {}
+        rules = sp.get('fillRules')
+        if not isinstance(rules, list):
             continue
-        if v == 'sdk.version':
-            continue  # the system SDK version; its uses are checked below
+        usable = {i for i, _ in usable_fill_rules(s)}
+        for i, r in enumerate(rules):
+            if i not in usable:
+                warn.append(f'screen {s.get("id")}: props.fillRules[{i}] is skipped — its '
+                            f'condition has an unset side or its fill has no layer. Finish it or '
+                            f'delete it; if it came with the flow, ask the user which they meant')
+                continue
+            for variant in ('light', 'dark'):
+                if rule_fill_translucent(r['fill'], palette(d, variant, role='bg')):
+                    warn.append(f'screen {s.get("id")}: props.fillRules[{i}].fill has no opaque '
+                                f'layer ({variant}) — behind a rule fill the screen shows black, '
+                                f'not the Otherwise fill. Put an opaque layer under it in the '
+                                f'same rule (trap 30)')
+                    break
+
+    # The publish refuses an unresolved id (`unknown_variable_ref`, with the path of the node).
+    # The same id in rich text is refused too; the rich-text case stays the warning above.
+    all_custom_ids = {(e.get('props') or {}).get('customId')
+                      for _, _, e in iter_elements(d) if (e.get('props') or {}).get('customId')}
+    system_ids = set(SYSTEM_VARIABLES) - custom_vars
+    def variable_resolves(variable_id):
+        head = variable_id.split('.')[0]
+        product_id = _strip_monthly(head)
+        return (variable_id in system_ids or variable_id in locale_ids or variable_id in custom_vars
+                or variable_id == 'sdk.version' or head in all_custom_ids or head in group_ids
+                or product_id in allprod or product_id in bound_products or head in product_groups)
+
+    for v in sorted(cond_var_ids):
+        if variable_resolves(v):
+            continue
         bad.append(f'condition variable {v!r} resolves to nothing: no input customId, '
                    f'selectableGroup, bound product or variables[] entry produces it. The '
                    f'publish refuses it (unknown_variable_ref, "Variable ... is not declared in '
@@ -3663,20 +4075,28 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         for code, where, message in _formulas.issues(d):
             bad.append(f'{message} ({code} at {where})')
 
-    # ---- custom tags: `variables[]` entries with `external: true`, whose value the app supplies.
-    # The name is the contract with the app's code and publishes as an SDK tag, so the two
-    # errors mirror the transform service's own (`custom_tag_invalid_name`,
-    # `custom_tag_duplicate_name`). The two warnings mirror its `external_variable_in_logic` and
-    # `custom_tag_in_script_context`: both publish, and both are wrong for every user on a device.
-    tag_vars = [v for v in (d.get('variables') or [])
+    # ---- values the app supplies: `variables[]` entries with `appSet: true` (app-set: the app
+    # sends it while the flow is open, and logic reads it) or, on a string, the legacy custom tag
+    # field `external: true`, which counts as app-set too. An app-set string is a custom tag in
+    # text. The two errors mirror the transform service's own for `external` names
+    # (`custom_tag_invalid_name`, `custom_tag_duplicate_name`).
+    ext_vars = [v for v in (d.get('variables') or [])
                 if isinstance(v, dict) and v.get('external') is True]
-    tag_name = {v.get('id'): v.get('name') for v in tag_vars
+    tag_vars = [v for v in (d.get('variables') or []) if is_text_tag(v)]
+    tag_name = {v.get('id'): v.get('name') for v in ext_vars
                 if v.get('valueType') in TAG_VALUE_TYPES}
-    for v in tag_vars:
-        if v.get('valueType') not in TAG_VALUE_TYPES:
+    text_tag_name = {v.get('id'): v.get('name') for v in tag_vars}
+    for v in (d.get('variables') or []):
+        if isinstance(v, dict) and v.get(APP_SET_KEY) is True and not is_app_set(v):
+            warn.append(f'variable {v.get("name")!r} carries {APP_SET_KEY}: true but is a '
+                        f'{v.get("valueType")!r}; the app sets only a string, a number or a '
+                        f'boolean, so the marker is ignored')
+    for v in ext_vars:
+        if v.get('id') not in tag_name:
             warn.append(f'variable {v.get("name")!r} carries external: true but is a '
-                        f'{v.get("valueType")!r}; only a string variable can come from the app, so the '
-                        f'flag is ignored and the app cannot set it (custom_tag_non_string)')
+                        f'{v.get("valueType")!r}; only a string is a custom tag, so the flag is '
+                        f'ignored (custom_tag_non_string). A number or a boolean the app sets '
+                        f'carries {APP_SET_KEY}: true and no external')
             continue
         issue = tag_name_issue(v.get('name'))
         if issue:
@@ -3688,9 +4108,26 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         bad.append(f'custom tag name {n!r} is also used by another variable '
                    f'(custom_tag_duplicate_name): both publish as the same SDK tag, so the app '
                    f'value overrides the other one wherever it is used')
-    # A text that shows a variable which is not external, has no value and nothing assigns:
-    # it publishes as a script variable and is blank for every user. Almost always a custom
-    # tag missing `external: true`; the service publishes it without a word.
+    # The same two rules on an `appSet` string with no `external`. The builder refuses both; the
+    # publish takes them without a word, and the text loses its tag and fallback, or the first
+    # variable with the name gets every value the app sends.
+    for v in tag_vars:
+        if v.get('external') is True:
+            continue
+        issue = tag_name_issue(v.get('name'))
+        if issue:
+            bad.append(f'app-set string {v.get("name")!r} is {issue} as a custom tag: the builder '
+                       f'refuses it, and the publish drops its tag and fallback from the text. '
+                       f'Use letters, digits, `_`, `-` and dots between parts, and not a tag the '
+                       f'SDK resolves itself (PRICE, TITLE, PERCENT, VALUE, TIMER_*, ...)')
+    for n in sorted({v.get('name') for v in (d.get('variables') or []) if is_app_set(v)
+                     and v.get('name') not in tag_name.values() and all_names.count(v.get('name')) > 1}):
+        bad.append(f'app-set variable name {n!r} (appSet) is also used by another variable: the builder '
+                   f'refuses it, and on a device only the first variable with the name gets the '
+                   f'value the app sends')
+    # A text variable that is not app-set and has no Initial value or assignment: it publishes
+    # as a script variable and is blank for every user. Almost always a value the app should
+    # supply, missing `appSet: true`; the service publishes it without a word.
     text_var_ids, assigned = set(), set()
 
     def _walk_vars(o):
@@ -3706,13 +4143,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                 _walk_vars(x)
     _walk_vars(d)
     for v in d.get('variables') or []:
-        if (isinstance(v, dict) and v.get('external') is not True
+        if (isinstance(v, dict) and not is_app_set(v)
                 and v.get('valueType') != 'formula'      # calculated: it never has a value
                 and v.get('value') in ('', None) and v.get('id') in text_var_ids
                 and v.get('id') not in assigned):
             warn.append(f'variable {v.get("name") or v.get("id")!r} is shown in text, has no value and '
-                        f'nothing sets it, so it is blank on a device. If the app supplies it, mark '
-                        f'it external: true (a custom tag)')
+                        f'nothing sets it, so it is blank on a device. If the app supplies it, make '
+                        f'it app-set ({APP_SET_KEY}: true)')
     locs = [l.get('code') if isinstance(l, dict) else l for l in (d.get('locales') or [])]
     if len(locs) > 1:
         # A tag shown in one locale only (a tag per locale) may hold words in that locale. A locale
@@ -3735,7 +4172,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     _tag_locales(x)
         _tag_locales(d)
         for v in tag_vars:
-            if len(tag_locales.get(v.get('id'), ())) == 1:
+            # Shown in one locale only (a tag per locale), or in no text at all (logic only).
+            if len(tag_locales.get(v.get('id'), ())) <= 1:
                 continue
             if (v.get('valueType') == 'string' and isinstance(v.get('value'), str)
                     and re.search(r'[^\W\d_]', v['value'])):
@@ -3758,7 +4196,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     and isinstance(nxt, dict) and str(nxt.get('text', '')).startswith(' ')):
                 gapped.add((where, eid))
                 warn.append(f'{where}: {eid} puts custom tag '
-                            f'{tag_name.get(node["attrs"]["variableId"])!r}, whose fallback is empty, '
+                            f'{text_tag_name.get(node["attrs"]["variableId"])!r}, whose fallback is empty, '
                             f'between two spaces — without the app value the line shows a double '
                             f'space. Move the tag to the start of the line or after a colon')
                 return
@@ -3776,21 +4214,129 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         for where, eid, e in iter_elements(d):
             for para in _paragraphs(e.get('props') or {}):
                 _gap(para, eid, where)
-    if tag_name:
+    # A text whose only variables are native product fields and app-set strings publishes as a
+    # product string, which binds no tag: the tag resolver alone fills the tag, and a value the
+    # app sends does not show. Another variable, or an intro field, binds the tags to the script.
+    declared = {v.get('id') for v in (d.get('variables') or []) if isinstance(v, dict)}
+
+    def _product_field(i):
+        return (isinstance(i, str) and i not in declared
+                and i.rsplit('.', 1)[-1] in PRODUCT_FIELDS)
+
+    def _text_values(o):
+        if isinstance(o, dict):
+            if o.get('_localizable') is True and isinstance(o.get('values'), dict):
+                yield from o['values'].values()
+                return
+            for x in o.values():
+                yield from _text_values(x)
+        elif isinstance(o, list):
+            for x in o:
+                yield from _text_values(x)
+    if text_tag_name:
         for where, eid, e in iter_elements(d):
-            logic = expr_var_ids(e, set()) & tag_name.keys()
-            script = rich_var_ids(e.get('interactions') or [], set()) & tag_name.keys()
-            if logic:
-                warn.append(f'{where}: {eid} reads custom tag(s) '
-                            f'{sorted(tag_name[i] for i in logic)} in logic (a condition, '
-                            f'conditional text or setVariable). Logic sees only the Initial value, '
-                            f'never the app value, so on a device it goes the same way for every '
-                            f'user. A custom tag can only be shown in text')
-            if script:
-                warn.append(f'{where}: {eid} puts custom tag(s) '
-                            f'{sorted(tag_name[i] for i in script)} inside an interaction (an '
-                            f'alert, a URL), where the app value is unavailable and the SDK '
-                            f'writes an empty string')
+            if e.get('type') != 'text':
+                continue
+            for val in _text_values(e.get('props') or {}):
+                ids = [i for i in _var_ids(val) if i is not None]
+                tags = sorted({text_tag_name[i] for i in ids if i in text_tag_name})
+                fields = [i for i in ids if _product_field(i)]
+                if (tags and fields
+                        and all(i in text_tag_name or _product_field(i) for i in ids)
+                        and not any(f.rsplit('.', 1)[-1] in SCRIPT_PRODUCT_FIELDS for f in fields)):
+                    warn.append(f'{where}: {eid} shows the app-set string(s) '
+                                f'{", ".join(map(repr, tags))} next to a product field, so the '
+                                f'text publishes as a product string: there only the tag resolver '
+                                f'fills a custom tag, and a value the app sends does not show '
+                                f'(the Initial value does). Put the app-set string in a text of its '
+                                f'own, or answer it from the app\'s tag resolver')
+                    break
+    # ---- On app value routes and custom action arguments. Each is a publish refusal.
+    var_by_id = {v.get('id'): v for v in (d.get('variables') or []) if isinstance(v, dict)}
+    for where, eid, e in iter_elements(d):
+        for i, it in enumerate(e.get('interactions') or []):
+            if not (isinstance(it, dict) and it.get('trigger') == APP_VALUE_TRIGGER):
+                continue
+            at = f'{where}: {eid} interactions[{i}] (On app value)'
+            target = it.get('variableId')
+            if where.startswith('component '):
+                bad.append(f'{at} is inside a reusable component. The publish refuses an On app '
+                           f'value route there: put it on an element of a screen')
+            elif not (isinstance(target, str) and target):
+                bad.append(f'{at} names no variable at .variableId. The publish refuses it')
+            elif target not in var_by_id:
+                bad.append(f'{at} names {target!r}, which is no variables[] entry. The publish '
+                           f'refuses it')
+            elif not is_app_set(var_by_id[target]):
+                bad.append(f'{at} names {var_by_id[target].get("name")!r}, which is not app-set '
+                           f'({APP_SET_KEY}: true on a string, number or boolean). The publish '
+                           f'refuses it, and the app could never fire it')
+
+    for s in d.get('screens') or []:
+        stuck = app_value_only_way_on(s, d.get('components') or {})
+        if stuck:
+            warn.append(f'screen {s.get("id")}: it moves on only when the app answers (On app '
+                        f'value). With an SDK that has no app messages, or an app that never '
+                        f'sends, the user stays on it. Give it a way on that does not wait for '
+                        f'the app: a button, a timer or an On Appear delay')
+
+    def _custom_actions(o):
+        if isinstance(o, dict):
+            if (o.get('type') == 'custom' and isinstance(o.get('payload'), dict)
+                    and 'arguments' in o['payload']):
+                yield o
+            for x in o.values():
+                yield from _custom_actions(x)
+        elif isinstance(o, list):
+            for x in o:
+                yield from _custom_actions(x)
+    for where, eid, e in iter_elements(d):
+        for a in _custom_actions(e.get('interactions') or []):
+            at = f'{where}: {eid} custom action {a.get("id")!r}'
+            rows = a['payload']['arguments']
+            if not isinstance(rows, list):
+                bad.append(f'{at}: .payload.arguments must be a list of {{key, value}} rows '
+                           f'(invalid_action_payload)')
+                continue
+            seen = set()
+            for j, row in enumerate(rows):
+                key = row.get('key') if isinstance(row, dict) else None
+                val = row.get('value') if isinstance(row, dict) else None
+                if not isinstance(key, str):
+                    issue = 'not a string'
+                elif not key:
+                    issue = 'empty'
+                elif key != key.strip(_JS_TRIM_WHITESPACE):
+                    issue = 'padded with spaces'
+                elif key in seen:
+                    issue = 'repeated'
+                else:
+                    issue = None
+                    seen.add(key)
+                if issue:
+                    bad.append(f'{at}: argument key {key!r} is {issue} (invalid_action_payload at '
+                               f'.payload.arguments[{j}].key). The app reads the key exactly as '
+                               f'written, so it would miss the one it expects')
+                constant = val.get('value') if isinstance(val, dict) else None
+                scalar = isinstance(constant, (str, bool)) or (
+                    isinstance(constant, (int, float)) and abs(constant) <= sys.float_info.max
+                )
+                ok_val = isinstance(val, dict) and (
+                    (val.get('type') == 'var' and isinstance(val.get('variableId'), str)
+                     and val['variableId'])
+                    or (val.get('type') == 'const' and scalar))
+                if not ok_val:
+                    bad.append(f'{at}: argument {key!r} has the value {val!r}; it must be '
+                               f'{{"type": "var", "variableId": ...}} or {{"type": "const", '
+                               f'"value": <string, finite number or boolean>}} '
+                               f'(invalid_action_payload at .payload.arguments[{j}].value)')
+                elif val['type'] == 'var':
+                    ref = val['variableId']
+                    missing_input = ref not in custom_vars and missing_input_id(ref) is not None
+                    if missing_input or not variable_resolves(ref):
+                        bad.append(f'{at}: argument {key!r} reads variable {ref!r}, which has no '
+                                   f'producer (unknown_variable_ref at '
+                                   f'.payload.arguments[{j}].value.variableId)')
 
     # ---- action payloads. One code, sixteen required-field checks in the service; these are
     # the ones a config can be read for. The schema is looser than the service on every row.
@@ -4281,12 +4827,15 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # ---- custom elements: a box the app fills with its own view, its children the fallback.
     # The rules come from the builder's publish check and the transformer's refusals; see
     # custom-elements.md. Screens and components alike, since a component can carry one.
-    ce_holders = [(f'screen {s["id"]}', s['elements']['map'], s['elements']['hierarchy'])
-                  for s in d.get('screens', [])]
-    ce_holders += [(f'component {cid}', c.get('map', {}), c.get('hierarchy', {}))
+    raw_components = raw.get('components') or {}
+    ce_holders = [(f'screen {s["id"]}', s['elements'], original.get('elements') or {}, False)
+                  for s, original in zip(d.get('screens', []), raw.get('screens', []))]
+    ce_holders += [(f'component {cid}', c, raw_components[cid], True)
                    for cid, c in (d.get('components') or {}).items()]
-    for where, m, hroot in ce_holders:
-        nodes, parent = {}, {}
+    for where, content, original, in_component in ce_holders:
+        m, hroot = content.get('map', {}), content.get('hierarchy', {})
+        original_map = original.get('map') or {}
+        nodes, parent, senders = {}, {}, set()
 
         def _ce_idx(n):
             nodes[n.get('id')] = n
@@ -4295,16 +4844,17 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                 _ce_idx(c)
 
         _ce_idx(hroot)
-        pairs = {}
         for eid, e in m.items():
             if e.get('type') != 'custom-element':
                 continue
             pr = e.get('props') or {}
-            ctype, cid_ = pr.get('customType'), pr.get('customElementId')
+            ctype = pr.get('customType')
             if not (isinstance(ctype, str) and CUSTOM_TYPE.match(ctype)):
                 bad.append(f'{where}: custom element {eid} has Type {ctype!r} — lowercase letters, '
                            f'digits and underscores only, never empty, or the flow does not publish')
-            pairs.setdefault((ctype, cid_), []).append(eid)
+            stored_props = (original_map.get(eid) or {}).get('props') or {}
+            if custom_element_data_findings(raw, where, eid, stored_props, in_component, bad):
+                senders.add(eid)
             for st, sp in (e.get('propsByState') or {}).items():
                 if isinstance(sp, dict) and {'customType', 'customElementId'} & set(sp):
                     bad.append(f'{where}: custom element {eid} sets its Type or ID in state {st!r} '
@@ -4351,8 +4901,20 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                                 f'the box outside selectable elements')
                 seen_kinds.add(ut)
                 up = parent.get(up)
-        for (ctype, cid_), eids in pairs.items():
-            if len(eids) > 1:
+        if in_component:
+            continue
+        for (ctype, cid_), boxes in rendered_custom_element_pairs(
+                content, d.get('components') or {}).items():
+            if len(boxes) < 2:
+                continue
+            eids = [eid for eid, _ in boxes]
+            message_senders = [eid for eid, mounted in boxes if not mounted and eid in senders]
+            if message_senders:
+                bad.append(f'{where}: custom elements {eids} share Type {ctype!r} and ID '
+                           f'{cid_!r}, and {message_senders} has a row its message writes — the '
+                           f'flow cannot tell which box sent it, so the publish stops. Give each '
+                           f'its own ID')
+            else:
                 warn.append(f'{where}: custom elements {eids} share Type {ctype!r} and ID '
                             f'{cid_!r} — the app cannot tell them apart; give each its own ID')
 
@@ -4501,24 +5063,34 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                         bg = None
                     if e.get('type') == 'text' and bg is not None:
                         fc = (e.get('props') or {}).get('color')
-                        fg = resolve_color(fc, pal)
+                        # A text gradient is drawn opaque, so each stop is one opaque ink.
+                        if (isinstance(fc, dict) and fc.get('type') == 'gradient'
+                                and not text_gradient_problem(fc)):
+                            inks = [(g[0], 1.0) for g in (resolve_color(st.get('color'), pal)
+                                                          for st in fc['stops']) if g]
+                        else:
+                            inks = [resolve_color(fc, pal)]
+                        fg = inks[0] if inks else None
                         # A layered style that resolves to alpha 0 is reported as an error by
                         # theme_style_findings, so it is not reported a second time here.
                         if fg and not (fg[1] == 0 and isinstance(fc, dict)
                                        and fc.get('colorId') in layered_ids):
                             # Worst stop wins: over a gradient the text has to survive every
-                            # part of it, and the one it disappears over is the finding.
+                            # part of it, and the one it disappears over is the finding. The
+                            # same holds for a gradient in the text itself.
                             ratio, bg_at, ink = min(
-                                ((contrast(composite(fg[0], fg[1], b) if fg[1] < 1.0 else fg[0], b),
-                                  b, composite(fg[0], fg[1], b) if fg[1] < 1.0 else fg[0])
-                                 for b in bg), key=lambda t: t[0])
+                                ((contrast(composite(f[0], f[1], b) if f[1] < 1.0 else f[0], b),
+                                  b, composite(f[0], f[1], b) if f[1] < 1.0 else f[0])
+                                 for f in inks if f for b in bg), key=lambda t: t[0])
                             if ratio < MIN_LEGIBLE_CONTRAST:
-                                warn.append(
+                                say(
                                     f'{s["id"]}/{node["id"]}: text is {ratio:.2f}:1 against '
                                     + (f'the fill of {src}' if src else 'the screen fill')
                                     + f' in {variant} mode (#{"%02X%02X%02X" % ink} on '
                                     f'#{"%02X%02X%02X" % bg_at}'
                                     + (f', the worst of {len(bg)} gradient stops' if len(bg) > 1 else '')
+                                    + (', the worst stop of the text\'s own gradient'
+                                       if len(inks) > 1 else '')
                                     + ') — effectively invisible. '
                                     + ('`config preview` draws light only, so nothing else here '
                                        'can see this' if variant == 'dark' else
@@ -4534,7 +5106,17 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                         cbg = None           # an overlay: what is under this branch is unknown
                     legible(c, cbg, src, delay)
 
+            def say(msg):
+                if msg not in warn:   # a text in its own card fails the same way on every branch
+                    warn.append(msg)
+
             legible(s['elements']['hierarchy'], root_bg, None)
+            # A conditional background (trap 30): what sits on the screen's own fill sits on each
+            # usable rule fill too, so the text has to read over every one of them.
+            for i, r in usable_fill_rules(s):
+                rule_bg = fill_backgrounds(r['fill'], pal_bg)
+                if rule_bg is not None:
+                    legible(s['elements']['hierarchy'], rule_bg, f'props.fillRules[{i}]')
 
     # ---- theme colour hexes. See THEME_HEX above for why this is theme-scoped.
     for c in (d.get('theme') or {}).get('colors') or []:
@@ -4842,6 +5424,317 @@ def _paint_count(layers):
     return sum(1 for x in layers or [] if isinstance(x, dict) and x.get('type') in ('color', 'gradient'))
 
 
+# ---- inline colours per state (flow-schema.md, trap 31) ---------------------------------------
+# A text has one rich-text content for all its states, so a span's own colour (`attrs.color`) is
+# drawn in every state, and a state's `color` reaches only the spans without one. A state
+# recolours them with `propsByState.<state>.inlineColors: [{from, to}]`, matched by colour: the
+# same hex (any case, #RGB = #RRGGBB) and opacity (100 when left out), or the same theme colour
+# id. Read from the builder's schema and canvas and the transformer's source. Publishing folds a
+# hex's own alpha digits into the colour before it compares, the builder does not; an 8-digit
+# span hex is rare enough that this checker matches as the builder does.
+# A state that swaps the text between dark and light (one colour reads on white, the other on
+# black, and they are at least this far apart, in either appearance) has swapped what is under the
+# text too, so a span left in its old colour is the likely defect. A muted grey turning near-black
+# is not a swap: the card under it did not change, and its accent words read as before.
+STATE_TEXT_FLIP_CONTRAST = 3.0
+# A text with no `color` of its own draws dark; this is what it is compared as.
+DEFAULT_TEXT_RGB = (0, 0, 0)
+
+
+def inline_color_key(c):
+    """What publishing and the builder match an inline colour on, or None for anything that is not
+    one readable colour (publishing drops such an entry)."""
+    if not isinstance(c, dict):
+        return None
+    if c.get('type') == 'color-style':
+        cid = c.get('colorId')
+        return f'style:{cid}' if isinstance(cid, str) and cid.strip() else None
+    if (c.get('type') == 'hex' and isinstance(c.get('hex'), str)
+            and SDK_HEX.fullmatch(c['hex'].strip())):
+        h = c['hex'].strip().lstrip('#').upper()
+        if len(h) in (3, 4):
+            h = ''.join(x * 2 for x in h)
+        op = c.get('opacity')
+        return f'hex:#{h}:{100 if op is None else op}'
+    return None
+
+
+def _inline_color_label(key):
+    kind, _, rest = key.partition(':')
+    if kind == 'style':
+        return f'theme colour {rest!r}'
+    h, _, op = rest.rpartition(':')
+    return h if op in ('100', '100.0') else f'{h} at opacity {op}'
+
+
+def span_color_keys(content):
+    """({key: colour} of the inline colours of a text, every locale and every branch, whether the
+    content is conditional). Conditional content keeps its shared colours on the phone."""
+    values = content.get('values') if isinstance(content, dict) else None
+    out, conditional = {}, False
+
+    def take(blocks):
+        for p in blocks if isinstance(blocks, list) else []:
+            for n in (p.get('content') if isinstance(p, dict) else None) or []:
+                c = (n.get('attrs') or {}).get('color') if isinstance(n, dict) else None
+                k = inline_color_key(c)
+                if k and k not in out:
+                    out[k] = c
+
+    def branches(sw):
+        for case in sw.get('cases') or []:
+            if isinstance(case, list) and len(case) == 2 and isinstance(case[1], dict):
+                yield case[1].get('value')
+        if isinstance(sw.get('default'), dict):
+            yield sw['default'].get('value')
+
+    for v in (values.values() if isinstance(values, dict) else [content]):
+        if isinstance(v, dict) and v.get('type') == 'switch':
+            conditional = True
+            for b in branches(v):
+                take(b)
+        else:
+            take(v)
+    return out, conditional
+
+
+def _has_token(content):
+    found = []
+
+    def walk(o):
+        if isinstance(o, dict):
+            if o.get('type') == 'token':
+                found.append(o)
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(content)
+    return bool(found)
+
+
+def _texts_in_timers(d):
+    """Ids of the elements inside a `timer`, per screen or component label."""
+    out = {}
+
+    def walk(m, n, inside, acc):
+        if not isinstance(n, dict):
+            return
+        e = m.get(n.get('id')) or {}
+        if inside:
+            acc.add(n.get('id'))
+        for c in n.get('children') or []:
+            walk(m, c, inside or e.get('type') == 'timer', acc)
+
+    for s in d.get('screens') or []:
+        el = s.get('elements') or {}
+        walk(el.get('map') or {}, el.get('hierarchy') or {}, False, out.setdefault(s.get('id'), set()))
+    for cid, c in (d.get('components') or {}).items():
+        c = c or {}
+        walk(c.get('map') or {}, c.get('hierarchy') or {}, False,
+             out.setdefault(f'component {cid}', set()))
+    return out
+
+
+def coloured_spans(d):
+    """{(element id, locale, span text): colour key} for the coloured spans of every text: the
+    baseline side of the "a word lost its colour" check."""
+    out = {}
+    for _where, k, e in iter_elements(d):
+        if not isinstance(e, dict) or e.get('type') != 'text':
+            continue
+        values = ((e.get('props') or {}).get('content') or {})
+        values = values.get('values') if isinstance(values, dict) else None
+        for loc, blocks in (values.items() if isinstance(values, dict) else []):
+            for p in blocks if isinstance(blocks, list) else []:
+                for n in (p.get('content') if isinstance(p, dict) else None) or []:
+                    if not isinstance(n, dict) or not str(n.get('text') or '').strip():
+                        continue
+                    key = inline_color_key((n.get('attrs') or {}).get('color'))
+                    if key:
+                        out[(k, loc, n['text'].strip())] = key
+    return out
+
+
+def inline_color_findings(d, bad, warn, baseline_spans=None):
+    """`inlineColors` that publishing ignores or that empties a text, a state that swaps a text
+    between dark and light while its coloured spans keep their colour, and (against a baseline)
+    a word whose own colour was removed in a text a state recolours."""
+    pals = [(palette(d, 'light'), 'light'), (palette(d, 'dark'), 'dark')]
+
+    def rgb(c, pal):
+        if c is None:
+            return DEFAULT_TEXT_RGB
+        got = resolve_color(c, pal)
+        return got[0] if got else None
+
+    def swap_in(a, b):
+        """The appearances in which `a` and `b` sit on opposite sides (one reads on white, the
+        other on black) at STATE_TEXT_FLIP_CONTRAST or more."""
+        out = []
+        for pal, name in pals:
+            ra, rb = rgb(a, pal), rgb(b, pal)
+            if not (ra and rb) or contrast(ra, rb) < STATE_TEXT_FLIP_CONTRAST:
+                continue
+            dark = [contrast(x, (255, 255, 255)) >= contrast(x, (0, 0, 0)) for x in (ra, rb)]
+            if dark[0] != dark[1]:
+                out.append(name)
+        return out
+
+    def reads_as(a, b):
+        """The span already looks like the state's text colour, so it follows in effect."""
+        got = [(rgb(a, pal), rgb(b, pal)) for pal, _ in pals]
+        got = [contrast(x, y) for x, y in got if x and y]
+        return bool(got) and all(r < MIN_LEGIBLE_CONTRAST for r in got)
+
+    in_timer = _texts_in_timers(d)
+    for where, k, e in iter_elements(d):
+        if not isinstance(e, dict):
+            continue
+        props = e.get('props') if isinstance(e.get('props'), dict) else {}
+        states = e.get('propsByState') if isinstance(e.get('propsByState'), dict) else {}
+        if e.get('type') != 'text':
+            for state, over in [(None, props)] + list(states.items()):
+                if isinstance(over, dict) and 'inlineColors' in over:
+                    warn.append(f'{where}: {k} is a `{e.get("type")}` with `inlineColors`, which only a '
+                                f'`text` has; publishing ignores it here. See flow-schema.md, trap 31')
+                    break
+            continue
+        if 'inlineColors' in props:
+            warn.append(f'{where}: {k} has `inlineColors` in its base props, where publishing and the '
+                        f'Flow Builder ignore it: it is read only from a state, '
+                        f'`propsByState.<state>.inlineColors`. Move it to the state whose look it '
+                        f'belongs to. See flow-schema.md, trap 31')
+        content = props.get('content')
+        spans, conditional = span_color_keys(content)
+        timer = k in in_timer.get(where, ())
+        # A WORD THAT LOST ITS OWN COLOUR. Removing a span's colour so that a state's text colour
+        # reaches it also recolours it in every other state (the unselected card), which is the
+        # usual way an edit "fixes" an accent that a selected look made unreadable.
+        recolouring = [st for st, ov in states.items() if isinstance(ov, dict)
+                       and inline_color_key(ov.get('color'))
+                       and inline_color_key(ov.get('color')) != inline_color_key(props.get('color'))]
+        if baseline_spans and recolouring:
+            now = coloured_spans({'screens': [{'id': where, 'elements': {'map': {k: e}}}]})
+            values = content.get('values') if isinstance(content, dict) else None
+            lost = {}
+            for loc, blocks in (values.items() if isinstance(values, dict) else []):
+                for p in blocks if isinstance(blocks, list) else []:
+                    for n in (p.get('content') if isinstance(p, dict) else None) or []:
+                        t = str(n.get('text') or '').strip() if isinstance(n, dict) else ''
+                        was = baseline_spans.get((k, loc, t))
+                        if t and was and (k, loc, t) not in now:
+                            lost.setdefault(t, was)
+            if lost:
+                words = ', '.join(f'"{t}" ({_inline_color_label(c)})' for t, c in lost.items())
+                warn.append(
+                    f'{where}: {k}: {words} had its own colour in the baseline and has none now, so '
+                    f'it takes the text colour in every state, also where '
+                    f'`{"`, `".join(recolouring)}` is not active (an unselected card). To change it '
+                    f'only in a state, keep its colour and add `inlineColors` to that state; if the '
+                    f'change everywhere is what was asked, leave it. See flow-schema.md, trap 31')
+        for state, over in states.items():
+            if not isinstance(over, dict):
+                continue
+            ic = over.get('inlineColors')
+            at = f'{where}: {k} `propsByState.{state}.inlineColors`'
+            if ic is not None:
+                if not isinstance(ic, list):
+                    warn.append(f'{at} is not a list of {{"from", "to"}} colours, so publishing '
+                                f'ignores it. See flow-schema.md, trap 31')
+                    continue
+                valid = [x for x in ic if isinstance(x, dict) and inline_color_key(x.get('from'))
+                         and inline_color_key(x.get('to'))
+                         and inline_color_key(x['from']) != inline_color_key(x['to'])]
+                if timer and valid and not conditional and not _has_token(content):
+                    bad.append(f'{at}: this text is inside a `timer` and has no countdown digits, so '
+                               f'publishing points its `{state}` look at strings it never writes, and '
+                               f'the phone shows the text empty in that state, while the Flow Builder '
+                               f'draws it recoloured. Remove `inlineColors`; to colour a word there per '
+                               f'state, give it its own `text` and set that element\'s `color` in the '
+                               f'state. See flow-schema.md, trap 31')
+                    continue
+                if timer and valid:
+                    warn.append(f'{at}: publishing does not recolour a text inside a `timer`; the '
+                                f'phone keeps its span colours while the Flow Builder draws them '
+                                f'recoloured. Remove it; to colour a word there per state, give it its '
+                                f'own `text`. See flow-schema.md, trap 31')
+                    continue
+                if conditional and valid:
+                    warn.append(f'{at}: the text is conditional, and the phone keeps a conditional '
+                                f'text\'s span colours in every state; the Flow Builder offers no '
+                                f'per-state colours for it either. To colour a word per state, give '
+                                f'it its own `text`. See flow-schema.md, trap 31')
+                    continue
+                froms = {}
+                for i, entry in enumerate(ic):
+                    if not (isinstance(entry, dict) and 'from' in entry and 'to' in entry):
+                        warn.append(f'{at}[{i}] needs both `from` and `to`; publishing ignores it')
+                        continue
+                    extra = sorted(set(entry) - {'from', 'to'})
+                    if extra:
+                        warn.append(f'{at}[{i}] carries {", ".join(map(repr, extra))}, which the '
+                                    f'schema refuses: an entry is only `from` and `to`')
+                    fk, tk = inline_color_key(entry['from']), inline_color_key(entry['to'])
+                    if fk is not None:
+                        froms.setdefault(fk, []).append(i)
+                    if fk is None or tk is None:
+                        side = 'from' if fk is None else 'to'
+                        warn.append(f'{at}[{i}].{side} is not one readable colour (a `color-style`, '
+                                    f'or a `hex` of 3, 4, 6 or 8 digits), so publishing ignores this '
+                                    f'entry')
+                        continue
+                    if fk == tk:
+                        warn.append(f'{at}[{i}] maps {_inline_color_label(fk)} to itself, which '
+                                    f'publishing ignores')
+                    elif fk not in spans:
+                        have = ', '.join(_inline_color_label(x) for x in spans) or 'none'
+                        warn.append(f'{at}[{i}]: no span of this text has '
+                                    f'{_inline_color_label(fk)} in any language, so this entry '
+                                    f'recolours nothing. A `from` must match a span\'s own colour '
+                                    f'exactly: a hex is not the theme colour with that hex. The '
+                                    f'span colours here: {have}. See flow-schema.md, trap 31')
+                for fk, idx in froms.items():
+                    if len(idx) > 1:
+                        warn.append(f'{at}: entries {", ".join(map(str, idx))} all recolour '
+                                    f'{_inline_color_label(fk)}. Keep one entry per colour: the '
+                                    f'Flow Builder draws the first one, publishing the first one that '
+                                    f'is a valid change, so the canvas and the phone can differ')
+                continue
+            if not spans:
+                continue
+            sc, bc = over.get('color'), props.get('color')
+            sk = inline_color_key(sc)
+            if sk is None or sk == inline_color_key(bc):
+                continue
+            flipped = swap_in(bc, sc)
+            if not flipped:
+                continue
+            kept = [x for x, c in spans.items() if x != sk and not reads_as(c, sc)]
+            if not kept:
+                continue
+            words = ', '.join(_inline_color_label(x) for x in kept)
+            head = (f'{where}: {k} `propsByState.{state}` swaps the text between dark and light '
+                    f'({_inline_color_label(inline_color_key(bc)) if bc else "no colour of its own"} '
+                    f'to {_inline_color_label(sk)}, in {" and ".join(flipped)} mode), but its coloured '
+                    f'span(s) keep {words} in that state: a span with its own colour does not follow '
+                    f'the text colour')
+            if timer or conditional:
+                warn.append(head + f'. This text is {"inside a `timer`" if timer else "conditional"}, '
+                            f'where `inlineColors` does not reach the phone: if those words should '
+                            f'change with the state, give them their own `text` and set its `color` '
+                            f'in the state; if they keep their colour on purpose, leave it. See '
+                            f'flow-schema.md, trap 31')
+            else:
+                warn.append(head + f', and this state has no `inlineColors`. If those words should '
+                            f'change with the state, add `inlineColors` to it ([{{"from": <the span '
+                            f'colour>, "to": <its colour in that state>}}]; '
+                            f'`flowkit.on_selected(..., inline_colors={{...}})`); if they keep their '
+                            f'colour on purpose, `"inlineColors": []` in the state says so and changes '
+                            f'nothing. See flow-schema.md, trap 31')
+
+
 def theme_style_findings(d, bad, warn):
     theme = d.get('theme') or {}
     colors = [c for c in theme.get('colors') or [] if isinstance(c, dict)]
@@ -4934,7 +5827,7 @@ def theme_style_findings(d, bad, warn):
             sid = v['colorId']
             c = layered[sid]
             segs = {seg.split('[')[0] for seg in path.split('.')}
-            if 'fill' in segs:
+            if 'fill' in segs or 'stops' in segs:   # a gradient stop: the warning above
                 continue
             if 'border' in segs:
                 for variant in ('light', 'dark'):
@@ -4972,9 +5865,9 @@ args = sys.argv[1:]
 #
 # It also runs every check over the baseline and sets apart each finding the fetched flow already
 # had, word for word: those are not this edit's, so they are listed under ALREADY IN and do not
-# fail the run. Without this, three runs editing one fetched flow read its own missing `states`
-# as their defect. A finding whose words changed (a count grew, an id moved) counts as new.
-baseline_text = baseline_images = base_found = None
+# fail the run. Without this, a run editing a fetched flow reads that flow's own defects as
+# its own. A finding whose words changed (a count grew, an id moved) counts as new.
+baseline_text = baseline_images = base_found = baseline_spans = None
 reserved = frozenset()
 base_name = ''
 if '--baseline' in args:
@@ -4996,6 +5889,7 @@ if '--baseline' in args:
     for _label, entry in iter_bound_images(base):
         has = isinstance(entry.get('previewValue'), str) and bool(entry['previewValue'].strip())
         baseline_images[entry['url']] = baseline_images.get(entry['url'], False) or has
+    baseline_spans = coloured_spans(base)
     del args[i:i + 2]
 if not args:
     sys.exit('usage: verify-config.py [--baseline <config.json>] <config.json> [more.json ...]')
@@ -5019,7 +5913,7 @@ for path in args:
         print(f'   {exc}')
         sys.exit(2)
     try:
-        bad, warn = check(path, baseline_text, baseline_images, reserved)
+        bad, warn = check(path, baseline_text, baseline_images, reserved, baseline_spans)
     except Exception as exc:                                  # noqa: BLE001 - the point is breadth
         import traceback
         print(f'{os.path.basename(path):34} CHECKER ERROR')
@@ -5057,4 +5951,9 @@ for path in args:
               f'fix one only after they say yes.')
         for sev, msg in old:
             print(f'   already ({sev}): {msg}')
+    equations = data_equations(unwrap(json.load(open(path, encoding='utf-8'))))
+    if equations:
+        print('   Variables rows, as the builder shows them; the save reply gives each line as it is:')
+        for line in equations:
+            print(f'     {line}')
 sys.exit(rc)

@@ -25,13 +25,14 @@ Gemini CLI), all shipped in one plugin, `adapty-skills`:
 | `flow-generator` | Reads, transforms, builds and writes Flow Builder configs; attaches a published flow to a placement |
 | `growth-advisor` | Reads the app's subscription numbers through the read-only `analytics` topic and its prices through `product-prices`, and returns hypotheses to A/B test |
 | `health-check` | How the last days went against the app's own normal level, also as a check that runs on a schedule |
-| `migrate-placements` | Moves an app from paywall placements to flow placements, by creating new ones |
+| `migrate-placements` | Moves an app from paywall placements to flow placements, by creating new ones; deletes an old one only when the user explicitly asks |
 | `onboarding-teardown` | Growth hypotheses for an onboarding sequence; touches nothing |
 | `paywall-compliance` | Read-only: would the App Store or Google Play reject this paywall or onboarding, or a regulator object, from a flow, screenshots or the app's code; `flow-audit` runs its checker |
 | `paywall-teardown` | Conversion hypotheses for a paywall screen; touches nothing |
 | `purchase-testing` | The first sandbox purchase and every failed one |
 | `refund-saver` | Runs Refund Saver through the CLI's `refund-saver` topic or its MCP tools: store readiness, the switch, store and per-user preferences, consent policy, troubleshooting |
 | `retention-messaging` | Runs Apple Retention Messaging through the CLI's `retention-messaging` topic or its MCP tools: setup status, URL and performance test, messages, their status and numbers |
+| `store-connection` | Connects an app to the App Store and Google Play through the CLI's `stores` topic only: status, keys by file path, notification URL and topic, key check, test notification |
 | `virtual-currencies` | Runs virtual currencies through the CLI's `virtual-currencies` topic or its MCP tools: currencies, product mappings, the coin ledger, a user's balances and a manual correction of one user's balance |
 
 Three distribution channels: the Claude Code plugin (marketplace `.claude-plugin/marketplace.json`,
@@ -148,7 +149,7 @@ template, not the rule.
   `npx --yes adapty@beta` attempt; never gate on a version number. A check that only updates the
   CLI and never blocks is allowed; a minimum version or a refusal by version number is not. Over
   MCP the command is the tool `<topic>_<command>`: `## CLI or MCP` is one text in every skill that
-  calls Adapty, so change every copy together and keep each skill's preference line after it.
+  calls Adapty (except `store-connection`, which is CLI only), so change every copy together and keep each skill's preference line after it.
 - **Verify CLI facts against each command's own source** (`static flags`, description) in
   `adaptyteam/adapty-cli`, not prose, `--help` or flag-set composition; enumerate `dist/commands/`.
   Print `--version` with anything you test.
@@ -158,8 +159,10 @@ template, not the rule.
   until re-measured, unless the correction only makes agents more careful.
 - **Docs URLs must literally exist.** Never assemble a slug; take URLs from the skill or a fetched
   `llms.txt` index.
-- **When a fact is superseded, grep every reference and `component-catalog.json` for the old rule
-  in the same change.**
+- **When a fact or a capability is superseded, grep every skill's `SKILL.md` and references, and
+  `component-catalog.json`, for the old rule in the same change;** a new capability also greps for
+  the sentences that called it impossible (`no`, `cannot`, `not readable` near its key words). A
+  workflow that does the job the old way changes too, or routes to the skill that now does it.
 - **Commit with explicit paths during test rounds,** never `git add -A`.
 - **An agent's report is not an artifact:** score the files it wrote.
 
@@ -173,6 +176,7 @@ template, not the rule.
 - **One owner per fact; link, never restate.** Across skills, grep before you add: a rule about a
   question another skill also answers (a test's leader, a price, a user's coins) agrees with it,
   and the per-skill rule names the owner.
+- **A write procedure two skills both run lives in one skill; the other invokes it.**
 - **A fix replaces a sentence before it adds one.**
 - **Remove what loses its premise:** a rule the source disproves, a workaround for a bug fixed
   upstream, wording a null round showed inert. Remove its check and tests with it; never patch it
@@ -279,7 +283,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 
 ### `migrate-placements`
 
-- **Create, never convert:** only `placements create`; the old placements stay as the rollback.
+- **Create, never convert:** the migration writes only `placements create`; the old placements stay as the rollback. `placements delete` is never offered or suggested; it runs only when the user explicitly asks to delete that placement, after a running regular A/B test is stopped through `ab-tests`.
 - **The user approves every developer ID** before anything is created; IDs are permanent.
 - **Build, publish, then place.** Route on `Cannot attach a draft flow` (the backend sentence is the legacy form).
 - **An A/B test entry is skipped and named, never migrated:** a test on the default audience skips the whole placement; `to_flow_audience` and `build_create_command` raise on a test entry; the source placement never changes.
@@ -317,6 +321,15 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **Only the CLI uploads images and adds bullet points;** with MCP only the skill names the CLI command or the dashboard and does not run it.
 - **Never repeat a create whose answer was lost;** find the candidates by name and read each by id.
 - **Commands and flags come from `src/cli/commands/retention-messaging/**` in `adapty-cli`, the change-file keys from `src/sdk/adapty/retention-messaging/change.ts`, the MCP parameters from the `retention_messaging_*` tools (`message_type` for `--type`);** the skill names only the flags it needs and sends the rest to `--help`.
+
+### `store-connection`
+
+- **Store connection is CLI only:** the skill uses no Adapty MCP tool and has no `## CLI or MCP` section; a client with no shell gets the dashboard steps.
+- **A key goes only by file path** (`--*-file`); the skill never opens, prints, pastes or summarizes a key file, and never puts a key in a flag or the chat.
+- **Before the first key step the skill shows suggested agent deny rules for the key files** (`Read(//**/*.p8)`, the full Google key path, `Read(//**/app-store-shared-secret*)` for the shared secret file: a Claude Code path with no `//` or `~/` matches only under the working folder); the user adds them. **After a saved key whose check is `valid`, it offers to delete or move the file** (the shared secret file too) and changes it only on the user's yes.
+- **Every write runs only after the user's yes to its card;** replacing a stored key is its own yes, shown with the stored key's ID, then `--replace --yes`. An unattended run never writes.
+- **The Google Play test proves only the delivery from the topic to Adapty;** every result says so and sends the user to Play Console's own test button for the Play Console setting.
+- **Commands and flags come from `src/cli/commands/stores/**` in `adapty-cli`;** each `stores` command keeps its fallback to the dashboard steps in the references.
 
 ### `virtual-currencies`
 

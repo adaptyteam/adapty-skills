@@ -213,6 +213,13 @@ value. There is no `=`: equality is `IN` with one value (`ip_country:IN:DE`). Fo
 nested value, pass one JSON object:
 `'{"field_name":"age","operator":">","value_list":[18]}'`. Numbers go in plain (`age:>:18`).
 
+A segment that a Retention Messaging audience uses cannot get `subscription_product_id`,
+`subscription_expiration_date`, `subscription_expiration_date_relative`, `paid_access_level` or a
+`virtual_currency_balance__<code>` filter: `segments update` is refused with
+`segment_field_blocked_by_retention_audiences`, and the message names those audiences. Do not
+retry: offer a new segment with the filter, or the user first moves those audiences to another
+segment on Retention Messaging's Audiences page (Edit audience).
+
 ## Field names and values come from this table, never from a guess
 
 The server refuses an unknown field name and accepts **almost any value** for a known one: a

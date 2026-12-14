@@ -22,7 +22,7 @@ Usage:
                 [--placements <placements.json>] [--ab-tests <ab-tests.json>]
                 [--custom-actions id=kind,...] [--offers <offers.json>]
                 [--fonts <fonts.json>] [--countries <countries.json>]
-                [--sdk ios=<version>,android=<version>]
+                [--sdk ios=<version>,android=<version>] [--versions <versions.json>]
   audit-flow.py <config.json> --list-offer-products
   audit-flow.py <config.json> --copy-table
 Exit: 0 no blockers, 1 at least one blocker, 2 usage or unreadable input.
@@ -41,7 +41,9 @@ uses, instead of the copy saved with the flow. `--countries` is the `analytics c
 revenue --group-by country` answer, for `missing-top-country-language`. `--copy-table` prints every
 visible text side by side in each language, for the copy review the agent reads. `--sdk` is
 the Adapty SDK version the app ships per platform, when the user has said it; it decides how
-the app lays out the flow's adaptive containers.
+the app lays out the flow's adaptive containers. `--versions` is the `flows versions list --json`
+answer: the size the server measured when the live version was published, for `heavy-download`;
+an unreadable file, a draft and a `dirty` flow get a check-it-yourself line instead.
 """
 import ast, json, os, re, struct, subprocess, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -60,7 +62,7 @@ finally:
 
 SEVERITIES = ('blocker', 'risk', 'question')
 FAMILIES = ('triggers', 'compliance', 'products', 'variables', 'localization',
-            'placeholders', 'placement', 'navigation', 'fonts', 'layout')
+            'placeholders', 'placement', 'navigation', 'fonts', 'layout', 'size')
 
 
 def finding(severity, family, check, message, fix, screen=None, element=None):
@@ -974,11 +976,17 @@ SUBSTANTIVE_NODES = ('variable', 'token', 'image')
 
 
 def _localizable_values(config, locales):
-    """Every localizable `values` map keyed by at least one declared locale."""
+    """The `values` maps that contribute to locale coverage."""
     found = []
+    default_only = set()
 
     def walk(o):
         if isinstance(o, dict):
+            if id(o) in default_only:
+                return
+            for _, _, field in _loc._custom_fixed_value_slots(o):
+                if field.get('includeInLocalizations') is not True:
+                    default_only.add(id(field['value']))
             vals = o.get('values')
             if isinstance(vals, dict) and set(vals) & set(locales):
                 found.append(vals)
@@ -1003,7 +1011,8 @@ def _has_content(value, locale):
     NO `type` discriminator at all (`verify-config.py`'s own image check reads the
     same shape), so `node_kinds`/`flat_text` -- which only understand richtext-shaped
     nodes (`type` + `content`) -- see nothing and call it empty. A truthy `url` is
-    the signal; an unfilled slot is `{}` and stays correctly empty.
+    the signal; an unfilled slot is `{}` and stays correctly empty. A video value is
+    `{'previewUrl': ..., 'videoUrl': ...}`, so a non-blank `videoUrl` is its signal.
 
     A CONDITIONAL-TEXT `switch` is the third trap of the same shape, and it was measured
     firing an `empty-translation` BLOCKER on three legitimate, service-approved fields in
@@ -1034,7 +1043,8 @@ def _has_content(value, locale):
             branches.append(value['default'])
         return any(_has_content(b.get('value'), locale)
                    for b in branches if isinstance(b, dict))
-    return isinstance(value, dict) and bool(value.get('url'))
+    return isinstance(value, dict) and any(
+        isinstance(value.get(k), str) and value[k].strip() for k in ('url', 'videoUrl'))
 
 
 def _is_media_field(vals, base):
@@ -1522,9 +1532,10 @@ def check_variables(config):
     has a group, and the reason is that the variable a group implies is not
     decidable from the config alone: a product group's is
     `<groupId>.selectedProduct` (`onboarding-quiz-paywall.json`'s `products` group,
-    `comparison-paywall.json`'s), a `tab-item` group exposes no readable variable
-    at all (`tabs-paywall.json`'s three-member `tabs` group switches visible
-    content natively), and a single `selectable` sharing a `groupId` with no other
+    `comparison-paywall.json`'s), a `tab-item` group's `.selectedOptionId` is the
+    selected tab's element ID, read only where a condition names it
+    (`tabs-paywall.json`'s three-member `tabs` group switches visible content
+    natively with no reader), and a single `selectable` sharing a `groupId` with no other
     member is a plain toggle, not a choice with a reader to find
     (`onboarding-multilocale.json`'s one-member `notify` group). Three different
     real shapes, all of them fine, and no rule short of a fixture-specific
@@ -1626,7 +1637,9 @@ def _row_marker(node, m):
         # Two markers that differ are both unique: take the one with the smaller signature,
         # the same marker on every screen, so its index moves when the active dot moves.
         odd = [sig.index(min(sig))]
-    return (len(kids), odd[0] if len(odd) == 1 else None)
+    # The row's look (its kinds of marker) joins the key: rows that only share a length are
+    # not the same row on two screens.
+    return ((len(kids), tuple(sorted(set(sig)))), odd[0] if len(odd) == 1 else None)
 
 
 def _step_indicator_rows(config):
@@ -1645,7 +1658,8 @@ def _step_indicator_rows(config):
 
         def walk(node):
             kids = node.get('children') or []
-            if len(kids) >= 2 and all(not c.get('children') for c in kids):
+            # A marker may hold children (a chip with the step number).
+            if len(kids) >= 2 and any(not c.get('children') for c in kids):
                 length, odd = _row_marker(node, m)
                 if odd is not None:
                     rows.setdefault(length, []).append((s.get('id'), node.get('id'), odd))
@@ -2834,6 +2848,43 @@ def audit(config, catalog=None, stores=None, answers=None, offers=None, store=No
     return findings
 
 
+# The download size of the live version is the server's verdict, read by `flow-generator`'s
+# `weigh-config.py` (`measure`), loaded from the sibling skill directory like `store-check.py`.
+WEIGH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), 'flow-generator', 'references', 'weigh-config.py')
+
+
+def check_download(versions, status=None):
+    """Is the published flow heavy to download? `versions` is the `flows versions list`
+    answer, or None when it was not read. Returns `(findings, note)`: `note` is a line for
+    "Check these yourself" when the size users get is not known here."""
+    panel = 'the Flow Builder\'s Issues panel says when the published flow is heavy to download.'
+    rows = versions.get('data') if isinstance(versions, dict) else versions
+    if not isinstance(rows, list):
+        return [], f'Its download size: I could not read the version history; {panel}'
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('weigh_config', WEIGH)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        m = mod.measure(versions)
+    except (OSError, ImportError, AttributeError):
+        return [], (f'Its download size: the flow-generator skill is not installed beside this '
+                    f'one, so I could not read it; {panel}')
+    if m is None:
+        return [], ('Its download size: the server measures it when the flow is published; '
+                    'after the publish, ' + panel)
+    note = ('The download size of your unpublished changes: the server measures it when you '
+            'publish them, and the Flow Builder\'s Issues panel then says if the flow is heavy.'
+            if status == 'dirty' else None)
+    if not m['heavy']:
+        return [], note
+    draft = ' Your unpublished changes are measured when you publish them.' if status == 'dirty' else ''
+    return [finding('risk', 'size', 'heavy-download',
+                    m['say'].replace('People download', 'The published version downloads', 1) + draft,
+                    m['fix'])], None
+
+
 def check_meta(meta):
     """Findings about the flow's dashboard metadata rather than its config -- the
     NAME and STATUS live in `flows list` output, not in the config, so neither can be
@@ -2924,6 +2975,7 @@ CHECK_LABELS = {
     'android-font-name': 'wrong Android font names',
     'ios-font-name': 'wrong iOS font names',
     'adaptive-needs-newer-sdk': 'layout that needs a newer SDK',
+    'heavy-download': 'heavy to download',
 }
 
 
@@ -3355,6 +3407,8 @@ CHECK_TO_GROUP = {
     'font-file-unread': GROUP_DASHBOARD,
     # Only a newer SDK in the app changes it; the flow is already right.
     'adaptive-needs-newer-sdk': GROUP_APP,
+    # A flow edit (fewer copies of an image, fewer languages) and a publish.
+    'heavy-download': GROUP_FLOW,
 }
 
 # Checks whose severity for THIS instance is a question that an answer could turn
@@ -3766,6 +3820,8 @@ def render(findings, config, meta=None, stores=None, answers=None):
     adaptive = None if blockers else adaptive_sdk_reminder(config, meta.get('sdk'), stores)
     if adaptive:
         checks.append(adaptive)
+    if not blockers and meta.get('size_note'):
+        checks.append(meta['size_note'])
     if checks:
         lines += ['', '**Check these yourself, I cannot see them from here**', '']
         lines += [f'- {c}' for c in checks]
@@ -3803,7 +3859,7 @@ def _voice(line):
 
 VALUE_FLAGS = ('--catalog', '--stores', '--name', '--flow-id', '--status',
                '--placements', '--ab-tests', '--sibling-locales', '--custom-actions',
-               '--offers', '--fonts', '--countries', '--sdk')
+               '--offers', '--fonts', '--countries', '--sdk', '--versions')
 
 # What the user said each custom action ID does. A flow cannot request a permission,
 # show the rating sheet or sign anyone in: each of those is a `custom` action whose
@@ -3894,6 +3950,14 @@ def main(argv):
     except (OSError, ValueError) as exc:
         print(f'cannot read input: {exc}', file=sys.stderr)
         return 2
+    # The version history is optional: a failed read leaves an empty or broken file, and the
+    # audit then says it could not see the download size instead of refusing to run.
+    versions = None
+    if isinstance(flags.get('--versions'), str):
+        try:
+            versions = json.load(open(flags['--versions'], encoding='utf-8'))
+        except (OSError, ValueError):
+            versions = None
     if flags.get('--list-offer-products'):
         print('\n'.join(offer_products(config)))
         return 0
@@ -3925,6 +3989,9 @@ def main(argv):
             'status': flags.get('--status') if isinstance(flags.get('--status'), str)
             else None}
     findings += check_meta(meta)
+    size_findings, meta['size_note'] = (check_download(versions, meta['status'])
+                                        if isinstance(flags.get('--versions'), str) else ([], None))
+    findings += size_findings
     placement_findings, meta['shown_by'] = check_placements(placements, meta['flow_id'],
                                                                 meta['status'], ab_tests)
     findings += placement_findings

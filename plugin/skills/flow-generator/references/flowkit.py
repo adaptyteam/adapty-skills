@@ -11,7 +11,8 @@ Scope is deliberately narrow. This owns the parts that are *error-prone but not 
     moves every such value into `localization.content` and leaves a `{"_lid": ...}` ref in its
     place, through `localization.catalog()`, a port of the builder's own migration 013. A
     fragment you graft into a FETCHED config is still inline: run `localization.py catalog` over
-    the document before you validate or write it. Build such a fragment after
+    the document before you validate or write it, and `catalog_data()` when it adds a custom
+    element's Data. Build such a fragment after
     `ids_after(fetched)`, so its element ids miss the live ones.
   * one canonical rich-text builder, with the span kinds named instead of guessed.
 
@@ -67,6 +68,7 @@ try:
     import device_locale
     import wheel_range
     import preview_values
+    from custom_element_identity import CUSTOM_TYPE, rendered_custom_element_pairs
 finally:
     sys.dont_write_bytecode = _bytecode
 
@@ -157,9 +159,8 @@ def ids_after(config, *, prefix='el'):
     _ids = Ids(prefix, start=start, taken=taken)
     return _ids
 
-# An id that reaches the generated runtime script as an identifier: element ids, group ids,
-# input customIds, custom variable ids. Screen ids are excluded -- real published exports use
-# bare UUIDs for the entry screen. Same pattern as `verify-config.py`'s `_ID_RE`.
+# An id that reaches the generated runtime script as an identifier: group ids, input
+# customIds, custom variable ids. Same pattern as `verify-config.py`'s `_ID_RE`.
 _IDENT = re.compile(r'[A-Za-z0-9_]+')
 
 # `language[-Script][-REGION]` as the transformer accepts it: any casing, `-` or `_`. It writes
@@ -295,6 +296,54 @@ def gradient(angle, *stops, theme=None):
             continue
         out.append({'color': hex_color(h, alpha[0] if alpha else None), 'position': p})
     return [{'type': 'gradient', 'angle': angle, 'stops': out}]
+
+
+def text_gradient(angle, *stops, theme=None):
+    """A `text` colour that is a linear gradient, masked by the glyphs:
+    `text(rich('Go Premium'), preset='h1', gradient=text_gradient(90, ('#FF5F6D', 0), ('#FFC371', 1)))`.
+
+    Stops and `angle` as in `gradient()`, and a stop may be a one-colour theme colour. It spans
+    the element's whole box, so a short title takes `width='hug'` to show every stop. The stops
+    are drawn opaque, so a stop takes no alpha. A `text` element only, and the whole element:
+    an accent word in a gradient is its own `text`. An SDK older than 4.4 draws the first stop
+    as a solid colour: at 3:1 contrast or more with what it sits on, tell the user in one line
+    that apps on an older SDK show the text in it; below 3:1, add the `sdk.version` pair.
+    """
+    if isinstance(angle, bool) or not isinstance(angle, (int, float)):
+        raise TypeError(f'text_gradient(angle={angle!r}): the angle is a number of degrees, as in '
+                        f'gradient()')
+    for stop in stops:
+        if not isinstance(stop, (tuple, list)) or len(stop) < 2:
+            raise TypeError(f'text_gradient stop {stop!r}: a stop is a (colour, position) pair, '
+                            f'e.g. ("#FF5F6D", 0)')
+        if len(stop) > 2:
+            raise ValueError(f'text_gradient stop {stop!r}: a text gradient is drawn opaque, so a '
+                             f'stop takes no alpha. To fade the whole text, set the element\'s '
+                             f'opacity')
+    if len(stops) < 2:
+        raise ValueError('text_gradient() needs at least two stops; one colour is color_id= on '
+                         'the text')
+    return gradient(angle, *stops, theme=theme)[0]
+
+
+def _text_paint(value, where):
+    """A text gradient from `text_gradient()`, or from `gradient()`'s one-layer list."""
+    if isinstance(value, list) and len(value) == 1:
+        value = value[0]
+    if not (isinstance(value, dict) and value.get('type') == 'gradient'
+            and isinstance(value.get('stops'), list) and value['stops']):
+        raise TypeError(f'{where}: {value!r} is not a text gradient; pass text_gradient(angle, '
+                        f'(hex, position), ...)')
+    for st in value['stops']:
+        col = st.get('color') if isinstance(st, dict) else None
+        hexval = col.get('hex') if isinstance(col, dict) else None
+        if isinstance(col, dict) and col.get('type') == 'hex' and (
+                col.get('opacity', 100) != 100
+                or (isinstance(hexval, str) and len(hexval.lstrip('#')) == 8
+                    and hexval.lstrip('#')[6:].upper() != 'FF')):
+            raise ValueError(f'{where}: stop {st!r} has an alpha, and a text gradient is drawn '
+                             f'opaque. Drop it; to fade the whole text, set the element\'s opacity')
+    return value
 
 
 def pad(top, left, right, bottom):
@@ -796,7 +845,7 @@ def _condition_var_ids(o, out):
 class Var:
     """A variable span: renders the variable's value; the publish refuses an undeclared id.
 
-    Takes a variable id, or the entry `app_value()` returned — so a custom tag is bound by the
+    Takes a variable id, or the entry `app_value()` returned — so an app-set value is bound by the
     object you declared rather than by an id you retyped. `strikethrough=True` (or `bold`,
     `italic`, `underline`) marks the variable itself: `Var(vid, strikethrough=True)` is a struck
     price. A mark on the `Span` beside it does not reach the variable.
@@ -908,17 +957,24 @@ def switch_rich(cases, default, *, locale='en'):
         '_localizable': True}
 
 
-# --- values only the app knows (custom tags) -----------------------------------------------
+# --- values only the app knows (app-set variables) -------------------------------------------
 #
-# A custom tag is a `variables[]` entry with `external: true`: the app supplies its value when it
-# opens the flow, and text shows it wherever a `Var` points at it. The variable's `name` is the
-# contract with the app's code -- the SDK looks the value up by that exact, case-sensitive string
-# -- and its `value` is the FALLBACK, shown whenever the app does not supply one (an old app
-# build, a missing attribute, a resolver that is not wired yet). It is also what the builder
-# preview draws.
+# A value only the app knows is a `variables[]` entry whose `name` is the contract with the app's
+# code -- case-sensitive, character for character -- and whose `value` is the Initial value every
+# user sees until the app supplies one; the builder preview draws it too.
 #
-# Text only. A condition, a `setVariable`, an alert or a URL sees the fallback and never the
-# app's value, so a branch keyed on a custom tag goes the same way for every user on a device.
+# It carries `appSet: true` (the builder's "Set by the app"), on a String, Number or Boolean. The
+# app sends the value while the flow is open, with `set_variables` (SDK 4.4+), and the flow treats
+# it as any variable: text, visibility, conditions and Set Variable read it, and an On app value
+# interaction (`on_app_value()`) runs when it arrives. An app-set String is also a custom tag in
+# text: the SDK tag resolver can fill it by name on any SDK, and its answer comes first.
+#
+# `external: true` is the legacy field of a custom tag. A String that carries it is app-set too,
+# exactly like `appSet: true`; keep it as read in a fetched config and never write it.
+
+#: The marker of an app-set variable and the On app value trigger.
+APP_SET_KEY = 'appSet'
+APP_VALUE_TRIGGER = 'app-value'
 
 #: Names the SDK resolves itself (product tags, element-scoped tags) plus the legacy builder's
 #: labels for them. Compared case-insensitively; `TIMER_` is reserved as a prefix.
@@ -933,7 +989,9 @@ RESERVED_TAG_NAMES = frozenset({
 })
 RESERVED_TAG_PREFIX = 'TIMER_'
 _TAG_NAME = re.compile(r'[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*')
+_VARIABLE_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.]*')
 _TAG_VALUE_TYPES = {'string': (str,)}
+_APP_SET_VALUE_TYPES = {'string': (str,), 'number': (int, float), 'boolean': (bool,)}
 
 
 def tag_name_issue(name):
@@ -949,31 +1007,39 @@ def tag_name_issue(name):
 
 
 def app_value(name, *, fallback, value_type='string', variable_id=None, description=None):
-    """A value only the app knows, shown in text: the user's name, a coin balance, a streak.
+    """A value only the app knows: the user's name, a coin balance, a registration status.
 
-        coins = fk.app_value('coins_balance', fallback='your coins')
-        fk.text(fk.rich('You have ', fk.Var(coins), ' to spend'))
-        fk.config(screens=[...], variables=[coins])
+        status = fk.app_value('registration_status', fallback='pending')
+        fk.text(fk.rich('Status: ', fk.Var(status)))
+        fk.config(screens=[...], variables=[status])
 
-    `fallback` has no default on purpose: it is what every user sees until the app supplies the
-    value, so it must read as finished copy inside the sentence around it ("Hi, there!" rather
-    than "Hi, !"). Its type must match `value_type`.
+    It is app-set (`appSet: true`, never the legacy `external`): a String, Number or Boolean that
+    the app can send while the flow is open, which text, conditions, Set Variable and
+    `on_app_value()` may read.
 
-    `name` is what the app's code passes, character for character — letters, digits, `_`, `-`,
-    and dots between parts. A name the SDK already resolves (`PRICE`, `TITLE`, `TIMER_*`, ...)
-    is refused, because publishing it would rewrite the SDK's own tag in every fallback.
+    `fallback` has no default on purpose: it is the Initial value, what every user sees until the
+    app supplies the value, so in text it must read as finished copy inside the sentence around it
+    ("Hi, there!" rather than "Hi, !"). Its type must match `value_type`.
+
+    `name` is what the app's code passes, character for character. For a Number or Boolean it
+    follows the Builder's variable name rule. A String is also a custom tag in text, so it
+    follows the tag name rule and cannot use an SDK-reserved name such as `PRICE`.
     """
-    issue = tag_name_issue(name)
-    if issue:
-        raise ValueError(
-            f'app_value() name {name!r} is {issue}: use letters, digits, `_`, `-` and dots '
-            f'between parts, and not a name the SDK resolves itself '
-            f'({", ".join(sorted(RESERVED_TAG_NAMES)[:4])}, ..., {RESERVED_TAG_PREFIX}*).')
-    if value_type not in _TAG_VALUE_TYPES:
-        raise ValueError(f'app_value() value_type must be one of {sorted(_TAG_VALUE_TYPES)}, '
-                         f'got {value_type!r} — the app passes strings only')
-    ok = _TAG_VALUE_TYPES[value_type]
-    if not isinstance(fallback, ok):
+    if value_type not in _APP_SET_VALUE_TYPES:
+        raise ValueError(f'app_value() value_type must be one of {sorted(_APP_SET_VALUE_TYPES)}, '
+                         f'got {value_type!r}')
+    if value_type == 'string':
+        issue = tag_name_issue(name)
+        if issue:
+            raise ValueError(
+                f'app_value() name {name!r} is {issue}: use letters, digits, `_`, `-` and dots '
+                f'between parts, and not a name the SDK resolves itself '
+                f'({", ".join(sorted(RESERVED_TAG_NAMES)[:4])}, ..., {RESERVED_TAG_PREFIX}*).')
+    elif not (isinstance(name, str) and _VARIABLE_NAME.fullmatch(name) and not name.endswith('.')):
+        raise ValueError(f'app_value() name {name!r} must start with a letter or underscore, '
+                         f'use letters, digits, underscores or dots, and not end with a dot')
+    ok = _APP_SET_VALUE_TYPES[value_type]
+    if not isinstance(fallback, ok) or (value_type == 'number' and isinstance(fallback, bool)):
         raise TypeError(f'app_value() fallback {fallback!r} is not a {value_type}; it is shown '
                         f'in place of the app value, so it must be the same type')
     vid = variable_id or 'var_' + re.sub(r'[^A-Za-z0-9_]', '_', name)
@@ -981,10 +1047,103 @@ def app_value(name, *, fallback, value_type='string', variable_id=None, descript
         raise ValueError(f'app_value() variable_id {vid!r} must be [A-Za-z0-9_] — it is emitted '
                          f'as an identifier in the generated script.')
     entry = {'id': vid, 'name': name, 'valueType': value_type, 'value': fallback,
-             'external': True}
+             APP_SET_KEY: True}
     if description:
         entry['description'] = description
     return entry
+
+
+def is_app_set(variable):
+    """True for an app-set variable: a String, Number or Boolean with `appSet: true`, or a String
+    with the legacy custom tag field `external: true`."""
+    if not isinstance(variable, dict):
+        return False
+    if variable.get(APP_SET_KEY) is True:
+        return variable.get('valueType') in _APP_SET_VALUE_TYPES
+    return variable.get('external') is True and variable.get('valueType') == 'string'
+
+
+def _holds_leaving_action(o):
+    if isinstance(o, dict):
+        return (o.get('type') in LEAVING_ACTIONS
+                or any(_holds_leaving_action(v) for v in o.values()))
+    if isinstance(o, list):
+        return any(_holds_leaving_action(v) for v in o)
+    return False
+
+
+def _app_value_only_way_on(screen, components):
+    """True when a screen's On app value routes lead on and nothing else on it does; elements of
+    a reusable component its hierarchy uses count. Kept identical to verify-config.py's."""
+    maps = [((screen.get('elements') or {}).get('map') or {})]
+    stack = [(screen.get('elements') or {}).get('hierarchy') or {}]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        if node.get('id') in components:
+            maps.append(((components[node['id']] or {}).get('map') or {}))
+        stack.extend(node.get('children') or [])
+    routes, others = [], []
+    for m in maps:
+        for e in m.values():
+            for it in (e.get('interactions') or []) if isinstance(e, dict) else []:
+                if isinstance(it, dict):
+                    (routes if it.get('trigger') == APP_VALUE_TRIGGER else others).append(it)
+    return _holds_leaving_action(routes) and not _holds_leaving_action(others)
+
+
+def on_app_value(variable, *actions):
+    """An On app value route: pass a list of them to `screen(..., on_app_value=[...])`.
+
+        fk.on_app_value(status, fk.conditional_action([
+            (fk.eq(fk.ref(status['id']), 'created'), [fk.navigate('scr_done')]),
+            (fk.eq(fk.ref(status['id']), 'failed'), [fk.navigate('scr_error')])]))
+
+    It runs each time the app sends `variable` while the screen shows, also with an equal value;
+    branch on the value with a `conditional_action()`. The first matching route runs. A route
+    with only conditional actions and no matching case or fallback lets later routes run.
+    A value that arrives during a transition is checked once when the next screen shows. A Set
+    Variable in the flow does not fire it. Screens only: the publish refuses a route in a reusable
+    component. An SDK below 4.4 never sends, so enter the waiting screen from a
+    `conditional_action()` with a `sdk_version_at_least('4.4')` case and a
+    `sdk_version_below('4.4')` case that skips the path without claiming its result, never to a
+    screen the answer leads to (flow-schema.md, trap 25).
+    """
+    vid = variable.get('id') if isinstance(variable, dict) else variable
+    if not (isinstance(vid, str) and vid):
+        raise ValueError(f'on_app_value() needs an app_value() entry or its id, got {variable!r}')
+    if isinstance(variable, dict) and not is_app_set(variable):
+        raise ValueError(f'on_app_value(): variable {variable.get("name")!r} is not app-set. '
+                         f'Build it with app_value(); the publish refuses a route on any other '
+                         f'variable')
+    if not actions:
+        raise ValueError('on_app_value() needs at least one action')
+    route_actions = []
+    for action in actions:
+        if isinstance(action, dict) and action.get('type') == 'conditional':
+            payload = action.get('payload')
+            # The default branch emitted by conditional_action() must not make a route match.
+            if isinstance(payload, dict) and payload.get('default') == lit([{'id': '', 'type': 'nothing'}]):
+                action = {**action, 'payload': {k: v for k, v in payload.items() if k != 'default'}}
+        route_actions.append(action)
+    return {'trigger': APP_VALUE_TRIGGER, 'variableId': vid, 'actions': route_actions}
+
+
+# The same whitespace as JavaScript String.trim() in the publish rule.
+_JS_TRIM_WHITESPACE = ('\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005'
+                       '\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff')
+
+
+def argument_key_issue(key):
+    """Why `key` cannot be a custom action argument key, or None. Keys are never trimmed."""
+    if not isinstance(key, str):
+        return 'not a string'
+    if not key:
+        return 'empty'
+    if key != key.strip(_JS_TRIM_WHITESPACE):
+        return 'padded with spaces'
+    return None
 
 
 def formula(name, expression, *, variable_id=None, date_format=None, description=None):
@@ -1066,33 +1225,6 @@ def fx(source):
 def _external_ids(variables):
     return {v['id']: v.get('name') for v in variables
             if isinstance(v, dict) and v.get('external') is True and v.get('id')}
-
-
-def _expr_var_ids(o, out):
-    """Every `{"type": "var"}` operand in a subtree — logic, never rich text."""
-    if isinstance(o, dict):
-        if o.get('type') == 'var' and isinstance(o.get('variableId'), str):
-            out.add(o['variableId'])
-        for v in o.values():
-            _expr_var_ids(v, out)
-    elif isinstance(o, list):
-        for v in o:
-            _expr_var_ids(v, out)
-    return out
-
-
-def _rich_var_ids(o, out):
-    """Every rich-text `variable` node in a subtree."""
-    if isinstance(o, dict):
-        if o.get('type') == 'variable' and isinstance(o.get('attrs'), dict) \
-                and isinstance(o['attrs'].get('variableId'), str):
-            out.add(o['attrs']['variableId'])
-        for v in o.values():
-            _rich_var_ids(v, out)
-    elif isinstance(o, list):
-        for v in o:
-            _rich_var_ids(v, out)
-    return out
 
 
 # --- nodes -------------------------------------------------------------------------------
@@ -1463,9 +1595,12 @@ def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
         props['startSlide'] = slides[start_slide - 1]['id']
     return _node('carousel', props, children=slides, node_id=node_id, **kw)
 
-def text(content, *, preset='body', color_id=None, align='left', width=None,
+def text(content, *, preset='body', color_id=None, gradient=None, align='left', width=None,
          margin=None, position=None, visibility=None, max_lines=None, auto_shrink=False, **kw):
     """A text element. `preset` names a `typography` entry the document must declare.
+
+    `gradient=text_gradient(...)` paints the glyphs with a linear gradient instead of
+    `color_id`; see `text_gradient()` for what it can and cannot do.
 
     `visibility` is the same argument `stack()` takes: `hidden()`, `visible()` or
     `when(condition)`, and hiding collapses the space (trap 14). `width` defaults to `fill`, or
@@ -1497,8 +1632,12 @@ def text(content, *, preset='body', color_id=None, align='left', width=None,
         props['maxLines'] = max_lines
     if auto_shrink:
         props['autoShrink'] = True
+    if color_id is not None and gradient is not None:
+        raise TypeError('text(): pass color_id or gradient, not both')
     if color_id is not None:
         props['color'] = color(color_id)
+    if gradient is not None:
+        props['color'] = _text_paint(gradient, 'text(gradient=...)')
     if margin is not None:
         props['margin'] = margin
     if visibility is not None:
@@ -1655,6 +1794,66 @@ def loader(variant, *, duration_ms=3000, easing='ease-in-out', color_id=None, he
             {'id': 'inf' + node['id'][2:], 'trigger': 'progress-finished',
              'actions': list(on_finished)})
     return node
+
+
+PROGRESS_SEGMENT = 'progress'
+
+
+def progress_bar(*, track_color_id=None, track_hexval=None, color_id=None, hexval=None,
+                 height_pt=8, bar_height_pt=20, padding_top=0, padding_h=12, duration_ms=300,
+                 easing='ease-in-out', comp_id='pb_progress'):
+    """The flow's one progress bar, as a `components` entry: `config(components=progress_bar(...))`.
+
+    It emits patterns.md's linear shape: a `progress-bar`, its one `progress-bar-segment`
+    (`customId` 'progress') and a `progress-bar-loader`. `track_*` is the empty track (the
+    loader's `fill`), `color_id`/`hexval` the progress; the two must differ, or the bar looks
+    full on every screen. Only the loader takes a `position`: the bar and the segment refuse one.
+
+    Switch it on per screen with `screen(..., progress_bar=<comp_id>)`, which sets
+    `props.progressBar` and puts the `global` reference first in the screen. It fills by the
+    screen's place among the screens that show it; the preview draws that fill too.
+    """
+    if color_id is not None and hexval is not None:
+        raise TypeError('progress_bar(): pass color_id or hexval, not both')
+    if track_color_id is not None and track_hexval is not None:
+        raise TypeError('progress_bar(): pass track_color_id or track_hexval, not both')
+    progress = color_id if color_id is not None else hexval
+    track = track_color_id if track_color_id is not None else track_hexval
+    if progress is None or track is None:
+        raise ValueError('progress_bar(): give both the progress colour (color_id or hexval) '
+                         'and the empty track (track_color_id or track_hexval)')
+    if str(progress).lower() == str(track).lower():
+        raise ValueError(f'progress_bar(): the track and the progress are both {progress!r}, '
+                         'so the bar looks full on every screen. Give the track its own colour.')
+    if easing not in LOADER_EASINGS:
+        raise ValueError(f'progress_bar(easing={easing!r}): one of {LOADER_EASINGS}')
+    if not str(comp_id).startswith('pb_'):
+        raise ValueError(f'progress_bar(comp_id={comp_id!r}): start it with pb_')
+    load = {'fill': fill(track_color_id) if track_color_id is not None
+            else fill(hexval=track_hexval),
+            'color': color(color_id) if color_id is not None else hex_color(hexval),
+            'width': size('fill'), 'height': size('fixed', height_pt),
+            'borderRadius': radius(tl=9999, tr=9999, bl=9999, br=9999),
+            'duration': duration_ms, 'easing': easing, 'position': {'type': 'relative'}}
+    hug = {'width': size('fill'), 'height': size('hug')}
+    bar_id, seg_id, load_id = 'el' + comp_id[2:], 'el' + comp_id[2:] + '_seg', \
+        'el' + comp_id[2:] + '_load'
+    node_map = {
+        bar_id: {'id': bar_id, 'type': 'progress-bar',
+                 'props': {'type': 'single-segment', 'template': 'linear',
+                           'oneSegmentPerScreen': False,
+                           'width': size('fill'),
+                           'height': size('fixed', max(bar_height_pt, height_pt)),
+                           'padding': pad(padding_top, padding_h, padding_h, 0),
+                           'layout': layout('horizontal', 8, 'start', 'center')}},
+        seg_id: {'id': seg_id, 'type': 'progress-bar-segment',
+                 'props': {'customId': PROGRESS_SEGMENT, **hug,
+                           'layout': layout('horizontal', 0, 'start', 'center')},
+                 'propsByState': {k: dict(hug) for k in ('completed', 'current', 'upcoming')}},
+        load_id: {'id': load_id, 'type': 'progress-bar-loader', 'props': load},
+    }
+    return {comp_id: {'map': node_map, 'hierarchy': {'id': 'root', 'children': [
+        {'id': bar_id, 'children': [{'id': seg_id, 'children': [{'id': load_id}]}]}]}}}
 
 
 def start_loader(loader_ids, action_id='act_start_loader'):
@@ -1949,7 +2148,6 @@ def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fi
     return _node('video', props, **kw)
 
 
-CUSTOM_TYPE = re.compile(r'^[a-z0-9_]+$')
 #: Containers the transformer refuses inside a custom element: the whole box is dropped.
 _CE_FORBIDDEN_KINDS = ('bottom-sheet', 'sliding-sheet', 'footer')
 
@@ -1967,16 +2165,312 @@ def _check_fallback(nodes, where):
         _check_fallback(n.get('_children') or [], where)
 
 
+# --- the Data of a custom element: Payload fields and Variables rows -------------------------
+#
+# `props.fixedValues` is the list of fields the native view reads from the published flow, each
+# `{id, name, valueType, value[, includeInLocalizations]}`: a Number or Boolean `value` is the
+# value itself, a Text or Image `value` is a `{_lid}` ref to a catalog entry of its own
+# (`rich-string` or `image`) that no other field shares. `props.variableRows` ties a field name to a
+# flow variable, `{id, fieldName, variableId, direction}`: `toView` (field = variable, the view
+# reads the live value), `toVariable` (variable = field, the view's message writes the variable)
+# or `both`. Both lists keep the authored order. `catalog_data()` moves the inline Text and Image
+# values `data_field()` writes into the catalog; `config()` calls it.
+
+DATA_VALUE_TYPES = ('text', 'number', 'boolean', 'image')
+#: direction -> how the builder shows the row, the receiver on the left.
+DATA_DIRECTIONS = {'toView': 'field = variable', 'toVariable': 'variable = field',
+                   'both': 'field <-> variable'}
+#: The entry kind of a Text and an Image field.
+DATA_ENTRY_KINDS = {'text': 'rich-string', 'image': 'image'}
+_DATA_VARIABLE_TYPES = ('string', 'number', 'boolean')
+_DATA_FIELD_KEYS = {'id', 'name', 'valueType', 'value', 'includeInLocalizations'}
+_DATA_ROW_KEYS = {'id', 'fieldName', 'variableId', 'direction'}
+
+
+def _data_name_issue(name):
+    """Why `name` cannot be a field name, or None. Names are never trimmed and compare exactly."""
+    if not isinstance(name, str):
+        return 'not a string'
+    if not name:
+        return 'empty'
+    if name != name.strip(_JS_TRIM_WHITESPACE):
+        return 'padded with spaces'
+    return None
+
+
+def _data_text(value, where):
+    """One language of a Text field: plain text, or text with flow variable tokens."""
+    if isinstance(value, str):
+        return value
+    parts = value if isinstance(value, (list, tuple)) else [value]
+    out = []
+    for p in parts:
+        if isinstance(p, str):
+            out.append({'type': 'text', 'text': p})
+        elif isinstance(p, Var):
+            if _split_product_var(p.variable_id) or _SELECTED_PRODUCT in p.variable_id.split('.'):
+                raise ValueError(f'{where}: {p.variable_id!r} is a product variable — a Text field '
+                                 f'has no product, so it takes flow variables only')
+            out.append({'type': 'variable', 'attrs': {'variableId': p.variable_id}})
+        else:
+            raise TypeError(f'{where}: a Text field is plain text with flow variable tokens — '
+                            f'pass str and Var parts, not {type(p).__name__}: no colour, font, '
+                            f'link or inline image')
+    return out
+
+
+def _data_image(value, where):
+    """One language of an Image field, from the record of one `flows media upload --json`."""
+    rec = value
+    if isinstance(value, str):
+        if value.startswith(('http://', 'https://')):
+            raise TypeError(f'{where}: pass the record `flows media upload --json` wrote (its '
+                            f'path or its dict), not a bare URL — the record carries the preview')
+        try:
+            with open(value) as fh:
+                rec = json.load(fh)
+        except (OSError, ValueError) as e:
+            raise TypeError(f'{where}: wants the file `flows media upload --json` wrote; it does '
+                            f'not read: {e}')
+    if not (isinstance(rec, dict) and isinstance(rec.get('url'), str) and rec['url'].strip()):
+        raise TypeError(f'{where}: wants the record of one `flows media upload --json` call '
+                        f'(url, id, preview_base64), or an image value read from a config, '
+                        f'not {value!r}')
+    preview = rec.get('previewValue', rec.get('preview_base64'))
+    return _image_value(rec['url'], rec.get('id'),
+                        preview if isinstance(preview, str) and preview.strip() else NO_PREVIEW)
+
+
+def data_field(name, value_type, value, *, include_in_localizations=False, locale='en',
+               field_id=None):
+    """One Payload field of a custom element: what the native view reads from the flow.
+
+        fk.data_field('zoom', 'number', 5)
+        fk.data_field('dark_map', 'boolean', False)
+        fk.data_field('title', 'text', {'en': ['Hi, ', fk.Var(name)], 'de': ['Hallo, ', fk.Var(name)]},
+                      include_in_localizations=True)
+        fk.data_field('avatar', 'image', 'media/avatar.json')   # the upload's --json record
+
+    `name` is the key the app's view reads, typed exactly as the developer gave it: never empty,
+    no space at either end, unique in the element across all value types. A Number is a finite
+    number, a Boolean is True or False. A Text is plain text with flow variable tokens (str and
+    `Var` parts); an Image is a still image from `flows media upload --json`. A Text or Image value
+    is one language (`locale`) or a `{localeId: value}` map; the default language must have it,
+    or the publish stops. `include_in_localizations=True` puts a Text or Image into the
+    Localizations panel and ships every language; off, the view gets the default language only,
+    so a second language needs the switch on.
+    """
+    if value_type not in DATA_VALUE_TYPES:
+        raise ValueError(f'data_field() value_type is one of {DATA_VALUE_TYPES}, not '
+                         f'{value_type!r}; a style, a video or an animation file is not a field')
+    issue = _data_name_issue(name)
+    if issue:
+        raise ValueError(f'data_field() name {name!r} is {issue}: it is the key the app\'s view '
+                         f'reads, typed exactly as the developer gave it')
+    where = f'data_field({name!r})'
+    field = {'id': field_id or eid('F'), 'name': name, 'valueType': value_type}
+    if value_type == 'number':
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or value != value or value in (float('inf'), float('-inf'))):
+            raise TypeError(f'{where}: a Number field holds a finite number, not {value!r}')
+        field['value'] = value
+    elif value_type == 'boolean':
+        if not isinstance(value, bool):
+            raise TypeError(f'{where}: a Boolean field holds True or False, not {value!r}')
+        field['value'] = value
+    else:
+        per_locale = (value if isinstance(value, dict) and 'url' not in value
+                      and 'previewValue' not in value else {locale: value})
+        if not per_locale:
+            raise ValueError(f'{where}: a {value_type.capitalize()} field needs a value in the '
+                             f'default language, or the publish stops')
+        if len(per_locale) > 1 and not include_in_localizations:
+            raise ValueError(f'{where} has {len(per_locale)} languages with "Include in '
+                             f'Localizations" off — the view gets the default language only. '
+                             f'Pass include_in_localizations=True, or one language')
+        read = _data_text if value_type == 'text' else _data_image
+        field['value'] = {'values': {loc: read(v, f'{where}[{loc}]')
+                                     for loc, v in per_locale.items()},
+                          '_localizable': True}
+        if include_in_localizations:
+            field['includeInLocalizations'] = True
+    if include_in_localizations and value_type not in DATA_ENTRY_KINDS:
+        raise ValueError(f'{where}: "Include in Localizations" is on Text and Image fields only')
+    return field
+
+
+def data_row(field_name, variable, direction, *, row_id=None):
+    """One Variables row of a custom element: a field name tied to a flow variable.
+
+        fk.data_row('zoom', zoom_var, 'toView')        # zoom = map_zoom: the view reads it live
+        fk.data_row('age', age, 'toVariable')          # user_age = age: the view's message writes it
+        fk.data_row('level', level, 'both')            # level <-> app_level
+
+    `variable` is the `variables[]` entry (or its id) of a String, Number or Boolean flow variable;
+    the row never creates one. `toVariable` and `both` make `field_name` a key of the element's
+    message, so their variable must be app-set (`app_value()`): the message writes it under its
+    name. A `toView` row reads any String, Number or Boolean variable. `field_name` is typed
+    exactly as the developer gave it, never empty and with no space at either end.
+    """
+    if direction not in DATA_DIRECTIONS:
+        raise ValueError(f'data_row() direction is one of {sorted(DATA_DIRECTIONS)} '
+                         f'({", ".join(f"{k}: {v}" for k, v in DATA_DIRECTIONS.items())}), '
+                         f'not {direction!r}')
+    issue = _data_name_issue(field_name)
+    if issue:
+        raise ValueError(f'data_row() field name {field_name!r} is {issue}: it is the key the '
+                         f'app\'s view reads or sends, typed exactly as the developer gave it')
+    vid = variable.get('id') if isinstance(variable, dict) else variable
+    if not (isinstance(vid, str) and vid):
+        raise ValueError(f'data_row() needs a variables[] entry or its id, not {variable!r}')
+    if isinstance(variable, dict):
+        _check_data_variable(variable, direction, f'data_row({field_name!r})')
+    return {'id': row_id or eid('R'), 'fieldName': field_name, 'variableId': vid,
+            'direction': direction}
+
+
+def _check_data_variable(variable, direction, where):
+    if variable.get('valueType') not in _DATA_VARIABLE_TYPES:
+        raise ValueError(f'{where}: variable {variable.get("name")!r} is a '
+                         f'{variable.get("valueType")}; a row takes a String, Number or Boolean')
+    if direction != 'toView' and not is_app_set(variable):
+        raise ValueError(f'{where}: the {DATA_DIRECTIONS[direction]} row writes variable '
+                         f'{variable.get("name")!r}, so it must be app-set: build it with '
+                         f'app_value(). A toView row reads any variable')
+
+
+def _check_data_lists(fields, rows, where):
+    """The list rules the builder and the transformer both check, for one element."""
+    names, ids = set(), set()
+    for f in fields:
+        if not (isinstance(f, dict) and {'id', 'name', 'valueType', 'value'} <= set(f)
+                and set(f) <= _DATA_FIELD_KEYS):
+            raise TypeError(f'{where}: fixed_values takes data_field() results, not {f!r}')
+        if f['name'] in names:
+            raise ValueError(f'{where}: two fields are named {f["name"]!r}; a name is one key '
+                             f'for the view across all value types')
+        names.add(f['name'])
+        if f['id'] in ids:
+            raise ValueError(f'{where}: field id {f["id"]!r} repeats')
+        ids.add(f['id'])
+    reads, writes, ids = set(), set(), set()
+    for r in rows:
+        if not (isinstance(r, dict) and set(r) == _DATA_ROW_KEYS):
+            raise TypeError(f'{where}: variable_rows takes data_row() results, not {r!r}')
+        for seen, sides, what in ((reads, ('toView', 'both'), 'read'),
+                                  (writes, ('toVariable', 'both'), 'written')):
+            if r['direction'] in sides:
+                if r['fieldName'] in seen:
+                    raise ValueError(f'{where}: field {r["fieldName"]!r} is {what} by two rows; '
+                                     f'a name is read by one row and written by one row')
+                seen.add(r['fieldName'])
+        if r['id'] in ids:
+            raise ValueError(f'{where}: row id {r["id"]!r} repeats')
+        ids.add(r['id'])
+
+
+def _data_holders(doc):
+    """`(where, content, is_component)` for every screen and component of `doc`."""
+    for s in doc.get('screens') or []:
+        yield f'screen {s.get("id")}', s.get('elements') or {}, False
+    for cid, c in (doc.get('components') or {}).items():
+        yield f'component {cid}', c or {}, True
+
+
+def catalog_data(doc, *, issues=None):
+    """Check the Data of every custom element in `doc` and move each inline Text and Image value
+    into a catalog entry of its own. In place; returns `doc` (a config or the `flows config get`
+    envelope). `config()` runs it. Run it yourself after you add Data to a FETCHED config:
+    `localization.py catalog` does not move these values.
+
+    It refuses what the publish stops: a row whose variable is missing, is not a String, Number or
+    Boolean, or (for a row the message writes) is not app-set; a message row in a reusable
+    component; two boxes with one Type and ID on a screen when one of them has a message row; a
+    new Text or Image with no default-language value; a language the flow does not declare. A
+    switch-off field keeps the other languages it carries (a grafted copy), unshipped.
+    Graft passes an issues list to disclose publish errors in its plan and still save the draft.
+    """
+    def report(message):
+        if issues is None:
+            raise ValueError(message)
+        issues.append(message)
+
+    cfg = doc['config'] if 'screens' not in doc and isinstance(doc.get('config'), dict) else doc
+    variables = {v.get('id'): v for v in cfg.get('variables') or [] if isinstance(v, dict)}
+    lz = cfg.get('localization') or {}
+    default = lz.get('defaultLocale')
+    declared = {l.get('id') for l in lz.get('locales') or [] if isinstance(l, dict)}
+    components = cfg.get('components') or {}
+    for holder, content, in_component in _data_holders(cfg):
+        senders = set()
+        for eid_, e in (content.get('map') or {}).items():
+            if not (isinstance(e, dict) and e.get('type') == 'custom-element'):
+                continue
+            pr = e.get('props') or {}
+            where = f'{holder}: custom element {eid_}'
+            fields, rows = pr.get('fixedValues') or [], pr.get('variableRows') or []
+            _check_data_lists(fields, rows, where)
+            sends = [r for r in rows if r['direction'] != 'toView']
+            if sends:
+                senders.add(eid_)
+                if in_component:
+                    report(f'{where}: a row the view\'s message writes '
+                           f'({sends[0]["fieldName"]!r}) cannot sit in a reusable component '
+                           f'— the publish stops. Put the element on the screen')
+            for r in rows:
+                v = variables.get(r['variableId'])
+                if v is None:
+                    report(f'{where}: row {r["fieldName"]!r} names variable '
+                           f'{r["variableId"]!r}, which the flow does not declare')
+                    continue
+                try:
+                    _check_data_variable(v, r['direction'], f'{where}: row {r["fieldName"]!r}')
+                except ValueError as exc:
+                    report(str(exc))
+            for index, f in enumerate(fields):
+                kind = DATA_ENTRY_KINDS.get(f['valueType'])
+                val = f.get('value')
+                if not (kind and isinstance(val, dict) and val.get('_localizable')):
+                    continue
+                values = val.get('values') or {}
+                fw = f'{where}: field {f["name"]!r}'
+                if not localization.has_custom_element_value(kind, values.get(default)):
+                    report(f'{fw} has no {default!r} value — the default language is '
+                           f'what every other language falls back to, and the publish '
+                           f'stops without it')
+                stray = sorted(set(values) - declared)
+                if stray:
+                    report(f'{fw} has values for {stray}, which the flow does not '
+                           f'declare as languages')
+                # Each element owns this field's ref and values, including nested text and image data.
+                fields[index] = {**f, 'value': localization.new_entry(cfg, kind, copy.deepcopy(values))}
+        if in_component or not senders:
+            continue
+        for (ctype, cid_), boxes in rendered_custom_element_pairs(content, components).items():
+            if len(boxes) > 1 and any(eid in senders for eid, mounted in boxes if not mounted):
+                report(f'{holder}: custom elements {[b for b, _ in boxes]} share Type '
+                       f'{ctype!r} and ID {cid_!r}, and one has a row the view\'s message writes '
+                       f'— the flow cannot tell which box sent it, so the publish stops. '
+                       f'Give each its own ID')
+    return doc
+
+
 def custom_element(custom_type, element_id, *, fallback, fixed_h=None, hug=False, width=None,
                    align_h='center',
                    align_v='center', gap=0, corner=None, clip=False, padding=None, fill_=None,
-                   margin=None, position=None, visibility=None, **kw):
+                   margin=None, position=None, visibility=None, fixed_values=(),
+                   variable_rows=(), **kw):
     """A box the app fills with its own native view: Lottie, Rive, a map, a chart, a camera.
 
-    The flow sends the app `custom_type` and `element_id` and nothing else; the app's code
-    matches the pair and draws. Where it does not (an app version or a platform without the
-    view, an older SDK, a missing file, a denied permission), the box shows `fallback`, its
-    hierarchy children. The builder canvas draws only the fallback; no render draws the view.
+    The flow sends the app `custom_type` and `element_id`; the app's code matches the pair and
+    draws. Where it does not (an app version or a platform without the view, an older SDK, a
+    missing file, a denied permission), the box shows `fallback`, its hierarchy children. The
+    builder canvas draws only the fallback; no render draws the view.
+
+    `fixed_values` (`data_field()` results) are the fields the view reads from the published
+    flow; `variable_rows` (`data_row()` results) tie a field to a flow variable, read live by the
+    view, written by the view's message, or both. Names are unique in the element; a field name
+    is read by one row and written by one row.
 
     Enforced, each one from the builder's publish rules or the transformer's refusals
     (custom-elements.md):
@@ -2029,6 +2523,11 @@ def custom_element(custom_type, element_id, *, fallback, fixed_h=None, hug=False
     if fill_ is not None:      props['fill'] = _check_fill(fill_, 'custom_element')
     if margin is not None:     props['margin'] = margin
     if visibility is not None: props['visibility'] = _check_visibility(visibility, 'custom_element')
+    fixed_values, variable_rows = list(fixed_values or []), list(variable_rows or [])
+    _check_data_lists(fixed_values, variable_rows, f'custom_element({custom_type!r}, '
+                                                   f'{element_id!r})')
+    if fixed_values:  props['fixedValues'] = fixed_values
+    if variable_rows: props['variableRows'] = variable_rows
     return _node('custom-element', props, children=fallback, **kw)
 
 
@@ -2280,6 +2779,91 @@ def state_override_drops(base, override):
     return out
 
 
+def _icolor_key(c):
+    """What publishing matches an inline colour on: the hex (any case, #RGB = #RRGGBB, #RGBA =
+    #RRGGBBAA) and its opacity (100 when left out), or the theme colour id. None for anything
+    else. The same key as verify-config.py's inline_color_key."""
+    if not isinstance(c, dict):
+        return None
+    if c.get('type') == 'color-style' and isinstance(c.get('colorId'), str) and c['colorId']:
+        return f'style:{c["colorId"]}'
+    if c.get('type') == 'hex' and isinstance(c.get('hex'), str):
+        h = c['hex'].strip().lstrip('#').upper()
+        if len(h) in (3, 4):
+            h = ''.join(x * 2 for x in h)
+        return f'hex:#{h}:{100 if c.get("opacity") is None else c["opacity"]}'
+    return None
+
+
+def _icolor_label(c):
+    return repr(c['colorId']) if c.get('type') == 'color-style' else repr(c.get('hex'))
+
+
+def _span_colors(content):
+    """{key: colour} of the spans of a text's content that carry their own colour, every locale.
+    None for a conditional text (the phone keeps its shared colours) or a catalogued `{_lid}`
+    (nothing to read here)."""
+    if not isinstance(content, dict) or '_lid' in content:
+        return None
+    values = content.get('values')
+    if not isinstance(values, dict):
+        return {}
+    out = {}
+    for blocks in values.values():
+        if isinstance(blocks, dict) and blocks.get('type') == 'switch':
+            return None
+        for p in blocks if isinstance(blocks, list) else []:
+            for n in (p.get('content') or []) if isinstance(p, dict) else []:
+                c = (n.get('attrs') or {}).get('color') if isinstance(n, dict) else None
+                k = _icolor_key(c)
+                if k and k not in out:
+                    out[k] = c
+    return out
+
+
+def _inline_colors(node, mapping):
+    """`{span colour: colour in the state}` -> the state props that recolour those spans."""
+    if node.get('type') != 'text':
+        raise ValueError(f'inline_colors on a {node.get("type")!r}: only a `text` has coloured '
+                         f'spans to recolour; give this element its own colour in the state')
+    if not isinstance(mapping, dict):
+        raise TypeError('inline_colors takes a dict {<span colour>: <colour in the state>}, '
+                        'each a theme colour id or hex_color(...)')
+    content = (node.get('props') or {}).get('content')
+    spans = _span_colors(content)
+    if spans is None and not (isinstance(content, dict) and '_lid' in content):
+        if mapping:
+            raise ValueError('inline_colors on a conditional text (switch_rich): the phone keeps '
+                             'its span colours in every state. Make the coloured words their own '
+                             'text, and set that text\'s colour in the state')
+        return {}
+
+    def col(v, side):
+        c = (hex_color(v) if v.startswith('#') else color(v)) if isinstance(v, str) else v
+        if _icolor_key(c) is None or (c.get('type') == 'hex' and not THEME_HEX.match(c['hex'])):
+            raise ValueError(f'inline_colors {side} {v!r} is not one colour: pass a theme colour '
+                             f'id, a "#RRGGBB" hex or hex_color("#RRGGBB"); a span takes no '
+                             f'gradient')
+        return c
+
+    out = []
+    for frm, to in mapping.items():
+        f, t = col(frm, 'key'), col(to, 'value')
+        if _icolor_key(f) == _icolor_key(t):
+            raise ValueError(f'inline_colors maps {frm!r} to itself, which publishing ignores')
+        if spans is not None and _icolor_key(f) not in spans:
+            raise ValueError(
+                f'inline_colors key {frm!r}: no span of this text has that colour, so it would '
+                f'recolour nothing. Its span colours: '
+                + (', '.join(_icolor_label(c) for c in spans.values()) or 'none')
+                + '. The key must be the span\'s own colour: a hex does not match the theme '
+                'colour with that hex.')
+        out.append({'from': f, 'to': t})
+    # An empty list is the decision to keep them: publishing changes nothing for it, and
+    # verify-config.py reads it as made.
+    return {'inlineColors': out}
+
+
 def on_selected(node, **props):
     """Give `node` a different look while its group member is selected.
 
@@ -2303,7 +2887,31 @@ def on_selected(node, **props):
 
     Each prop replaces the base prop whole, so this refuses one that leaves out a base key
     (flow-schema.md, trap 17).
+
+    A word with its own colour (`Span(..., color=...)`) keeps it in every state: `color=` here
+    does not reach it. `inline_colors={'accent': 'white'}` recolours every span of that colour
+    while selected (keys: the span's theme colour id or "#RRGGBB"; values: the same, or
+    `hex_color()`). On a text with coloured spans a new solid `color=` needs `inline_colors=`,
+    and `inline_colors={}` keeps them as they are, written as an empty list (flow-schema.md,
+    trap 31).
     """
+    inline = props.pop('inline_colors', None)
+    if inline is not None:
+        props.update(_inline_colors(node, inline))
+        if props in ({}, {'inlineColors': []}):
+            raise ValueError('on_selected(inline_colors={}) with nothing else changes nothing; '
+                             'pass it beside the colour it goes with, e.g. color=color("white")')
+    elif (node.get('type') == 'text' and isinstance(props.get('color'), dict)
+          and props['color'].get('type') != 'gradient'):
+        spans = _span_colors((node.get('props') or {}).get('content'))
+        if spans and _icolor_key(props['color']) != _icolor_key(
+                (node.get('props') or {}).get('color')):
+            raise ValueError(
+                'on_selected(color=...) on a text with coloured words (' + ', '.join(
+                    _icolor_label(c) for c in spans.values()) + '): a span with its own colour '
+                'keeps it in every state, so they stay as they are while the rest changes. Pass '
+                "inline_colors={<span colour>: <colour while selected>} to recolour them, or "
+                'inline_colors={} to keep them (flow-schema.md, trap 31).')
     if not props:
         raise ValueError('on_selected() with no props does nothing — pass the overrides that '
                          'should apply while selected, e.g. fill=fill("planOn").')
@@ -2317,6 +2925,12 @@ def on_selected(node, **props):
             f'on_selected(font={font!r}) sets a preset AND {", ".join(own)} — the preset draws '
             f'whole and those keys are ignored. Use another preset (font={{"preset": "<id>"}}) or '
             f'a manual font (family, size, weight) with no preset.')
+    col = props.get('color')
+    if isinstance(col, list) or (isinstance(col, dict) and col.get('type') == 'gradient'):
+        if node.get('type') != 'text':
+            raise ValueError(f'on_selected(color=<gradient>) on a {node.get("type")!r}: only a '
+                             f'`text` takes a gradient colour; this element takes one colour')
+        props['color'] = _text_paint(col, 'on_selected(color=...)')
     lay = props.get('layout')
     if isinstance(lay, dict) and 'adaptive' in lay:
         raise ValueError('on_selected(layout=...) carries `adaptive`: it is read from the base '
@@ -2886,7 +3500,8 @@ def show_elements(element_ids, action_id='act_show', animation=None):
 
 def hide_elements(element_ids, action_id='act_hide', animation=None):
     """`hideElement`, the inverse of `show_elements()`: same list payload, same refusals, same
-    `animation`. Hiding collapses the space the element took (trap 14)."""
+    `animation`. Hiding collapses the space the element took (trap 14); with an `animation` it
+    collapses only when the motion ends, on iOS up to a second late, so the content below jumps."""
     return {'id': action_id, 'type': 'hideElement',
             'payload': _with_animation(
                 {'elements': _element_targets(element_ids, 'hide_elements')}, animation)}
@@ -3182,12 +3797,51 @@ def set_variable(assignments, action_id='act_set'):
     return {'id': action_id, 'type': 'setVariable', 'payload': payload}
 
 
-def custom_action(custom_id, action_id='act_custom'):
-    """`custom`. The service requires `payload.id` — the handle your app code switches on."""
+def custom_action(custom_id, action_id='act_custom', *, arguments=None):
+    """`custom`. The service requires `payload.id` — the handle your app code switches on.
+
+    `arguments` are the values a supported SDK gives the app with the id. Older SDKs give the id
+    only. Pass a dict or a list of `(key, value)` pairs. A value is a variable (an `app_value()`
+    entry, a `ref()`, or `ref('<inputCustomId>.value')` for what the user typed) or a String,
+    finite Number or Boolean constant. A variable with no value reaches the app as null. Keys
+    are sent as written. Empty, padded and repeated keys are refused here and at publish
+    (invalid_action_payload).
+    """
     if not (isinstance(custom_id, str) and custom_id):
         raise ValueError(f'custom_action() needs a non-empty payload id, got {custom_id!r} '
                          f'(invalid_action_payload at .payload.id)')
-    return {'id': action_id, 'type': 'custom', 'payload': {'id': custom_id}}
+    payload = {'id': custom_id}
+    if arguments is not None:
+        pairs = list(arguments.items()) if isinstance(arguments, dict) else list(arguments)
+        rows, seen = [], set()
+        for i, pair in enumerate(pairs):
+            if not (isinstance(pair, (tuple, list)) and len(pair) == 2):
+                raise TypeError(f'custom_action() argument {i} must be a (key, value) pair, '
+                                f'got {pair!r}')
+            key, value = pair
+            issue = argument_key_issue(key) or ('repeated' if key in seen else None)
+            if issue:
+                raise ValueError(f'custom_action() argument key {key!r} is {issue} '
+                                 f'(invalid_action_payload at .payload.arguments[{i}].key): the '
+                                 f'app reads the key exactly as written')
+            seen.add(key)
+            if isinstance(value, dict) and value.get('type') == 'var':
+                val = {'type': 'var', 'variableId': value.get('variableId')}
+            elif isinstance(value, dict) and isinstance(value.get('id'), str) and value.get('valueType'):
+                val = {'type': 'var', 'variableId': value['id']}
+            elif isinstance(value, (str, bool)) or (
+                isinstance(value, (int, float)) and abs(value) <= sys.float_info.max
+            ):
+                val = {'type': 'const', 'value': value}
+            else:
+                raise TypeError(f'custom_action() argument {key!r}: the value is a variable '
+                                f'(app_value() entry or ref()) or a String, finite Number or '
+                                f'Boolean constant, got {value!r}')
+            if val['type'] == 'var' and not (isinstance(val['variableId'], str) and val['variableId']):
+                raise ValueError(f'custom_action() argument {key!r} names no variable')
+            rows.append({'key': key, 'value': val})
+        payload['arguments'] = rows
+    return {'id': action_id, 'type': 'custom', 'payload': payload}
 
 
 def alert(*, title=None, message=None, action_id='act_alert'):
@@ -3440,6 +4094,21 @@ def timer(children=(), *, custom_id='offer', days=0, hours=0, minutes=0, seconds
             'a countdown of 24 hours or more shows timer_hours without the days, so it reads as '
             'the hour of the day: a 72-hour countdown starts at 00:00:00. Use '
             "timer_digits(('total_hours', 'minutes', 'seconds')) for 72:00:00, or add 'days'.")
+    def _recoloured(n):
+        if not isinstance(n, dict):
+            return []
+        own = [n.get('id')] if n.get('type') == 'text' and any(
+            isinstance(o, dict) and o.get('inlineColors')
+            for o in (n.get('propsByState') or {}).values()) else []
+        return own + [x for c in n.get('_children') or [] for x in _recoloured(c)]
+
+    recoloured = [x for c in children for x in _recoloured(c)]
+    if recoloured:
+        raise ValueError(
+            f'timer(): {", ".join(map(str, recoloured))} recolour their coloured words in a state '
+            f'(inline_colors), which publishing does not do inside a timer: a text there with no '
+            f'countdown digits shows empty in that state. Give a word that changes its own text() '
+            f'and set its colour in the state (flow-schema.md, trap 31).')
     if actions and '"timer_' not in json.dumps(list(children)):
         raise ValueError(
             'a timer with a `timer-end` action fires on a device only when a text inside it '
@@ -3611,6 +4280,8 @@ def from_catalog(entry, *, group_id=None, fills=None, items=None, colors=None):
         if isinstance(props.get('fill'), dict):
             props['fill'] = [props['fill']]
 
+    minted = {}
+
     def walk(node):
         out = {k: v for k, v in node.items() if k != 'children'}
         to_v12(out.get('props'))
@@ -3618,6 +4289,8 @@ def from_catalog(entry, *, group_id=None, fills=None, items=None, colors=None):
             to_v12(state_props)
         kind = out.get('type', 'stack')
         out['id'] = eid('S' if kind == 'stack' else kind[:1].upper())
+        if node.get('id'):
+            minted[node['id']] = out['id']
         out.setdefault('states', [])
         props = out.get('props')
         if group_id and isinstance(props, dict) and 'groupId' in props:
@@ -3629,7 +4302,19 @@ def from_catalog(entry, *, group_id=None, fills=None, items=None, colors=None):
         out['_children'] = [walk(k) for k in node.get('children') or []]
         return out
 
-    return [walk(template)]
+    root = walk(template)
+    # An action that names a template element (the bottom sheet's close hides the sheet) follows
+    # that element to its new id, as the builder's own insert does.
+    for n in _walk_dicts(root):
+        for inter in n.get('interactions') or []:
+            for act in _walk_dicts(inter.get('actions') or []):
+                p = act.get('payload')
+                for k, v in (p.items() if isinstance(p, dict) else ()):
+                    if isinstance(v, str) and v in minted:
+                        p[k] = minted[v]
+                    elif isinstance(v, list):
+                        p[k] = [minted.get(x, x) if isinstance(x, str) else x for x in v]
+    return [root]
 
 
 # --- assembly ----------------------------------------------------------------------------
@@ -3918,13 +4603,96 @@ def _apply_product_refs(obj, pairs, product_groups):
         _apply_product_refs(value, pairs, product_groups)
 
 
+# A conditional screen background (`props.fillRules` + `props.fillTransition`, flow-schema.md
+# trap 30). The transition row of the builder: None or Fade, a duration in whole ms and an easing.
+FILL_TRANSITION_TYPES = ('none', 'fade')
+FILL_TRANSITION_EASINGS = ('linear', 'ease-in', 'ease-out', 'ease-in-out')
+FILL_TRANSITION_MAX_MS = 60000
+
+
+def fill_rule(condition, fill_):
+    """One rule of a conditional screen background: while `condition` is the first true rule of
+    the screen, the screen shows `fill_` instead of its own `fill_` (the Otherwise).
+
+    `condition` is the same tree as `when()` takes (a tab: `eq(ref('<group>.selectedOptionId'),
+    <a value of option_ids()>)`), and `fill_` is the same layer list as a static fill. A rule
+    with an unfinished comparison or no layers is skipped on the device, so both raise here.
+    Pass the rules, in order, to `screen(fill_rules=[...])`."""
+    _check_expr(condition, 'fill_rule() condition')
+    if fill_ is None:
+        raise ValueError('fill_rule() needs a fill: a rule with no layers is skipped on the device.')
+    return {'when': _group(condition), 'fill': _check_fill(fill_, 'fill_rule')}
+
+
+def fill_transition(kind='fade', *, duration=300, easing='ease-out'):
+    """How a conditional background changes on an open screen: `'fade'` crossfades for `duration`
+    ms with `easing`; `'none'` swaps at once. The defaults are the builder's: Fade, 300 ms,
+    ease-out. A screen opens, and comes back, on its current branch with no transition."""
+    if kind not in FILL_TRANSITION_TYPES:
+        raise ValueError(f'fill_transition({kind!r}): the kind is one of {FILL_TRANSITION_TYPES}.')
+    if easing not in FILL_TRANSITION_EASINGS:
+        raise ValueError(f'fill_transition(easing={easing!r}): one of {FILL_TRANSITION_EASINGS}.')
+    if (isinstance(duration, bool) or not isinstance(duration, int)
+            or not 0 <= duration <= FILL_TRANSITION_MAX_MS):
+        raise ValueError(f'fill_transition(duration={duration!r}): a whole number of ms from 0 '
+                         f'to {FILL_TRANSITION_MAX_MS}; the schema refuses another.')
+    return {'type': kind, 'duration': duration, 'easing': easing}
+
+
+def option_ids(where, group_id):
+    """The `<group_id>.selectedOptionId` value of each member of a `single_choice` group, in
+    order: its `optionId`, else its `customId`, else its element id -- the value the transform
+    service publishes. Two members with the same non-explicit id each publish their element id,
+    and a statically hidden member publishes none. `where` is a `tabs()` node, a node list, a
+    built `screen()` or a fetched screen. A tab-item has no `customId`, so a tab publishes its
+    element id: compare with these values, never with the tab's label."""
+    found, seen = [], set()
+
+    def visit(o):
+        if isinstance(o, dict):
+            p = o.get('props')
+            if (isinstance(p, dict) and p.get('groupId') == group_id
+                    and isinstance(o.get('id'), str) and o['id'] not in seen):
+                seen.add(o['id'])
+                found.append(o)
+            for v in o.values():
+                visit(v)
+        elif isinstance(o, list):
+            for v in o:
+                visit(v)
+    visit(where)
+    members = []
+    for e in found:
+        p = e['props']
+        vis = p.get('visibility')
+        if vis == 'hidden' or (isinstance(vis, dict) and vis.get('type') == 'hidden'):
+            continue
+        explicit = p['optionId'] if isinstance(p.get('optionId'), str) and p['optionId'] else None
+        custom = p['customId'] if isinstance(p.get('customId'), str) and p['customId'] else None
+        members.append((e['id'], explicit, explicit or custom or e['id']))
+    if not members:
+        raise ValueError(f'option_ids(): no member of group {group_id!r} found here.')
+    counts = {}
+    for _, explicit, oid in members:
+        if not explicit:
+            counts[oid] = counts.get(oid, 0) + 1
+    return [elem if not explicit and counts[oid] > 1 else oid
+            for elem, explicit, oid in members]
+
+
 def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
            direction='vertical', gap=0, align_h='start', align_v='start',
            distribution=None, scrollable=True, status_bar=False,
            status_bar_theme='light', safe_area=False, selectable_groups=(),
-           progress_bar=False, on_appear=None):
+           progress_bar=False, on_appear=None, on_app_value=(), fill_rules=(),
+           fill_transition_=None):
     """`on_appear` takes an `on_appear()` result: its actions run when the screen appears, from
-    an interaction on the screen's first root element.
+    an interaction on the screen's first root element. `on_app_value` takes a list of
+    `on_app_value()` routes, kept in that order on the same element.
+
+    `fill_rules` takes `fill_rule()` results in order and makes the background conditional: the
+    first true rule gives the background, and `fill_` stays the Otherwise, so it is required.
+    `fill_transition_` takes a `fill_transition()` result (Fade, 300 ms, ease-out when omitted).
 
     A tall phone's extra height needs ONE place to go, chosen per screen:
 
@@ -4024,10 +4792,39 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
     props = {
         'layout': layout(direction, gap, align_h, align_v, distribution),
         'safeArea': safe_area, 'statusBar': status_bar, 'scrollable': scrollable,
-        'progressBar': {'enabled': progress_bar}, 'statusBarTheme': status_bar_theme,
+        'progressBar': {'enabled': False}, 'statusBarTheme': status_bar_theme,
     }
+    if progress_bar is True:
+        raise ValueError(f'screen {screen_id!r}: progress_bar takes the bar\'s component id from '
+                         'progress_bar(...), not True: a bar switched on with no segment and no '
+                         'global reference draws nothing.')
+    if progress_bar:
+        if not str(progress_bar).startswith('pb_'):
+            raise ValueError(f'screen {screen_id!r}: progress_bar={progress_bar!r} is not a '
+                             'progress_bar(...) component id (pb_...)')
+        props['progressBar'] = {'enabled': True, 'segment': PROGRESS_SEGMENT}
     if fill_ is not None:
         props['fill'] = _check_fill(fill_, 'screen')
+    if fill_transition_ is not None and not fill_rules:
+        raise ValueError(f'screen {screen_id!r}: fill_transition_ applies only with fill_rules.')
+    if fill_rules:
+        if fill_ is None:
+            raise ValueError(
+                f'screen {screen_id!r}: fill_rules needs fill_ too -- it is the Otherwise, the '
+                "background while no rule is true. Pass the screen's usual background.")
+        rules = list(fill_rules)
+        for n, r in enumerate(rules):
+            if not (isinstance(r, dict) and set(r) == {'when', 'fill'}):
+                raise ValueError(f'screen {screen_id!r}: fill_rules[{n}] is not a fill_rule() '
+                                 'result.')
+        missing = sorted({o['elementId'] for o in _walk_dicts(rules)
+                          if o.get('type') == 'elementState' and o.get('elementId') not in node_map})
+        if missing:
+            raise ValueError(
+                f'screen {screen_id!r}: a fill rule reads the state of {missing}, which is not on '
+                'this screen. The publish refuses it (unknown_element_state_ref).')
+        props['fillRules'] = copy.deepcopy(rules)
+        props['fillTransition'] = dict(fill_transition_ or fill_transition())
     if padding is not None:
         props['padding'] = padding
     # Product refs and the registry, from the screen just built. Order matters only in that
@@ -4038,6 +4835,8 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
     pairs = _binding_keys(entries)
     product_groups = {gid for gid, g in groups.items() if g.get('type') == 'product'}
     _apply_product_refs(node_map, pairs, product_groups)
+    if props.get('fillRules'):
+        _apply_product_refs(props['fillRules'], pairs, product_groups)
 
     if on_appear is not None:
         if not (isinstance(on_appear, dict) and on_appear.get('trigger') == 'screen-appear'):
@@ -4048,6 +4847,18 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
         host = node_map[hierarchy['children'][0]['id']]
         host.setdefault('interactions', []).append(
             {'id': 'int_appear' + host['id'][2:], **on_appear})
+    for n, route in enumerate(on_app_value or ()):
+        if not (isinstance(route, dict) and route.get('trigger') == APP_VALUE_TRIGGER):
+            raise ValueError(f'screen {screen_id!r}: on_app_value takes on_app_value(...) results')
+        if not hierarchy['children']:
+            raise ValueError(f'screen {screen_id!r}: on_app_value needs an element on the screen '
+                             'to carry the interaction')
+        host = node_map[hierarchy['children'][0]['id']]
+        host.setdefault('interactions', []).append(
+            {'id': f'int_appval{n}' + host['id'][2:], **route})
+    if progress_bar:
+        # Last, so an On Appear host above is still the first real element.
+        hierarchy['children'].insert(0, {'id': progress_bar, 'type': 'global'})
     out = {'id': screen_id, 'props': props,
            'elements': {'map': node_map, 'hierarchy': hierarchy},
            'selectableGroups': [dict(g) for g in selectable_groups]}
@@ -4356,22 +5167,20 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                 f'locale code {code!r} is not `language[-Script][-REGION]` (`en`, `pt-BR`, '
                 f'`zh-Hans`, `es-419`); the publish refuses it.')
 
-    # An element id becomes an IDENTIFIER in the generated runtime script -- the same code path
-    # the condition-variable check below documents. A character outside [A-Za-z0-9_] breaks the
-    # script and the flow draws a BLACK SCREEN on device, with `flows config validate`, the
-    # schema check and `config preview` all green: the preview renders the config, not the
-    # transformer's output. One script per flow, so a reused id collides in it too.
-    #
-    # SCREEN ids are not checked, deliberately: 4 of 36 screen ids in the corpus are bare UUIDs, each the entry screen of a published flow.
+    # The generated runtime script writes an element id with every character outside
+    # [A-Za-z0-9_$] turned into `_`, so two different ids that come out the same collide there,
+    # and the publish refuses the flow. One script per flow, so a reused id collides in it too.
     seen_ids = {}
+    script_names = {}
     for s_ in screens:
         for eid in (s_.get('elements') or {}).get('map', {}):
-            if not _IDENT.fullmatch(str(eid)):
+            name = re.sub(r'[^A-Za-z0-9_$]', '_', str(eid))
+            if script_names.setdefault(name, eid) != eid:
                 raise ValueError(
-                    f'element id {eid!r} on screen {s_.get("id")!r} has a character outside '
-                    f'[A-Za-z0-9_]. The id is emitted as an identifier in the generated runtime '
-                    f'script, so this renders a BLACK SCREEN on device while every local gate '
-                    f'stays green. Use `eid()` or an `Ids()` instance.')
+                    f'element ids {script_names[name]!r} and {eid!r} are the same name in the '
+                    f'generated runtime script, which writes each character outside '
+                    f'[A-Za-z0-9_$] as `_`; the publish refuses the flow. Use `eid()` or an '
+                    f'`Ids()` instance.')
             if eid in seen_ids:
                 raise ValueError(
                     f'element id {eid!r} is used on both {seen_ids[eid]!r} and '
@@ -4444,7 +5253,11 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
 
     unresolved = set()
     for s in screens:
-        for e in s.get('elements', {}).get('map', {}).values():
+        # The rules of a conditional background compile like a visibility condition.
+        rule_trees = [r['when'] for r in (s.get('props') or {}).get('fillRules') or []
+                      if isinstance(r, dict) and r.get('when')]
+        for e in ([{'props': {'visibility': {'type': 'conditional', 'condition': t}}}
+                   for t in rule_trees] + list(s.get('elements', {}).get('map', {}).values())):
             trees = []
             vis = (e.get('props') or {}).get('visibility')
             if isinstance(vis, dict) and vis.get('type') == 'conditional' and vis.get('condition'):
@@ -4529,8 +5342,8 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                 f'it (unknown_variable_ref, "Text variable ... is not declared in the flow"). '
                 f'Pass the variable you built, a formula() result included, in variables=(...).')
 
-    # Custom tags (`app_value()`). Each rule is one the transform service also enforces or
-    # warns on; here they raise, because a document you are writing now has no excuse.
+    # Values only the app knows (`app_value()`). Each rule is one the transform service also
+    # enforces or warns on; here they raise, because a document you are writing now has no excuse.
     seen_vids = set()
     for v in variables:
         vid = v.get('id') if isinstance(v, dict) else None
@@ -4538,18 +5351,33 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
             raise ValueError(f'variable id {vid!r} is declared twice in variables=(...).')
         seen_vids.add(vid)
     external = _external_ids(variables)
+    app_set = {v['id']: v.get('name') for v in variables if is_app_set(v) and v.get('id')}
     for v in variables:
-        if not (isinstance(v, dict) and v.get('external') is True):
+        if not isinstance(v, dict):
+            continue
+        if v.get(APP_SET_KEY) is True and not is_app_set(v):
+            raise ValueError(f'variable {v.get("name")!r} carries {APP_SET_KEY}: true but its '
+                             f'valueType is {v.get("valueType")!r}; the app sets only a string, '
+                             f'a number or a boolean. Build it with app_value().')
+        if v.get('external') is not True:
             continue
         if v.get('valueType') not in _TAG_VALUE_TYPES:
-            raise ValueError(f'variable {v.get("name")!r} is external but its valueType is '
-                             f'{v.get("valueType")!r}; only a string variable can come from the app. '
-                             f'Build it with app_value().')
+            raise ValueError(f'variable {v.get("name")!r} is a {v.get("valueType")} with '
+                             f'external: true, the legacy custom tag field, which only a string '
+                             f'carries. A value the app sets carries {APP_SET_KEY}: true and no '
+                             f'external. Build it with app_value().')
         issue = tag_name_issue(v.get('name'))
         if issue:
             raise ValueError(f'custom tag name {v.get("name")!r} is {issue} '
                              f'(custom_tag_invalid_name). Build it with app_value().')
-    if external:
+    for v in variables:
+        if is_app_set(v) and v.get('valueType') == 'string' and v.get('external') is not True:
+            issue = tag_name_issue(v.get('name'))
+            if issue:
+                raise ValueError(f'app-set string {v.get("name")!r} is {issue} as a custom tag: '
+                                 f'the builder refuses it, and the publish drops its tag and '
+                                 f'fallback from the text. Build it with app_value().')
+    if app_set:
         names = [v.get('name') for v in variables if isinstance(v, dict)]
         shared = sorted({n for n in external.values() if names.count(n) > 1})
         if shared:
@@ -4557,24 +5385,35 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                 f'custom tag name(s) {shared} are also used by another variable '
                 f'(custom_tag_duplicate_name): both would publish as the same SDK tag, so the '
                 f'app value would land in the other variable\'s text too.')
-        in_logic, in_script = set(), set()
-        maps = [((s_.get('elements') or {}).get('map') or {}) for s_ in screens]
-        maps += [((c or {}).get('map') or {}) for c in (components or {}).values()]
-        for m in maps:
-            for e in m.values():
-                in_logic |= _expr_var_ids(e, set()) & external.keys()
-                in_script |= _rich_var_ids(e.get('interactions') or [], set()) & external.keys()
-        if in_logic:
+        shared = sorted({n for n in app_set.values() if names.count(n) > 1})
+        if shared:
+            raise ValueError(f'app-set variable name(s) {shared} are also used by another '
+                             f'variable. Give each app-set variable a unique message name.')
+    for where, m in ([(f'screen {s_.get("id")!r}', (s_.get('elements') or {}).get('map') or {})
+                      for s_ in screens]
+                     + [(f'component {cid!r}', (c or {}).get('map') or {})
+                        for cid, c in (components or {}).items()]):
+        for e in m.values():
+            for it in e.get('interactions') or []:
+                if not (isinstance(it, dict) and it.get('trigger') == APP_VALUE_TRIGGER):
+                    continue
+                if where.startswith('component'):
+                    raise ValueError(
+                        f'{where}: element {e.get("id")!r} has an On app value route. The '
+                        f'publish refuses one in a reusable component; put it on a screen.')
+                if it.get('variableId') not in app_set:
+                    raise ValueError(
+                        f'{where}: the On app value route of {e.get("id")!r} names '
+                        f'{it.get("variableId")!r}, which is not an app-set variable of '
+                        f'variables=(...). The publish refuses it; build the variable with '
+                        f'app_value().')
+    for s_ in screens:
+        if _app_value_only_way_on(s_, components or {}):
             raise ValueError(
-                f'custom tag(s) {sorted(external[i] for i in in_logic)} are read by logic — a '
-                f'condition, conditional text or setVariable. Logic sees only the fallback, never '
-                f'the app\'s value, so the branch goes the same way for every user on a device. '
-                f'A custom tag can only be SHOWN in text.')
-        if in_script:
-            raise ValueError(
-                f'custom tag(s) {sorted(external[i] for i in in_script)} are inside an '
-                f'interaction (an alert, a URL). The app value is not available there and the '
-                f'SDK writes an empty string — put the value in a text element instead.')
+                f'screen {s_.get("id")!r} moves on only when the app answers (On app value). '
+                f'With an SDK that has no app messages, or an app that never sends, the user '
+                f'stays on it. Give it a way on that does not wait for the app: a button, a '
+                f'timer or on_appear() with a delay.')
 
     color_ids = [c[0] for c in colors]
     typo_ids = [t[0] for t in typography]
@@ -4665,7 +5504,7 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
             'the localization catalog would DROP values you wrote: '
             + '; '.join(f'{w["path"]}: {w["message"]}' for w in dropped)
             + ' Give every locale of a conditional text the same cases, in the same order.')
-    return out
+    return catalog_data(out)
 
 
 def _declare_formula_products(doc):

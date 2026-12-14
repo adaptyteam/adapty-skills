@@ -11,10 +11,9 @@ per user. Two shapes do that:
   plays the file from its start to the user's progress and stops there.
 - **A segment per user.** One file with named markers, such as `calm`, `focused` and `energized`;
   the app plays the segment that matches what it knows about the user: their plan, their goal, an
-  answer from an onboarding that **finished before this flow opened**. The flow cannot hand the
-  view an answer from earlier in the same flow, so a quiz answer reaches it only when the quiz is
-  a separate flow the app showed first ([chart.md](chart.md), "Where the numbers come from", is
-  the same two-flow shape).
+  answer from an onboarding. An answer from earlier in the same flow reaches the view when a Set
+  Variable writes it to a flow variable and a `field = variable` row passes that variable
+  ([Data](../custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back)).
 
 **Does not fit:**
 
@@ -44,7 +43,7 @@ the mascot in its resting pose), as an `image` with `fit='fit'` at the box's hei
 for that frame with the other asset asks.
 
 **Around the box:** the number the illustration shows (the streak, the level), in text beside it
-as a custom tag. The text also reaches users who see the fallback.
+as an app-set value. The text also reaches users who see the fallback.
 
 ## What the app's view does
 

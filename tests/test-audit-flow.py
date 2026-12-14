@@ -11,7 +11,7 @@ Every case asserts a direction, because both halves matter equally:
 
 Usage: python3 tests/test-audit-flow.py     # 0 all pass, 1 a case regressed
 """
-import copy, json, os, re, subprocess, sys, tempfile, urllib.request
+import shutil, copy, json, os, re, subprocess, sys, tempfile, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from v13 import localization  # noqa: E402
 
@@ -27,7 +27,7 @@ fails = []
 
 
 def run(config, catalog=CATALOG, stores=None, custom=None, offers=None, fonts=None,
-        countries=None, siblings=None):
+        countries=None, siblings=None, versions=None):
     """Return (rc, findings). `config` is a path or a dict; `offers` a dict of
     product id -> `product-offers list` rows."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -55,6 +55,9 @@ def run(config, catalog=CATALOG, stores=None, custom=None, offers=None, fonts=No
         if siblings is not None:
             json.dump(siblings, open(os.path.join(tmp, 'siblings.json'), 'w'))
             cmd += ['--sibling-locales', os.path.join(tmp, 'siblings.json')]
+        if versions is not None:
+            json.dump(versions, open(os.path.join(tmp, 'versions.json'), 'w'))
+            cmd += ['--versions', os.path.join(tmp, 'versions.json')]
         r = subprocess.run(cmd, capture_output=True, text=True)
     try:
         return r.returncode, json.loads(r.stdout)['findings']
@@ -1252,6 +1255,36 @@ check('empty-translation FIRES on a value that is present and shows nothing',
       f'got {len(_empty_tr)}')
 check('empty-translation is a blocker',
       bool(_empty_tr) and _empty_tr[0]['severity'] == 'blocker')
+
+# A per-locale VIDEO value is `{previewUrl, videoUrl}`: a filled one shows its video, so it
+# is never a blank field. A blank-looking address (whitespace only) still shows nothing.
+def _video(url):
+    return {'previewUrl': 'https://x/p.jpg', 'videoUrl': url}
+
+
+def _set_first_pair(o, en, sr):
+    if isinstance(o, dict):
+        if 'values' in o and isinstance(o['values'], dict) and {'en', 'sr'} <= set(o['values']):
+            o['values']['en'], o['values']['sr'] = en, sr
+            return True
+        return any(_set_first_pair(v, en, sr) for v in o.values())
+    if isinstance(o, list):
+        return any(_set_first_pair(v, en, sr) for v in o)
+    return False
+
+
+c = load()
+check('fixture setup: a filled video value was actually injected',
+      _set_first_pair(c, _video('https://x/v.mp4'), _video('https://x/v-sr.mp4')))
+check('a filled video value is SILENT on empty-translation',
+      len(of(run(c)[1], 'empty-translation')) == 0,
+      f'got {len(of(run(c)[1], "empty-translation"))}')
+c = load()
+check('fixture setup: a whitespace video address was actually injected',
+      _set_first_pair(c, _video('https://x/v.mp4'), _video('   ')))
+check('a video value with a whitespace-only address still FIRES',
+      len(of(run(c)[1], 'empty-translation')) == 1,
+      f'got {len(of(run(c)[1], "empty-translation"))}')
 
 # SILENT: a price element has no literal text by construction -- a variable-only
 # field must never be reported as an empty translation.
@@ -3144,6 +3177,121 @@ else:
               audit_mod.ADAPTIVE_TURNS == {'ios': _v(_m2[1]), 'android': _v(_m2[2])}
               and audit_mod.ADAPTIVE_ANDROID_LAYER == _v(_m2[3]),
               (_m2.groups(), audit_mod.ADAPTIVE_TURNS, audit_mod.ADAPTIVE_ANDROID_LAYER))
+
+
+# --- The download size of the live version ----------------------------------------------
+# The numbers production returned for a published 5-language flow (gzip 905 221, one language
+# 377 655); the shape is the `flows versions list --json` answer. `is_heavy` is the only verdict.
+print('\nheavy-download')
+CLEAN = os.path.join(FIX, 'timeline-anchored.json')   # exits 0: no blocker of its own
+
+
+def _size(heavy=True, gzip=905_221, locales=5, single=377_655, single_heavy=False,
+          images=902_835, texts=0, copies=5):
+    return {'raw_bytes': 1_196_369, 'is_heavy': heavy, 'brotli_bytes': 461_372, 'gzip_bytes': gzip,
+            'embedded_image_bytes': 1_191_852,
+            'images': None if images is None else {'raw_bytes': 1, 'brotli_bytes': 1, 'gzip_bytes': images},
+            'texts': None if texts is None else {'raw_bytes': 1, 'brotli_bytes': 1, 'gzip_bytes': texts},
+            'locales_count': locales, 'heaviest_images': [{'asset_id': 'hero_image', 'bytes': 579_620,
+                                                           'copies': copies}],
+            'heaviest_locales': [],
+            'single_locale': None if single is None else {
+                'locale': 'de', 'is_heavy': single_heavy, 'raw_bytes': 500_030,
+                'brotli_bytes': 199_950, 'gzip_bytes': single}}
+
+
+def _versions(*rows):
+    return {'data': [dict({'flow_version_id': f'v{i}', 'version': i, 'title': f'Version {i + 1}',
+                           'publication_status': 'published', 'config_size': None}, **r)
+                     for i, r in enumerate(rows)],
+            'meta': {'pagination': {'count': len(rows), 'page': 1, 'pages': 1}}}
+
+
+def _heavy(versions, config=FLOW):
+    _, fs = run(config, versions=versions)
+    return [f for f in fs or [] if f['check'] == 'heavy-download']
+
+
+def _report(versions_text, status='published', config=FLOW):
+    with tempfile.TemporaryDirectory() as tmp:
+        vp = os.path.join(tmp, 'versions.json')
+        open(vp, 'w').write(versions_text)
+        r = subprocess.run([sys.executable, AUDIT, config, '--catalog', CATALOG, '--versions', vp,
+                            '--report', '--status', status], capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+LIVE = lambda **kw: _versions({'state': 'live', 'config_size': _size(**kw)})   # noqa: E731
+
+_hd = _heavy(_versions({'state': 'draft', 'publication_status': None},
+                       {'state': 'live', 'config_size': _size()}))
+check('a heavy live version is one risk in its own family',
+      len(_hd) == 1 and _hd[0]['severity'] == 'risk' and _hd[0]['family'] == 'size', _hd)
+check('it names the Android download and the SDK 4.6+ one, as the Flow Builder writes them',
+      _hd and '884 KB on Android' in _hd[0]['message']
+      and 'SDK 4.6 and later it loads 369 KB.' in _hd[0]['message'], _hd)
+check('heavy only with every language: the fix starts with the SDK update, then the part that weighs most',
+      _hd and _hd[0]['fix'].startswith('Update your app to Adapty SDK 4.6 or later')
+      and 'one image for every language' in _hd[0]['fix'], _hd)
+check('no URL in the script: the link is in SKILL.md, where the link lint reads it',
+      _hd and 'http' not in _hd[0]['fix'] + _hd[0]['message'], _hd)
+_both = _heavy(LIVE(single=528_384, single_heavy=True))
+check('heavy with one language too: "also heavy", and no SDK update offered',
+      _both and 'it loads 516 KB, also heavy.' in _both[0]['message'] and 'SDK 4.6' not in _both[0]['fix'], _both)
+check('the fix follows the heaviest part: texts', 'delete the languages' in
+      _heavy(LIVE(single=None, images=100_000, texts=700_000))[0]['fix'].lower())
+check('the fix follows the heaviest part: the layout images and texts leave', 'delete screens and elements' in
+      _heavy(LIVE(single=None, images=100_000, texts=50_000))[0]['fix'].lower())
+check('one copy of each image: smaller or fewer images', 'smaller images or fewer' in
+      _heavy(LIVE(single=None, copies=1))[0]['fix'])
+check('a size measured before the parts were: images first', 'one image for every language' in
+      _heavy(LIVE(single=None, images=None, texts=None))[0]['fix'])
+check('a bare list of rows reads the same', len(_heavy(LIVE()['data'])) == 1)
+check('megabytes with one decimal', 'downloads 6.4 MB' in _heavy(LIVE(gzip=6_710_886))[0]['message'])
+check('halves round up, as the Flow Builder does (526 848 bytes = 514.5 KB -> 515 KB)',
+      'downloads 515 KB' in _heavy(LIVE(gzip=526_848))[0]['message'])
+check('one language: no SDK 4.6+ download (it is the same)',
+      'SDK 4.6' not in _heavy(LIVE(locales=1))[0]['message'])
+check('no single_locale (not measured, or no per-language configs): no SDK 4.6+ download',
+      'SDK 4.6' not in _heavy(LIVE(single=None))[0]['message'])
+check('the server verdict only: light at 1.2 MB is silent, heavy at 100 KB fires',
+      _heavy(LIVE(heavy=False, gzip=1_200_000)) == [] and len(_heavy(LIVE(gzip=100_000))) == 1)
+check('silent on a heavy previous version, a draft, a size not measured, and no history',
+      _heavy(_versions({'state': 'live', 'config_size': _size(heavy=False)},
+                       {'state': 'previous', 'config_size': _size()})) == []
+      and _heavy(_versions({'state': 'draft', 'config_size': None})) == []
+      and _heavy(_versions({'state': 'live', 'config_size': None})) == []
+      and _heavy(_versions()) == [])
+check('silent without --versions', not [f for f in run(FLOW)[1] or [] if f['check'] == 'heavy-download'])
+check('a risk does not block: a flow with no blocker still exits 0',
+      run(CLEAN, versions=LIVE())[0] == 0 and _heavy(LIVE(), config=CLEAN), run(CLEAN, versions=LIVE()))
+_rc, _rep = _report(json.dumps(LIVE()), config=CLEAN)
+check('the report lists it and routes it to what I can fix',
+      '884 KB on Android' in _rep and re.search(r'I can fix (all of these|[^\n]*\b1\b)', _rep), _rep[-1500:])
+_rc, _rep = _report(json.dumps(LIVE()), status='dirty', config=CLEAN)
+check('on a dirty flow the finding is about the published version, the changes measured at their publish',
+      'unpublished changes are measured when you publish them' in _rep, _rep[:600])
+_rc, _rep = _report(json.dumps(LIVE(heavy=False)), status='dirty', config=CLEAN)
+check('a dirty flow with a light live version: a check-it-yourself line for the unpublished changes',
+      'download size of your unpublished changes' in _rep, _rep[-900:])
+_rc, _rep = _report(json.dumps(_versions({'state': 'draft', 'config_size': None})), status='draft', config=CLEAN)
+check('a draft: a check-it-yourself line, never a size of our own', 'Its download size: the server measures it' in _rep,
+      _rep[-900:])
+for _bad in ('', 'not json', '5', json.dumps({'error': {'status_code': 403}})):
+    _rc, _rep = _report(_bad, config=CLEAN)
+    check(f'an unreadable history ({_bad[:12]!r}) runs the audit and says the size was not checked',
+          _rc == 0 and 'could not read the version history' in _rep.replace("couldn't", 'could not'), _rep[-600:])
+
+# A copy of flow-audit alone: the size reading belongs to flow-generator's `weigh-config.py`.
+with tempfile.TemporaryDirectory() as _tmp:
+    _alone = os.path.join(_tmp, 'skills', 'flow-audit', 'references')
+    shutil.copytree(os.path.dirname(AUDIT), _alone)
+    _vp = os.path.join(_tmp, 'versions.json')
+    json.dump(LIVE(), open(_vp, 'w'))
+    _r = subprocess.run([sys.executable, os.path.join(_alone, 'audit-flow.py'), CLEAN, '--catalog',
+                         CATALOG, '--versions', _vp, '--report'], capture_output=True, text=True)
+check('flow-audit copied without flow-generator: the audit runs and says the size was not read',
+      _r.returncode == 0 and 'flow-generator skill is not installed' in _r.stdout.replace("isn't", 'is not'), _r.stdout[-600:] + _r.stderr)
 
 if fails:
     print(f'\n{len(fails)} FAILED')

@@ -88,8 +88,11 @@ apply, the iOS SDK applies the product's introductory offer to anyone eligible (
 Adapty offer; it lives in App Store Connect, and whether the product has one is a question for the
 user.
 
-**No matching offer:** the user creates it in the store first; then link it on their yes, with
-the store offer id they give you, behind the same confirmation as `products create`:
+**No matching offer:** ask whether the store already has it. Not yet: offer to create it there
+through `adapty-integration`, whose `product-offers push` makes the store offer and its Adapty
+offer in one step, and bind it once `product-offers list` shows it. Already in the store: link it
+on their yes, with the store offer id they give you, behind the same confirmation as
+`products create`:
 
 ```
 $ADAPTY product-offers create --app <UUID> --product <PRODUCT_UUID> --title "<title>" \
@@ -138,8 +141,8 @@ Consequences, and this file is the authority on all of them:
 - **A `product` element with no product attached is a documented publish blocker**:
   <https://adapty.io/docs/flow-common-issues.md>. Say in your report which screens need an
   attachment pass before the user tries to publish.
-- **And until they are attached, `validate` reports nothing else**:
-  [validate.md → unsettled products](validate.md#unsettled-products-hide-everything-else).
+- **And until they are attached, `validate` holds back the actions**:
+  [validate.md → An earlier stage hides the products](validate.md#an-earlier-stage-hides-the-products).
 - **Builder-owned means do not OMIT it either, not just do not author it.** `config update`
   replaces the whole config, so a script that regenerates a config from source and emits
   `_meta.screens: {}` **destroys attachments the user made in the builder** — a live block can

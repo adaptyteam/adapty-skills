@@ -281,7 +281,8 @@ that is the case for the missing-assets block's third route, *design around it*
 > **The bar is text-or-data, not *any* text.** A **designed lockup** may be an image: an `image`
 > element's catalog entry is keyed by **locale**, so a per-locale lockup is expressible, and
 > `verify-config.py`'s parity walk checks every catalog entry, image entries included. Do not downgrade a lockup to a solid-colour `text` lookalike to avoid baking
-> words. See [fidelity.md](fidelity.md) for lettering whose treatment is unreachable.
+> words. Lettering filled with a linear gradient is not a lockup: it is a `text` whose `color` is
+> the gradient. See [fidelity.md](fidelity.md) for lettering whose treatment is unreachable.
 
 **Lettering that carries a variable or a price stays a `text`, always** — an image cannot carry
 one. If its *treatment* is also unreachable, that is the one place a solid-colour downgrade is
@@ -371,6 +372,10 @@ image layer holds only `type`, `image` and `customMediaID`; a colour is a layer 
           "image": {"id": "516395", "url": "https://…/hero.png",
                     "previewValue": "UklGRhQJAABXRUJQVlA4…"}}]
 ```
+
+**An image the app swaps at runtime carries `customMediaID`** on its fill layer: the SDK shows the
+asset the app supplies under that ID and falls back to the uploaded file. The app code belongs to the
+developer ([Custom media ID](https://adapty.io/docs/custom-media#custom-media-id)).
 
 **Upload an opaque file for a background fill.** On a device, the transparent part of a fill's
 image shows black, and an opaque file fixes it. Whether a colour layer under the
@@ -587,7 +592,8 @@ file — the upload does not deduplicate.
 preview_base64, width, height}`: `video_url` is an HLS playlist (it ends in `master.m3u8`),
 `preview_url` a still frame (the poster) the renderer shows until the clip plays, `preview_base64`
 that poster's inline preview, painted while the poster downloads, as for an image (`previewValue`,
-as the builder's own upload stores it), `width` and `height` the pixel size of the largest rendition, with the clip's aspect
+as the builder's own upload stores it; the CLI takes no poster of your own, and another image in
+`previewUrl` is not checked on a device), `width` and `height` the pixel size of the largest rendition, with the clip's aspect
 ratio. The video value is:
 
 ```json
@@ -602,6 +608,8 @@ image ([flow-schema.md](flow-schema.md) trap 1), then run `localization.py catal
 document. Give the element a fixed height from the design all the same: the clip absorbs the
 mismatch (`cover` crops it, `fit` leaves bands). Render the screen after the bind to check the
 layout; that the clip plays is a device check, so say it was not checked on a device.
+
+**Two `video` elements with the same file share one player on iOS:** each time either one appears the clip restarts from the start, and when one leaves the screen the other pauses. Two different files play on their own on both platforms.
 
 ## The video placeholder
 
@@ -649,11 +657,12 @@ language then falls back to the empty default and shows no clip. So after their 
 `localization.content`, and confirm the default locale holds a `videoUrl`. If only another locale
 does, ask the user to switch the builder to the default language and upload it there.
 
-**Weigh the clip, and say what to upload.** The builder transcodes the upload to HLS (one
-rendition, no smaller variant), so the file's size is roughly what every phone downloads, and the
-transcode drops transparency: a transparent WebM plays on an opaque box, so ask for a clip whose
-background is the design's own. `weigh-config.py` reads
-a bound clip's size with a HEAD request and flags one over 5 MB. For a file the user has not
+**Weigh the clip, and say what to upload.** The upload is transcoded to HLS in up to three
+versions, 480, 720 and 1080 px on the shorter side, none larger than the upload. The player picks
+one by connection, so a phone on a good connection downloads the largest, which can weigh more
+than the file uploaded. The transcode drops transparency: a transparent WebM plays on an opaque
+box, so ask for a clip whose background is the design's own. `weigh-config.py` weighs each
+version of a bound clip and flags a largest one of 5 MB or more. For a file the user has not
 uploaded yet: `stat -f%z clip.mp4` (macOS) or `stat -c%s clip.mp4` (Linux) for the bytes, and,
 when `ffprobe` is installed, its codec, size, bit rate and whether it has an audio track:
 
@@ -664,8 +673,8 @@ ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,bit_rat
 A stock Mac has no `ffprobe`, and neither `mdls` nor `afinfo` reads a clip's
 streams, so without it report the bytes and say the rest was not checked. `avconvert`, which a
 Mac does have, is not a way to shrink one: its presets set the resolution, and a 720p preset makes a
-4.3 MB clip 11 MB. What to ask for: H.264, at least 640 px and about 720 px on the shorter side
-(the upload refuses less than 640), under 5 MB, and no audio track on a silent loop — the
+4.3 MB clip 11 MB. What to ask for: an mp4, about 720 px on the shorter side (the largest version
+follows it, and the upload refuses less than 640), under 5 MB, and no audio track on a silent loop — the
 element has no mute setting, so a track is weight at best.
 
 ## Uploading a font
@@ -758,6 +767,10 @@ fonts yet and the user uploads them in the builder, with the link above.
      none, and iOS then registers it under the name [flow-schema.md](flow-schema.md) trap 8 gives
      (`<file PostScript name>_<instance style name>`, the hint the builder offers): ask the user
      to confirm the name their app registers, set it with `--ios-name`, then validate again.
+   - **Fewer faces than the design needs.** A variable file gives one face per named instance
+     it declares, so a file that declares too few comes back short. Ask the user for the family's static
+     files, one per weight; each carries its own PostScript name, which must not repeat another
+     face's.
    - **The Android name** (`font_alias_android`) is never read from the file: it is the file name
      in the app's `res/font/` folder, without the extension: a lowercase letter first, then
      lowercase letters, digits and `_` only (the CLI refuses any other). Ask the user for the
@@ -793,8 +806,9 @@ fonts yet and the user uploads them in the builder, with the link above.
 
 Run `python3 references/weigh-config.py draft.json` on the bytes you are about to write (`SKILL.md` phase 5).
 
-It weighs the config itself (mostly image previews, one per image per locale that has its own
-value) and asks the asset host for each file's size and pixel size; nothing is downloaded whole.
+It asks the asset host for each file's size and pixel size (nothing is downloaded whole) and finds
+copies of the default's image in other locales. The config's own download is measured by the server
+at the publish ([publish.md](publish.md#running-flows-publish)), never here.
 **Exit 1 fills the weight slot of the ask below** with the three sentences it prints under "Say
 this"; its details are for the user's questions and for the fixes. Exit 0 drops the slot. Files it
 lists as not measured get one more sentence: their size was not checked. The weight never blocks a save: it is the user's call. On their yes to a fix, apply it
@@ -812,9 +826,8 @@ to the draft, run phase 3's gates and the weigh again, and re-render a screen wh
   $ADAPTY flows media upload --app "$APP" media/hero.webp --json > media/hero.json
   python3 references/weigh-config.py swap draft.json "<url the weigh printed>" media/hero.json
   ```
-- **An image with its own file in many languages:** offered in the slot like the others, as one
-  choice between two routes. On "one image": move the words into a text element and show that
-  screen like any other change. On "split": build one flow per language group here and hand the
-  audiences to the `audiences` skill.
-- **A heavy video:** theirs to re-encode; say the size it should get under, and on the new file
+- **One image for every language** (a fix `weigh-config.py live` can name after a publish): move
+  the words into a text element and show that screen like any other change; or, on "split", build
+  one flow per language group here and hand the audiences to the `audiences` skill.
+- **A heavy video:** theirs to replace with a shorter clip or one about 720 px on its shorter side; on the new file
   upload it again ([Uploading a video](#uploading-a-video)) and rebind the element.

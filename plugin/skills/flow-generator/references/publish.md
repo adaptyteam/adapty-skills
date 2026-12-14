@@ -69,6 +69,17 @@ belongs): recompute each with `flowkit.flow_product_id`
 ([products.md](products.md#a-price-variable-requires-a-product-element-on-the-screen--even-with-no-plan-card))
 before you call it a support case.
 
+**Once it reads `published`, read what users download** (over MCP, save the `flows_versions_list`
+answer as `versions.json`):
+
+```bash
+$ADAPTY flows versions list "$FLOW" --app "$APP" --json > versions.json
+python3 references/weigh-config.py live versions.json   # exit 1 = heavy: the callout's Load time line
+```
+
+On their yes, apply the fix its Details name and publish again; the page for the user:
+https://adapty.io/docs/flow-size
+
 **Handle a font save failure before retrying publish.** A failed save stops the command before
 it sends the publish request. If the save response is unreadable or the connection fails during
 the save, the save may have gone through. Run `$ADAPTY flows config get --app "$APP" <FLOW_ID>`

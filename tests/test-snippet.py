@@ -2099,6 +2099,23 @@ _pay3 = {'title': {'_localizable': True, 'values': {'en': _P('Hi')}}}
 case('locales: a text with no de value still is',
      sn.resolve_locales(_snip2, _cfg2, _pay3)['untranslated'], ['de'])
 
+# --- a renamed group takes its structured selected-product refs along ----------
+# `productRef.target` `{kind: 'selected', groupId}` is the structured twin of the
+# `<groupId>.selectedProduct.<field>` head; left on the old id it names a group the
+# grafted screen no longer declares, and the publish refuses it.
+_sel = {'id': 'el_t', 'type': 'text', 'props': {'text': {'_localizable': True, 'values': {'en': [
+    {'type': 'paragraph', 'content': [{'type': 'variable', 'attrs': {
+        'variableId': 'products.selectedProduct.prod_price',
+        'productRef': {'target': {'kind': 'selected', 'groupId': 'products'},
+                       'field': 'prod_price'}}}]}]}}}}
+_out = sn.rewrite_ids({'map': {'el_t': _sel}, 'hierarchy': {'id': 'root', 'children': []}},
+                      {}, {'products': 'products_2'})
+_attrs = _out['map']['el_t']['props']['text']['values']['en'][0]['content'][0]['attrs']
+case('graft rename: the variableId head follows the group',
+     _attrs['variableId'], 'products_2.selectedProduct.prod_price')
+case('graft rename: the productRef selected target follows the group',
+     _attrs['productRef']['target'], {'kind': 'selected', 'groupId': 'products_2'})
+
 if fails:
     print(f'\n{len(fails)} FAILED')
     for f in fails:

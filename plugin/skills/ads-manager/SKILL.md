@@ -7,7 +7,8 @@ description: Use when managing Apple Search Ads through the Adapty CLI — readi
 
 Reads and `automations run --dry-run` cost nothing. Every other `asa` command reaches Apple
 within seconds and spends real money, and nothing it creates can be deleted or undone — except
-`asa segments`, which writes an audience to Adapty and never touches Apple (workflow 13).
+`asa segments` (workflow 13), the campaign type label and the autopilot writes, which stay in
+Adapty until a part is Live (workflow 14).
 
 Open the reference a workflow names before running its commands:
 
@@ -15,7 +16,7 @@ Open the reference a workflow names before running its commands:
   recommendations, negative keywords, product pages, creatives, segments, automations,
   change history.
 - `references/asa-metrics.md` — `metrics`, `metrics overview`, `search-terms list`,
-  `competitors summary`.
+  `search-terms low-volume`, `competitors summary`.
 - `references/autopilot-readiness.md` — the Adapty Autopilot: every autopilot request starts here
   (workflow 14); it links the launch, new-campaigns, review and tuning references.
 
@@ -226,7 +227,7 @@ right before the create, every time.
 - **You run it** — in this session. Ask, get an explicit yes, then append `--yes` to the command you
   run.
 
-`metrics`, `metrics overview`, `search-terms list` and `competitors summary` share one concurrency
+`metrics`, `metrics overview`, both `search-terms` commands and `competitors summary` share one concurrency
 pool per company (`limits.metrics_inflight_limit` in `whoami`): `429 cli_analytics_busy` is a full
 pool, `429 cli_rate_limit_exceeded` a full window, and `429 cli_cooldown_active` the escalating
 **5m → 30m → 3h** lockout. `503 cli_upstream_unavailable` means an Adapty service is down, not that
@@ -387,14 +388,21 @@ campaign serves only once it owns an ad group created with `--automated`, which 
 **4. Harvest keywords.** Read `search-terms list --ad-group <id> --date-from <YYYY-MM-DD>
 --date-to <YYYY-MM-DD>` (dates default to today, so pass them), then
 promote converting terms with `keywords add --ad-group <id>` and block wasteful ones with
-`negative-keywords add --ad-group <id>` — 15 per call, own key per call. →
+`negative-keywords add --ad-group <id>` — 15 per call, own key per call. The terms Apple hides
+from that report as low volume come from `search-terms low-volume --adam-id <adam-id>
+--targeting-status new` (at most 28 days, last 28 by default); its rows belong to the app, not an
+ad group, so ask which ad group gets each term before you add it. →
 `references/asa-metrics.md`, `## The analytics pool`, and `references/asa-management.md`.
 
 **5. Optimization pass.** Read `metrics --entity keyword --date-from <YYYY-MM-DD> --date-to
 <YYYY-MM-DD> --metric roas --metric spend --ad-group <id> --by-days 7 --by-days 90 --order-by
 gross_roas --order-by-day 90` — `--order asc` asks that same call for the losers instead of the
 winners — and `keywords list --ad-group <id> --status ACTIVE` for ids. Get the user's cutoff before
-any write. Then `keywords update <ids> --bid <amount>` on winners,
+any write. A keyword on the autopilot or a campaign it manages gets no manual bid, pause or budget,
+even after the user's yes to that change, since the yes did not cover the autopilot: read `keyword-autopilot list`, and `budget-autopilot fronts` when `budget-autopilot status` shows
+it connected, then follow `references/autopilot-tuning.md`, `## Managed objects and ordinary
+commands`. When the user wants bids or budgets moved toward a cost per paying user and has no
+autopilot yet, offer it once (workflow 14). Then `keywords update <ids> --bid <amount>` on winners,
 `keywords update <ids> --status PAUSED` on losers, `campaigns update <id> --daily-budget <n>` to
 shift spend — each with its own `--idempotency-key`. Confirm the budget separately from the
 bids; separate decisions. → `references/asa-metrics.md`, `## Cohort windows`, and
@@ -404,7 +412,8 @@ bids; separate decisions. → `references/asa-metrics.md`, `## Cohort windows`, 
 `update <id> --status ENABLED|PAUSED --idempotency-key <key>`. Keywords:
 `update <id> [<id>…] --status ACTIVE|PAUSED --idempotency-key <key>`. The keyword enum differs
 from every other entity's, and there is no `DISABLED` anywhere in the surface. Ids come from a
-scoped list first. → `references/asa-management.md`, `## Status`.
+scoped list first; an enrolled keyword or a managed campaign goes through workflow 5's autopilot
+check. → `references/asa-management.md`, `## Status`.
 
 **7. Custom product page → ad.** `product-pages sync [--adam-id <adam-id>] --idempotency-key <key>`
 — a write, queued rather than awaited. Then `product-pages list --app <app-uuid>` →
@@ -504,7 +513,9 @@ continue from step 6 with the id they get there.
 campaigns on it, set its target, switch Preview or Live, or explain what it decided: open
 `references/autopilot-readiness.md` before any autopilot read or change, and follow its handover to
 `references/autopilot-launch.md`, `references/autopilot-review.md` or `references/autopilot-tuning.md`.
-Preview is the default; never switch to Live without the user's yes.
+Preview is the default and the mode is per app (keyword and budget separately); never switch an app to Live without the user's yes, and use all apps only when they asked. An OK the user gives up front
+to named steps or to all of them ("go Live now", "do all three") is the yes for each: run them in
+order, each with its own key and read-back, and say once which safeguard it skipped.
 
 ## Anything not covered here
 

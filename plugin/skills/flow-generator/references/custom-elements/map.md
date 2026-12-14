@@ -36,7 +36,7 @@ map would move both.
 ## What the app's view does
 
 - Asks for location access when the map appears, only if the user has not answered yet.
-- Finds the places itself and drops a marker for each one. The flow passes nothing.
+- Finds the places itself and drops a marker for each one.
 - Draws nothing when the user denied location access before the screen opened, so users see the
   fallback rather than an empty map. When the user denies it on the screen, the view stays and
   says how to allow it in Settings: drawing nothing then would swap in the fallback mid-screen.

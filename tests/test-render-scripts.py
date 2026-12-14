@@ -170,9 +170,48 @@ try:
               gc.get('only_light', {}).get('light') == {'hex': '#123456'})
         check('--appearance dark: the config file is unchanged',
               json.load(open(os.path.join(tmp, 'dark.json'), encoding='utf-8')) == themed)
+        # An image or video with a dark file shows that file in the dark copy; one without keeps its own.
+        media = copy.deepcopy(themed)
+        mp = media['screens'][0]['elements']['map']
+        mp['img_dark'] = {'id': 'img_dark', 'type': 'image',
+                          'props': {'image': {'_lid': 'lc_light'}, 'imageDark': {'_lid': 'lc_dark'}}}
+        mp['vid_dark'] = {'id': 'vid_dark', 'type': 'video',
+                          'props': {'video': {'_lid': 'lc_v'}, 'videoDark': {'_lid': 'lc_v_dark'}}}
+        mp['img_light'] = {'id': 'img_light', 'type': 'image', 'props': {'image': {'_lid': 'lc_only'}}}
+        r, got = save(media, '--appearance', 'dark', name='dark-media.json')
+        gm = ((got or {}).get('screens') or [{}])[0].get('elements', {}).get('map', {})
+        check('--appearance dark: an image and a video with a dark file show it',
+              r.returncode == 0 and gm.get('img_dark', {}).get('props', {}).get('image') == {'_lid': 'lc_dark'}
+              and gm.get('vid_dark', {}).get('props', {}).get('video') == {'_lid': 'lc_v_dark'}
+              and '2 image or video files for dark mode' in r.stderr, r.stderr)
+        check('--appearance dark: an image with no dark file keeps its own',
+              gm.get('img_light', {}).get('props', {}).get('image') == {'_lid': 'lc_only'})
         r, _ = save(themed, '--appearance', 'dim', name='dim.json')
         check('--appearance takes light or dark only: exit 2', r.returncode == 2 and 'light or dark' in r.stderr,
               r.stderr)
+        # --settled: the page draws the first frame, so an On Appear reveal's target renders hidden.
+        appear = copy.deepcopy(flow_of(load('onboarding-quiz-paywall.json')))
+        scr = appear['screens'][0]
+        ids = [i for i, e in scr['elements']['map'].items() if e.get('type') == 'text'][:3]
+        assert len(ids) == 3, 'fixture has fewer than three texts on its first screen; pick another'
+        m = scr['elements']['map']
+        m[ids[0]].setdefault('props', {})['visibility'] = {'type': 'hidden'}
+        m[ids[2]].setdefault('props', {})['visibility'] = {'type': 'conditional', 'condition': {'op': 'x'}}
+        host = m[ids[1]]
+        host.setdefault('interactions', []).append({'id': 'int_appear_t', 'trigger': 'screen-appear', 'actions': [
+            {'id': 'act_show_t', 'type': 'showElement', 'payload': {'elements': [ids[0], ids[2]]}},
+            {'id': 'act_hide_t', 'type': 'hideElement', 'payload': {'elements': [ids[1]]}}]})
+        r, got = save(appear, '--settled', name='settled.json')
+        gm = got['screens'][0]['elements']['map'] if got else {}
+        check('--settled: an element On Appear shows draws shown',
+              r.returncode == 0 and gm.get(ids[0], {}).get('props', {}).get('visibility') == {'type': 'visible'}, r.stderr)
+        check('--settled: an element On Appear hides draws hidden',
+              gm.get(ids[1], {}).get('props', {}).get('visibility') == {'type': 'hidden'})
+        check('--settled: a conditional visibility is left to its condition',
+              gm.get(ids[2], {}).get('props', {}).get('visibility', {}).get('type') == 'conditional')
+        check('--settled: says how many it changed', '2 elements' in r.stderr, r.stderr)
+        check('--settled: the config file is unchanged',
+              json.load(open(os.path.join(tmp, 'settled.json'), encoding='utf-8')) == appear)
         env = {'config': flow_of(multi), 'remote_configs': [], 'id': 'x'}
         r, got = save(env, '--locale', 'en', name='env.json')
         check('--save-config keeps an envelope an envelope',
@@ -315,6 +354,10 @@ try:
     check('three screens: progress for each, rendered, one strip',
           p.returncode == 0 and all(f'[{i}/3]' in text for i in (1, 2, 3)) and text.count('   rendered ') == 3
           and 'strip-' in text, text)
+    look = [ln for ln in text.splitlines() if ln.startswith('LOOK AT: ')]
+    check('the LOOK AT line holds the strip path and nothing after it',
+          len(look) == 1 and look[0].endswith('.png')
+          and os.path.isfile(look[0][len('LOOK AT: '):]), text)
 
     spaced = os.path.join(tmp, 'My Flows', 'out dir')
     os.makedirs(spaced)
@@ -439,6 +482,8 @@ for (const p of mod.browserCandidates()) {{ try {{ browser = await chromium.laun
 if (!browser) {{ try {{ browser = await chromium.launch() }} catch {{ console.log('NO-BROWSER'); process.exit(0) }} }}
 const page = await browser.newPage({{viewport: {{width: 1000, height: 1200}}}})
 await page.setContent(`<div id=page><div id=stage style="width:390px;height:844px;position:relative;margin:100px">
+  <div id=plane style="position:absolute;inset:0;background:#2a4a8a"></div>
+  <div id=banner style="position:absolute;top:300px;left:0;width:390px;height:40px;z-index:5">Cookie notice</div>
   <div data-screen-content style="position:relative;width:390px;height:844px">
     <div id=scroll style="overflow-y:auto;height:844px"><div style="height:900px">tall content</div>
       <div style="overflow-y:auto;height:100px"><div style="height:500px">a card with its own scroll</div></div></div>
@@ -452,11 +497,12 @@ const dockShown = await page.evaluate(() => {{
   for (let el = document.getElementById('dock'); el; el = el.parentElement) o *= Number(getComputedStyle(el).opacity)
   return String(o)
 }})
+const planeShown = await page.evaluate(() => getComputedStyle(document.getElementById('plane')).opacity)
 const scroller = await page.evaluate(mod.pageScroller, '[data-screen-content]')
 const blank = await page.evaluate(mod.pageIsBlank, '[data-screen-content]')
 await page.setContent('<div data-screen-content style="width:390px;height:844px;background:#123"></div>')
 const blank2 = await page.evaluate(mod.pageIsBlank, '[data-screen-content]')
-console.log(JSON.stringify({{hidden, dockShown, scroller, blank, blank2}}))
+console.log(JSON.stringify({{hidden, dockShown, planeShown, scroller, blank, blank2}}))
 await browser.close()
 ''')
         r = run([node, probe], cwd=pw_dir, timeout=120)
@@ -467,8 +513,12 @@ await browser.close()
                 res = json.loads(r.stdout.strip().splitlines()[-1])
             except (ValueError, IndexError):
                 res = {}
-            check('overlay beside the screen hidden and named; one elsewhere left alone',
-                  res.get('hidden') == ['Scheduled maintenance'], r.stdout + r.stderr)
+            check('overlays above the screen hidden and named (a later one, an earlier one with a '
+                  'z-index); one elsewhere left alone',
+                  sorted(res.get('hidden') or []) == ['Cookie notice', 'Scheduled maintenance'],
+                  r.stdout + r.stderr)
+            check('a layer beside the screen and under it (a conditional background) is not hidden',
+                  res.get('planeShown') == '1', r.stdout)
             check("the screen's own docked layer is never hidden", res.get('dockShown') == '1', r.stdout)
             check('the screen scroller is found, a card with its own scroll is not',
                   res.get('scroller') == {'client': 844, 'scroll': 1000}, r.stdout)

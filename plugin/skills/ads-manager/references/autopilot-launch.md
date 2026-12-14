@@ -34,8 +34,9 @@ hand until that is settled.
 
 ### The mode gate
 
-Read `asa keyword-autopilot status` before the first enrollment. Say the mode in plain words and get
-an explicit yes. **Preview (`dry_run`) is the default; never switch to Live without the user's yes.**
+Read `asa keyword-autopilot status` before the first enrollment: the mode of the keyword's app is in
+`apps` (an app with no stored mode, or a new one, is Preview). Say it in plain words and get an
+explicit yes. **Preview (`dry_run`) is the default; never switch to Live without the user's yes.**
 
 - In Preview an enrollment changes nothing in Apple Ads: decisions are logged, marked "(dry run: not
   sent to Apple)". A pause decided there is not applied and can repeat. Stage, `tier` and the test
@@ -43,16 +44,20 @@ an explicit yes. **Preview (`dry_run`) is the default; never switch to Live with
   without a bid placed.
 - Enrolling does not change the bid on the spot; the autopilot counts from enrollment.
 
-Moving to Live is its own write (`asa keyword-autopilot update --mode live`) with its own
-confirmation, only after the user has read Preview decisions for their keywords. State what Live
+Moving to Live is per app and its own write: pick the app(s) with the user, then
+`asa keyword-autopilot update --mode live --adam-id <id>` for each; `--all-apps` only when the user
+asked for every app. Over MCP the update tool takes no app: one app goes Live only through the CLI or
+the Adapty dashboard, and `mode` is sent there only when the user asked for every app. It has its own confirmation, only
+after the user has read Preview decisions for that app's keywords. Read `apps` back: the app reads
+`live`. State what Live
 does: bids change from the next run (every keyword in `ramp` is raised step by step toward the cap,
 also in a paused ad group), keywords can be paused, nothing is resumed, nothing decided in Preview
-is replayed. The way back, `--mode dry_run`, stops further writes and restores nothing. With
+is replayed. The way back, `--mode dry_run` for the app, stops further writes and restores nothing. With
 `live_available` false, Live cannot be chosen; do not retry.
 
 ### Company limit
 
-10000 connected keywords by default, for the whole company (all apps and ad groups), raised on the
+50000 connected keywords by default, for the whole company (all apps and ad groups), raised on the
 Adapty side only. Unenrolled keywords do not count, but enrolling one again takes a place.
 
 - Before connecting, state the limit and the free places (the connected count from
@@ -169,10 +174,10 @@ planned. Live moves real daily budgets and can pause real campaigns.
 
 ### Required inputs
 
-- The company state from `asa budget-autopilot status`: `enrolled`, `enabled`, `dry_run`, `mode`,
-  `live_available`, the last weekly run, `next_run_at`, `next_guard_check_at`.
-- The user's wish: Preview only, or Live as well. Live is never assumed; a new company starts in
-  Preview and the user switches themselves.
+- The company state from `asa budget-autopilot status`: `enrolled`, `enabled`, `apps` (`adam_id`,
+  `mode`), `live_available`, the last weekly run, `next_run_at`, `next_guard_check_at`.
+- The user's wish: Preview only, or Live as well, and for which apps. Live is never assumed; every
+  app starts in Preview and the user switches each themselves.
 - The campaigns with type and verdict from `asa budget-autopilot candidates`, read once (slow; works
   before the company is connected; no polling).
 - The client's target for each app and country, in the account currency. Never a budget or target of
@@ -211,8 +216,9 @@ only as an option, with `cpp` next to it.
    exactly `references/autopilot-readiness.md`, `## Choosing the target`; do not restate them
    differently.
 3. After a yes, `asa budget-autopilot set-target --adam-id <id> --country <cc> --target-cpp <n>
-   --currency <as candidates shows>`; any other currency is refused. It changes no budget and counts
-   from the next weekly review. Way back: `reset-target`.
+   --currency <as candidates shows>`; any other currency is refused. It also moves the target of every enrolled
+   keyword of that app and country (at most 15 % per check, no restart, Preview too) and counts for
+   budgets from the next weekly review. Way back: `reset-target`.
 
 ### Not connected
 
@@ -223,14 +229,15 @@ stays separate.
 
 ### Stage 1: Preview
 
-1. Read `status`. Stage 1 is done when `enabled` is true and `dry_run` is true; a company just
-   connected is already there.
-2. Read `enabled` and `dry_run`, never `mode`. Enabling keeps the stored choice, so a company that is
-   off with `dry_run` false goes Live the moment it is enabled: set the mode to `dry_run` while it is
-   off, read `status` back, confirm `dry_run` is true, and only then enable. Never one call for both.
-   If `enabled` is true and `dry_run` is false: with `mode` `live` it is already Live, tell the user
-   and stop; with `mode` `dry_run` only because `live_available` is false it will go Live when that
-   becomes available, so set the mode to `dry_run` (its own yes) and read `dry_run` back.
+1. Read `status`. Stage 1 is done when `enabled` is true and every app in `apps` reads `dry_run`; a
+   company just connected is already there.
+2. Read `enabled` and `apps`. Enabling keeps every app's mode, so an app stored as Live goes Live the
+   moment the company is enabled, and a company that is off shows every app as `dry_run`, so a stored
+   Live is invisible: set `update --mode dry_run --all-apps` while it is off (its own yes; it is always
+   sent), read `status` back, and only then enable. Never one call for both. If `enabled` is true and
+   an app reads `live`, it is already Live: tell the user and stop. If `enabled` is true and the apps
+   read `dry_run` only because `live_available` is false, they will go Live when that becomes
+   available: set `--mode dry_run` for them (its own yes).
 3. Propose, enable after a yes, read `status` back.
 
 Preview plans the weekly run and records decisions with `execution_status: dry_run`; it writes nothing
@@ -254,18 +261,22 @@ After a weekly run read `fronts` and `decisions` (fix the end of the window when
 
 ### Stage 2: the Live gate
 
-Live only when all hold:
+Live is per app: pick the app(s) with the user and run `update --mode live --adam-id <id>` for each;
+`--all-apps` (every app the autopilot drives; an app set up later starts in Preview anyway) only
+when the user asked for all. Live only when all hold:
 
-1. The user has seen at least one weekly run of Preview decisions and read them with you.
+1. The user has seen at least one weekly run of Preview decisions and read them with you, or asks
+   for Live without one after you said once that none was read.
 2. `live_available` is true; if false, Live is refused with nothing sent; do not retry.
-3. The user says yes to exactly this change, in a message after the proposal, not the one that
-   enabled Preview.
+3. The user says yes to this change, after the proposal or up front in their own words.
 4. Rule automations are settled: `asa automations list` for an active rule that changes budgets or
    statuses of a managed campaign, directly or through its app or organization. It is a conflict the
    user resolves (stop or rescope the rule) before Live; the autopilot does not protect against it.
 5. The target is set (or the estimate chosen on purpose) and every amount names the currency.
 
-The first Live run plans again and may differ; nothing planned in Preview is replayed. Ask the user to
+Budget moves only between campaigns of apps in the same mode, so Live apps trade with each other and a
+Live app with one campaign gets no transfer; its campaigns are locked against automation rules, those
+of Preview apps are not. Read `apps` back after the write. The first Live run plans again and may differ; nothing planned in Preview is replayed. Ask the user to
 add up the monthly budget of the campaigns Preview planned to reduce and to look at the ones flagged by
 a spend guard trigger; do not estimate it for them.
 
@@ -281,16 +292,16 @@ the autopilot that is not excluded, including ones the last run skipped. Show it
 
 Each write (connect, target, type, Preview, Live) is shown alone and gets its own yes:
 
-- the company, current `enabled` and `dry_run`, the proposed state;
+- the company, current `enabled` and the mode of each app in `apps`, the proposed state and which apps;
 - connecting: it connects the whole company, the eligible campaigns with types, the ones not taken
   with reasons;
-- a target: app, country, number, currency, current cost beside it, the gap warnings, that it counts
-  from the next weekly review;
+- a target: app, country, number, currency, current cost beside it, the gap warnings, that the keywords of that app and
+  country move toward it from their next check and the budgets count it from the next weekly review;
 - Live: the campaigns under the autopilot with budgets and currency, the planned reductions you read,
   the automations check, `live_available`;
 - risk: stage 1 writes nothing to Apple Ads; Live changes budgets at the next weekly run and may pause
   a campaign within 6 hours;
-- way back: Preview or off stops further writes and releases the locks; it restores no budget and does
+- way back: Preview (per app) or off stops further writes and releases the locks; it restores no budget and does
   not resume a campaign the guard paused. A decision shows monthly amounts while Apple takes a daily
   budget; never convert one into the other. To restore by hand, read the campaign's change history
   (`asa change-history list`; the organization comes from the campaign row): use the previous daily
@@ -299,7 +310,7 @@ Each write (connect, target, type, Preview, Live) is shown alone and gets its ow
 ### Execute and verify
 
 1. One confirmation covers one write; enabling Preview and switching to Live are never one.
-2. Read `status` back and compare `enabled` and `dry_run` with the proposal. "Nothing to change" means
+2. Read `status` back and compare `enabled` and `apps` with the proposal. "Nothing to change" means
    the state was already set; report it, do not repeat.
 3. After Live give the dates to watch: `next_run_at`, `next_guard_check_at`.
 
@@ -317,7 +328,7 @@ First week of Live:
 - Do not judge results from one run; numbers lag the changes by weeks. Budget autopilot decisions
   come later on new campaigns: 10 days to the first review, 6 paying users to the first move.
 
-Do not: enable a company whose `dry_run` is false without the Live gate; change budgets or statuses of
+Do not: enable a company with an app stored as Live without the Live gate; use `--all-apps` without the user asking for all apps; change budgets or statuses of
 managed campaigns with ordinary commands while Live (exclude first); set a target the user did not
 confirm or in another currency than the row's; propose a budget of your own; connect with fewer than
 two eligible campaigns per app and country, or present the connection as "these campaigns"; set a type

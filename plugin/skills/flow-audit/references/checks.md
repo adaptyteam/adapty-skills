@@ -100,7 +100,7 @@ this check is deliberately the other half, not a restatement.
 
 | Trap | What would have shipped |
 | :--- | :--- |
-| Treating any element's `groupId` as a producer of `<groupId>.selectedOptionId` | Not decidable from the config alone. A product group's implied variable is `<groupId>.selectedProduct`, not `.selectedOptionId` (`onboarding-quiz-paywall.json`'s `products` group, `comparison-paywall.json`'s); a `tab-item` group (`tabs-paywall.json`'s three-member `tabs` group) exposes no readable variable at all — selection switches visible content natively; and a single `selectable` sharing a `groupId` with no other member is a plain toggle, not a choice with a reader to find (`onboarding-multilocale.json`'s one-member `notify` group). All three real shapes are fine, and no rule short of a fixture-specific exception separated them — so the check stays scoped to the one producer kind the config states unambiguously: an explicit `setVariable` action. |
+| Treating any element's `groupId` as a producer of `<groupId>.selectedOptionId` | Not decidable from the config alone. A product group's implied variable is `<groupId>.selectedProduct`, not `.selectedOptionId` (`onboarding-quiz-paywall.json`'s `products` group, `comparison-paywall.json`'s); a `tab-item` group's `<groupId>.selectedOptionId` is the selected tab's element ID, read only where a condition names it (`flow-generator`'s trap 30), and `tabs-paywall.json`'s three-member `tabs` group switches visible content natively with no reader; and a single `selectable` sharing a `groupId` with no other member is a plain toggle, not a choice with a reader to find (`onboarding-multilocale.json`'s one-member `notify` group). All three real shapes are fine, and no rule short of a fixture-specific exception separated them — so the check stays scoped to the one producer kind the config states unambiguously: an explicit `setVariable` action. |
 
 ## Localization
 
@@ -120,7 +120,7 @@ shows the same text.
 
 | Check | Severity | Why | Calibration |
 | :--- | :--- | :--- | :--- |
-| `empty-translation` — a value is present and not empty by the catalog's rule, yet shows nothing (whitespace only, or no literal text and no `variable`/`token`/`image` node, and no non-empty branch if the value is a conditional-text `switch`) | blocker | a real user in that locale sees a blank field — nothing falls back, because the value is not empty | **calibrated both ways**: fires on an injected whitespace-only value and on an all-empty `switch`, counts an emptied value as missing instead, silent on all 43 real fields in `onboarding-multilocale.json`, on every other tracked fixture, and on conditional text |
+| `empty-translation` — a value is present and not empty by the catalog's rule, yet shows nothing (whitespace only, or no literal text, no `variable`/`token`/`image` node and no image or video address, and no non-empty branch if the value is a conditional-text `switch`) | blocker | a real user in that locale sees a blank field — nothing falls back, because the value is not empty | **calibrated both ways**: fires on an injected whitespace-only value, an all-empty `switch` and a whitespace video address, silent on a filled video value, counts an emptied value as missing instead, silent on all 43 real fields in `onboarding-multilocale.json`, on every other tracked fixture, and on conditional text |
 | `locale-entirely-empty` — a declared locale has no values anywhere in the flow | blocker | a whole language was declared and never filled | derived from the coverage table; not present in the corpus, not yet proven to fire on real data |
 | `missing-sibling-locale` — a language that at least one of the app's OTHER published flows offers is not among this flow's locales, codes compared ignoring case and reading `_` as `-` (`pt-BR` = `pt-br` = `pt_BR`) | risk | the audit cannot know the app's markets, but it can see that the rest of the app already speaks a language this flow does not | needs `--sibling-locales` (phase 3 fetches the other published flows); in the sandbox 10 of 11 flows are English-only and one is English plus Russian, so it fires only on a real gap. Tested both ways in `tests/test-navigation.py`. A language `missing-top-country-language` already names is left out, and a finding left with none is dropped |
 | `missing-top-country-language` — one of the app's five top countries by revenue over the last three full months (each with at least 5% of it) speaks a language that none of this flow's locales serve. A country maps to one language (the table `growth-advisor` uses, plus Serbia); a country not in it is skipped. Locales match by main language, any case, `_` read as `-` (`pt-BR` serves Portugal), Norwegian `no`/`nn`/`nb` as one; Chinese by script (`zh-Hant`/`TW`/`HK`/`MO` against `zh-Hans`/`CN`/`SG`, a bare `zh` serves both). One finding, countries grouped by language with their revenue share | risk | the country is the app's money, and users there whose phone is set to that language see the default one; the audit cannot see device languages, so it says the country | needs `--countries` (the `analytics chart` revenue-by-country read in phase 3). Tested both ways in `tests/test-audit-flow.py` (top-5 cut, 5% floor, region and script matching, alias, unknown country, no revenue, an unreadable answer, the sibling dedup). The test accounts hold one app with revenue from more than one country and it has no flows, so calibration paired its real 18-month spread (US 46%, GB 6%, NL, UA, IT under 5%) with the 307 real flows' locales: silent on 256, fires once, on a French and Arabic flow with no English, correctly |
@@ -257,6 +257,25 @@ versions for each platform it ships on, from the same constants, and no finding.
 | Guessing which footers the Android 4.3.0 rule hits | The schema names a hug footer of a flat or hero screen; the config does not say how the transform service lays out a screen. A footer block between `ADAPTIVE_TURNS` and `ADAPTIVE_AS_DESIGNED` on Android is reported as "may lay it out differently", which is true whether it keeps the phone layout or not; only `fixed` and `absolute` positions, which the config shows, are reported as the phone layout. |
 | Asking for the "turns" minimum | The fix would leave the block laid out differently; it names the "as designed" version. |
 
+## Download size
+
+The app downloads the whole SDK config of a flow before its first screen shows. The server
+measures that download at each publish and marks it heavy (`config_size.is_heavy`); the audit reads
+the mark through `flow-generator`'s `weigh-config.py` (`measure`), the one owner of the size
+sentence and its fix, and keeps no threshold of its own.
+
+| Check | Severity | Why | Calibration |
+| :--- | :--- | :--- | :--- |
+| `heavy-download` — the `live` row's `config_size.is_heavy` is true. The message and fix are `measure`'s; on a `dirty` flow it adds that the unpublished changes are measured at their publish | risk | the flow works and opens late; a publish is never refused for it, so it is never a blocker or a question | **fires** on a heavy 5-language live row (SDK update first) and on `is_heavy` true at 100 KB. **silent** on `is_heavy` false at 1.2 MB, a heavy `previous` row, a draft, a `null` size, an empty history, and without `--versions`. A draft, a `dirty` flow, an unreadable history and a copy without `flow-generator` get a "Check these yourself" line instead, and the audit still runs |
+
+### Traps — Download size
+
+| Trap | What would have shipped |
+| :--- | :--- |
+| Weighing the builder config instead | The download repeats an image's preview for each element that shows it; a weigh of the file on disk would call it light while the app waits on hundreds of KB. |
+| Reporting the draft or an older version | The draft has no size until it is published, and an older version reaches nobody; only the live row is what users download now. On a `dirty` flow the finding is about the published version, and the draft's own size is known at its publish. |
+| A threshold in the script | The server and the Flow Builder would move one day and the audit would not; `is_heavy` is the only verdict. |
+
 ## Delegated, not reimplemented
 
 These already live in `skills/flow-generator/references/verify-config.py`. `flow-audit`
@@ -264,9 +283,9 @@ These already live in `skills/flow-generator/references/verify-config.py`. `flow
 `audit-flow.py` is a defect in this skill, not a redundancy.
 
 The transformer-refusal rows below are why phase 4 runs the local gates *before*
-`flows config validate`: the service reports **one fatal per run**, so a document with several
-of these costs one network round trip each. Measured on a real flow with several
-defects injected — `verify-config.py` named 19 in one local pass; `validate` returned 1.
+`flows config validate`: the service lists one stage's problems at a time, so a document with
+defects in several stages costs a network round trip per stage, where `verify-config.py` names
+them all in one local pass.
 
 | Check | Owner |
 | :--- | :--- |

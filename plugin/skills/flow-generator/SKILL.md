@@ -37,6 +37,7 @@ write `"products": []`: absent and empty mean opposite things to the builder. Of
 plan and the rest: [products.md](references/products.md).
 When you do author, [`references/flowkit.py`](references/flowkit.py) owns the mechanical parts —
 the `hierarchy`/`map` split above all — and [patterns.md](references/patterns.md) owns the shapes.
+Run scripts that import `flowkit` with `python3 -B` to keep bytecode out of the installed skill.
 
 It also covers conditions (`when`/`ref`/`all_`/`not_empty`, and `platform_is` for one flow
 across iOS and Android, `region_is`/`language_is` for the device locale), `set_preview_values` for
@@ -69,15 +70,16 @@ The user reads your messages, not this file. Keep them short.
 
 **Four fixed blocks, and nothing else is fixed:** the approval ask before a write and the closing
 callout after one, both in phase 5; the **missing-assets block**, printed in phase 2 whenever a
-build has assets nobody has a file for; and the **placement ask** in phase 6, before an
-irreversible developer ID is spent. Fill their slots and do not pad them.
+build has assets nobody has a file for; and the **placement ask** in phase 6, before a developer
+ID is taken that only a delete of its placement frees. Fill their slots and do not pad them.
 
 The missing-assets block, when it goes out and its slots: [build.md → The missing-assets block](references/build.md#the-missing-assets-block).
 
 **Name what the builder cannot do yet, beside it**: for each behaviour or effect in the design the
 flow does not perform (creating an account, a location or camera prompt, a blur), say what the screen really
 does ("sends `create_account` to your app; the flow creates no account") and the routes that fit — a
-custom action your app answers with its own screen, a second flow on its own placement if the
+custom action your app answers with its own screen or with an app value the flow moves on by
+([trap 25](references/flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable)), a second flow on its own placement if the
 onboarding continues after it, or an image or a video of an effect — and
 call it "not in the builder yet", never impossible.
 When any route is a custom action, list the action IDs and offer to write their handlers in the
@@ -90,7 +92,8 @@ but the app still answers it: say so and make the same offer.
 **A view the app can draw is a custom element, not a gap.** A Lottie or Rive animation that
 follows the user, a map, a chart of the user's data, a camera preview, a live coin balance or a
 spend button, any view the app already has: the flow gets a box with a Type and an ID, the app's code draws into it, and users the app
-does not serve see the box's fallback. Read
+does not serve see the box's fallback. Its Data passes flow values to the view, and a value the
+view sends writes a flow variable. Read
 [custom-elements.md](references/custom-elements.md) before you call any of these "not in the
 builder yet", and build it from its template in
 [custom-elements/](references/custom-elements/). An animation that plays the same for everyone
@@ -172,14 +175,14 @@ Each file **owns** its facts; link rather than restate, or the copies drift.
 | [validate.md](references/validate.md) | `validate` says no, or you want to know what a green run does *not* prove |
 | the `adapty-docs` skill | You need an Adapty docs page nothing here links — a dashboard behaviour, a CLI or API detail. It routes to the right docs index instead of guessing a URL |
 | [preview.md](references/preview.md) | A render surprises you: what it cannot show, what it costs, the four disagreeing surfaces, and what to do when it fails. Also the fidelity and teardown passes, the flow map and the device-preview QR |
-| [build.md](references/build.md) | **Phase 2** for a new flow or a screen you design: creating it, the design modes, the teardown, products, custom tags, assets, the missing-assets block |
+| [build.md](references/build.md) | **Phase 2** for a new flow or a screen you design: creating it, the design modes, the teardown, products, app values, assets, the missing-assets block |
 | [publish.md](references/publish.md) | Before a publish, and before the callout of a flow a placement shows: reach, Terms and Privacy, the weigh, `flows publish` itself |
-| [custom-tags-code.md](references/custom-tags-code.md) | The user said yes to passing the flow's custom tags from their app's code |
+| [custom-tags-code.md](references/custom-tags-code.md) | The user said yes to passing the flow's app values from their app's code |
 | [fidelity.md](references/fidelity.md) | A reference image was given — the per-element inventory, the gap-closing ladder, and what becomes a user ask |
 | [media.md](references/media.md) | The screen has an image: the upload's limits, element-versus-`fill` shapes, geometry, and when to rasterize |
-| [custom-elements.md](references/custom-elements.md) | The user wants something the builder has no element for that the app could draw — a Lottie or Rive animation, a map, a chart, a camera, a live coin balance or a spend button, a view from the app — and the templates in [custom-elements/](references/custom-elements/) |
+| [custom-elements.md](references/custom-elements.md) | The user wants something the builder has no element for that the app could draw — a Lottie or Rive animation, a map, a chart, a camera, a live coin balance or a spend button, a view from the app — or flow values passed to such a view and a value it sends back, and the templates in [custom-elements/](references/custom-elements/) |
 | [products.md](references/products.md) | Before touching a `product` element — `products create` writes to a live dashboard |
-| [history.md](references/history.md) | The user asks about an earlier version: the list, a look at one, a restore into the draft, a rollback of a publish, a duplicate to a new flow; a copy of a flow to another app (`flows duplicate --to-app`) |
+| [history.md](references/history.md) | The user asks about an earlier version: the list, a look at one, a restore into the draft, a rollback of a publish, a duplicate to a new flow; a copy of a flow to another app (`flows duplicate --to-app`); an archived flow to bring back (`flows restore`) |
 | [merge.md](references/merge.md) | The flow has been edited by a human since it was generated, or you are tempted to re-run a build script over an existing flow |
 | [transforms.md](references/transforms.md) | You hit a point where two answers are defensible and silence is the only wrong one |
 | [patterns.md](references/patterns.md) | You need a composite you cannot guess: tabs, progress bars, toggles, countdowns, a number or date the flow calculates (a formula), screen transitions, what the user sees after they buy, a screen that moves on by itself, an element that appears after a delay or animates in, plan cards |
@@ -196,7 +199,7 @@ variable checks `flowkit` and `verify-config.py` run), `sdk_version.py` (the
 `validate-with-schema.mjs` (phase 3), `diff-config.py` (phases 2, 4 and 5), `montage.py`,
 `render-measure.py` and `canvas.py` (phase 4, and whenever someone asks how screens connect), `preview-with-playwright.mjs` (phase 4, through `shoot.sh`),
 `mobile-preview.mjs` (phase 5, the device-preview QR), `weigh-config.py` (phase 2 before an
-upload, phase 5 before a write or a publish).
+upload, phase 5 before a write or a publish, and `live` after one).
 
 ## CLI or MCP
 
@@ -346,6 +349,8 @@ $ADAPTY flows create --app <APP_UUID> --name <name>            # row only; alway
 $ADAPTY flows duplicate <FLOW_ID> --app <APP_UUID> [--version <FLOW_VERSION_ID>] --json  # copy to "<name>_copy", one draft
 $ADAPTY flows duplicate <FLOW_ID> --app <APP_UUID> --to-app <TARGET_APP_UUID> --json  # same name, one draft in another app: history.md
 $ADAPTY flows get    <FLOW_ID> --app <APP_UUID>
+$ADAPTY flows archive <FLOW_ID> --app <APP_UUID> --yes        # a delete: only on the user's yes (Safety)
+$ADAPTY flows restore <FLOW_ID> --app <APP_UUID> --json       # out of the archive, asks nothing: history.md
 $ADAPTY flows config get      <FLOW_ID> --app <APP_UUID> --json     # errors until first write
 $ADAPTY flows config validate <FLOW_ID> --app <APP_UUID> (--config-file <f|-> | --config <json>) --json
 $ADAPTY flows config preview  <CONFIG_FILE> [--screen <id>] [--device <id>] [--orientation …]
@@ -478,11 +483,11 @@ Decide this explicitly and say which you chose, because the two paths differ in 
 destroy.
 
 **Existing flow** — the user names it, or `flows list` and confirm the match back to them
-before touching it. Read its `status` with `flows get`: `archived` is a flow deleted in the
-dashboard. Every write to it is refused with `Flow is deleted`, and a `flows duplicate` with
-`flow_archived`. Say so, and ask the user to restore it from the archive in the dashboard; then
-you edit the restored flow. When they say it is restored, run `flows get` again, and go on only
-when its `status` is not `archived`; if it still is, say so and ask again. On a no:
+before touching it. Read its `status` with `flows get`: `archived` is a deleted flow, now in the
+archive. Every write to it is refused with `Flow is deleted`, and a `flows duplicate` with
+`flow_archived`. Say so and offer to bring it back (a request to recover it is the yes); restore it
+yourself ([history.md → Bring back an archived flow](references/history.md#bring-back-an-archived-flow)),
+then edit the restored flow. Go on only when `flows get` no longer reads `archived`. On a no:
 
 - **`draft.json` or `flow.backup.json` exists** (the flow was deleted during the run): fetch
   nothing. Keep these files and tell the user their names. A new flow made anyway takes
@@ -530,8 +535,10 @@ straight into `draft.json`.
 **The text is in the catalog.** Every localizable field holds a `{_lid}` ref, and its per-locale
 values live in `localization.content` — so a copy edit or a translation changes
 `content[id].values[<localeId>]` and keeps every id, and an entry several fields share changes all
-of them ([transforms.md](references/transforms.md) decision 1). Anything you write inline — a
-`flowkit` fragment, a catalog template, a hand-written value — gets catalogued before phase 3:
+of them ([transforms.md](references/transforms.md) decision 1). For a [custom element field with
+Include in Localizations off](references/custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back),
+edit the Default value only and leave its saved translations in place. Anything you write inline
+— a `flowkit` fragment, a catalog template, a hand-written value — gets catalogued before phase 3:
 
 ```bash
 python3 references/localization.py catalog draft.json
@@ -579,7 +586,7 @@ the analytics break goes in the phase-5 ask, and element ids are never renamed t
 
 **Were you given a design, or are you choosing it?** Decide the mode, and the teardown that is the reference when you choose: [build.md → Were you given a design](references/build.md#were-you-given-a-design-and-whose-is-it).
 
-**A screen that sells resolves its products before the design; a value only the app knows is a custom tag; every image or clip is resolved before you write its element.** Read [build.md → Products](references/build.md#products-catalog-first-store-ids-second-create-last), [Custom tags](references/build.md#something-only-the-app-knows-a-custom-tag) and [Assets](references/build.md#assets-upload-the-file-then-build-with-its-url) at that moment.
+**A screen that sells resolves its products before the design; a value only the app knows is an app-set variable; every image or clip is resolved before you write its element.** Read [build.md → Products](references/build.md#products-catalog-first-store-ids-second-create-last), [App values](references/build.md#something-only-the-app-knows-an-app-set-variable) and [Assets](references/build.md#assets-upload-the-file-then-build-with-its-url) at that moment.
 
 **Before you author a construct you have not seen in a real document, count it** in the config you
 fetched and in `references/component-catalog.json`; a count of zero is a finding to say out loud
@@ -643,14 +650,14 @@ baseline — a v9 config validates clean. The flow must already exist, so on new
 (it says what to do); run alone, `validate` is read as [validate.md](references/validate.md) says.
 
 > **Done here is a run that printed `valid: true` over the exact bytes you are about to write.**
-> It reports one fatal per run, so fix, re-run, repeat — a shorter list is not progress.
+> It lists the problems of one stage at a time, so fix, re-run, repeat — a shorter list is not progress.
 
-**When `gates.sh` prints `ALREADY IN` under the verdict, the fatal was in the live flow before your
-edit.** Make your edit anyway:
+**When `gates.sh` prints `ALREADY IN` under the verdict, those errors were in the live flow before
+your edit.** Fix every error it lists under `Yours:`. Then, for the ones that were already there:
 
-1. Copy the draft to a scratch file, fix the blocker there, and run `gates.sh` over that copy.
-   That is the only way to see whether your own edit is clean, because the old fatal hides
-   anything of yours behind it.
+1. Copy the draft to a scratch file, fix them there, and run `gates.sh` over that copy. That is
+   the only way to see whether your own edit is clean, because their stage can hide anything of
+   yours behind it.
 2. Once the copy prints `valid: true`, save your edit as the user asked, without the fix, and ask
    with the fix named:
 
@@ -662,16 +669,15 @@ edit.** Make your edit anyway:
    the one fix.)*
 3. On a yes, save the fixed copy.
 
-**And while the products are unsettled it reports nothing but the products** — binding is an
-early stage, so an unbound card or an undeclared product hides every later defect behind it.
-That is what makes the local walk above the fast path rather than the thorough one: it names
-those defects anyway, at no round trip.
-[validate.md](references/validate.md#unsettled-products-hide-everything-else).
+**A stage that fails hides the stages after it** — broken element structure hides the
+products, and unsettled products hide the actions. That is what makes the local walk above the
+fast path rather than the thorough one: it names those defects anyway, at no round trip.
+[validate.md](references/validate.md#stages-each-lists-all-of-its-problems-and-hides-the-ones-after-it).
 
 **Neither check is a proof, and they do not overlap.** `validate` catches the stranded references
 the schema cannot see — an undeclared product, a `groupId` or a `navigate` pointing at something
-that is gone. It also passes `fill: "banana"`, `schemaVersion: 999`, an element with no `states`,
-and every property the service will silently drop on the device. The schema check answers the
+that is gone, and it warns about each property the device will drop. It passes `fill: "banana"`,
+and `schemaVersion: 999`. The schema check answers the
 opposite question and knows nothing about publishability. Coverage both ways, and how to read each
 message family: [validate.md](references/validate.md).
 
@@ -878,11 +884,10 @@ show. **Identical screenshots do not mean an identical config**
 
 An example of the weight slot's shape, not words to copy:
 
-> Load time: the image on Welcome is a 2.3 MB JPEG, 4× wider than any phone screen shows, and it
-> also has a separate file in 4 languages. On a slow mobile connection people see a blurred
-> placeholder there for about 13 s, while they decide whether to go on. I can convert it to WebP
-> (usually 70-90% smaller, it looks the same), or use one image for every language or split the
-> flow by language: tell me which, or keep it as it is.
+> Load time: the image on Welcome is a 2.3 MB JPEG, 4× wider than any phone screen shows. On a
+> slow mobile connection people see a blurred placeholder there for about 13 s, while they decide
+> whether to go on. I can convert it to WebP (usually 70-90% smaller, it looks the same) if you
+> want.
 >
 > Fix the weight first, or save as is?
 
@@ -963,7 +968,7 @@ Never force
 past it and never re-send your local copy — that is the content that would erase their work. If
 their version differs in ways you did not author, ask rather than restore.
 
-**On `Flow is deleted`** someone deleted the flow in the dashboard after you read it: nothing was
+**On `Flow is deleted`** someone archived the flow after you read it: nothing was
 written, and no write to that id can succeed. Say so; your draft is intact in `draft.json`, and a
 new flow made anyway takes its content, with the remote configs of `flow.working.json` and no
 `--expected-updated-at`. Go on as for an `archived` flow in
@@ -997,13 +1002,18 @@ point. **If the user asked you to publish and you did,** the heading becomes "Pu
 on `<placement>`" (or "Published — not on a placement yet"), step 3 and the closing line go, and
 the rest stays.
 
-**Asked to publish?** Read [publish.md](references/publish.md) first: the Terms and Privacy URLs, the weigh, the call and its poll.
+**Asked to publish?** Read [publish.md](references/publish.md) first: the Terms and Privacy URLs, the weigh, the call, its poll and the size read.
 
 > **Saved as a draft — your users can't see this yet.**
 >
 > 1. Review it in the builder — refresh the page if it is already open:
 >
 >    https://app.adapty.io/flows/<FLOW_ID>/builder
+>    `<only for an element that starts hidden and an On Appear Show with an animation reveals;
+>    never for one a tap, a condition or a sheet shows:>` The builder shows `<screen>` without
+>    `<each such element, by what the user sees>`: it appears when the screen opens on a phone.
+>    `<only for a screen whose background changes with a tab or plan, one link each:>`
+>    [`<screen>` with `<that tab or plan>` selected](<render of the copy with it as the default>)
 > 2. Preview it on a real device and check <the specific things this build could not verify>.
 >    <the QR image line if they asked for one; otherwise this line:>
 >    Want a QR code to scan with the Adapty mobile app? Just say so and I'll make one.
@@ -1015,16 +1025,26 @@ the rest stays.
 >    `<only if a product card has no product chosen:>` Publishing is blocked until you choose
 >    the products for `<the cards, by label>` — tell me which, or pick them in the builder.
 >
+> `<only after your publish, if weigh-config.py live exited 1:>` Load time: <what it printed under
+> "Say this", as it is>.
+>
 > `<one line, only if the phase-2 missing-assets list still has open items:>`
 > `<n>` assets are still placeholders — see the list above.
 >
-> `<only if the flow has custom tags:>`
-> It shows `<n>` values only your app knows — `<name>`, `<name>` — and everyone sees the fallback
-> text until your app passes them. Want me to update your app code to pass them now?
+> `<only if the flow has app-set values:>`
+> It uses `<n>` values only your app knows — `<name>`, `<name>` — and everyone sees the fallback
+> until your app passes them. `<only with an On app value route:>` `<screen>` waits for
+> `<name>`; until your app sends it, users move on only with `<the button or timer>`.
+> Want me to update your app code to pass them now?
 >
 > `<only if the flow has custom elements:>`
 > `<n>` boxes are drawn by your app — `<Type>`/`<ID>`, … — and everyone sees their fallback until
-> an app release draws them. Want me to add those views to your app now?
+> an app release draws them. `<required when verify-config.py printed "Variables rows": each line
+> as it is, one bullet each, after:>` Your code and the builder's Variables section share these
+> names:
+> - `<the line>`
+>
+> Want me to add those views to your app now?
 >
 > `<the closing line, by the flow's status:>`
 > `dirty` — Until you publish, everyone continues to see the previous version.
@@ -1040,7 +1060,7 @@ generic instruction gets skipped; three named things get tapped, and the defects
 this slot exists to hand over
 ([preview.md](references/preview.md)).
 
-**A custom tag is not done until the app passes it:** on a yes to the callout's offer, write that code as [custom-tags-code.md](references/custom-tags-code.md#writing-the-code-that-passes-a-custom-tag) says.
+**An app value is not done until the app passes it:** on a yes to the callout's offer, write that code as [custom-tags-code.md](references/custom-tags-code.md#writing-the-code-that-passes-an-app-value) says.
 
 **A custom element is not done until the app draws it, so offer the view, and on a yes write
 it** — the callout line above, then the steps in
@@ -1077,9 +1097,19 @@ to whether the flow already has a config, not to how confident you feel about th
 validate, a good screenshot and a user who liked the design are all upstream of the question and
 none of them is an approval.
 
-**Deleting a flow is a dashboard action.** There is no `flows delete`, so never claim to have
-removed one — including a throwaway you created yourself. Name the flow and tell the user where
-to delete it.
+**Deleting a flow is an archive, and it needs a yes.** There is no `flows delete`: `flows archive`
+moves the flow to the archive, and `flows restore` brings it back
+([history.md → Bring back an archived flow](references/history.md#bring-back-an-archived-flow)).
+Name the flow and ask, a throwaway you created yourself included, then run
+`$ADAPTY flows archive <FLOW_ID> --app <APP_UUID> --yes --json`. A run nobody can answer
+archives nothing, a scheduled one included: it names the flows and stops. A refusal (`Flow can not be
+removed while it is in use.`) lists the A/B tests that use the flow in `error.data.ab_tests` (over
+MCP, `data.ab_tests` of the error): say them and archive nothing. An archive of a flow that is
+already archived succeeds again. A flow that is the only content of a placement is archived
+with no refusal, and the SDK keeps serving it from that placement: read each placement with
+`placements get` (the list has no flows) and, when one shows the flow, say so before you ask. When `$ADAPTY flows archive --help` and one
+`npx --yes adapty@beta flows archive --help` say there is no such command, tell the user where to
+delete it in the dashboard.
 
 **A font change that touches a stored face needs a yes:** the app's fonts are shared by all its
 flows. Follow [the font collision steps](references/media.md#uploading-a-font) and ask before you run
@@ -1091,7 +1121,7 @@ the printed replacement. A face update on a family other flows use needs a yes t
 ## Verify
 
 Walked in phase 3 **before** the two commands, because this finds every row at once locally where
-`validate` reports one per round trip.
+`validate` holds a later stage back until the earlier ones pass.
 
 **`references/verify-config.py` ships and phase 3 runs it, and it mechanises all but two of the
 referential rows.** So do not re-derive them by eye: run it, and read its output as the checklist.
@@ -1106,13 +1136,14 @@ The full statements — what each invariant is, what breaks it, what a violation
 | an image URL is one **`flows media upload` or an upload over MCP answered in this session** | a plausible `public-media.adapty.io` path is indistinguishable from a real one |
 | `_meta.icons[].raw` is **real** SVG — resolved through `icons.py`, not written by you | presence is checkable, authenticity is not |
 | **every price variable's field agrees with its product's period** | needs the catalog, not the config |
+| a word with its own colour in a text you recolour for a state keeps that colour there; change it in the state's `inlineColors` ([trap 31](references/flow-schema.md#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does)), never by removing its colour, which changes it in every state | a removed colour shows only against `--baseline` |
 
 That last one is a **hard stop, not a disclosure**: if the catalog has no product with the period
 the design needs, stop before the write.
 
 **Publish blockers** ([Common issues](https://adapty.io/docs/flow-common-issues.md)): a screen with
-zero elements, a product element with no product, an incomplete interaction. `validate` reports one
-per run. **Never treat a publish blocker as protection for a defect you left in** — the user clears
+zero elements, a product element with no product, an incomplete interaction. `validate` lists them
+a stage at a time. **Never treat a publish blocker as protection for a defect you left in** — the user clears
 blockers, and clearing one often activates whatever it was masking
 ([products.md](references/products.md)).
 

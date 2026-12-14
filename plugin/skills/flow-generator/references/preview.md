@@ -22,8 +22,8 @@ for the paywall at a glance. Use the bare form:
 
 **What this catches, precisely.** It catches the class no structural check can see: wrong
 spacing, a magic-number indent, a detached element, a state that is silently wrong. It does
-**not** subsume [Verify](../SKILL.md#verify) — both defects in trap 10, injected into a known-good
-config, still render. They lose a selected-tab highlight and nothing
+**not** subsume [Verify](../SKILL.md#verify) — the tab-group defect in trap 10, injected into a known-good
+config, still renders. It loses a selected-tab highlight and nothing
 else, which is visible to someone who knows what the screen should look like and invisible to
 any "did anything draw" test. The structural rows catch them for free; keep walking them.
 
@@ -253,9 +253,8 @@ one it shows that is not there:
   list with **no** preview-side symptom at all, so it cannot be found by iterating here: it is
   found on a device, or by a user.
 
-- **An element id that cannot be an identifier — the black-screen class.** This page draws the
-  *config*, so an element id with a character outside `[A-Za-z0-9_]`, or one reused on a second
-  screen, draws correctly here and renders **black on device**; `verify-config.py` errors on both
+- **An element id reused on a second screen.** This page draws the *config*, so it draws
+  correctly here while the generated script collides on device; `verify-config.py` errors on it
   ([flow-schema.md](flow-schema.md#element-and-screen-ids-become-identifiers)).
 
 - **Which typeface the device will actually use.** The page loads the webfont from
@@ -329,6 +328,8 @@ one it shows that is not there:
   settles it.
 - **Only the first slide of a carousel.** The page draws the carousel at rest, so a later slide is
   not checked here: say so, and leave it to the device check.
+- **A carousel's `padding` and `gap`.** The page squeezes padded slides together, while a phone
+  lays them out as [patterns.md](patterns.md#a-carousel--the-real-carousel-element-never-a-static-card-with-dots) says: check the slide spacing on a device.
 - **What the safe area looks like.** Its margin draws as a plain band at the top or bottom of the
   screen, which can read as a border: it is not one, so do not style it away.
 - **A `footer`'s overflow gradient or scroll shadow** is not sent to the device at all: the
@@ -678,7 +679,8 @@ real `components` entry and wire it per screen via `props.progressBar`, never a 
 
 **The page never navigates and never runs On Appear,** so a screen that moves on by itself and an
 element that appears after a wait look the same here working or not, and only the user's device
-can tell. An On Appear wait needs no diagnostic: say it is a device check.
+can tell. An On Appear wait needs no diagnostic: say it is a device check. What an On Appear
+reveal shows is drawn by `SETTLED=1 shoot.sh`, never by a copy you edit by hand.
 
 **A timer that moves the screen on (a wait over 5 s) ships its diagnostic with the first ask.** Give
 the `timer` a child `text` carrying the `timer_minutes`/`timer_seconds` tokens: *digits never

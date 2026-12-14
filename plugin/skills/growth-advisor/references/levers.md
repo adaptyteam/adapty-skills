@@ -20,7 +20,7 @@ of them for you; a hypothesis outside the table fills them itself.
 | Judged on | The one metric that decides the winner. |
 | Rules out | What a win and what a loss take off the table (see "After a test"). |
 | Expected | A range from `evidence.md`, or "untested". |
-| How to run it | "I can build it" (a flow, A/B tested or shown on a placement; a new plan length, created and pushed to the stores, `pricing.md`, "Adding a plan length"), "I can set it up" (a segment, new or existing, and its audience on a placement, through `audiences`; the A/B test, through `ab-tests`, once `SKILL.md`, "From hypothesis to A/B test" finds everything it needs), or "you do it in the store or the dashboard", with the steps. |
+| How to run it | "I can build it" (a flow, A/B tested or shown on a placement; a new plan length, created and pushed to the stores, `pricing.md`, "Adding a plan length"; a trial or an offer, pushed to the store, "Pushing an offer to the store"), "I can set it up" (a segment, new or existing, and its audience on a placement, through `audiences`; the A/B test, through `ab-tests`, once `SKILL.md`, "From hypothesis to A/B test" finds everything it needs), or "you do it in the store or the dashboard", with the steps, only for what the CLI does not reach (ending an App Store introductory offer, a grace period). |
 
 ## Known hypothesis types
 
@@ -187,7 +187,8 @@ app's US numbers) when you compare, and call the target "the market median", nev
 - **The Why of a trial hypothesis names that length's row** (`market.md`, Trial or direct), in its
   words. A row under 1 on the length the trial goes on is the risk, said in the Why: there, direct
   buyers were worth more after a year.
-- A trial that exists is changed (its length) or moved (to another length). Removing a trial
+- A trial that exists is changed (its length) or moved (to another length): a push only adds an
+  offer, so the change is a new product or, on Google Play, a new offer ID. Removing a trial
   outright is a test only where trial-to-paid is very low; see `evidence.md`.
 - **Before suggesting a trial's removal, list what on the screen is about the trial,** from the
   render or screenshot: a timeline of the trial days, "how your free trial works", a reminder
@@ -236,7 +237,8 @@ These are the hypotheses this skill can build: a flow, put in front of users by 
   subscribers than on new users (`market.md`, Discounts), which is why the offer must not reach
   new users. It needs a segment, created through `audiences`: subscription state "subscription
   cancelled" is the direct signal, and total revenue above 0 keeps out anyone who never paid. It
-  also needs the discount in the store, which each store sets up differently ("By store").
+  also needs the discount in the store, pushed there through `adapty-integration` ("Pushing an
+  offer to the store").
   `evidence.md` has no win-back test: Expected is untested. The size of the discount and the
   discounted price are the user's: never name one, not even as an example ("annual for $29.99",
   "40% off"); ask. An existing product counts as a win-back product only when it has no trial and
@@ -367,24 +369,13 @@ Adapty](https://adapty.io/docs/create-offer.md).
 | Change | App Store | Google Play |
 |---|---|---|
 | Add a plan length | A new subscription in the existing group, created and pushed from Adapty (`pricing.md`, "Adding a plan length"); a lifetime plan is a non-consumable in-app purchase | A new base plan on the existing subscription, pushed from Adapty; a lifetime plan is a one-time product |
-| Add, change or remove a trial | An introductory offer on the product. It reaches every eligible buyer of that product, so a test needs a second product with or without it | An offer on the product's base plan (at least 3 days). Its offer ID goes on the product in Adapty; the test is a paywall that sells the product with the offer against one without |
-| A discount for former subscribers | A win-back offer on the existing product, added to it in Adapty and picked on the paywall. Only churned users are eligible; no new product | An offer on the base plan with "Developer determined" eligibility, shown only to the win-back audience |
-| A discount for anyone (a follow-up offer) | A promotional offer on the existing product, or a second product | An offer on the base plan |
+| Add, change or remove a trial | An introductory offer on the product, pushed from Adapty (a push adds one, never changes or removes one). It reaches every eligible buyer of that product, so a test needs a second product with or without it | An offer on the product's base plan with a free phase (at least 3 days), pushed from Adapty; the test is a paywall that sells the product with the offer against one without |
+| A discount for former subscribers | A win-back offer on the existing product, pushed from Adapty. Only churned users are eligible, and Apple also shows it to them outside the app, so the test's control arm gets it too; no new product | An offer on the base plan with `developer_determined` eligibility, pushed from Adapty, shown only to the win-back audience |
+| A discount for new buyers (a follow-up offer) | An introductory offer (an intro price) on a second product, pushed from Adapty: it reaches every eligible new buyer of that product. A promotional offer reaches only current and former subscribers, never someone who has not subscribed | An offer on the base plan, pushed from Adapty |
 
-- **The Adapty side of an offer is yours to add.** Once the user has created the offer in the
-  store and given its offer ID (never guess one), add it on their yes; a Google Play trial or
-  discount is `promotional` with only `--android-offer-id`, and `win_back` takes only
-  `--ios-offer-id`. An App Store introductory offer is never added: it applies on its own.
-
-  ```bash
-  $ADAPTY product-offers create --app <APP_ID> --product <PRODUCT_ID> --title "<OFFER_TITLE>" \
-    --type <promotional|win_back> --ios-offer-id "<STORE_OFFER_ID>"
-  ```
-
-  The offer reaches buyers only once a paywall or flow picks it for that product: a flow copy
-  through `flow-generator`, a paywall copy in the dashboard. An App Store trial is never picked:
-  with no promotional offer on the card, iPhone buyers get the product's introductory offer, and a
-  Google Play trial on the same card does not take it away.
+- **An offer is pushed from Adapty,** through `adapty-integration` ("Pushing an offer to the
+  store"), an App Store introductory offer too; that one applies on its own, with no paywall or
+  flow picking it.
 - **A paywall's products and offers lock** once it has sales or is over 30 days old: a test
   needs a copy of the paywall. A flow can change them at any time.
 - **Billing failures differ by store.** When one store has a much larger share of billing-issue
@@ -393,6 +384,25 @@ Adapty](https://adapty.io/docs/create-offer.md).
   or 6 for weekly plans; Google Play set per base plan), given as dashboard steps. Name the money each
   store already recovers after a billing issue or a grace period (read 6): the change adds to
   it, so never give that amount as its gain.
+
+## Pushing an offer to the store
+
+`adapty-integration` creates an offer or a trial in the store and on the product, or adds one the
+user already made there: invoke it when the user asks for the offer or says yes to it as a Next
+step, invoked, not copied. It plans the store offer ID with the user, prices the offer, previews,
+asks before the push and checks the result. Hand it the app, the product (for an App Store trial
+test, the second product, once it exists), the store, the offer type and terms the hypothesis
+tests, and the discount, regions and offer ID the user gave: the discount is the user's, never
+one of yours.
+
+What a test adds to its ask: an App Store introductory or win-back offer reaches every eligible
+buyer with no paywall or flow picking it, so a test's control arm gets it too ("By store"): say
+so. After the push, `product-offers list` shows the offer on the product. A promotional or Google
+Play offer reaches buyers only once a paywall or flow picks it for that product: a flow copy
+through `flow-generator`, a paywall copy in the dashboard. An offer of the monthly plan applies
+only where the paywall or flow puts it on the product's monthly plan row. An App Store trial is
+never picked: with no promotional offer on the card, iPhone buyers get the product's introductory
+offer, and a Google Play trial on the same card does not take it away.
 
 ## Adapty features
 
@@ -426,8 +436,11 @@ $ADAPTY retention-messaging messages list --app <APP_ID> --mode production --jso
 
 The step names what the reads show and offers the next step as an outcome, then invokes
 `retention-messaging` on the user's yes: not set up (no keys, no Apple approval, or production not pointing at Adapty: name
-which), no message in production (`meta.exists` false), or the messages' numbers (the save rate and
-saved revenue of the live ones, said the way the dashboard does). The item follows `SKILL.md`,
+which; an environment with a `probe_error` is instead a key Apple rejects (`key_rejected`), no
+Apple access (`no_access`), or a failed Apple check to read again later, named for that
+environment), no message in production (`meta.exists` false), or the messages' numbers (the save rate and
+saved revenue of the live ones, said the way the dashboard does; realtime texts are not in the list,
+so name the dashboard's Messages page for theirs). The item follows `SKILL.md`,
 "How you write a reply". Example of the shape, not words to copy:
 
 > Me: on your yes, I set up a message on Apple's cancel screen: voluntary cancellations lead your

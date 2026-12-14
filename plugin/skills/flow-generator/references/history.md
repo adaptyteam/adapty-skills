@@ -1,7 +1,8 @@
 # The version history of a flow
 
 Read this when the user asks about an earlier version of a flow: to see the versions, to look at
-one, to go back to one, or to try one in a separate flow; and to copy a flow to another app.
+one, to go back to one, or to try one in a separate flow; to bring back an archived flow; and to
+copy a flow to another app.
 
 `SKILL.md` owns the edit itself (phase 2: fetch, phase 5: the approval and the write). This file
 owns the history: what it keeps, how to read it, and the two ways to work from an earlier version.
@@ -165,11 +166,30 @@ layout, the remote configs) into the draft. The live version and the source vers
 | `flow_config_conflict` | Someone saved the draft after you read the list | Read the list again, show the new last change, ask again; never retry with a fresh token on your own |
 | `expected_updated_at_required` | A replace without the token | Send the `updated_at` of the draft row |
 | `flow_publishing` | The draft is publishing now | Wait until `flows get` no longer reads `publishing`, then read the list again |
-| `flow_archived` | The flow was deleted in the dashboard | Say: "The flow is archived. Restore it from the archive in the dashboard first." |
+| `flow_archived` | The flow is in the archive | Bring it back first ([Bring back an archived flow](#bring-back-an-archived-flow)), then read the list again |
 | `flow_version_products_deleted` | The version sells a product that was deleted | Say so and let the user pick another version |
 | `flow_version_already_draft` | The picked version is the draft already | Nothing to restore; say so |
 
 Each of them changes nothing.
+
+## Bring back an archived flow
+
+An archived flow is a deleted one: `flows get` reads `archived`, and every write to it is refused.
+A restore takes it out of the archive with its draft, its history and its published version, and
+asks nothing:
+
+```bash
+$ADAPTY flows restore <FLOW_ID> --app <APP_UUID> --json
+```
+
+Over MCP it is `flows_restore`. The answer is the flow; go on only when its `status` is not
+`archived`, then fetch it as phase 2 does. A flow that is not archived stays as it is. `Flow does
+not exist.` means the id is not in `--app`: check both ids.
+
+**No `flows restore`:** only after `$ADAPTY flows restore --help` and one
+`npx --yes adapty@beta flows restore --help` say there is no such command. Then say that this CLI
+cannot bring the flow back yet, and ask the user to restore it from the archive in the dashboard;
+when they say it is restored, run `flows get` again.
 
 ## Roll back a bad publish
 
@@ -212,7 +232,9 @@ history do not change. Go on with the edit on the new flow: phase 2 as an existi
 new flow's `id` from the answer (the flow object, with its `name`).
 
 `flow_version_products_deleted` means that version sells a product that was deleted: say so and
-offer another version. `flow_archived` is the same as for a restore.
+offer another version. `flow_archived` means the source flow is in the archive, and an archived flow
+cannot be copied: ask whether to bring it back ([Bring back an archived flow](#bring-back-an-archived-flow)),
+because the user asked for a copy, not for the source; copy after the restore.
 
 ## Copy a flow to another app
 
@@ -253,7 +275,7 @@ $ADAPTY flows duplicate <FLOW_ID> --app <SOURCE_APP_UUID> --to-app <TARGET_APP_U
   --json` shows them.
 - **Errors:** `target_app_not_available` (a wrong id, no access, or another account: say so, never
   pick another app yourself); `target_app_is_source_app` (use `flows duplicate` with no `--to-app`); `flow_archived`
-  as for a restore; `flow_not_found` (the flow is not in `--app`: check both ids);
+  as for a duplicate (ask before you bring the source back); `flow_not_found` (the flow is not in `--app`: check both ids);
   `flow_version_not_found` (the flow has no version yet: there is nothing to copy).
 
 Then go on with the edit on the new flow: phase 2 as an existing flow, with `--app` the target app.

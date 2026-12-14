@@ -14,52 +14,57 @@ Not a local linter and not the JSON Schema: its refusals come back in the transf
 wording, and they are the refusals that would otherwise arrive as an HTTP 422 at publish time, or
 as a 422 the first time someone opens the flow on a device.
 
-## The one rule that changes how you use it
+## Stages: each lists all of its problems, and hides the ones after it
 
-**`validate` reports exactly one error per run — never a list.** The transform service's message
-names only the first error of the stage that failed.
-
-A config with three independent defects (an undeclared product, a dangling `groupId`,
-and a default locale naming no configured locale) returns **one** issue. Adding the third defect
-changes *which* one surfaces. Fixing one and re-running surfaces the next.
+**`validate` lists every problem of the stage that fails, and none from the stages after it.**
+The transform runs in stages, and a stage that finds errors stops the run there. A config with a
+hierarchy id missing from the map, on two screens, and a `groupId` naming no group returns all of
+them in one answer; add a `navigate` to a screen that is gone and it does not appear until those
+are fixed, because actions are checked in a later stage.
 
 Two consequences, and both are easy to get wrong:
 
-- **One issue in the output is not one defect in the config.** Never report "one problem, fixed".
-- **The only clean result is `valid: true`.** An issue list that got shorter proves nothing. Loop:
-  fix, re-run on the bytes you will actually write, repeat until `valid: true`.
+- **A clean list after a fix is not a clean config.** Fixing one stage can surface the next.
+- **The only clean result is `valid: true`.** Loop: fix, re-run on the bytes you will actually
+  write, repeat until `valid: true`.
 
-Because each round trip only buys you one defect, walk the [Verify](../SKILL.md#verify) list
-yourself *before* the first run rather than using `validate` as a discovery loop — the list is
-cheap and local, and it finds the other four defects while `validate` is still telling you about
-the first.
+Walk the [Verify](../SKILL.md#verify) list yourself *before* the first run: it is local, and it
+names the defects of the later stages too, which `validate` holds back until the earlier ones
+pass.
 
-## Unsettled products hide everything else
+The advisory schema check can still say “unknown property” for a Custom element's
+`fixedValues` or `variableRows` when its public schema is older than the service you are
+validating against. If the local verifier and `flows config validate` pass, keep the fields.
+Use `validate-with-schema.mjs --refresh` to refresh its public schema cache or
+`--schema <path>` to check against the schema that matches your service.
 
-The stages are ordered and binding comes early, so an unsatisfied product binding fails there and
-the later stages are **never reached**. Measured: a config carrying both an unbound card and a
-`navigate` to a screen that does not exist reports the product error *alone*. Three shapes sit
-behind that mask, and all three are ordinary states of a flow being authored rather than
+## An earlier stage hides the products
+
+Product declarations are checked after the element structure, so a broken structure hides them:
+on a paywall whose three products are undeclared, `validate` lists all three; add a hierarchy id
+missing from the map and a tab with a different `groupId`, and it lists those two and no product.
+The reverse holds for actions: a `navigate` to a screen that is gone waits behind an unsettled
+product. Three product shapes are ordinary states of a flow being authored rather than
 mistakes — a card with no product chosen, a product bound but not yet in `_meta.screens`, and a
-product bought by a `const` purchase.
-
-This is the sharpest reason to walk [Verify](../SKILL.md#verify) and run `verify-config.py`
-first. Of six later-stage defects planted behind an unbound card, the local walk names five —
-dangling navigate, unknown group, a hierarchy id with no map entry, a malformed theme hex, an
-off-charset element id — for free and with better locations, while `validate` reports only the
-product. So it is not that `validate` costs a round trip per defect here; while the products are
-unsettled it costs a round trip for no defect but theirs.
+product bought by a `const` purchase — and `verify-config.py` names them and the later-stage
+defects in one local pass.
 
 ## Reading the output
 
 Always use `--json`. Three shapes come back:
 
 ```jsonc
-{"valid": true,  "issues": []}                                     // exit 0
-{"valid": false, "issues": [{"severity": "error", "message": "…",  // exit 1
-                             "code": null, "path": null}]}
-{"error": {"statusCode": 404, "message": "Flow does not exist."}}  // exit 1 — no `valid` field
+{"valid": true,  "issues": [], "warnings": [{"severity": "warning", "code": "…",   // exit 0
+                                             "path": "screens[…]…", "message": "…"}]}
+{"valid": false, "issues": [{"severity": "error", "code": "…",                     // exit 1
+                             "path": "screens[…]…", "message": "…"}], "warnings": []}
+{"error": {"statusCode": 404, "message": "Flow does not exist."}}                  // exit 1 — no `valid` field
 ```
+
+**A refusal's `issues` mix warnings in with the errors**, often dozens of
+`… is not supported by the SDK transformer and will be ignored` ahead of the error that refused
+the flow. Read the entries whose `severity` is `error` for why it is not publishable; the
+warnings are properties the device will drop, and on `valid: true` they come in `warnings`.
 
 **Exit 1 means "not publishable" *or* "the call failed", and only the JSON separates them.** A
 missing or wrong flow id, an expired token and a genuinely broken config all exit 1. Gate on the
@@ -71,14 +76,14 @@ returns it for most of them. Validate one flow at a time, and on a 502 retry tha
 `gates.sh` enforces both: a second run waits for the first one's `validate` (it prints
 `waiting:`), and it retries a gateway error once.
 
-`code` and `path` come back `null` on every message. The location, when there is one, is
-inside the `message` string.
+Each entry carries its `code` and `path`; the path names the element, as in
+`screens["scr_x"].elements.map["el_y"].props.verticalAlign`.
 
 ## The three message families
 
 | Message | What it means | How much it tells you |
 |---|---|---|
-| `Unsupported flow input: <sentence> (<path>)` | A semantic check failed — a reference points at something that is not there | **Actionable.** The parenthesised path names the exact element, e.g. `screens["scr_x"].elements.map["el_y"].props.groupId` |
+| `<sentence>`, with its `code` and `path` (a publish error prints it as `Unsupported flow input: <sentence> (<path>)`) | A semantic check failed — a reference points at something that is not there | **Actionable.** The path names the exact element, e.g. `screens["scr_x"].elements.map["el_y"].props.groupId` |
 | `Generated JSON failed schema validation` | The transform produced output the SDK schema rejects | **Location-free.** You get no field and no index; bisect against your backup |
 | `Invalid flow input` | The request body did not parse as a flow at all | **You sent the wrong document** — see the envelope trap below |
 
@@ -97,6 +102,9 @@ inside the `message` string.
   `flows create`.
 
 ## What it catches
+
+The messages below are as a publish error prints them; in `validate`'s answer the
+`Unsupported flow input:` prefix and the path in brackets are its `path` field instead.
 
 Each row is the defect injected into a real, otherwise-clean config.
 
@@ -145,16 +153,12 @@ and authoring a purchase strands a product declaration.
 read a green `validate` as confirming the id: derive it with `flowkit.predeclare()`
 ([products.md](products.md)).
 
-### A worked example of both rules at once
+### A worked example
 
 The sanitized `tests/fixtures/tabs-paywall.json` fails validate: its `const` purchase actions name
-products that no `_meta.screens` block declares. Adding a declaration for the first product —
-with a made-up `flowProductId` — cleared that error and surfaced **the next undeclared product**,
-on a different element. One fatal per run, the fix confirmed by the error moving on.
-
-The local check beats the round trip here: `references/verify-config.py` names **all three**
-undeclared products in one pass, where `validate` would have taken three calls to reach them. That
-is the whole argument for walking [Verify](../SKILL.md#verify) first.
+three products that no `_meta.screens` block declares, and the answer lists all three. Declaring
+them, even with a made-up `flowProductId`, clears them — which is why a green `validate` does not
+confirm the id.
 
 This also corrects a narrower claim: a `const` purchase action does bind a product with no
 `product` element on screen, but the flow is **not publishable** until that product is declared in
@@ -169,26 +173,25 @@ A clean `validate` is a floor, not a proof. Every one of these passed with `vali
 | `fill: "banana"` and most malformed props | the schema check (`validate-with-schema.mjs`) |
 | `schemaVersion: 999` | the schema check |
 | A top-level `status` / `id` on a file deliverable | `references/verify-config.py` |
-| An element with no `states` key — a config the builder cannot open | `references/verify-config.py` |
 | A ref naming no catalog entry, or an entry of the wrong `kind` | `references/verify-config.py` — the field renders nothing, and the refusal, if any, names the catalog path rather than the element |
 | An untranslated field | nothing, by design — it falls back to the default locale; `references/verify-config.py` warns per locale |
-| A colour that is not `{type: hex, hex}` or `{type: color-style, colorId}` — a theme entry `{id}` where a reference belongs, or a fill layer `{type: color, color}` in `border.color` or `props.color`. The Flow Builder crashes on open and the flow cannot be edited from the dashboard; the device renders it | `references/verify-config.py` (an error); the schema check too, but that one is advisory |
+| A colour that is not `{type: hex, hex}` or `{type: color-style, colorId}` — a theme entry `{id}` where a reference belongs, or a fill layer `{type: color, color}` in `border.color` or `props.color` (a `text`'s own `color` may also be a gradient). The Flow Builder crashes on open and the flow cannot be edited from the dashboard; the device renders it | `references/verify-config.py` (an error); the schema check too, but that one is advisory |
+| A `text` whose gradient `color` has no stops, no numeric `angle`, a stop with no `position` or no stop colour it can read: publishing only warns `text_gradient_not_drawn`, and the text draws with no colour of its own ([Gradient text](flow-schema.md#gradient-text-a-texts-color-can-be-a-linear-gradient)) | `references/verify-config.py` (an error) |
 | Text bound to a layered theme colour with no solid layer — it draws fully transparent ([flow-schema.md](flow-schema.md), trap 26) | `references/verify-config.py` (an error) |
-| A hyphen in an element id, which breaks the generated runtime script | `references/verify-config.py` (added after this row; the render still cannot show it — see [flow-schema.md](flow-schema.md#element-and-screen-ids-become-identifiers)) |
 | A locale code outside `language[-Script][-REGION]` (casing does not matter): the publish refuses it | `references/verify-config.py` (an error) |
 | A malformed `transition` on a `navigate` (a wrong type, a missing `delay`, 5001 ms): the device plays the default push | `references/verify-config.py` (an error) and the schema check |
 | A `navigate` or `closeFlow` after a purchase or restore in the same list: the user leaves at the tap, paid or not ([trap 16](flow-schema.md#16-a-purchase-or-restore-leads-on-only-through-onresult--a-navigate-beside-it-leaves-at-the-tap)) | `references/verify-config.py` (a warning, as publish gives) |
 | A purchase or restore inside an outcome, outcomes on a web purchase, a result the action never reports: compiled and never run | `references/verify-config.py` (warnings); an `onResult` that is not a map of lists is an error |
 | A permission request with no outcome actions, or with `granted` or `denied` and no `response`: the user stays on the screen ([trap 28](flow-schema.md#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it)) | `references/verify-config.py` (a warning); a `permission` the action does not know is an error |
 | A product id that does not exist in this app | nothing; no price on device and the purchase fails |
-| Advisory warnings about silently dropped props (`verticalAlign` and friends) | nothing reachable from the CLI |
+| A property the device drops (`verticalAlign` and friends) | `validate` itself, as a `warning` with its path: in `warnings`, or among `issues` on a refusal |
 
 These are the reason the phase-5 device-preview callout stays load-bearing. In particular:
 
-- **No warnings surface here.** The transform service emits `severity: warning` issues for
-  properties it drops silently — the flow publishes green and the property is simply absent on
-  device. A successful `validate` returns `issues: []`, not a warning list, so this channel is
-  **not** reachable through the CLI. A clean validate says nothing about what will actually draw.
+- **The warnings name what the device drops, not what it draws.** A property the transform
+  ignores comes back as a `warning` with its path, and the flow still publishes green with that
+  property absent on device. An empty list says nothing about what will actually draw: that is
+  the preview and a device.
 - **Nothing here resolves products against the app's catalog.** This follows from the trap
   already noted above — the flow id is an existence and ownership check only, so `validate`
   reasons about the document in front of it and never asks the account what exists. Against

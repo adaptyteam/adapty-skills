@@ -267,7 +267,7 @@ $ADAPTY asa automations create --file rule.json \
 
 ## Keyword autopilot
 
-Beta. Both autopilots start in Preview (`dry_run`) and the user switches each to Live; the CLI prints a
+Beta. Both autopilots start in Preview (`dry_run`) for every app and the user switches each app to Live, one app or all at once; the CLI prints a
 short beta notice on stderr once a day after an ordinary `asa` command (`ADAPTY_NO_AUTOPILOT_NOTICE=1`
 silences it). The flow around these commands starts at `references/autopilot-readiness.md`. MCP tools:
 `asa_keyword_autopilot_<command>`.
@@ -276,17 +276,17 @@ Adapty's keyword autopilot manages the bid of the keywords you enroll and can pa
 
 | Command | Flags | Notes |
 |---|---|---|
-| `asa keyword-autopilot list` | optional `--status` (repeatable), `--paused-code` (repeatable), `--enabled` / `--no-enabled`, `--page`, `--page-size` (default `50`, max `200`) | Enrolled keywords, most recently updated first: `status`, `tier`, `paused_code`, the Apple bid as last synced, the last decision. Each row's `internal_id` is the **autopilot keyword id**. `--enabled` keeps the keywords it manages, `--no-enabled` the ones it does not (unenrolled, awaiting activation, paused by you in Apple Ads). |
+| `asa keyword-autopilot list` | optional `--status` (repeatable), `--paused-code` (repeatable), `--enabled` / `--no-enabled`, `--page`, `--page-size` (default `50`, max `200`) | Enrolled keywords, most recently updated first: `status`, `tier`, `paused_code`, the Apple bid as last synced, the last decision. `target_cpp` and `cap` are the ones in effect at the last check; `final_target_cpp` is the target it moves toward, by at most 15 % per check, and `target_source` is `client` (the client's own target for the app and country) or `enrollment`. Each row's `internal_id` is the **autopilot keyword id**. `--enabled` keeps the keywords it manages, `--no-enabled` the ones it does not (unenrolled, awaiting activation, paused by you in Apple Ads). |
 | `asa keyword-autopilot get <keyword-id>` | positional autopilot keyword id | One keyword's card: enrollment, current epoch (since the last bid change, with spend and funnel counts), recent decisions. |
 | `asa keyword-autopilot enroll` | `--targeting-keyword`, `--target-cpp`; optional `--cap`, `--country`, `--aggressiveness` | Enrolls one keyword. `--targeting-keyword` is the **targeting keyword id** (`internal_id`) from `asa keywords list`, not an autopilot id. |
 | `asa keyword-autopilot eligibility` | `--targeting-keyword` (repeatable, 1 to 200, at most 5 apps); optional `--target-cpp`, `--country`, applied to every keyword | Reads only, enrolls nothing. One line per keyword: `eligible`, or `not eligible` with a `reason`, and `default_cap`. |
 | `asa keyword-autopilot bulk-enroll` | exactly one of `--ad-group` / `--campaign` (UUID), `--target-cpp`; optional `--country`, `--aggressiveness`, `--no-wait`, `--poll-interval` (default `5`), `--timeout` (default `900`) | Connects every eligible keyword of the ad group or campaign as one background operation. No `--cap`: the cap is computed. MCP: `ad_group_id` or `campaign_id`, `wait_seconds`. |
 | `asa keyword-autopilot bulk-status <operation-id>` | positional operation id | One operation: status, `considered`, `enrolled`, `ranked_without_spend`, `company_limit`, `connected_total` and a line per skip reason. |
 | `asa keyword-autopilot unenroll <keyword-id>` | positional autopilot keyword id | Takes the keyword off the autopilot. |
-| `asa keyword-autopilot status` | none | `enabled`, `dry_run` (the stored choice), `mode` (`dry_run` / `live`, the effective mode), `effective_enabled`, `live_available`. |
-| `asa keyword-autopilot update` | at least one of `--enable` / `--disable`, `--mode` (`dry_run` / `live`) | Turns the part on or off and sets the mode. MCP: `enabled`, `mode`. |
+| `asa keyword-autopilot status` | none | `enabled`, `apps` (`adam_id`, `mode` `dry_run` / `live` as in effect, `updated_at`, `updated_by`), company `dry_run` and `mode` (`live` when any app is Live), `effective_enabled`, `live_available`. Read an app's mode from `apps`, not from the company fields. |
+| `asa keyword-autopilot update` | `--enable` or `--disable`; or `--mode` (`dry_run` / `live`) with `--adam-id` (one app) or `--all-apps` | Turns the part on or off, or sets the mode of one app or of every app. MCP: `enabled`, `mode` and no app, so one app's mode is the CLI or the dashboard. |
 | `asa keyword-autopilot decisions` | optional `--date-from`, `--date-to`, `--keyword`, `--severity` (`action` / `alert`, repeatable), `--limit` (default `100`, max `500`), `--offset` (max `10000`) | Bid changes, pauses and alerts, newest first, each with `text.title`, `text.saw`, `text.why`, `text.decision` and `bid_from`/`bid_to` or `status_from`/`status_to`. `--keyword` takes an autopilot keyword id. |
-| `asa keyword-autopilot report` | optional `--date-from`, `--date-to` (`YYYY-MM-DD`) | Per keyword for a window: status, tier, outcome numbers; `--json` has the daily rows. Heavy: at most 60 days; refused (422) for a company over its keyword limit or with more than 50000 journal entries in the window (for a company near the limit ask one day at a time); daily rows end at the last complete day. |
+| `asa keyword-autopilot report` | optional `--date-from`, `--date-to` (`YYYY-MM-DD`) | Per keyword for a window: status, tier, outcome numbers; `--json` has the daily rows. Heavy: at most 60 days; refused (422) for a company over its keyword limit or with more than 50000 journal entries in the window (the entry limit does not grow with the keyword limit: a large company asks one day at a time, and a much larger one is refused even for one day); daily rows end at the last complete day. |
 
 **Two ids.** `keyword-autopilot list` prints the autopilot keyword id; `get`, `unenroll` and
 `decisions --keyword` take it. `asa keywords list` prints the targeting keyword id; only `enroll
@@ -300,14 +300,14 @@ are in the account currency. Reasons: `not_found`, `autopilot_disabled`, `countr
 (the line also prints `company_limit` and `company_connected`). The launch table is
 `references/autopilot-launch.md`.
 
-**Company limit.** 10000 connected keywords by default, raised per company on the Adapty side; no
+**Company limit.** 50000 connected keywords by default, raised per company on the Adapty side; no
 command raises it. Unenrolled keywords do not count, but enrolling one again takes a place.
 
 **Enrolling.** `--target-cpp` is the target cost per paying user in the account currency (nothing is
 converted). `--cap` is the bid cap in the same currency, used instead of the computed one; it limits
 raises only while the keyword ramps and is tested, and a bid already above it at enrollment is not
 cut. `--aggressiveness` (positive, default `1.0`) multiplies the computed cap and has no effect with
-`--cap`. `--country` (two letters) is required when the campaign targets several. A keyword not
+`--cap`. While the client has a target for the app and country, the enrollment target there is not used (`set-target` below). `--country` (two letters) is required when the campaign targets several. A keyword not
 `ACTIVE` in an `ENABLED` campaign is still enrolled and waits (`enabled: false`,
 `disabled_reason: awaiting_activation`). Enrolling makes no Apple call and sets no bid; the autopilot
 acts at its next run (four a day plus one daily run) and counts from enrollment. Refusals: 404
@@ -333,19 +333,25 @@ run: a new bid is adopted; a keyword you paused leaves the autopilot (`disabled_
 external_pause`) and stays out after you resume it. It skips ad groups under a custom product page
 A/B test.
 
-**Preview and Live.** In Preview nothing reaches Apple Ads; a pause is only logged and can repeat;
-stage, tier and the test window still advance. After switching to Live the next runs send their
-decisions, and nothing from Preview is replayed. The keyword and budget autopilots are separate switches.
+**Preview and Live.** The mode is per app, separately for the keyword and the budget autopilot; a new app,
+also one set up later, starts in Preview. An app runs Live only when Live is open globally, the company's part
+is on and that app is Live. In Preview nothing reaches Apple Ads; a pause is only logged and can repeat;
+stage, tier and the test window still advance. After switching an app to Live the next runs send its
+decisions, and nothing from Preview is replayed. Switching an app back to Preview restores nothing.
+A `list` row carries its app's `mode`.
 
-**`update`.** No flag exits 2. `--enable` / `--disable` keep the stored mode, `--mode` alone keeps the
-stored on or off; it reads `status` and fills in the half you did not pass. Same state as now:
-"Nothing to change" (exit 0), nothing sent. Live while `live_available` is false: error, exit 1,
-nothing sent. Live: a stderr warning that Live changes keyword bids and can pause keywords and never
-resumes one; then the usual confirmation. There is no "not connected" state for keywords.
+**`update`.** No flag exits 2. `--enable` / `--disable` turn the company part on or off and keep every app's
+mode. `--mode` needs `--adam-id` (one app) or `--all-apps` (every app the autopilot drives plus apps that
+already have a mode); without one, or together with `--enable` / `--disable`, exit 2. An app of another
+company: 404. Same state as now: "Nothing to change" (exit 0), nothing sent. `--mode dry_run` is always sent:
+while the part is off every app reads `dry_run` in `status`, also one with Live stored. Live while
+`live_available` is false: error, exit 1, nothing sent. Live: a stderr warning that Live changes keyword
+bids and can pause keywords and never resumes one; then the usual confirmation. There is no "not connected"
+state for keywords.
 
 **Unenroll** makes no Apple call: bid and status stay (a paused keyword stays paused), history stays,
 the row stays with `enabled: false`; repeating is harmless. Enrolling again starts the test over
-(`ramp`, counters reset). Enrolling a still-enrolled keyword, even `paused` or `human_review`, answers
+(`ramp`, counters reset, the target in effect set to the new enrollment target). Enrolling a still-enrolled keyword, even `paused` or `human_review`, answers
 409: unenroll first.
 
 **Statuses and pause codes** (`status`, `paused_code`) and what to do about each:
@@ -368,16 +374,16 @@ guard pauses campaigns that spend without trials or payments.
 
 | Command | Flags | Notes |
 |---|---|---|
-| `asa budget-autopilot status` | none | `enrolled`, `enabled`, `dry_run` (stored choice), `mode` (effective), `live_available`, last weekly run, `next_run_at`, `next_guard_check_at`, open decisions and spend guard alerts of the last 7 days. MCP: `with_campaigns` adds what `fronts` prints. |
+| `asa budget-autopilot status` | none | `enrolled`, `enabled`, `apps` (`adam_id`, `mode` `dry_run` / `live` as in effect, `updated_at`, `updated_by`; read an app's mode here), company `dry_run` and `mode` (`live` when any app is Live), `live_available`, last weekly run, `next_run_at`, `next_guard_check_at`, open decisions and spend guard alerts of the last 7 days. MCP: `with_campaigns` adds what `fronts` prints. |
 | `asa budget-autopilot enroll` | none | Connects the whole company: on, in Preview. Already connected: says so and sends nothing, whatever its state. |
-| `asa budget-autopilot update` | at least one of `--enable` / `--disable`, `--mode` (`dry_run` / `live`) | Turns it on or off and sets the mode. MCP: `enabled`, `mode`. |
-| `asa budget-autopilot fronts` | optional `--campaign-group`, `--adam-id` | Campaigns managed or excluded, with budgets, pending changes, exclusions. Not paginated; largest monthly budget first. No MCP tool: `asa_budget_autopilot_status` with `with_campaigns`. |
-| `asa budget-autopilot candidates` | none | Per app and country: `target_cpp` (estimate, or `null` with `target_cpp_reason`), `client_target_cpp`, observed `cpp`, `spend`, `payers`, eligible campaign and keyword counts, all in the row's `currency` (`null` is USD); then the campaigns with `currency`, `skip_kind` and a mixed roles hint. Slow, up to 45 s; works before connecting; writes nothing. |
+| `asa budget-autopilot update` | `--enable` or `--disable`; or `--mode` (`dry_run` / `live`) with `--adam-id` (one app) or `--all-apps` | Turns it on or off, or sets the mode of one app or of every app. MCP: `enabled`, `mode` and no app, so one app's mode is the CLI or the dashboard. |
+| `asa budget-autopilot fronts` | optional `--campaign-group`, `--adam-id` | Campaigns managed or excluded, each with its app's `mode`, with budgets, pending changes, exclusions. Not paginated; largest monthly budget first. No MCP tool: `asa_budget_autopilot_status` with `with_campaigns`. |
+| `asa budget-autopilot candidates` | optional `--adam-id`, `--country` (two letters), `--no-campaigns` (rows only; the campaign list of a large company runs past 100 KB) | Per app and country: `target_cpp` (estimate, or `null` with `target_cpp_reason`), `client_target_cpp`, observed `cpp`, `spend`, `payers`, eligible campaign and keyword counts, all in the row's `currency` (`null` is USD); then the campaigns with `currency`, `skip_kind` and a mixed roles hint. Slow, up to 45 s; works before connecting; writes nothing. MCP: `adam_id`, `country_or_region`, `include_campaigns`. |
 | `asa budget-autopilot decisions` | optional `--date-from`, `--date-to`, `--campaign`, `--campaign-group`, `--adam-id`, `--severity`, `--decision-kind`, `--execution-status` (last three repeatable), `--limit` (default `20`, max `200`), `--offset` (max `10000`) | Budget transfers, skips and spend guard pauses, newest first. |
 | `asa budget-autopilot exclude <campaign-id>` | campaign UUID from `asa campaigns list` | Stops the autopilot managing it. |
 | `asa budget-autopilot include <campaign-id>` | campaign UUID | Lifts the exclusion. |
-| `asa budget-autopilot set-target` | `--adam-id`, `--country`, `--target-cpp`, `--currency` | The client's own target for one app and country, in the account currency; applies from the next weekly review. |
-| `asa budget-autopilot reset-target` | `--adam-id`, `--country` | Back to the estimated target, from the next weekly review. |
+| `asa budget-autopilot set-target` | `--adam-id`, `--country`, `--target-cpp`, `--currency` | The client's own target for one app and country, in the account currency. Keyword bids move toward it from each keyword's next check, budgets from the next weekly review. |
+| `asa budget-autopilot reset-target` | `--adam-id`, `--country` | Drops the client's target: keyword bids go back to each keyword's enrolled target from its next check, budgets to the estimated target from the next weekly review. |
 
 **Not connected.** `enrolled: false` comes with `enabled: false`, `mode: dry_run`,
 `live_available: false`. `update` then stops with an error (exit 1, nothing sent) and `set-target`
@@ -390,8 +396,7 @@ another currency than the row's. `cpp` is the observed cost per paying user over
 ending at `data_complete_through`. `candidates` is slow: call it once; a 409 (too many campaigns), a
 503 (the economics source did not answer in time) and a 429 show the server's message. Never convert
 amounts between currencies. `set-target` sends the currency with the amount: pass `--currency` as
-`candidates` shows it; any other is refused. Both writes ask for confirmation, move no budget
-themselves, and a target moving 15 % or more from the stored one makes the campaigns of that app and
+`candidates` shows it; any other is refused. Both writes ask for confirmation. Keyword targets in effect move toward the change by at most 15 % per check (a reset sends them back to each keyword's enrolled target); budgets take it from the next weekly review and are not moved by the write itself. A target moving 15 % or more from the stored one makes the campaigns of that app and
 country skip one review.
 
 **Campaigns in `candidates`.** `skip_kind` says why a campaign is not eligible.
@@ -399,22 +404,28 @@ country skip one review.
 left alone and it cannot be excluded by hand. `mixed_roles` (reasons `search_match`,
 `broad_keywords`) is a hint and changes no eligibility.
 
-**Preview and Live.** Preview plans the weekly run and records decisions (`execution_status: dry_run`,
-text ending "(dry run: not sent to Apple)"); it writes nothing to Apple Ads and locks no campaign.
-Live writes: the weekly run (Monday morning, UTC) changes campaign daily budgets, and the spend guard
+**Preview and Live.** The mode is per app. Preview plans the weekly run and records decisions
+(`execution_status: dry_run`, text ending "(dry run: not sent to Apple)"; a decision carries the mode it
+was made in); it writes nothing to Apple Ads and locks no campaign. Budget moves only between campaigns of
+apps in the same mode (Live with Live, Preview with Preview): a Live app with one campaign gets no
+transfer, and a planned transfer whose app went to Preview before sending is not sent. Campaigns of a Live
+app are locked (automation rules do not act on them), those of a Preview app are released. Live writes: the weekly run (Monday morning, UTC) changes campaign daily budgets, and the spend guard
 (every 6 hours) can pause a campaign that spends without any trial or payment. It never resumes a
 campaign it paused, never changes bids or keywords, never creates campaigns. Switching to Live
-changes no budget at once. Turning it off or back to Preview stops further writes and restores
+changes no budget at once. Turning it off or an app back to Preview stops further writes and restores
 nothing. A managed campaign whose daily budget or status you change in Apple Ads while Live is
 excluded (`excluded.reason: external_change`); budget amounts are in the campaign's own currency.
 
-**`update`.** No flag exits 2. `--enable` / `--disable` keep the stored mode and `--mode` alone keeps
-the stored on or off. Before `--enable` read `dry_run`: if false, set `--mode dry_run` first unless
-Live is what the user wants. Not connected: error. Same state: "Nothing to change" (exit 0). Live
-while `live_available` is false: error, exit 1. Live: first lists on stderr the campaigns that go live
-(up to 20, then "and N more") with a warning, then the confirmation. On a company that is off,
-`--mode` changes only the stored mode (no Live preview, no `live_available` check); a later
-`--enable` on a stored Live goes Live.
+**`update`.** No flag exits 2. `--enable` / `--disable` turn the company part on or off and keep every
+app's mode. `--mode` needs `--adam-id` (one app) or `--all-apps` (every app the autopilot drives plus apps
+that already have a mode; an app set up later starts in Preview); without one, or together with `--enable` /
+`--disable`, exit 2. An app of another company, or a company not connected: 404. Before `--enable` read
+`apps`: any app in Live goes Live again, so set `--mode dry_run` first unless Live is what the user wants.
+Same state: "Nothing to change" (exit 0). `--mode dry_run` is always sent. Live while `live_available` is
+false: the CLI refuses (the API answers 409). Live: first lists on stderr the campaigns that go live (of that
+app or of all, up to 20, then "and N more") with a warning, then the confirmation. On a company that is off,
+`--mode live` only stores the app's mode (no campaign list); `status` still reads `dry_run` for every app
+until the part is on.
 
 **Exclude and include.** `exclude`: the budget stays, applied changes are not reverted, open unsent
 changes are cancelled, the spend guard skips it; a campaign neither managed nor excluded answers 404.
@@ -499,7 +510,7 @@ per 10 seconds, and the metrics fields described in the metrics reference). Plan
 
 `keywords list` is the heaviest metadata read in the surface — its own budget is on top of
 the account-size reason to filter it in Scope filters. `metrics`, `metrics overview`,
-`search-terms list`, and `competitors summary` share a separate analytics pool with its own
+both `search-terms` commands, and `competitors summary` share a separate analytics pool with its own
 budget and its own `429 cli_analytics_busy`; that pool and its numbers live in the metrics
 reference, not here. `change-history` reads Apple live, so it
 adds Apple's own failures: `429 cli_upstream_rate_limited` carries Apple's `Retry-After`, and
@@ -518,7 +529,7 @@ previous `Retry-After` has run out; twenty strikes within 5 minutes escalate int
 `asa` command from that token, not just the one that tripped it.
 
 Two transport failures depend on the HTTP method, not on whether the command changes anything.
-A `GET` that fails on the network — every `list` and `get`, `whoami`, `search-terms list` —
+A `GET` that fails on the network — every `list` and `get`, `whoami`, both `search-terms` commands —
 is retried once by the CLI, and so is `keywords recommend`, a read sent as `POST`. Everything else sent as a `POST` or
 `PUT` is not: every write, and also `metrics`, `metrics overview` and `competitors summary`,
 which are reads sent as `POST`. A `NetworkError` on one of those three changed nothing, so run it
