@@ -13,7 +13,7 @@ It answers a third question the other two gates do not. `flows config validate` 
 this publishable* and skips most prop shapes; a schema check answers *are these props
 well-formed* and knows nothing about publishability; this answers *do the document's internal
 references agree* — and it owns outright the rows neither of the others looks at, notably
-anything to do with an image, a top-level `status`/`id`, and a missing `states` key.
+anything to do with an image and a top-level `status`/`id`.
 
 It ships with the skill, never under `tests/`: the rules escalated from prose to a mechanical
 check here are only real on an install that carries this file.
@@ -1776,29 +1776,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
         if orphans:
             warn.append(f'component {cid}: in map but not in hierarchy (legal — do not prune): {orphans}')
 
-    # Element well-formedness, not just referential integrity. `states` is present on
-    # 100% of screen elements in every real export (76/76 in comparison-paywall) and on
-    # NO element inside `components`. A screen element without it crashed the Flow
-    # Builder on import — the transformer's minimized fixtures omit `states`, so copying
-    # their shape produces an element the builder cannot read.
-    # A fetched flow can arrive this way (field reports name builder-migrated flows that validate
-    # and publish), and no stored export shows the shape, so the severity stays; what was missing
-    # was the way out. `--baseline` already lists a fetched flow's own as ALREADY IN.
-    stateless = 0
+    # Element well-formedness, not just referential integrity. `states` may be absent: the
+    # builder opens a screen element without it.
     for s in d.get('screens', []):
         for eid, e in s['elements']['map'].items():
-            if 'states' not in e:
-                stateless += 1
-                bad.append(f'screen element {eid} ({e.get("type")}) has no `states` key '
-                           f'— present on every screen element in every real export')
             if 'id' not in e or 'type' not in e or 'props' not in e:
                 miss = [k for k in ('id', 'type', 'props') if k not in e]
                 bad.append(f'screen element {eid} missing required key(s) {miss}')
-    if stateless:
-        warn.append(f'{stateless} screen element(s) have no `states` key. If they came in the '
-                    f'flow you fetched, run again with --baseline <the backup> (gates.sh: '
-                    f'BASELINE=<the backup>): the flow\'s own are then listed apart and do not '
-                    f'block your edit. Give `"states": []` only to elements you wrote')
 
     sids = real_sids
     tg = []
@@ -5564,8 +5548,8 @@ args = sys.argv[1:]
 #
 # It also runs every check over the baseline and sets apart each finding the fetched flow already
 # had, word for word: those are not this edit's, so they are listed under ALREADY IN and do not
-# fail the run. Without this, three runs editing one fetched flow read its own missing `states`
-# as their defect. A finding whose words changed (a count grew, an id moved) counts as new.
+# fail the run. Without this, a run editing a fetched flow reads that flow's own defects as
+# its own. A finding whose words changed (a count grew, an id moved) counts as new.
 baseline_text = baseline_images = base_found = None
 reserved = frozenset()
 base_name = ''

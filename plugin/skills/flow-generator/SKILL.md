@@ -677,7 +677,7 @@ fast path rather than the thorough one: it names those defects anyway, at no rou
 **Neither check is a proof, and they do not overlap.** `validate` catches the stranded references
 the schema cannot see — an undeclared product, a `groupId` or a `navigate` pointing at something
 that is gone, and it warns about each property the device will drop. It passes `fill: "banana"`,
-`schemaVersion: 999` and an element with no `states`. The schema check answers the
+and `schemaVersion: 999`. The schema check answers the
 opposite question and knows nothing about publishability. Coverage both ways, and how to read each
 message family: [validate.md](references/validate.md).
 
