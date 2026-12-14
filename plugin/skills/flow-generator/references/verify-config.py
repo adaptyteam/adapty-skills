@@ -1435,9 +1435,10 @@ def catalog_findings(raw):
             elif _loc.is_empty(kind, v):
                 untranslated.setdefault(loc, []).append(label)
             elif _var_ids(v) != src_vars:
-                # A custom tag may differ per locale: each string's fallback comes from its own tag,
-                # which is the one way to translate a fallback. A price or any other variable may not.
-                shape = lambda ids: [None if i in tag_ids else i for i in ids]
+                # A custom tag may differ per locale, or be left out of one: each string's
+                # fallback comes from its own tag, and publishing checks no variable parity
+                # across locales. A price or any other variable may not differ.
+                shape = lambda ids: [i for i in ids if i not in tag_ids]
                 if shape(_var_ids(v)) == shape(src_vars):
                     per_locale_tags.update(i for i in _var_ids(v) + src_vars if i in tag_ids)
                     continue
@@ -1448,7 +1449,8 @@ def catalog_findings(raw):
         names = sorted((v.get('name') or v['id']) for v in raw.get('variables') or []
                        if isinstance(v, dict) and v.get('id') in per_locale_tags)
         warn.append(f'custom tags differ between locales ({", ".join(names)}): this publishes, and '
-                    f'each locale shows its own tag\'s fallback, but the app must pass the value '
+                    f'each locale shows only the tags in its own text, each with its own fallback; '
+                    f'if a translation lost a tag, put it back. The app must pass the value '
                     f'under every one of these names, or those locales show the fallback')
     for loc, labels in untranslated.items():
         warn.append(f'locale {loc}: {len(labels)} field(s) untranslated, so they show the {dflt} '
@@ -3567,7 +3569,9 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             # Two markers that differ are both unique: take the one with the smaller
             # signature, the same marker on every screen, so its index moves with the step.
             odd = [sig.index(min(sig))]
-        return len(kids), (odd[0] if len(odd) == 1 else None)
+        # The row's look (its kinds of marker) joins the key: rows that only share a length,
+        # say two unrelated three-child stacks, are not the same row on two screens.
+        return (len(kids), tuple(sorted(set(sig)))), (odd[0] if len(odd) == 1 else None)
 
     _rows = {}
     for _s in d.get('screens', []):
@@ -3575,7 +3579,9 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
 
         def _collect(n):
             kids = n.get('children') or []
-            if len(kids) >= 2 and all(not c.get('children') for c in kids):
+            # A marker may hold children (a chip with the step number): only the row's
+            # dot leaves must be leaves, so the guard sees the whole row either way.
+            if len(kids) >= 2 and any(not c.get('children') for c in kids):
                 ln, odd = _row_marker(n, _m)
                 if odd is not None:
                     _rows.setdefault(ln, []).append((_s['id'], n.get('id'), odd))
