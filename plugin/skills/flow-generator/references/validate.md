@@ -86,7 +86,7 @@ Each entry carries its `code` and `path`; the path names the element, as in
 | `schema_unknown_key` | the object that holds the key | the key |
 | `schema_value_not_allowed` | the value | the value and the allowed values |
 | `schema_wrong_type` | the value | the expected and the written type |
-| `schema_not_checked` | `/schemaVersion`, or `""` | why nothing was checked: a version newer than the server knows, or a server that does not check yet |
+| `schema_not_checked` | `/schemaVersion`, or `""` | why nothing was checked: a version newer than the server knows |
 
 - **A finding never refuses the flow.** The flow saves and publishes with it; the value is what the
   Builder or the device does not read. What to do with one is
@@ -99,7 +99,8 @@ Each entry carries its `code` and `path`; the path names the element, as in
 - **At most 50 entries, errors first;** `total` (in the write's `validation`) is the count before
   the cut, and `schema_findings_not_listed` counts the findings with no place in the config you sent.
 - **The write answers the same check** in its `validation` (`valid`, `issues`, `warnings`, `total`,
-  `checked`); `checked: false` means the check did not run, and `validate` gives it.
+  `checked`); `checked: false` means the check did not run. `validate` has no such field: a server
+  that does not check answers no schema findings, the same as a clean config.
 
 ## The three message families
 
