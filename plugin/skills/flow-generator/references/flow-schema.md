@@ -1722,9 +1722,9 @@ element's state is two optional screen props beside `fill`, the builder's **Fill
 Each of these parses and shows something other than it reads:
 
 - **A rule fill with transparency does not show the Otherwise behind it.** The screen shows
-  black there (with a slide-in or bounce screen transition, the first screen's bottom colour; in
-  a flow whose screens share a promoted image, that image). A tint over a photo goes in the same
-  rule as the photo. `verify-config.py` warns on a rule fill with no opaque layer.
+  black there (with a slide-in or bounce screen transition, the first screen's bottom colour). A
+  tint over a photo goes in the same rule as the photo. `verify-config.py` warns on a rule fill
+  with no opaque layer.
 - **There is no flow-wide rule.** Each screen carries its own `fillRules`; a second screen with
   the same background change repeats them.
 - **On iOS SDK 4.0.0 up to 4.3.0** the Otherwise can show for one frame when a rule screen opens.
