@@ -1,26 +1,18 @@
 #!/usr/bin/env node
 /**
- * Schema-validate a flow config against the published JSON Schema.
+ * Schema-validate a flow config against the published JSON Schema. Repo-only: `test-flowkit.py`
+ * puts flowkit's output through it. The skill reads the same findings from `flows config
+ * validate`, which checks each flow against the schema of its own version.
  *
  *   npm i --prefix ~/.cache/adapty-flow-schema ajv@8        # ONCE, not per call
- *   (cd ~/.cache/adapty-flow-schema && node <this-file> --config flow.working.json
+ *   (cd ~/.cache/adapty-flow-schema && node <this-file> --config flow.json)
  *
- * `adapty flows config validate` checks publishability, not shape: it passes `fill: "banana"`
- * and `schemaVersion: 999` without complaint. This fills that gap — it reports the wrong-shaped
- * props the server-side validator currently ignores, with a JSON path for each.
- *
- * The schema is the one the Flow Builder generates from its own types, fetched from SCHEMA_URL
- * and cached at $TMPDIR/adapty-flow-schema.latest.json for a day — the same file the skill tells you to
- * grep. Pass --schema <path-or-url> to point elsewhere, or --refresh to re-download. A cached copy
- * that calls a property unknown is fetched again once before that is reported: a copy cached before
- * a builder release does not know the props the release added. ADAPTY_FLOW_SCHEMA_URL replaces
- * SCHEMA_URL (a mirror).
+ * The schema is fetched from SCHEMA_URL and cached at $TMPDIR/adapty-flow-schema.latest.json for a
+ * day. Pass --schema <path-or-url> to point elsewhere, or --refresh to re-download. A cached copy
+ * that calls a property unknown is fetched again once before that is reported. ADAPTY_FLOW_SCHEMA_URL
+ * replaces SCHEMA_URL (a mirror).
  *
  * Exits 0 when the config matches the schema, 1 when it does not, 2 on bad usage.
- *
- * NOTE the schema describes the newest schemaVersion only. On an older flow, expect real
- * mismatches that are version drift rather than mistakes (a v9 `fill` is one object, the schema
- * wants an array) — pass --baseline so only what your edit introduced is reported.
  */
 
 import {readFileSync, statSync, writeFileSync} from 'node:fs'

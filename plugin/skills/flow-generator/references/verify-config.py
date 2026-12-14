@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify the referential invariants of an Adapty flow config.
 
-SCOPE: this SHIPS. It sits in `references/` alongside `validate-with-schema.mjs`, so it is
+SCOPE: this SHIPS. It sits in `references/`, so it is
 available to a runtime agent on any machine, not just inside the skills repo. Run it on the
 config you are about to write, on a config you fetched, and on a fixture after re-sanitising
 it. Every check is local and read-only: it opens one or more JSON files and prints findings.
@@ -10,8 +10,8 @@ it. Every check is local and read-only: it opens one or more JSON files and prin
     python3 skills/flow-generator/references/verify-config.py tests/fixtures/*.json
 
 It answers a third question the other two gates do not. `flows config validate` answers *is
-this publishable* and skips most prop shapes; a schema check answers *are these props
-well-formed* and knows nothing about publishability; this answers *do the document's internal
+this publishable* and skips most prop shapes; its schema check answers *are these props
+well-formed*; this answers *do the document's internal
 references agree* — and it owns outright the rows neither of the others looks at, notably
 anything to do with an image and a top-level `status`/`id`.
 
@@ -2965,8 +2965,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # `{type: color-style, colorId}`, nothing else. The Flow Builder's renderer throws on any
     # other shape and takes the WHOLE editor down with a generic error screen, so the flow can
     # no longer be opened or fixed from the dashboard. Every other gate passes it: `config update`
-    # stores it, `flows config validate` returns `valid: true`, and the device renders. Only the
-    # advisory schema check sees it. The two shapes an author actually writes are named, because
+    # stores it, `flows config validate` returns `valid: true`, and the device renders. Only
+    # validate's schema check sees it, as a warning. The two shapes an author actually writes are named, because
     # each is a different mix-up: a theme colour ENTRY (`{id}`) where a reference belongs, and a
     # fill LAYER (`{type: color, color}`) where a plain colour belongs.
     # The one exception is a `text` element's own `color`, which may also be a linear gradient

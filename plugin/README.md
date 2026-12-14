@@ -523,7 +523,7 @@ The skills are instructions and a few local helper scripts. They run nothing on 
 | **Font files you hand over** | Only when you give `flow-generator` `.ttf` or `.otf` files for a flow | Uploaded to your app's custom fonts in Adapty through the CLI's `fonts upload`. Your app must bundle the same font files: the device draws them from the app, not from Adapty |
 | **Retention message images you hand over** | Only when you give `retention-messaging` a header image or bullet icons | Uploaded through the CLI to Adapty, which sends them to Apple with the message for Apple's review |
 | **App Store review screenshots** | Only when `growth-advisor` or `adapty-integration` pushes a product to the App Store | Sent to Adapty through the CLI, or over the Adapty MCP server: the agent sends the file with `curl` to a 3-minute upload link on `api-admin.adapty.io` (`api-eu-admin.adapty.io` for EU accounts), where Adapty stores it in your account as it is, and the push uses it. Adapty uploads it to your App Store Connect account for Apple's review |
-| **Optional helper packages** (`ajv`, `playwright-core`, `qrcode`) | Only for the schema check, the preview and the QR code, each installed once into `~/.cache/`; `flow-generator` installs `playwright-core` the first time it renders, when npm is available | The npm registry |
+| **Optional helper packages** (`playwright-core`, `qrcode`) | Only for the preview and the QR code, each installed once into `~/.cache/`; `flow-generator` installs `playwright-core` the first time it renders, when npm is available | The npm registry |
 
 `ab-tests` starts, stops and replaces A/B tests in your Adapty account. It shows the effect of each and waits for your yes before it runs one.
 

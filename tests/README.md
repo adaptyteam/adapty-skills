@@ -270,8 +270,8 @@ because it is confidently wrong at scale — so it does not ship without this.
   wrong node type silently and still published. So the test asserts `Var` becomes a variable node,
   `Span` becomes a text node, and a **bare tuple raises**.
 
-Then it puts the whole document through the shipped `validate-with-schema.mjs`, from the ajv
-cache dir `gates.sh` uses, and skips rather than fails if ajv is not installed there. Beyond this test, flowkit's output has been rendered through
+Then it puts the whole document through the repo-only `tests/validate-with-schema.mjs`, from the ajv
+cache dir `~/.cache/adapty-flow-schema`, and skips rather than fails if ajv is not installed there. Beyond this test, flowkit's output has been rendered through
 `flows config preview` and looked at — a schema pass is not proof that anything draws.
 
 ## `test-icon-assets.py` — the bundle against real builder output

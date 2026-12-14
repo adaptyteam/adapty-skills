@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """A schema cached before a builder release must not refuse the props that the release added.
 
-Repo-only. Runs the shipped `validate-with-schema.mjs` from the ajv cache dir, the way `gates.sh`
-does, and skips if ajv is not installed there. The published schema is served from a local
+Repo-only. Runs `tests/validate-with-schema.mjs` (the schema check `test-flowkit.py` puts flowkit's
+output through) from the ajv cache dir, and skips if ajv is not installed there. The published schema is served from a local
 server (`ADAPTY_FLOW_SCHEMA_URL`), and the day cache lives in a temporary `TMPDIR`, so the test
 reaches no network and leaves no cache behind.
 
@@ -16,8 +16,7 @@ Usage: python3 tests/test-schema-refresh.py    # 0 all pass, 1 a case regressed
 import http.server, json, os, subprocess, sys, tempfile, threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VALIDATOR = os.path.join(ROOT, 'plugin', 'skills', 'flow-generator', 'references',
-                         'validate-with-schema.mjs')
+VALIDATOR = os.path.join(ROOT, 'tests', 'validate-with-schema.mjs')
 AJV_DIR = os.path.expanduser(os.environ.get('AJV_DIR', '~/.cache/adapty-flow-schema'))
 
 if not os.path.isdir(os.path.join(AJV_DIR, 'node_modules', 'ajv')):

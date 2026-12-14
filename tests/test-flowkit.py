@@ -787,8 +787,8 @@ def main():
           == {'days': 1, 'hours': 2, 'minutes': 3, 'seconds': 4})
     check('a timer carries states, like every other element', fk.timer()['states'] == [])
 
-    # and finally: does the published schema accept it? Through the validator the skill ships,
-    # run from the ajv cache dir the way gates.sh runs it. While the published schema still
+    # and finally: does the published schema accept it? Through the repo's own validator, run
+    # from the ajv cache dir. While the published schema still
     # describes the pre-catalog flow it cannot pass a v13 document -- skip, and say so, rather
     # than pinning a red row on a file this repo does not own.
     def _schema_lacks_catalog():
@@ -800,10 +800,9 @@ def main():
             return False
         return 'localization' not in (sch.get('properties') or {})
 
-    # and finally: does the published schema accept it? Through the validator the skill ships,
-    # run from the ajv cache dir the way gates.sh runs it.
-    validator = os.path.join(HERE, '..', 'plugin', 'skills', 'flow-generator', 'references',
-                             'validate-with-schema.mjs')
+    # and finally: does the published schema accept it? Through the repo's own validator, run
+    # from the ajv cache dir.
+    validator = os.path.join(HERE, 'validate-with-schema.mjs')
     ajv_dir = os.path.expanduser(os.environ.get('AJV_DIR', '~/.cache/adapty-flow-schema'))
     if not os.path.isdir(os.path.join(ajv_dir, 'node_modules', 'ajv')):
         print(f'  SKIP  schema gate (no ajv in {ajv_dir} — `npm i --prefix {ajv_dir} ajv@8`)')
