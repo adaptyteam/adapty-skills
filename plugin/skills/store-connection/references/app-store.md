@@ -112,7 +112,9 @@ $ADAPTY stores app-store test-result --app <APP_ID> --token <TOKEN> --requested-
 
 A request that fails gives no result: it is an error of the request. 400 `store_key_not_set` or
 `store_bundle_id_missing` names what to write first; 503 `store_unavailable` means Apple did not
-answer: send the test again later.
+answer: send the test again later. A `store_key_rejected` for a key whose check is `valid` most
+likely means the app is not live on the App Store yet: the key is fine, and the test step is
+skipped until the release, not failed.
 
 The test proves the **Production** Server URL. The Sandbox Server URL gets no test from here:
 the user checks it in App Store Connect, or sees a sandbox purchase reach Adapty
