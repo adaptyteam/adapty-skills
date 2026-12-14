@@ -621,7 +621,7 @@ Walk [Verify](#verify) first — it is local and free and it finds every defect 
 commands below do not. Then **all three gates in one call**:
 
 ```bash
-BASELINE=flow.backup.json references/gates.sh draft.json <APP_UUID> <FLOW_ID>
+BASELINE=flow.backup.json KEEP=kept.txt references/gates.sh draft.json <APP_UUID> <FLOW_ID>
 ```
 
 After a restore, use `flow.backup.after-restore.json` as the baseline.
@@ -676,7 +676,10 @@ fast path rather than the thorough one: it names those defects anyway, at no rou
 value outside the schema (`objectFit: "contain"` where the image knows `fit` and `cover`) comes with
 its path and the allowed values. When you chose the value, change it to an allowed one and run the
 gates again; never write it and offer to fix it later. When the user gave it, in their file or in
-words, name it and the allowed value before the write, and write it only on their word. What the
+words, name it and the allowed value before the write, and write it only on their word. When they
+keep it, append its line from `Yours:` to `kept.txt`, beside `flow.working.json`: `gates.sh` then
+prints it as `KEPT` and lets it through, and it is decided, so never suggest changing it again in
+this run. After the write it is the flow's own and prints under `ALREADY IN`. What the
 schema cannot see — a product the app lacks, a price that disagrees with its period — is
 [Verify](#verify)'s. How to read each finding: [validate.md](references/validate.md).
 
@@ -925,11 +928,13 @@ $ADAPTY flows config update $FLOW --app $APP --config-file restore.json \
 Verified byte-identical on a real flow — so the recovery is real, but only if phase 2 actually
 took the backup, which is why that step is not optional.
 
-Only then:
+Only then, and always as this one command: it checks the same file first and writes only on a
+clear verdict, so no write goes out unchecked.
 
 ```bash
 # the lock is the version draft.json was patched from; the mv stores the next one on success
-$ADAPTY flows config update $FLOW --app $APP --config-file draft.json \
+ADAPTY="$ADAPTY" BASELINE=flow.backup.json KEEP=kept.txt references/gates.sh draft.json $APP $FLOW \
+&& $ADAPTY flows config update $FLOW --app $APP --config-file draft.json \
   --expected-updated-at "$(jq -r .updated_at flow.working.json)" \
   --remote-configs "$(jq -c '.remote_configs // []' flow.working.json)" --json > write.json \
   && mv write.json flow.working.json

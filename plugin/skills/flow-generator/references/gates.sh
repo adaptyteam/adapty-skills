@@ -3,6 +3,7 @@
 #
 #   gates.sh draft.json                          # local gates only
 #   gates.sh draft.json <APP_UUID> <FLOW_ID>     # + the ids read and the publish gate
+#   BASELINE=flow.backup.json KEEP=kept.txt gates.sh ...   # the fetched flow; the values the user kept
 #
 # Why this exists: the gates were three separate commands, i.e. three agent turns at ~30 s of
 # round-trip each — far more than the checks themselves cost. Order is deliberate: the local
@@ -308,8 +309,20 @@ json.dump(d.get("config", d) if isinstance(d, dict) else d, open(sys.argv[2], "w
         printf '%s\n' "$mine" | head -5 | sed 's/^/     /'
       fi
       if [ $kind = schema ] && [ -n "$mine" ]; then
-        fail=1
-        [ "${old:-0}" -gt 0 ] || echo "   the schema findings are this edit's: fix each value you chose before the write"
+        # KEEP: a file of the lines below that the user chose to keep, one per line, copied as
+        # printed. Those are decided: they no longer stop the gate, and nobody asks again.
+        if [ -n "${KEEP:-}" ] && [ -f "$KEEP" ]; then
+          kept="$(printf '%s\n' "$mine" | grep -cxF -f "$KEEP" || true)"
+          mine="$(printf '%s\n' "$mine" | grep -vxF -f "$KEEP" || true)"
+          [ "${kept:-0}" -gt 0 ] && echo "   KEPT on the user's word ($(basename "$KEEP")): $kept schema finding(s). Decided: do not raise them again."
+        fi
+        if [ -n "$mine" ]; then
+          fail=1
+          if [ "${old:-0}" -eq 0 ]; then
+            echo "   the schema findings are this edit's: fix each value you chose before the write. Yours:"
+            printf '%s\n' "$mine" | head -10 | sed 's/^/     /'
+          fi
+        fi
       fi
     done
     rm -f "$bare" "$BANS" ;;

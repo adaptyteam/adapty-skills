@@ -181,6 +181,33 @@ with tempfile.TemporaryDirectory() as tmp:
     check('SCHEMA: a check the server did not run says so and does not stop the gate',
           'schema: NOT CHECKED' in out and 'ALL GATES PASS' in out, out)
 
+kept = os.path.join(tempfile.gettempdir(), 'gates-kept.txt')
+with tempfile.TemporaryDirectory() as tmp:
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_S, _S2), FAKE_BASE_BODY=_ok(), BASELINE=base),
+                APP, FLOW).communicate(timeout=120)[0]
+    yours = [l.strip() for l in out.split('Yours:')[-1].splitlines() if ' @ /screens[' in l]
+    check('KEEP: each finding of this edit is printed as a line to copy into the KEEP file',
+          len(yours) == 2 and 'NOT CLEAR' in out, out)
+    open(kept, 'w').write(next(l for l in yours if 'el_i' in l) + '\n')
+with tempfile.TemporaryDirectory() as tmp:
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_S, _S2), FAKE_BASE_BODY=_ok(), BASELINE=base, KEEP=kept),
+                APP, FLOW).communicate(timeout=120)[0]
+    check('KEEP: a kept value is listed as decided, and the one not kept still stops the gate',
+          'KEPT on the user' in out and '1 schema finding' in out
+          and 'el_j' in out.split('Yours:')[-1] and 'el_i' not in out.split('Yours:')[-1]
+          and 'NOT CLEAR' in out, out)
+with tempfile.TemporaryDirectory() as tmp:
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_S), FAKE_BASE_BODY=_ok(), BASELINE=base, KEEP=kept),
+                APP, FLOW).communicate(timeout=120)[0]
+    check('KEEP: with every finding kept, the gate passes',
+          'KEPT on the user' in out and 'ALL GATES PASS' in out, out)
+with tempfile.TemporaryDirectory() as tmp:
+    changed = dict(_S, message='"objectFit" is "stretch"; the allowed values are "fit", "cover"')
+    out = gates(env_for(tmp, FAKE_BODY=_ok(changed), FAKE_BASE_BODY=_ok(), BASELINE=base, KEEP=kept),
+                APP, FLOW).communicate(timeout=120)[0]
+    check('KEEP: a different value on the kept property is new, and stops the gate',
+          'KEPT on the user' not in out and 'NOT CLEAR' in out, out)
+
 # A schema path names a screen by its index. A screen inserted ahead of an existing one moves that
 # screen's old findings to a new index; matched by index they would read as this edit's.
 _moved = json.load(open(FIXTURE))
