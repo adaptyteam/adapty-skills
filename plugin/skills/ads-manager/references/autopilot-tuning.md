@@ -24,8 +24,8 @@ Read the current state first (`keyword-autopilot list` or `get`, `budget-autopil
 
 | Situation | Smallest correct intervention | Side effects | Way back |
 |---|---|---|---|
-| Wrong target for the keywords or budgets of an app and country | `set-target` with the user's number and `--currency` as `candidates` shows: one target for both parts | Keywords: from their next check, at most 15 % per check, the cap scales with it, no test restart, works in Preview. Budgets: from the next weekly review; moves no budget itself. 15 % or more makes that pair skip one review | `set-target` again, or `reset-target` |
-| Different target for one keyword only, or a cap-only change | Unenroll, then enroll again with the user's numbers | Restarts the test: evidence and counters reset; a keyword that had proved itself loses that. The bid stays. Counts only when the app and country has no client target | Enroll again; restarts again |
+| Wrong target for the keywords or budgets of an app and country | `set-target` with the user's number and `--currency` as `candidates` shows: one target for both parts. Needs the budget part connected (`enrolled` in `budget-autopilot status`; else 404) | Keywords: from their next check, at most 15 % per check, the cap scales with it, no test restart, works in Preview. Budgets: from the next weekly review; moves no budget itself. 15 % or more makes that pair skip one review | `set-target` again, or `reset-target` |
+| Different target for one keyword only, a cap-only change, or a keyword target while the budget part is not connected | Unenroll, then enroll again with the user's numbers | Restarts the test: evidence and counters reset; a keyword that had proved itself loses that. The bid stays. Counts only when the app and country has no client target | Enroll again; restarts again |
 | Return to the estimated target | `reset-target` | Keywords walk back to the target each was enrolled with, from their next check; budgets go to the estimate at the next weekly review (the same 15 % rule if the two are that far apart) | `set-target` again |
 | Keyword the autopilot paused, user wants it back | Three steps, each its own yes, in order: unenroll; resume in Apple Ads (`keywords update --status ACTIVE`); enroll again | Restarts the test; spend runs again from the Apple bid. Resuming while enrolled leaves it paused in the autopilot and unmanaged; enrolling while still paused in Apple leaves it waiting, unmanaged, until the keyword is on | Pause by hand; unenroll if enrolled |
 | Keyword the user paused by hand in Apple Ads | None if it should stay stopped. To manage it again: the same three steps | Resuming alone changes nothing in the autopilot | As above |
@@ -44,8 +44,10 @@ current cost as in `## Choosing the target`.
 Keywords follow the same target, in steps of at most 15 % per check, so no manual stepping is needed.
 Say plainly that `set-target` moves budgets at the next weekly review too: one target per app and
 country for both parts. Without a client target a keyword keeps its enrollment target, and while one
-exists the enrollment target there is not used. A different target for a single keyword, or a cap-only
-change, still means unenroll and enroll again: it restarts the test and takes effect only when the
+exists the enrollment target there is not used. A different target for a single keyword, a cap-only change,
+or any keyword target while the budget part is not connected (`set-target` is refused then, and
+connecting it connects the whole company: its own yes in `references/autopilot-launch.md`) still
+means unenroll and enroll again: it restarts the test and takes effect only when the
 app and country has no client target.
 
 ## What each write does and when
