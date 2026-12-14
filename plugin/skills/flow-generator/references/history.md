@@ -102,8 +102,10 @@ user can open it on a phone without a restore; give it to them as
 [preview.md → Offering the device-preview QR](preview.md#offering-the-device-preview-qr) says.
 `mobile-preview.mjs` shows only the saved draft.
 
-**Never send a version's content with `config update`.** That write takes one layout and would
-drop the rest: bring a version back with a restore.
+**Never send a version's content with `config update`.** That write takes the shared content and
+the default layout only: the version's other layouts never reach the draft, and a screen that the
+version adds or lacks is added to or deleted from every other layout of the draft too. Bring a
+version back with a restore.
 
 ## Restore a version
 
