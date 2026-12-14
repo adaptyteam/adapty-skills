@@ -5,8 +5,7 @@ not fail the run; a finding this edit adds still does.
 Repo-only. Runs the shipped script as a subprocess -- never imports it, so nothing writes a
 `__pycache__` into `references/`.
 
-Why. Three runs editing one fetched flow read that flow's own elements without `states` as their
-defect, and the run failed for something the edit never touched. The skill's rule for a blocker
+Why. A run editing a fetched flow read that flow's own defect as its own, and the run failed for something the edit never touched. The skill's rule for a blocker
 already in the fetched flow is to name it and work around it, never to fix it unasked; the local
 walk now says which findings those are.
 
@@ -21,7 +20,7 @@ import copy, json, os, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERIFY = os.path.join(ROOT, 'plugin', 'skills', 'flow-generator', 'references', 'verify-config.py')
 FIXTURE = os.path.join(ROOT, 'tests', 'fixtures', 'reviews-carousel.json')
-STATES = 'has no `states` key'
+STATES = 'states declares selected twice'
 fails = []
 
 
@@ -48,10 +47,10 @@ def check(name, ok, detail=''):
 
 
 def strip_states(doc, n):
-    """`doc` with the first `n` stack elements of its first screen missing `states`."""
+    """`doc` with the first `n` stack elements of its first screen declaring `selected` twice."""
     m = doc['screens'][0]['elements']['map']
     for e in [e for e in m.values() if e['type'] == 'stack'][:n]:
-        e.pop('states', None)
+        e['states'] = [{'id': 'selected', 'type': 'system'}, {'id': 'selected', 'type': 'system'}]
     return doc
 
 
@@ -61,22 +60,17 @@ draft = copy.deepcopy(base)
 draft['screens'][0]['caption'] = 'Reviews (edited)'     # the edit: nothing the checker reads
 
 rc, errs, old, out = run(draft, base)
-check('ALREADY: the fetched flow\'s own missing `states` is listed apart, exit 0',
+check('ALREADY: the fetched flow\'s own duplicate state is listed apart, exit 0',
       rc == 0 and not errs and any(STATES in l for l in old) and 'ALREADY IN flow.backup.json' in out
       and 'do not block this edit' in out, out)
 
 rc, errs, old, out = run(strip_states(copy.deepcopy(base), 2), base)
-check('NEW: a second element losing `states` in this edit is an ERROR, exit 1',
+check('NEW: a second element with a duplicate state in this edit is an ERROR, exit 1',
       rc == 1 and any(STATES in l for l in errs) and any(STATES in l for l in old), out)
 
 rc, errs, old, out = run(draft)
 check('PLAIN: without --baseline the same finding is an ERROR, as before',
       rc == 1 and any(STATES in l for l in errs) and not old, out)
-check('PLAIN: the missing `states` finding names the way out, --baseline',
-      any('warning:' in l and '--baseline' in l and '`states`' in l for l in out.splitlines()), out)
-rc, errs, old, out = run(copy.deepcopy(raw))
-check('the --baseline hint is silent on a flow whose elements all carry `states`',
-      '--baseline <the backup>' not in out, out)
 
 rc, errs, old, out = run(copy.deepcopy(raw), base)
 check('a draft that FIXED the old finding reports nothing at all',

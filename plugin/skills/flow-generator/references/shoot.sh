@@ -132,7 +132,8 @@ finish() {  # $1 = exit code
     strip="$OUT/strip-$CFGSIG-$(printf '%s' "$SCREENS" | cksum | awk '{print $1}')$LOCTAG$DEVTAG$ORITAG.png"
     IFS="$NL"; set -f; set -- ${shots#"$NL"}; set +f; IFS="$old_ifs"
     $PY "$HERE/montage.py" "$strip" "$@" >/dev/null
-    echo; echo "LOOK AT: $strip  ($n screens, left to right in the order given)"
+    # The path ends its line, so a script that takes the line after "LOOK AT: " gets a file.
+    echo; echo "$n screens, left to right in the order given:"; echo "LOOK AT: $strip"
   fi
   exit "$rc"
 }

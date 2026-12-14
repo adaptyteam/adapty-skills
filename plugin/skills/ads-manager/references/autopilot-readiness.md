@@ -323,8 +323,9 @@ cost ÷ target:
 
 If the user insists, take their number; the first decisions show in Preview before anything reaches
 Apple Ads. When the gap is large, offer steps of at most 15 %, one step every two to four weeks; a
-target change of 15 % or more makes that app and country skip one weekly review. For an enrolled
-keyword the target is given at enrollment; changing it later is `references/autopilot-tuning.md`.
+target change of 15 % or more makes that app and country skip one weekly review. An enrolled
+keyword follows the client's target for its app and country while one is set, else the one given at
+enrollment; changing either later is `references/autopilot-tuning.md`.
 
 Never treat a target as set until the user gave or confirmed it. Show the current cost with its
 dates and currency as an observed average, from a window that ended long enough ago for payments to

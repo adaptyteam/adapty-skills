@@ -354,6 +354,10 @@ try:
     check('three screens: progress for each, rendered, one strip',
           p.returncode == 0 and all(f'[{i}/3]' in text for i in (1, 2, 3)) and text.count('   rendered ') == 3
           and 'strip-' in text, text)
+    look = [ln for ln in text.splitlines() if ln.startswith('LOOK AT: ')]
+    check('the LOOK AT line holds the strip path and nothing after it',
+          len(look) == 1 and look[0].endswith('.png')
+          and os.path.isfile(look[0][len('LOOK AT: '):]), text)
 
     spaced = os.path.join(tmp, 'My Flows', 'out dir')
     os.makedirs(spaced)
