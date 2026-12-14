@@ -139,8 +139,9 @@ Rules go only with a raise, at most one set per apply. Name the one that applies
 
 When the last apply is unfinished (`partial` or `applying`), the next apply finishes it at its own budgets and
 with its own rule set; it never takes another amount. Show its state from `last_action.legs` of `get`, per
-campaign: `daily_budget_before` → `daily_budget_after` and `outcome` — `applied` (done), `refused` (unchanged),
-`unknown` or empty (not known: the server reads that budget at Apple when it finishes). Say what changed already,
+campaign: `daily_budget_before` → `daily_budget_after` and `outcome` — `applied` (done), `refused` or `not_sent`
+(unchanged), `unknown` or empty (not known, it may have changed: the server reads that budget at Apple when it
+finishes). Say what changed already,
 what is left, and when and via what it started. The CLI command carries `--resume <action_id>`; over MCP pass
 `resume_action_id`.
 
@@ -163,7 +164,8 @@ For raises and moves closed as applied, dismissed or expired, the advisor writes
 and 7 days after the anchor day (the apply day, else the issue day), about two days after each window ends:
 per campaign the budget before and after, and the 7 days before against the 3 or 7 days after (spend,
 installs, paying users, revenue, days that spent 90% of the budget). Applied and not applied advice get the
-same results, so they compare.
+same results, so they compare. A move between two currencies (`cross_currency`) gets none: never promise them
+or wait for them.
 
 - `get <id>` shows one advice's results.
 - `journal --followups [--date-from <YYYY-MM-DD>] [--date-to <YYYY-MM-DD>]` lists every apply and dismissal
@@ -174,7 +176,10 @@ Report the change in spend and revenue per day after against before, and say tha
 ## Refusals and lost answers
 
 A refusal (a 4xx of the service, or one the CLI finds on the card) exits 4 and sends nothing. A server error
-(5xx) also exits 4 but is not a refusal: a write may have landed (below). Say what happened in plain words.
+(5xx) also exits 4 but is not a refusal: a write may have landed (below). Nor is `cli_idempotency_in_progress`
+(409): the first call with this key is still running and may change a budget; never send a new apply for it.
+Wait a minute, then repeat the same request under the same key (the command the CLI printed; over MCP the same
+parameters and `idempotency_key`), or read `get` and `journal`. Say what happened in plain words.
 
 | The CLI says | Meaning | Next |
 |---|---|---|
@@ -195,8 +200,8 @@ A refusal (a 4xx of the service, or one the CLI finds on the card) exits 4 and s
   a new apply; the server answers from the first call ("Already applied earlier") or says it is still running.
   Over MCP, repeat the call with the same `idempotency_key` and the same parameters within ten minutes.
 - **A server error** (500, 502, 503 or 504 to apply or dismiss). A write may have landed: the donor of a move
-  may already have its new budget. The server keeps no answer for a 5xx and releases the key, so a repeat with
-  it runs the apply again rather than replaying. Never repeat it. Read `get` and `journal` first. When `get`
+  may already have its new budget, even when the message says nothing changed. The server keeps no answer for a
+  5xx and releases the key, so a repeat with it runs the apply again rather than replaying. Never repeat it. Read `get` and `journal` first. When `get`
   shows an unfinished apply, show its state (`## Unfinished apply`) and ask before finishing it; when it shows
   the advice `applied` or `dismissed`, report that; when nothing changed, the advice is still open: a new card
   and a new yes.
