@@ -3,6 +3,12 @@
 #
 #   gates.sh draft.json                          # local gates only
 #   gates.sh draft.json <APP_UUID> <FLOW_ID>     # + the ids read and the publish gate
+#   gates.sh --before-write draft.json <APP_UUID> <FLOW_ID>   # the write step's own check
+#
+# --before-write runs only `validate` and its schema warnings, over the bytes about to be written,
+# and exits 1 only while a schema warning stands on a value this draft changes or adds (or the
+# call failed). A fatal does not stop it: the phase-3 run already decided about that. SKILL.md
+# chains `config update` behind it, so no write goes out unchecked.
 #
 # Why this exists: the gates were three separate commands, i.e. three agent turns at ~30 s of
 # round-trip each — far more than the checks themselves cost. Order is deliberate: the local
@@ -17,10 +23,15 @@
 # `sh gates.sh` runs it in a shell with no `pipefail`: start again under bash.
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -uo pipefail
+BEFORE_WRITE=0
+if [ "${1:-}" = "--before-write" ]; then BEFORE_WRITE=1; shift; fi
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFG="${1:?usage: gates.sh <config.json> [APP_UUID FLOW_ID]}"
 APP="${2:-}"; FLOW="${3:-}"
 [ -f "$CFG" ] || { echo "gates: no such file: $CFG" >&2; exit 2; }
+if [ "$BEFORE_WRITE" -eq 1 ] && { [ -z "$APP" ] || [ -z "$FLOW" ]; }; then
+  echo "gates: --before-write needs APP_UUID and FLOW_ID (create the flow first)" >&2; exit 2
+fi
 # Python 3 by RUNNING each candidate, never by name: on Windows `python3` is usually the Microsoft
 # Store stub, which is on PATH, prints an install hint and fails — so the structural step failed
 # while the gate itself looked broken. `-X utf8` because Windows otherwise reads and prints the
@@ -65,6 +76,7 @@ fail=0; schema_block=0
 md5="$($PY -c 'import hashlib, sys; print(hashlib.md5(open(sys.argv[1], "rb").read()).hexdigest())' "$CFG")"
 echo "== gates over $CFG  (md5 ${md5:0:12})"
 
+if [ "$BEFORE_WRITE" -eq 0 ]; then
 echo "-- 1/4 structure (verify-config.py)"
 # BASELINE does double duty: the schema step uses it to suppress a v9 flow's pre-existing
 # findings, and verify-config.py uses it to tell a price THIS draft invented from one the flow
@@ -200,6 +212,7 @@ sys.exit(1 if bad else 0)
 PYEOF
   then :; else fail=1; fi
 fi
+fi  # BEFORE_WRITE
 
 echo "-- 4/4 publish gate (flows config validate)"
 if [ -z "$APP" ] || [ -z "$FLOW" ]; then
@@ -272,7 +285,11 @@ else:
   }
   verdict="$(verdict_of "$CFG" "$VRAW")"
   echo "   $verdict"
-  case "$verdict" in "valid: true") ;; *) fail=1 ;; esac
+  case "$verdict" in
+    "valid: true") ;;
+    "valid: false"*) [ "$BEFORE_WRITE" -eq 1 ] || fail=1 ;;
+    *) fail=1 ;;
+  esac
   # The fetched config is validated too when it can tell this run's findings from the flow's own:
   # a fatal (below), or a schema warning. The backup is the `config get` envelope; validate takes
   # the bare config inside it.
@@ -403,7 +420,10 @@ PYEOF
 fi
 
 echo
-if [ "$fail" -eq 0 ]; then echo "== ALL GATES PASS over ${md5:0:12}"; else echo "== NOT CLEAR — see above"; fi
+if [ "$BEFORE_WRITE" -eq 1 ]; then
+  if [ "$fail" -eq 0 ]; then echo "== CHECKED, WRITE MAY GO over ${md5:0:12}"
+  elif [ "$schema_block" -eq 0 ]; then echo "== NO WRITE: validate gave no answer; run it again"; fi
+elif [ "$fail" -eq 0 ]; then echo "== ALL GATES PASS over ${md5:0:12}"; else echo "== NOT CLEAR — see above"; fi
 [ "$schema_block" -eq 1 ] && echo "== NOT READY TO WRITE: a schema warning of validate stands on a" \
   "value this draft changes or adds, and SCHEMA_KEEP does not list it"
 exit "$fail"

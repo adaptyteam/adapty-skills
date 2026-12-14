@@ -105,7 +105,9 @@ block. Without an answer for the fetched config, the same value at that screen-i
 instead; without `BASELINE`, every warning counts as the draft's. A path listed in
 `SCHEMA_KEEP='<path> <path>'` (as the gate prints it, `(root)` for `""`) is a value the user chose
 to keep, and does not block. Any other warning blocks the write: the last line says
-`NOT READY TO WRITE` and the script exits 1. Who corrects it, and when the user is asked first, is
+`NOT READY TO WRITE` and the script exits 1. `gates.sh --before-write` runs only this check, and
+the write step of SKILL.md chains `config update` behind it; it lets a fatal through. Who corrects
+a warning, and when the user is asked first, is
 [SKILL.md phase 3](../SKILL.md#3-check-the-shape-then-clear-the-publish-gate).
 
 ## The three message families

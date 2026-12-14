@@ -164,7 +164,7 @@ note does not repeat it.
 is corrected before the save, or by one more write before the reply
 ([phase 3](#3-check-the-shape-then-clear-the-publish-gate)); a schema warning the flow already had
 is named in one line and left as it is, and a value the user chose to keep is reported in one line
-as kept, with no new offer to change it.
+as kept, with no offer and no advice to change it.
 
 Do not narrate phases, restate the config back, list other warnings you did not act on, or explain
 the CLI to someone who asked for a flow.
@@ -417,6 +417,8 @@ Four facts about the config commands that are not guessable:
 
   ```bash
   UA="$(jq -r .updated_at flow.working.json)"   # right: the version your draft was patched from
+  ADAPTY="$ADAPTY" BASELINE=flow.backup.json bash references/gates.sh --before-write \
+    draft.json <APP_UUID> <FLOW_ID> && \
   $ADAPTY flows config update <FLOW_ID> --app <APP_UUID> --config-file draft.json \
     --expected-updated-at "$UA" \
     --remote-configs "$(jq -c '.remote_configs // []' flow.working.json)" \
@@ -666,7 +668,8 @@ one stands on a value your draft changes or adds:
 - **A value the user gave** (their file, a value they named): name the warning and the valid value
   you propose as one line of the phase 5 approval ask, also when they asked for the file saved
   exactly as it is; a new flow, which has no ask, gets it as its own question. Save what they
-  choose; a value they keep goes in `SCHEMA_KEEP='<path>'` for the next `gates.sh` runs.
+  choose; a value they keep goes in `SCHEMA_KEEP='<path>'` on each later `gates.sh` run, the
+  write step's included.
 - **`ALREADY IN` the fetched flow:** not your edit. Name it in your reply; do not change it.
 - **`schema_not_checked`, or no `schema_` warning at all (an older service):** nothing to conclude
   from the service. A finding of the local schema step on a value you chose is then corrected the
@@ -703,6 +706,9 @@ and says it did not check the second. The local schema check knows nothing about
 Coverage both ways, and how to read each message family: [validate.md](references/validate.md).
 
 ### 4. Preview, and iterate until it looks right
+
+**"No screenshots or previews" from the user is about this phase only:** it never switches off
+phase 3 or the check the write step runs first.
 
 **Render the screens you changed, in ONE call, and get back one strip to look at.** On an existing
 flow, `diff-config.py` lists them on its `render:` line.
@@ -938,6 +944,8 @@ edit someone made after yours:
 
 ```bash
 jq '.config' flow.backup.json > restore.json
+ADAPTY="$ADAPTY" BASELINE=flow.backup.json bash references/gates.sh --before-write \
+  restore.json $APP $FLOW && \
 $ADAPTY flows config update $FLOW --app $APP --config-file restore.json \
   --expected-updated-at "$(jq -r .updated_at flow.working.json)" \
   --remote-configs "$(jq -c '.remote_configs // []' flow.backup.json)" --json > write.json \
@@ -950,12 +958,21 @@ took the backup, which is why that step is not optional.
 Only then:
 
 ```bash
-# the lock is the version draft.json was patched from; the mv stores the next one on success
+# the check runs first on the same bytes; the lock is the version draft.json was patched from;
+# the mv stores the next one on success
+ADAPTY="$ADAPTY" BASELINE=flow.backup.json bash references/gates.sh --before-write \
+  draft.json $APP $FLOW && \
 $ADAPTY flows config update $FLOW --app $APP --config-file draft.json \
   --expected-updated-at "$(jq -r .updated_at flow.working.json)" \
   --remote-configs "$(jq -c '.remote_configs // []' flow.working.json)" --json > write.json \
   && { jq -c '.validation // empty' write.json; mv write.json flow.working.json; }
 ```
+
+**The write goes out only behind `gates.sh --before-write`,** which runs `validate` on the same
+bytes and refuses while a schema warning stands on a value the draft changes or adds and
+`SCHEMA_KEEP` does not list it ([phase 3](#3-check-the-shape-then-clear-the-publish-gate)). A fatal
+does not stop it, and a service that sends no schema warning lets it through. After a restore,
+`BASELINE` is `flow.backup.after-restore.json`.
 
 **Read the line it prints before the `mv`: the service's check of what you just saved.** The
 write never refuses a config for it. `issues` are publish blockers, named as `validate` names

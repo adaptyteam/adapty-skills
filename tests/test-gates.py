@@ -16,6 +16,7 @@ its `validate` call across every gates.sh run on the machine, and retries a gate
     RETRY   -- a 502 then a verdict reads as the verdict
     STDERR  -- a warning the CLI prints on stderr (a non-default API URL) leaves the verdict intact
     IDS     -- a product the app lacks, or an offer not of its product, stops the gate
+    BEFORE-WRITE -- `--before-write`, the check the write step chains `config update` behind
     SCHEMA  -- a schema warning of validate on a value the draft changed stops the write (exit 1);
                one the fetched config also gets (matched by screen id, not index) is listed and
                does not, and neither does one whose path SCHEMA_KEEP names
@@ -242,7 +243,11 @@ if mode == 'base-no-warnings' and fetched:
 if mode == 'notes':
     ws += [w('schema_findings_not_listed', '', '3 findings are not listed'),
            w('schema_not_checked', '', 'The schema of this version was not checked.')]
+if mode == 'api-error':
+    print(json.dumps({'error': {'code': 'http_500', 'message': 'Internal error'}})); sys.exit(4)
 answer = {'valid': mode != 'invalid', 'issues': [], 'warnings': None if mode == 'null' else ws}
+if mode == 'old-service':
+    del answer['warnings']
 if mode == 'invalid':
     answer['issues'] = [{'severity': 'error', 'code': 'x', 'path': '/screens', 'message': 'a fatal'}]
 print(json.dumps(answer))
@@ -342,7 +347,31 @@ ROWS = [
      ['NOT READY TO WRITE']),
 ]
 
+# The write step chains `config update` behind `gates.sh --before-write`: these rows are what lets
+# a write go out. Admission: external -- the exit code decides whether SKILL.md's write runs.
+BW = {'_args': ['--before-write']}
+ROWS += [
+    ('BEFORE-WRITE refuses: a schema warning on a value this draft changed -> exit 1',
+     fit('fit'), fit('contain'), BW, 1, ['NOT READY TO WRITE'], ['WRITE MAY GO', '1/4 structure']),
+    ('BEFORE-WRITE passes: the corrected draft -> exit 0',
+     fit('contain'), fit('fit'), BW, 0, ['CHECKED, WRITE MAY GO'], ['NOT READY TO WRITE']),
+    ('BEFORE-WRITE keep: the user kept their value, SCHEMA_KEEP names it -> exit 0',
+     fit('fit'), fit('contain'), {**BW, 'SCHEMA_KEEP': PTR}, 0,
+     ["kept on the user's word", 'CHECKED, WRITE MAY GO'], ['NOT READY TO WRITE']),
+    ('BEFORE-WRITE older service: no warnings key at all -> exit 0',
+     fit('fit'), fit('contain'), {**BW, 'FAKE_MODE': 'old-service'}, 0,
+     ['CHECKED, WRITE MAY GO'], ['NOT READY TO WRITE']),
+    ('BEFORE-WRITE fatal: valid false does not stop the write step (a fatal already in the flow)',
+     fit('fit'), fit('cover'), {**BW, 'FAKE_MODE': 'invalid'}, 0,
+     ['valid: false', 'CHECKED, WRITE MAY GO'], ['NOT READY TO WRITE']),
+    ('BEFORE-WRITE no answer: a failed validate call -> exit 1, no write',
+     fit('fit'), fit('cover'), {**BW, 'FAKE_MODE': 'api-error'}, 1,
+     ['NO WRITE: validate gave no answer'], ['WRITE MAY GO']),
+]
+
 for row, mk_base, mk_draft, extra, want_exit, want, not_want, *state_ok in ROWS:
+    extra = dict(extra)
+    pre = extra.pop('_args', [])
     with tempfile.TemporaryDirectory() as tmp:
         svc = os.path.join(tmp, 'service.py')
         open(svc, 'w').write(FAKE_SERVICE)
@@ -360,8 +389,8 @@ for row, mk_base, mk_draft, extra, want_exit, want, not_want, *state_ok in ROWS:
         mk_draft(doc)
         path = os.path.join(tmp, 'draft.json')
         json.dump(doc, open(path, 'w'))
-        r = subprocess.run(['/bin/bash', GATES, path, APP, FLOW], env=env, capture_output=True,
-                           text=True, timeout=120)
+        r = subprocess.run(['/bin/bash', GATES, *pre, path, APP, FLOW], env=env,
+                           capture_output=True, text=True, timeout=120)
         check(row, (want_exit is None or r.returncode == want_exit)
               and all(w in r.stdout for w in want) and not any(w in r.stdout for w in not_want)
               and all(ok(tmp) for ok in state_ok),
