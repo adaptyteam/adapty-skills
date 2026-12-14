@@ -42,7 +42,16 @@ user: give the server's text and say this read is not available there.
 for a credit, negative for a debit; `balance_after`: that currency's balance right after the row;
 `expires_at`: when the coins of a credit expire, `null` when they do not), `operation`, `feature`,
 `customer_placement_id`, `reference_id`, `metadata`, `is_sandbox`, `store`,
-`store_transaction_id`, `created_at` (UTC).
+`store_transaction_id`, `created_at` (UTC), and three keys of a scheduled credit, each `null` on
+every other `transaction_type`:
+
+- `slot_index`: which slot of the paid streak the credit is, from 0 (slot 0 is the credit at the
+  first payment).
+- `scheduled_at`: the time the slot was due (UTC). The row's `created_at` can come a little later.
+- `is_top_up`: `false` for a regular slot; `true` for a top-up of the difference in the current
+  interval after a paid change of product.
+
+On a scheduled credit, `store_transaction_id` is the store payment that covers the slot.
 
 What wrote the row, `transaction_type`:
 
@@ -81,8 +90,9 @@ refunded payment.
 
 `profiles balances get` returns one entry for each currency of the app: `code`, `name`, `balance`
 (all coins, held ones too), `held` (reserved by active holds), `available` (what the user can spend
-now) and `expiry`: `non_expiring`, `expiring[]` (`amount`, `expires_at`, soonest first, at most
-10), `expiring_later` (expiring coins the list does not show) and `expired` (past expiry, normally
+now) and `expiry`: `non_expiring`, `expiring[]` (`amount`, `expires_at`, `source_class`, soonest first,
+at most 10; `source_class` is `included` or `purchased`, as in "The spend order", and coins of the two
+classes with the same expiry are two items), `expiring_later` (expiring coins the list does not show) and `expired` (past expiry, normally
 0, gone from `balance` within minutes).
 
 ## Why a user has N coins
