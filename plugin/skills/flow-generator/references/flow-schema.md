@@ -1905,11 +1905,12 @@ goes stale.
 ### Shape and publishability are two different checks — run both
 
 What each one answers is
-[SKILL.md phase 3](../SKILL.md#3-check-the-shape-then-clear-the-publish-gate); a service that checks
-the schema also sends its findings with `validate` ([validate.md](validate.md#schema-warnings)), and
-those are the ones that count. Run the local schema check first (it needs no network round trip
-against your flow), then `validate`, then look at a render. Full coverage both ways — and why `validate` needs a loop rather than a single call — in
-[validate.md](validate.md).
+[SKILL.md phase 3](../SKILL.md#3-check-the-shape-then-clear-the-publish-gate); a service that
+checks the schema also sends its findings with `validate`
+([validate.md](validate.md#schema-warnings)), and those are the ones that count. Run the local
+schema check first (it needs no network round trip against your flow), then `validate`, then look
+at a render. Full coverage both ways — and why `validate` needs a loop rather than a single call —
+in [validate.md](validate.md).
 
 ```bash
 npm i --prefix ~/.cache/adapty-flow-schema ajv@8          # once, not per call
@@ -2055,8 +2056,8 @@ and a preset share an id" — that one is `verify-config.py`'s job. And `tests/f
 repo-only: it does not exist on an installed skill, so never write a check that depends on it.
 
 - **Where the local schema and `validate` disagree, `validate` wins** — its verdict and its
-  `schema_` warnings, in both directions. And a clean
-  `validate` is still not proof: it passes plenty of malformed props without complaint.
+  `schema_` warnings, in both directions. And a clean `validate` is still not proof: it passes
+  plenty of malformed props without complaint.
 
 ### The `fill` shapes are a version difference, with a live exception
 

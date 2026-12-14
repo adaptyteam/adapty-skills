@@ -2804,9 +2804,10 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # other shape and takes the WHOLE editor down with a generic error screen, so the flow can
     # no longer be opened or fixed from the dashboard. Every other gate passes it: `config update`
     # stores it, `flows config validate` returns `valid: true`, and the device renders. Only the
-    # schema sees it (a `schema_` warning of validate, or the local schema step). The two shapes an author actually writes are named, because
-    # each is a different mix-up: a theme colour ENTRY (`{id}`) where a reference belongs, and a
-    # fill LAYER (`{type: color, color}`) where a plain colour belongs.
+    # schema sees it (a `schema_` warning of validate, or the local schema step). The two shapes
+    # an author actually writes are named, because each is a different mix-up: a theme colour
+    # ENTRY (`{id}`) where a reference belongs, and a fill LAYER (`{type: color, color}`) where a
+    # plain colour belongs.
     # The one exception is a `text` element's own `color`, which may also be a linear gradient
     # (`text_gradient_problem`).
     bad_colors, undrawn, faded, extra = [], [], [], []

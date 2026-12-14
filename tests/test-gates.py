@@ -17,7 +17,8 @@ its `validate` call across every gates.sh run on the machine, and retries a gate
     STDERR  -- a warning the CLI prints on stderr (a non-default API URL) leaves the verdict intact
     IDS     -- a product the app lacks, or an offer not of its product, stops the gate
     SCHEMA  -- a schema warning of validate on a value the draft changed stops the write (exit 1);
-               one on a value the fetched flow already held is listed and does not
+               one the fetched config also gets (matched by screen id, not index) is listed and
+               does not, and neither does one whose path SCHEMA_KEEP names
 
 Usage: python3 tests/test-gates.py     # 0 all pass, 1 a case regressed
 """
@@ -206,61 +207,153 @@ FAKE_IDS = _ids
 
 # The service's schema findings (`warnings` with a `schema_` code and a JSON pointer). Admission:
 # external -- SKILL.md tells the agent to correct its value, or ask the user, on this exit code and
-# line, before the write. Each row: what validate answers, whether BASELINE holds the draft's value.
+# line, before the write. The stand-in service computes its findings from the config it is sent, so
+# the draft and the fetched config each get their own answer, with their own screen indexes.
 SCHEMA_SEED = os.path.join(ROOT, 'tests', 'fixtures', 'onboarding-permission-primer.json')
-FAKE_SCHEMA = r'''#!/bin/bash
-case "$1 $2" in
-  "products list") printf '{"data": [], "meta": {"pagination": {"page": 1, "pages": 1}}}\n' ;;
-  *) printf '{"valid": true, "issues": [], "warnings": %s}\n' "$SCHEMA_WARNINGS" ;;
-esac
+FAKE_SERVICE = r'''
+import json, os, sys
+args = sys.argv[1:]
+if args[:2] == ['products', 'list']:
+    print(json.dumps({'data': [], 'meta': {'pagination': {'page': 1, 'pages': 1}}})); sys.exit(0)
+cfg = json.load(open(args[args.index('--config-file') + 1]))
+def w(code, path, message):
+    return {'severity': 'warning', 'code': code, 'path': path, 'message': message}
+ws = []
+for i, s in enumerate(cfg.get('screens') or []):
+    for eid, e in s['elements']['map'].items():
+        props = e.get('props') or {}
+        at = f'/screens/{i}/elements/map/{eid}/props'
+        if 'objectFit' in props and props['objectFit'] not in ('fit', 'cover'):
+            ws.append(w('schema_value_not_allowed', at + '/objectFit', 'objectFit must be one of: fit, cover'))
+        if 'zz' in props:
+            ws.append(w('schema_unknown_key', at, 'unknown key zz'))
+if 'bogus' in cfg:
+    ws.append(w('schema_unknown_key', '', 'unknown root key bogus'))
+if not isinstance((cfg.get('a/b') or {}).get('x~y', 0), int):
+    ws.append(w('schema_wrong_type', '/a~1b/x~0y', 'x~y must be a number'))
+mode = os.environ.get('FAKE_MODE', '')
+if mode == 'base-fails' and 'adapty-baseline' in args[args.index('--config-file') + 1]:
+    print(json.dumps({'error': {'code': 'http_500', 'message': 'Internal error'}})); sys.exit(4)
+if mode == 'notes':
+    ws += [w('schema_findings_not_listed', '', '3 findings are not listed'),
+           w('schema_not_checked', '', 'The schema of this version was not checked.')]
+answer = {'valid': mode != 'invalid', 'issues': [], 'warnings': None if mode == 'null' else ws}
+if mode == 'invalid':
+    answer['issues'] = [{'severity': 'error', 'code': 'x', 'path': '/screens', 'message': 'a fatal'}]
+print(json.dumps(answer))
+sys.exit(1 if mode == 'invalid' else 0)
 '''
 
 
-def object_fit_pointer(doc):
+def image_of(doc):
     for sid, s in enumerate(doc['screens']):
         for eid, e in s['elements']['map'].items():
             if 'objectFit' in (e.get('props') or {}):
-                return f'/screens/{sid}/elements/map/{eid}/props/objectFit', e['props']
+                return sid, eid
     raise AssertionError('the seed has no image with objectFit')
 
 
-def warning(code, path, message):
-    return {'severity': 'warning', 'code': code, 'path': path, 'message': message}
+def props(doc):
+    sid, eid = image_of(doc)
+    return doc['screens'][sid]['elements']['map'][eid]['props']
 
 
-for row, draft_fit, base_fit, warns, want_exit, want, not_want in [
-    ('SCHEMA: a value this draft changed -> NOT READY TO WRITE, exit 1', 'contain', 'fit',
-     lambda p: [warning('schema_value_not_allowed', p, 'objectFit must be one of: fit, cover')],
-     1, ['NOT READY TO WRITE', 'objectFit must be one of: fit, cover'], ['ALREADY IN the fetched']),
-    ('SCHEMA: the same value at the same place in BASELINE -> listed as already in, gate passes',
-     'contain', 'contain',
-     lambda p: [warning('schema_value_not_allowed', p, 'objectFit must be one of: fit, cover')],
-     0, ['ALREADY IN the fetched flow', 'ALL GATES PASS'], ['NOT READY TO WRITE']),
-    ('SCHEMA: no schema_ entry (an older service), other warnings only -> gate passes', 'fit', 'fit',
-     lambda p: [warning('legacy_localization_format', '/localization', 'old format')],
-     0, ['ALL GATES PASS'], ['schema (service)', 'NOT READY TO WRITE']),
-    ('SCHEMA: schema_not_checked -> a note, gate passes', 'contain', 'fit',
-     lambda p: [warning('schema_not_checked', '', 'The schema of this version was not checked.')],
-     0, ['schema_not_checked', 'ALL GATES PASS'], ['NOT READY TO WRITE']),
-]:
+def pointer(doc):
+    sid, eid = image_of(doc)
+    return f'/screens/{sid}/elements/map/{eid}/props/objectFit'
+
+
+def fit(value):
+    return lambda d: props(d).update(objectFit=value)
+
+
+def both(*fs):
+    def run(d):
+        for f in fs:
+            f(d)
+    return run
+
+
+def drop_first_screen(d):   # an earlier screen goes: every later index shifts by one
+    assert image_of(d)[0] > 0
+    del d['screens'][0]
+
+
+SEED_DOC = json.load(open(SCHEMA_SEED))
+SEED_DOC = SEED_DOC.get('config', SEED_DOC)
+PTR = pointer(SEED_DOC)
+ROOT_KEY = lambda d: d.update(bogus=1)
+TILDE = lambda d: d.update({'a/b': {'x~y': 'text'}})
+ZZ = lambda d: props(d).update(zz=1)
+
+# (id, fetched config, draft or None for no BASELINE ... , env, exit wanted (None: not judged),
+#  lines wanted, lines not wanted). The draft mutation runs on a copy of the fetched config.
+ROWS = [
+    ('SCHEMA changed: a value this draft changed -> NOT READY TO WRITE, exit 1',
+     fit('fit'), fit('contain'), {}, 1, ['NOT READY TO WRITE', 'objectFit must be one of'],
+     ['ALREADY IN the fetched']),
+    ('SCHEMA already: the fetched config gets the same finding -> listed, gate passes',
+     fit('contain'), lambda d: None, {}, 0, ['ALREADY IN the fetched flow', 'ALL GATES PASS'],
+     ['NOT READY TO WRITE']),
+    ('SCHEMA no-baseline: every finding counts as the draft\'s',
+     None, fit('contain'), {}, 1, ['no BASELINE', 'NOT READY TO WRITE'], []),
+    ('SCHEMA shift: an earlier screen removed, the flow\'s own finding moves index -> still already in',
+     fit('contain'), drop_first_screen, {}, None, ['ALREADY IN the fetched flow'],
+     ['NOT READY TO WRITE']),
+    ('SCHEMA no-answer: the fetched config gets no answer -> the same value at the same screen id',
+     fit('contain'), drop_first_screen, {'FAKE_MODE': 'base-fails'}, None,
+     ['ALREADY IN the fetched flow'], ['NOT READY TO WRITE']),
+    ('SCHEMA container: a finding on the props object, a sibling key edited -> already in',
+     both(fit('fit'), ZZ), fit('cover'), {}, 0, ['ALREADY IN the fetched flow', 'unknown key zz'],
+     ['NOT READY TO WRITE']),
+    ('SCHEMA root: a finding at path "" the flow had, an unrelated edit -> already in',
+     both(fit('fit'), ROOT_KEY), fit('cover'), {}, None, ['ALREADY IN the fetched flow',
+     '(root): unknown root key bogus'], ['NOT READY TO WRITE']),
+    ('SCHEMA root-new: a root key this draft adds -> blocks',
+     fit('fit'), ROOT_KEY, {}, None, ['NOT READY TO WRITE', '(root): unknown root key bogus'], []),
+    ('SCHEMA notes: schema_findings_not_listed and schema_not_checked print as notes, gate passes',
+     fit('fit'), lambda d: None, {'FAKE_MODE': 'notes'}, 0,
+     ['note — schema_findings_not_listed', 'note — schema_not_checked', 'ALL GATES PASS'],
+     ['NOT READY TO WRITE']),
+    ('SCHEMA invalid: schema warnings beside valid: false -> both shown, exit 1',
+     fit('fit'), fit('contain'), {'FAKE_MODE': 'invalid'}, 1,
+     ['valid: false', 'objectFit must be one of', 'NOT READY TO WRITE'], []),
+    ('SCHEMA tilde: a ~0 and ~1 path the flow had -> already in',
+     both(fit('fit'), TILDE), fit('cover'), {}, 0, ['ALREADY IN the fetched flow', '/a~1b/x~0y'],
+     ['NOT READY TO WRITE']),
+    ('SCHEMA null: warnings null -> nothing printed, gate passes',
+     fit('fit'), fit('contain'), {'FAKE_MODE': 'null'}, 0, ['ALL GATES PASS'],
+     ['schema (service)']),
+    ('SCHEMA keep: the user keeps their value, SCHEMA_KEEP names its path -> kept, gate passes',
+     fit('fit'), fit('contain'), {'SCHEMA_KEEP': PTR}, 0,
+     ["kept on the user's word", 'ALL GATES PASS'], ['NOT READY TO WRITE']),
+    ('SCHEMA keep-tilde: SCHEMA_KEEP names an escaped path as the gate prints it -> kept',
+     fit('fit'), TILDE, {'SCHEMA_KEEP': '/a~1b/x~0y'}, 0, ["kept on the user's word"],
+     ['NOT READY TO WRITE']),
+]
+
+for row, mk_base, mk_draft, extra, want_exit, want, not_want in ROWS:
     with tempfile.TemporaryDirectory() as tmp:
+        svc = os.path.join(tmp, 'service.py')
+        open(svc, 'w').write(FAKE_SERVICE)
         fake = os.path.join(tmp, 'adapty-schema')
-        open(fake, 'w').write(FAKE_SCHEMA)
+        open(fake, 'w').write(f'#!/bin/bash\nexec "$PYTHON" {svc} "$@"\n')
         os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
-        doc = json.load(open(SCHEMA_SEED))
-        doc = doc.get('config', doc)
-        ptr, props = object_fit_pointer(doc)
-        props['objectFit'] = base_fit
-        base = os.path.join(tmp, 'flow.backup.json')
-        json.dump({'config': doc, 'updated_at': 1, 'remote_configs': []}, open(base, 'w'))
-        props['objectFit'] = draft_fit
+        doc = json.loads(json.dumps(SEED_DOC))
+        env = env_for(tmp, ADAPTY=fake, **extra)
+        if mk_base is not None:
+            mk_base(doc)
+            base = os.path.join(tmp, 'flow.backup.json')
+            json.dump({'config': doc, 'updated_at': 1, 'remote_configs': []}, open(base, 'w'))
+            env['BASELINE'] = base
+            doc = json.loads(json.dumps(doc))
+        mk_draft(doc)
         path = os.path.join(tmp, 'draft.json')
         json.dump(doc, open(path, 'w'))
-        env = env_for(tmp, ADAPTY=fake, BASELINE=base, SCHEMA_WARNINGS=json.dumps(warns(ptr)))
         r = subprocess.run(['/bin/bash', GATES, path, APP, FLOW], env=env, capture_output=True,
                            text=True, timeout=120)
-        check(row, r.returncode == want_exit and all(w in r.stdout for w in want)
-              and not any(w in r.stdout for w in not_want),
+        check(row, (want_exit is None or r.returncode == want_exit)
+              and all(w in r.stdout for w in want) and not any(w in r.stdout for w in not_want),
               f'exit {r.returncode}, wanted {want_exit}\n{r.stdout}')
 
 print()

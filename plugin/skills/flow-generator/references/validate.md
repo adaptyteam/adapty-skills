@@ -96,10 +96,15 @@ config, and `schema_not_checked` says the schema was not checked for this flow. 
 not check the schema sends no `schema_` entry at all, so an empty list proves nothing there; the
 local schema step of `gates.sh` is the fallback.
 
-`gates.sh` prints each schema warning with its path and message. One whose pointer holds the same
-value in `BASELINE` is listed as `ALREADY IN` the fetched flow and does not block; any other one
-blocks the write: the last line says `NOT READY TO WRITE` and the script exits 1. Who corrects it,
-and when the user is asked first, is
+`gates.sh` prints each schema warning with its path and message, and validates the `BASELINE`
+config too when the draft gets one. A draft warning is `ALREADY IN` the fetched flow when the
+fetched config gets a warning with the same code, the same message and the same path, read with
+`/screens/<n>` as that screen's id (element paths already name the element by id), and then it does
+not block. Without an answer for the fetched config, the same value at that screen-id path counts
+instead; without `BASELINE`, every warning counts as the draft's. A path listed in
+`SCHEMA_KEEP='<path> <path>'` (as the gate prints it, `(root)` for `""`) is a value the user chose
+to keep, and does not block. Any other warning blocks the write: the last line says
+`NOT READY TO WRITE` and the script exits 1. Who corrects it, and when the user is asked first, is
 [SKILL.md phase 3](../SKILL.md#3-check-the-shape-then-clear-the-publish-gate).
 
 ## The three message families

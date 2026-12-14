@@ -659,14 +659,17 @@ baseline — a v9 config validates clean. The flow must already exist, so on new
 `gates.sh` prints each one with its JSON pointer and ends on `NOT READY TO WRITE` (exit 1) while
 one stands on a value your draft changes or adds:
 
-- **A value you chose:** correct it in `draft.json` to a value the message allows and run
-  `gates.sh` again, with no question to the user.
-- **A value the user gave** (their file, a value they named): before the save, tell them the
-  warning and the valid value you propose, and wait for their answer, also when they asked for the
-  file saved exactly as it is. Then save what they chose.
+- **A value you chose,** a value you copied from the flow into a new place included: correct it
+  in `draft.json` to a value the message allows and run `gates.sh` again, with no question to the
+  user. A copied value is corrected in the copy only, and the reply says so in one line.
+- **A value the user gave** (their file, a value they named): name the warning and the valid value
+  you propose as one line of the phase 5 approval ask, also when they asked for the file saved
+  exactly as it is; a new flow, which has no ask, gets it as its own question. Save what they
+  choose; a value they keep goes in `SCHEMA_KEEP='<path>'` for the next `gates.sh` runs.
 - **`ALREADY IN` the fetched flow:** not your edit. Name it in your reply; do not change it.
 - **`schema_not_checked`, or no `schema_` warning at all (an older service):** nothing to conclude
-  from the service; the local schema step and the write's `validation` still apply.
+  from the service. A finding of the local schema step on a value you chose is then corrected the
+  same way; the write's `validation` still applies.
 
 **When `gates.sh` prints `ALREADY IN` under the verdict, the fatal was in the live flow before your
 edit.** Make your edit anyway:
@@ -695,8 +698,8 @@ those defects anyway, at no round trip.
 an undeclared product, a `groupId` or a `navigate` pointing at something that is gone. Its verdict
 passes `fill: "banana"`, `schemaVersion: 999`, an element with no `states`, and every property the
 service will silently drop on the device; a service that checks the schema warns on the first
-and says it did not check the second. The local schema check knows nothing about publishability. Coverage both ways, and how to read each
-message family: [validate.md](references/validate.md).
+and says it did not check the second. The local schema check knows nothing about publishability.
+Coverage both ways, and how to read each message family: [validate.md](references/validate.md).
 
 ### 4. Preview, and iterate until it looks right
 
@@ -957,9 +960,12 @@ $ADAPTY flows config update $FLOW --app $APP --config-file draft.json \
 write never refuses a config for it. `issues` are publish blockers, named as `validate` names
 them: `valid: false` means the saved flow cannot be published, and
 [phase 3](#3-check-the-shape-then-clear-the-publish-gate) says what to do with one. `warnings`
-are values outside the JSON Schema, each at the JSON pointer of the config you sent: **one on a
-value you chose is corrected and written again before you reply**, and the others are settled
-as phase 3 says. One may also ask you to update the CLI and the skills, one may count the
+are values outside the JSON Schema, each at the JSON pointer of the config you sent. **One on a
+value you chose is corrected by one more write before you reply,** with no new yes: run
+`gates.sh` on the corrected draft, write with the `updated_at` the `mv` stored, and say in one
+line what you corrected. If one still stands after that write, name it and stop; no more writes.
+One on a value the user gave is named in the reply with the valid value, as a question; it is
+never changed unasked. One may also ask you to update the CLI and the skills, one may count the
 findings it could not place in your config, and one may say that the schema of the flow's
 version was not checked. The lists hold at most 50 entries, blockers first; `total` is their
 full number. `checked: false` means the check did not run, which says nothing either way. A CLI
@@ -981,8 +987,8 @@ so the next write locks on it with no extra read.
 
 **That `--json` redirect *is* the read-back — no extra call.** The write returns the **same
 envelope as `get`**, with `validation` in front, so your working file is already in sync for
-the next round, and you can diff it against what you sent. A faithful round trip is the norm, so any difference is a real finding —
-a top-level key that vanished, a `status` you should not have emitted. The one expected
+the next round, and you can diff it against what you sent. A faithful round trip is the norm, so
+any difference is a real finding — a top-level key that vanished, a `status` you should not have emitted. The one expected
 difference: the server echoes the legacy top-level `locales` and `defaultLocale` back, which
 `localization.py catalog` drops from what you send. Those two keys alone are not a finding.
 

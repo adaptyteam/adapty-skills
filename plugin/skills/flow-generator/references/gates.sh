@@ -11,7 +11,8 @@
 #
 # Exit 0 only if nothing blocking was found, so exit 0 means ready to write. A schema warning of
 # `validate` on a value this draft changes or adds blocks too (exit 1, the last line says NOT READY
-# TO WRITE); one on a value BASELINE already holds at the same place is listed and does not.
+# TO WRITE); one the fetched config also gets is listed and does not, and so does one whose path
+# the user chose to keep: SCHEMA_KEEP='<path> <path>' (as the gate prints it; `(root)` for "").
 # `validate` needs an existing flow id purely as a target; the call is read-only and saves nothing.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -99,11 +100,11 @@ else
   echo "   (validate-with-schema.mjs missing — skipped)"
 fi
 
-# Advisory on purpose: this is a local copy of the published schema, and configs the builder itself
-# saves still disagree with it in places (a `border.style`, an icon's `width`). The service's schema
-# check, which step 4 prints, knows what the builder writes, and it is the one that gates. Read these
-# findings when step 4 has none (no flow id, or a service that sends no schema finding): on an
-# element you wrote they are usually real.
+# Advisory on purpose: this is a local copy of the published schema, and configs the builder
+# itself saves still disagree with it in places (a `border.style`, an icon's `width`). The
+# service's schema check, which step 4 prints, knows what the builder writes, and it is the one
+# that gates. When step 4 has none (no flow id, or a service that sends no schema finding),
+# correct a finding here on a value you chose: on an element you wrote they are usually real.
 
 # `validate` answers `valid: true` for a product id the app does not have, a store code in place
 # of an Adapty id, and an offer that is not one of its product's offers; the builder then
@@ -249,15 +250,16 @@ else
     printf '%s\n' "$raw"
   }
   VRAW="$(mktemp "${TMPDIR:-/tmp}/adapty-validate-raw.XXXXXX")"
-  verdict_of() {  # $1 = config file -> the verdict, one line; the raw answer stays in $VRAW
-    run_validate "$1" | tee "$VRAW" | $PY -c '
+  VBASE="$(mktemp "${TMPDIR:-/tmp}/adapty-validate-base.XXXXXX")"
+  verdict_of() {  # $1 = config file, $2 = where the raw answer goes -> the verdict, one line
+    run_validate "$1" | tee "$2" | $PY -c '
 import json,sys
 raw=sys.stdin.read()
 try: d=json.loads(raw)
 except Exception:
     err=" ".join(open(sys.argv[1], encoding="utf-8", errors="replace").read().split())
     print("UNPARSEABLE — the CLI printed no JSON: " + (raw.strip() or err)[:200]); raise SystemExit
-v=d.get("valid")
+v=d.get("valid") if isinstance(d, dict) else None
 if v is True:  print("valid: true")
 elif v is False:
     iss=d.get("issues") or []
@@ -266,63 +268,110 @@ else:
     print("API ERROR (not a verdict — retry this run alone, not beside another): " + json.dumps(d)[:160])
 ' "$VERR" 2>/dev/null
   }
-  verdict="$(verdict_of "$CFG")"
+  verdict="$(verdict_of "$CFG" "$VRAW")"
   echo "   $verdict"
   case "$verdict" in "valid: true") ;; *) fail=1 ;; esac
-  # The service's schema findings ride in `warnings` with a `schema_` code and a JSON pointer into
-  # the config sent. One on a value this draft changes or adds blocks the write; one whose pointer
-  # holds the same value in BASELINE was in the flow before this edit. Codes, never message text.
-  $PY - "$VRAW" "$CFG" "${BASELINE:-}" <<'PYEOF'
+  # The fetched config is validated too when it can tell this run's findings from the flow's own:
+  # a fatal (below), or a schema warning. The backup is the `config get` envelope; validate takes
+  # the bare config inside it.
+  bare="$(mktemp "${TMPDIR:-/tmp}/adapty-baseline.XXXXXX")"
+  base_verdict=""
+  if [ -n "${BASELINE:-}" ] && [ -f "$BASELINE" ] \
+      && { case "$verdict" in "valid: false"*) true ;; *) grep -q '"schema_' "$VRAW" ;; esac; } \
+      && $PY -c '
 import json, sys
-try:
-    d = json.load(open(sys.argv[1], encoding='utf-8'))
-except Exception:
-    sys.exit(0)
-ws = [w for w in (d.get('warnings') or []) if isinstance(w, dict)
-      and str(w.get('code') or '').startswith('schema_')] if isinstance(d, dict) else []
-if not ws:
-    sys.exit(0)
-def unwrap(path):
-    if not path:
-        return None
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+json.dump(d.get("config", d) if isinstance(d, dict) else d, open(sys.argv[2], "w", encoding="utf-8"))
+' "$BASELINE" "$bare" 2>/dev/null && [ -s "$bare" ]; then
+    base_verdict="$(verdict_of "$bare" "$VBASE")"
+  else
+    : > "$VBASE"
+  fi
+  # The service's schema findings ride in `warnings` with a `schema_` code and a JSON pointer into
+  # the config sent. A finding the fetched config also gets is the flow's own: same code, same
+  # message, same path once `/screens/<n>` is read as that screen's id (a screen added, removed or
+  # moved shifts every later index). Any other blocks the write, unless SCHEMA_KEEP lists its path.
+  $PY - "$VRAW" "$CFG" "$bare" "$VBASE" "${SCHEMA_KEEP:-}" <<'PYEOF'
+import json, sys
+from collections import Counter
+NOTES = ('schema_not_checked', 'schema_findings_not_listed')
+def load(path):
     try:
-        o = json.load(open(path, encoding='utf-8'))
+        return json.load(open(path, encoding='utf-8'))
     except Exception:
         return None
+def schema_warnings(answer):
+    ws = answer.get('warnings') if isinstance(answer, dict) else None
+    return [w for w in ws if isinstance(w, dict) and str(w.get('code') or '').startswith('schema_')] \
+        if isinstance(ws, list) else []
+def unwrap(o):
     return o['config'] if isinstance(o, dict) and isinstance(o.get('config'), dict) else o
-draft, base = unwrap(sys.argv[2]), unwrap(sys.argv[3])
+ws = schema_warnings(load(sys.argv[1]))
+if not ws:
+    sys.exit(0)
+draft, base = unwrap(load(sys.argv[2])), unwrap(load(sys.argv[3]))
+base_answer = load(sys.argv[4])
+keep = set(sys.argv[5].split())
+def parts(ptr):
+    return [p.replace('~1', '/').replace('~0', '~') for p in ptr.split('/')[1:]] if ptr else []
+def by_screen_id(doc, ptr):
+    """The pointer with `/screens/<n>` replaced by that screen's id in `doc`."""
+    ps = parts(ptr) if isinstance(ptr, str) else []
+    if len(ps) >= 2 and ps[0] == 'screens' and ps[1].isdigit() and isinstance(doc, dict):
+        screens = doc.get('screens') if isinstance(doc.get('screens'), list) else []
+        i = int(ps[1])
+        if i < len(screens) and isinstance(screens[i], dict) and screens[i].get('id'):
+            ps[1] = 'id=' + str(screens[i]['id'])
+    return tuple(ps)
+def key(doc, w):
+    return (w.get('code'), by_screen_id(doc, w.get('path')), str(w.get('message')))
 MISSING = object()
-def at(doc, ptr):
-    if doc is None or not isinstance(ptr, str) or (ptr and not ptr.startswith('/')):
-        return MISSING
-    for part in ptr.split('/')[1:] if ptr else []:
-        part = part.replace('~1', '/').replace('~0', '~')
-        if isinstance(doc, dict) and part in doc:
-            doc = doc[part]
-        elif isinstance(doc, list) and part.isdigit() and int(part) < len(doc):
-            doc = doc[int(part)]
+def at(doc, ps):
+    for p in ps:
+        if isinstance(doc, list) and p.startswith('id='):
+            doc = next((s for s in doc if isinstance(s, dict) and 'id=' + str(s.get('id')) == p), MISSING)
+        elif isinstance(doc, dict) and p in doc:
+            doc = doc[p]
+        elif isinstance(doc, list) and p.isdigit() and int(p) < len(doc):
+            doc = doc[int(p)]
         else:
             return MISSING
     return doc
-mine, old, notes = [], [], []
+base_ws = schema_warnings(base_answer) if isinstance(base_answer, dict) and 'valid' in base_answer else None
+seen = Counter(key(base, w) for w in base_ws) if base_ws is not None else Counter()
+mine, old, kept, notes = [], [], [], []
 for w in ws:
     code, path = w.get('code'), w.get('path')
-    line = f'{path if path not in (None, "") else "(root)"}: {w.get("message")}'
-    if code in ('schema_not_checked', 'schema_findings_not_listed'):
+    shown = path if path not in (None, '') else '(root)'
+    line = f'{code} {shown}: {w.get("message")}'
+    if code in NOTES:
         notes.append(f'{code}: {w.get("message")}')
-        continue
-    was = at(base, path)
-    (old if was is not MISSING and was == at(draft, path) else mine).append(f'{code} {line}')
+    elif base_ws is not None and seen[key(draft, w)] > 0:
+        seen[key(draft, w)] -= 1
+        old.append(line)
+    elif base_ws is None and base is not None and path and \
+            at(base, by_screen_id(draft, path)) is not MISSING and \
+            at(base, by_screen_id(draft, path)) == at(draft, parts(path)):
+        old.append(line)   # no answer for the fetched config: the same value at the same place
+    elif shown in keep:
+        kept.append(line)
+    else:
+        mine.append(line)
 for n in notes:
     print(f'   schema (service) note — {n}')
 if old:
-    print(f'   schema (service): {len(old)} warning(s) ALREADY IN the fetched flow at the same place'
-          ' — not this edit\'s; name them in the reply, do not change them:')
+    print(f'   schema (service): {len(old)} warning(s) ALREADY IN the fetched flow — not this'
+          ' edit\'s; name them in the reply, do not change them:')
     for x in old: print(f'     {x}')
+if kept:
+    print(f'   schema (service): {len(kept)} warning(s) on a value kept on the user\'s word'
+          ' (SCHEMA_KEEP):')
+    for x in kept: print(f'     {x}')
 if mine:
     who = '' if base is not None else ' (no BASELINE: every one counts as this draft\'s)'
     print(f'   schema (service): {len(mine)} warning(s) on a value this draft changes or adds{who}'
-          ' — NOT READY TO WRITE until each is corrected (SKILL.md, phase 3, says who decides):')
+          ' — correct each, or keep it on the user\'s word with SCHEMA_KEEP=<path>'
+          ' (SKILL.md, phase 3, says who decides):')
     for x in mine: print(f'     {x}')
     sys.exit(3)
 PYEOF
@@ -331,24 +380,17 @@ PYEOF
   # run's in a later stage, since validate stops at the first stage that fails. Without this
   # line the agent cannot tell the two apart; SKILL.md says what to do with it.
   case "$verdict" in "valid: false"*)
-    # The backup is the `config get` envelope; validate takes the bare config inside it.
-    bare="$(mktemp "${TMPDIR:-/tmp}/adapty-baseline.XXXXXX")"
-    [ -n "${BASELINE:-}" ] && [ -f "$BASELINE" ] && $PY -c '
-import json, sys
-d = json.load(open(sys.argv[1], encoding="utf-8"))
-json.dump(d.get("config", d) if isinstance(d, dict) else d, open(sys.argv[2], "w", encoding="utf-8"))
-' "$BASELINE" "$bare" 2>/dev/null
-    if [ -s "$bare" ] && [ "$(verdict_of "$bare")" = "$verdict" ]; then
+    if [ -n "$base_verdict" ] && [ "$base_verdict" = "$verdict" ]; then
       echo "   ALREADY IN $(basename "$BASELINE"): the fetched config fails with this same fatal, before"
       echo "   this run's edit. It is not yours, and it hides anything of yours in a later stage or"
       echo "   past the three messages above."
-    fi
-    rm -f "$bare" ;;
+    fi ;;
   esac
-  rm -f "$VERR" "$VRAW"
+  rm -f "$VERR" "$VRAW" "$VBASE" "$bare"
 fi
 
 echo
 if [ "$fail" -eq 0 ]; then echo "== ALL GATES PASS over ${md5:0:12}"; else echo "== NOT CLEAR — see above"; fi
-[ "$schema_block" -eq 1 ] && echo "== NOT READY TO WRITE: a schema warning of validate stands on a value this draft changes or adds"
+[ "$schema_block" -eq 1 ] && echo "== NOT READY TO WRITE: a schema warning of validate stands on a" \
+  "value this draft changes or adds, and SCHEMA_KEEP does not list it"
 exit "$fail"
