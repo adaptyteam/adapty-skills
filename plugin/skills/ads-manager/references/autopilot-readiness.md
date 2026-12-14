@@ -282,14 +282,14 @@ Say them in these words, not as field names:
 The target cost per paying user is in the account currency, as is every number below. Ask for the
 user's own number first; it is always accepted.
 
-With none, or if they want options, run `asa budget-autopilot candidates` **once** (up to 45 seconds,
-own request budget; do not poll or repeat). Take the row of the app and country:
+With none, if they want options, or before keywords are enrolled, run `asa budget-autopilot candidates`
+**once** (up to 45 seconds, own request budget; do not poll or repeat). Take the row of the app and country:
 
 - current cost: `cpp`, what a paying user costs now, over the 28 mature days ending at
   `data_complete_through`;
 - payback: `target_cpp`, what a paying user brings in over 180 days from the user's Adapty revenue
   data; the budget part uses it when the client set no target. `client_target_cpp` is the client's
-  own, when set.
+  own, when set; enrolled keywords of that app and country follow it, not their enrollment target.
 
 When `target_cpp` is `null`, give the reason from `target_cpp_reason` in plain words, show the
 current cost as a reference, and ask for a number.
@@ -323,8 +323,9 @@ cost ÷ target:
 
 If the user insists, take their number; the first decisions show in Preview before anything reaches
 Apple Ads. When the gap is large, offer steps of at most 15 %, one step every two to four weeks; a
-target change of 15 % or more makes that app and country skip one weekly review. For an enrolled
-keyword the target is given at enrollment; changing it later is `references/autopilot-tuning.md`.
+target change of 15 % or more makes that app and country skip one weekly review. An enrolled
+keyword follows the client's target for its app and country while one is set, else the one given at
+enrollment; changing either later is `references/autopilot-tuning.md`.
 
 Never treat a target as set until the user gave or confirmed it. Show the current cost with its
 dates and currency as an observed average, from a window that ended long enough ago for payments to
