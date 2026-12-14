@@ -160,8 +160,13 @@ attach, assets to upload), any decision where two answers were defensible, and w
 did and did not cover. **Say each thing once**: if the approval ask already named it, the closing
 note does not repeat it.
 
-Do not narrate phases, restate the config back, list warnings you did not act on, or explain the
-CLI to someone who asked for a flow.
+**Never offer to correct a value you chose as a later step.** A value of yours outside the schema
+is corrected before the save, or by one more write before the reply
+([phase 3](#3-check-the-shape-then-clear-the-publish-gate)); a schema warning the flow already had
+is named in one line and left as it is.
+
+Do not narrate phases, restate the config back, list other warnings you did not act on, or explain
+the CLI to someone who asked for a flow.
 
 ## References
 
@@ -623,8 +628,9 @@ BASELINE=flow.backup.json references/gates.sh draft.json <APP_UUID> <FLOW_ID>
 After a restore, use `flow.backup.after-restore.json` as the baseline.
 
 It runs the structural walk, the schema shape check, a read of every bound product and offer
-against the app (`validate` passes ids the app does not have) and the publish gate over the *same
-bytes*, prints one verdict, and exits non-zero only when something blocking was found. **One call,
+against the app (`validate` passes ids the app does not have) and the publish gate with its schema
+warnings over the *same bytes*, prints one verdict, and exits non-zero only when something blocking
+was found. **One call,
 not four** — the gates cost well under a second each while an extra round trip costs tens of
 seconds, so the turns are the expensive part. The three underlying commands, if you need to run one
 alone, are in [validate.md](references/validate.md).
@@ -649,6 +655,19 @@ baseline — a v9 config validates clean. The flow must already exist, so on new
 > It lists the errors of the first stage that fails and at most some action problems of a later
 > stage, so fix, re-run, repeat — a shorter list is not progress.
 
+**A schema warning of `validate` is settled before the write, by whoever chose the value.**
+`gates.sh` prints each one with its JSON pointer and ends on `NOT READY TO WRITE` (exit 1) while
+one stands on a value your draft changes or adds:
+
+- **A value you chose:** correct it in `draft.json` to a value the message allows and run
+  `gates.sh` again, with no question to the user.
+- **A value the user gave** (their file, a value they named): before the save, tell them the
+  warning and the valid value you propose, and wait for their answer, also when they asked for the
+  file saved exactly as it is. Then save what they chose.
+- **`ALREADY IN` the fetched flow:** not your edit. Name it in your reply; do not change it.
+- **`schema_not_checked`, or no `schema_` warning at all (an older service):** nothing to conclude
+  from the service; the local schema step and the write's `validation` still apply.
+
 **When `gates.sh` prints `ALREADY IN` under the verdict, the fatal was in the live flow before your
 edit.** Make your edit anyway:
 
@@ -672,11 +691,11 @@ That is what makes the local walk above the fast path rather than the thorough o
 those defects anyway, at no round trip.
 [validate.md](references/validate.md#unsettled-products-hide-everything-else).
 
-**Neither check is a proof, and they do not overlap.** `validate` catches the stranded references
-the schema cannot see — an undeclared product, a `groupId` or a `navigate` pointing at something
-that is gone. It also passes `fill: "banana"`, `schemaVersion: 999`, an element with no `states`,
-and every property the service will silently drop on the device. The schema check answers the
-opposite question and knows nothing about publishability. Coverage both ways, and how to read each
+**Neither check is a proof.** `validate` catches the stranded references the schema cannot see —
+an undeclared product, a `groupId` or a `navigate` pointing at something that is gone. Its verdict
+passes `fill: "banana"`, `schemaVersion: 999`, an element with no `states`, and every property the
+service will silently drop on the device; a service that checks the schema warns on the first
+and says it did not check the second. The local schema check knows nothing about publishability. Coverage both ways, and how to read each
 message family: [validate.md](references/validate.md).
 
 ### 4. Preview, and iterate until it looks right
@@ -938,12 +957,13 @@ $ADAPTY flows config update $FLOW --app $APP --config-file draft.json \
 write never refuses a config for it. `issues` are publish blockers, named as `validate` names
 them: `valid: false` means the saved flow cannot be published, and
 [phase 3](#3-check-the-shape-then-clear-the-publish-gate) says what to do with one. `warnings`
-are values outside the JSON Schema, each at the JSON pointer of the config you sent, advisory
-like the schema step of `gates.sh`; one may also ask you to update the CLI and the skills, one
-may count the findings it could not place in your config, and one may say that the schema of the
-flow's version was not checked. The lists hold at most 50 entries, blockers first; `total` is
-their full number. `checked: false` means the check did not run, which says nothing either way. A CLI or service
-that does not send the key prints nothing.
+are values outside the JSON Schema, each at the JSON pointer of the config you sent: **one on a
+value you chose is corrected and written again before you reply**, and the others are settled
+as phase 3 says. One may also ask you to update the CLI and the skills, one may count the
+findings it could not place in your config, and one may say that the schema of the flow's
+version was not checked. The lists hold at most 50 entries, blockers first; `total` is their
+full number. `checked: false` means the check did not run, which says nothing either way. A CLI
+or service that does not send the key prints nothing.
 
 **Send the remote configs back on every write, restore included:** a write without
 `--remote-configs` is refused (exit 2). `[]` deletes them all, so it is for a flow that has none.
@@ -1151,7 +1171,8 @@ in** — the user clears blockers, and clearing one often activates whatever it 
 
 **Warnings — report, never "fix":** an unreferenced component; a declared but unreferenced entry in
 `variables[]` or `theme`; an inert `conditional` whose branches all resolve to `nothing`. Real
-configs contain all of these.
+configs contain all of these. A `schema_` warning of `validate` is not one of them:
+[phase 3](#3-check-the-shape-then-clear-the-publish-gate) says who corrects it.
 
 **One warning splits by authorship: a catalog value under an undeclared locale id.**
 `verify-config.py` says which way each goes.

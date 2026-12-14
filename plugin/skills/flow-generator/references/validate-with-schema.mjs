@@ -5,9 +5,10 @@
  *   npm i --prefix ~/.cache/adapty-flow-schema ajv@8        # ONCE, not per call
  *   (cd ~/.cache/adapty-flow-schema && node <this-file> --config flow.working.json
  *
- * `adapty flows config validate` checks publishability, not shape: it passes `fill: "banana"`
- * and `schemaVersion: 999` without complaint. This fills that gap — it reports the wrong-shaped
- * props the server-side validator currently ignores, with a JSON path for each.
+ * `adapty flows config validate` decides publishability; where the service checks the schema, it
+ * also lists wrong-shaped values as `schema_` warnings, and those are the ones that count. This is
+ * the local fallback for a service that sends none (and for a run with no flow id): it reports
+ * the wrong-shaped props against the published schema, with a JSON path for each.
  *
  * The schema is the one the Flow Builder generates from its own types, fetched from SCHEMA_URL
  * and cached at $TMPDIR/adapty-flow-schema.latest.json for a day — the same file the skill tells you to

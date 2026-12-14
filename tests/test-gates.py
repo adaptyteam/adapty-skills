@@ -16,6 +16,8 @@ its `validate` call across every gates.sh run on the machine, and retries a gate
     RETRY   -- a 502 then a verdict reads as the verdict
     STDERR  -- a warning the CLI prints on stderr (a non-default API URL) leaves the verdict intact
     IDS     -- a product the app lacks, or an offer not of its product, stops the gate
+    SCHEMA  -- a schema warning of validate on a value the draft changed stops the write (exit 1);
+               one on a value the fetched flow already held is listed and does not
 
 Usage: python3 tests/test-gates.py     # 0 all pass, 1 a case regressed
 """
@@ -201,6 +203,65 @@ with tempfile.TemporaryDirectory() as tmp:
           'NO STORE ID (advisory): Pro Yearly' in out and 'Pro Monthly has no' not in out
           and 'ALL GATES PASS' in out, out)
 FAKE_IDS = _ids
+
+# The service's schema findings (`warnings` with a `schema_` code and a JSON pointer). Admission:
+# external -- SKILL.md tells the agent to correct its value, or ask the user, on this exit code and
+# line, before the write. Each row: what validate answers, whether BASELINE holds the draft's value.
+SCHEMA_SEED = os.path.join(ROOT, 'tests', 'fixtures', 'onboarding-permission-primer.json')
+FAKE_SCHEMA = r'''#!/bin/bash
+case "$1 $2" in
+  "products list") printf '{"data": [], "meta": {"pagination": {"page": 1, "pages": 1}}}\n' ;;
+  *) printf '{"valid": true, "issues": [], "warnings": %s}\n' "$SCHEMA_WARNINGS" ;;
+esac
+'''
+
+
+def object_fit_pointer(doc):
+    for sid, s in enumerate(doc['screens']):
+        for eid, e in s['elements']['map'].items():
+            if 'objectFit' in (e.get('props') or {}):
+                return f'/screens/{sid}/elements/map/{eid}/props/objectFit', e['props']
+    raise AssertionError('the seed has no image with objectFit')
+
+
+def warning(code, path, message):
+    return {'severity': 'warning', 'code': code, 'path': path, 'message': message}
+
+
+for row, draft_fit, base_fit, warns, want_exit, want, not_want in [
+    ('SCHEMA: a value this draft changed -> NOT READY TO WRITE, exit 1', 'contain', 'fit',
+     lambda p: [warning('schema_value_not_allowed', p, 'objectFit must be one of: fit, cover')],
+     1, ['NOT READY TO WRITE', 'objectFit must be one of: fit, cover'], ['ALREADY IN the fetched']),
+    ('SCHEMA: the same value at the same place in BASELINE -> listed as already in, gate passes',
+     'contain', 'contain',
+     lambda p: [warning('schema_value_not_allowed', p, 'objectFit must be one of: fit, cover')],
+     0, ['ALREADY IN the fetched flow', 'ALL GATES PASS'], ['NOT READY TO WRITE']),
+    ('SCHEMA: no schema_ entry (an older service), other warnings only -> gate passes', 'fit', 'fit',
+     lambda p: [warning('legacy_localization_format', '/localization', 'old format')],
+     0, ['ALL GATES PASS'], ['schema (service)', 'NOT READY TO WRITE']),
+    ('SCHEMA: schema_not_checked -> a note, gate passes', 'contain', 'fit',
+     lambda p: [warning('schema_not_checked', '', 'The schema of this version was not checked.')],
+     0, ['schema_not_checked', 'ALL GATES PASS'], ['NOT READY TO WRITE']),
+]:
+    with tempfile.TemporaryDirectory() as tmp:
+        fake = os.path.join(tmp, 'adapty-schema')
+        open(fake, 'w').write(FAKE_SCHEMA)
+        os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
+        doc = json.load(open(SCHEMA_SEED))
+        doc = doc.get('config', doc)
+        ptr, props = object_fit_pointer(doc)
+        props['objectFit'] = base_fit
+        base = os.path.join(tmp, 'flow.backup.json')
+        json.dump({'config': doc, 'updated_at': 1, 'remote_configs': []}, open(base, 'w'))
+        props['objectFit'] = draft_fit
+        path = os.path.join(tmp, 'draft.json')
+        json.dump(doc, open(path, 'w'))
+        env = env_for(tmp, ADAPTY=fake, BASELINE=base, SCHEMA_WARNINGS=json.dumps(warns(ptr)))
+        r = subprocess.run(['/bin/bash', GATES, path, APP, FLOW], env=env, capture_output=True,
+                           text=True, timeout=120)
+        check(row, r.returncode == want_exit and all(w in r.stdout for w in want)
+              and not any(w in r.stdout for w in not_want),
+              f'exit {r.returncode}, wanted {want_exit}\n{r.stdout}')
 
 print()
 if fails:

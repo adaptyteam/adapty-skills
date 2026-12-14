@@ -10,9 +10,11 @@ about to claim something is publishable.
 
 What it is — the publish gate's own transform service, free, and needing no baseline (two v9
 fixtures validate clean) — is [SKILL.md phase 3](../SKILL.md#3-check-the-shape-then-clear-the-publish-gate).
-Not a local linter and not the JSON Schema: its refusals come back in the transform service's own
-wording, and they are the refusals that would otherwise arrive as an HTTP 422 at publish time, or
-as a 422 the first time someone opens the flow on a device.
+Not a local linter: its refusals come back in the transform service's own wording, and they are
+the refusals that would otherwise arrive as an HTTP 422 at publish time, or as a 422 the first time
+someone opens the flow on a device. A service that checks the schema also lists each value outside
+the JSON Schema of the flow's version as a warning ([Schema warnings](#schema-warnings)); they
+never change `valid`.
 
 ## The one rule that changes how you use it
 
@@ -58,7 +60,7 @@ unsettled it costs a round trip for no defect but theirs.
 Always use `--json`. Three shapes come back:
 
 ```jsonc
-{"valid": true,  "issues": []}                                     // exit 0
+{"valid": true,  "issues": [], "warnings": [ … ]}                  // exit 0; warnings may be absent
 {"valid": false, "issues": [{"severity": "error", "message": "…",  // exit 1
                              "code": null, "path": null}]}
 {"error": {"statusCode": 404, "message": "Flow does not exist."}}  // exit 1 — no `valid` field
@@ -74,8 +76,31 @@ returns it for most of them. Validate one flow at a time, and on a 502 retry tha
 `gates.sh` enforces both: a second run waits for the first one's `validate` (it prints
 `waiting:`), and it retries a gateway error once.
 
-`code` and `path` come back `null` on every message. The location, when there is one, is
-inside the `message` string.
+An `issues` entry can come back with `code` and `path` `null`; the location, when there is one,
+is then inside the `message` string.
+
+## Schema warnings
+
+A service that checks the schema puts each value outside the JSON Schema of the flow's version in
+`warnings`, the same entries the write's `validation` holds for the same config:
+
+```jsonc
+{"severity": "warning", "code": "schema_value_not_allowed",            // or schema_unknown_key,
+ "path": "/screens/0/elements/map/<id>/props/objectFit",               // schema_missing_key,
+ "message": "…names the allowed values or the expected shape…"}        // schema_wrong_type
+```
+
+`path` is a JSON pointer into the config you sent (`""` for its root). Two more codes carry no
+finding of their own: `schema_findings_not_listed` counts findings it could not place in your
+config, and `schema_not_checked` says the schema was not checked for this flow. A service that does
+not check the schema sends no `schema_` entry at all, so an empty list proves nothing there; the
+local schema step of `gates.sh` is the fallback.
+
+`gates.sh` prints each schema warning with its path and message. One whose pointer holds the same
+value in `BASELINE` is listed as `ALREADY IN` the fetched flow and does not block; any other one
+blocks the write: the last line says `NOT READY TO WRITE` and the script exits 1. Who corrects it,
+and when the user is asked first, is
+[SKILL.md phase 3](../SKILL.md#3-check-the-shape-then-clear-the-publish-gate).
 
 ## The three message families
 
@@ -169,13 +194,13 @@ A clean `validate` is a floor, not a proof. Every one of these passed with `vali
 
 | Passes validate | Still caught by |
 |---|---|
-| `fill: "banana"` and most malformed props | the schema check (`validate-with-schema.mjs`) |
-| `schemaVersion: 999` | the schema check |
+| `fill: "banana"` and most malformed props | a `schema_` warning of `validate`, where the service checks the schema; else the local schema check (`validate-with-schema.mjs`) |
+| `schemaVersion: 999` | the local schema check (`validate` warns only `schema_not_checked`) |
 | A top-level `status` / `id` on a file deliverable | `references/verify-config.py` |
 | An element with no `states` key — a config the builder cannot open | `references/verify-config.py` |
 | A ref naming no catalog entry, or an entry of the wrong `kind` | `references/verify-config.py` — the field renders nothing, and the refusal, if any, names the catalog path rather than the element |
 | An untranslated field | nothing, by design — it falls back to the default locale; `references/verify-config.py` warns per locale |
-| A colour that is not `{type: hex, hex}` or `{type: color-style, colorId}` — a theme entry `{id}` where a reference belongs, or a fill layer `{type: color, color}` in `border.color` or `props.color` (a `text`'s own `color` may also be a gradient). The Flow Builder crashes on open and the flow cannot be edited from the dashboard; the device renders it | `references/verify-config.py` (an error); the schema check too, but that one is advisory |
+| A colour that is not `{type: hex, hex}` or `{type: color-style, colorId}` — a theme entry `{id}` where a reference belongs, or a fill layer `{type: color, color}` in `border.color` or `props.color` (a `text`'s own `color` may also be a gradient). The Flow Builder crashes on open and the flow cannot be edited from the dashboard; the device renders it | `references/verify-config.py` (an error); a `schema_` warning of `validate` too |
 | A `text` whose gradient `color` has no stops, no numeric `angle`, a stop with no `position` or no stop colour it can read: publishing only warns `text_gradient_not_drawn`, and the text draws with no colour of its own ([Gradient text](flow-schema.md#gradient-text-a-texts-color-can-be-a-linear-gradient)) | `references/verify-config.py` (an error) |
 | Text bound to a layered theme colour with no solid layer — it draws fully transparent ([flow-schema.md](flow-schema.md), trap 26) | `references/verify-config.py` (an error) |
 | A hyphen in an element id, which breaks the generated runtime script | `references/verify-config.py` (added after this row; the render still cannot show it — see [flow-schema.md](flow-schema.md#element-and-screen-ids-become-identifiers)) |
@@ -185,14 +210,14 @@ A clean `validate` is a floor, not a proof. Every one of these passed with `vali
 | A purchase or restore inside an outcome, outcomes on a web purchase, a result the action never reports: compiled and never run | `references/verify-config.py` (warnings); an `onResult` that is not a map of lists is an error |
 | A permission request with no outcome actions, or with `granted` or `denied` and no `response`: the user stays on the screen ([trap 28](flow-schema.md#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it)) | `references/verify-config.py` (a warning); a `permission` the action does not know is an error |
 | A product id that does not exist in this app | nothing; no price on device and the purchase fails |
-| Advisory warnings about silently dropped props (`verticalAlign` and friends) | nothing reachable from the CLI |
+| Advisory warnings about silently dropped props (`verticalAlign` and friends) | nothing that `gates.sh` shows |
 
 These are the reason the phase-5 device-preview callout stays load-bearing. In particular:
 
-- **No warnings surface here.** The transform service emits `severity: warning` issues for
-  properties it drops silently — the flow publishes green and the property is simply absent on
-  device. A successful `validate` returns `issues: []`, not a warning list, so this channel is
-  **not** reachable through the CLI. A clean validate says nothing about what will actually draw.
+- **Dropped-prop warnings are not a gate.** The transform service emits `severity: warning`
+  issues for properties it drops silently — the flow publishes green and the property is simply
+  absent on device. `gates.sh` shows only the `schema_` warnings of `validate`, so a clean gate
+  says nothing about what will actually draw.
 - **Nothing here resolves products against the app's catalog.** This follows from the trap
   already noted above — the flow id is an existence and ownership check only, so `validate`
   reasons about the document in front of it and never asks the account what exists. Against
