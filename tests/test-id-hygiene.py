@@ -1,42 +1,30 @@
 #!/usr/bin/env python3
-"""Calibration for the id-charset, cross-screen-duplicate and locale-code checks in
+"""Calibration for the script-name, cross-screen-duplicate and locale-code checks in
 `references/verify-config.py`.
 
 Repo-only. Runs the shipped script as a subprocess -- never imports it, so nothing writes a
 `__pycache__` into `references/`.
 
-Why this file exists. An element id reaches the generated runtime script as an IDENTIFIER --
-the same code path `flowkit.config()`'s condition-variable check already documents, where an
-unresolved variable head is emitted bare and fails to compile. A character outside
-`[A-Za-z0-9_]` therefore produces a syntactically broken script and the flow draws a BLACK
-SCREEN on device, while every gate reachable from here stays green: `flows config validate`
-passes a hyphenated id (`references/validate.md` already records that row), the schema types
-ids as bare strings, and `config preview` renders the config rather than the transformer's
-output, so it draws the screen correctly. Preview-vs-device, with no preview-side tell.
+The transformer writes an element id into the generated runtime script with every character
+outside `[A-Za-z0-9_$]` turned into `_`, so a hyphenated id on its own is fine. Two different ids
+that come out the same name (`el-hero` and `el_hero`, on one screen or two) are refused at
+publish with a script syntax error, so that pair is what fires.
 
-THE SCOPE IS THE FINDING. The rule as stated in the source this was adopted from covers screen
-ids too. The corpus refutes that: measured across the 7 tracked and 5 raw fixtures, 4 of 36
-screen ids are bare UUIDs -- hyphens included -- and each is the ENTRY screen of a flow whose
-status is `published`; `comparison-paywall.json`'s only screen is one of them, and it is a real
-export, not a sanitization artifact (the raw copy carries a UUID too, a different one). A check
-that fires on real published builder output is worse than no check. Element ids carry no such
-exception: 911 of 911 across the same 12 configs are clean, which is what the guard rests on.
-
-The same reasoning sets the severity of the third family. Group ids, input `customId`s and
-custom variable ids are the heads of `<customId>.value` and `<groupId>.selectedOptionId`, so
-they land in the same script -- corpus-clean (0 off-charset in all 12), but with no reproduced
-black screen behind them, so they warn where an element id errors.
+Group ids, input `customId`s and custom variable ids are the heads of `<customId>.value` and
+`<groupId>.selectedOptionId`: corpus-clean (0 off-charset in all 12) with no reproduced failure
+behind them, so they warn.
 
 The locale-code check uses the transformer's own pattern: any casing, `-` or `_`, because the
 publish writes every code out in one casing (`pt-br` ships as `pt-BR`). The obvious
 `^[a-z]{2}(-[A-Z]{2})?$` is WRONG, because a script subtag is four letters and `sr-Latn` is a real
 code in a real export (`onboarding-multilocale`). The pinned SILENT cases stop both regressions.
 
-    FIRES   -- a hyphenated / dotted / spaced element id; an id reused on two screens;
-               an off-charset groupId, customId or variable id (warning); `english`,
+    FIRES   -- two element ids that come out as the same script name; an id reused on two
+               screens; an off-charset groupId, customId or variable id (warning); `english`,
                `pt--br`, `en us`, `12`
-    SILENT  -- all 12 real exports; a UUID SCREEN id; `en`, `sr-Latn`, `pt-BR`, `zh-Hans`,
-               `zh-Hant-HK`, `fil`, and other casings: `pt-br`, `PT-BR`, `sr-latn`, `pt_BR`
+    SILENT  -- all 12 real exports; a hyphenated, dotted, spaced or colon element id; a UUID
+               SCREEN id; `en`, `sr-Latn`, `pt-BR`, `zh-Hans`, `zh-Hant-HK`, `fil`, and other
+               casings: `pt-br`, `PT-BR`, `sr-latn`, `pt_BR`
 
 Usage: python3 tests/test-id-hygiene.py    # 0 all pass, 1 a case regressed
 """
@@ -52,7 +40,7 @@ RAW = os.path.join(ROOT, 'tests', 'fixtures-raw')
 # Every line this suite owns, and nothing else -- the fixtures legitimately produce other
 # findings (`timeline-anchored.json` fires legibility, for one) and matching loosely would
 # turn those into failures of this file.
-MINE = re.compile(r'element id\(s\)|more than one screen|identifier\(s\) outside|locale code'
+MINE = re.compile(r'element id\(s\)|element ids that differ|more than one screen|identifier\(s\) outside|locale code'
                   r'|placed twice'
                   r'|defaultLocale is')
 
@@ -125,11 +113,18 @@ def screen(sid, elements, groups=()):
 
 
 # ------------------------------------------------------------------------- FIRES
-print('FIRES on an element id that cannot be an identifier:')
+print('SILENT on an element id the transformer rewrites into a script name:')
 for label, eid in (('a hyphen', 'el-hero'), ('a dot', 'el.hero'), ('a space', 'el hero'),
                    ('a colon', 'el:hero')):
-    fires(f'element id with {label} ({eid})',
-          doc([screen('scr_1', [text_el(eid)])]), 'outside [A-Za-z0-9_]')
+    silent(f'element id with {label} ({eid})', doc([screen('scr_1', [text_el(eid)])]))
+
+print()
+print('FIRES on two element ids that come out as the same script name:')
+fires('el-hero and el_hero on one screen',
+      doc([screen('scr_1', [text_el('el-hero'), text_el('el_hero')])]), 'el-hero and el_hero')
+fires('el-hero and el.hero on two screens',
+      doc([screen('scr_1', [text_el('el-hero')]), screen('scr_2', [text_el('el.hero')])]),
+      'el-hero and el.hero')
 
 def with_decl(d, decl):
     d['_meta']['screens'] = {sid: {'products': ps} for sid, ps in decl.items()}

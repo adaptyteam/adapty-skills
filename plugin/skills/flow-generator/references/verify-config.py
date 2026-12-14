@@ -185,9 +185,9 @@ MIN_OPAQUE_ALPHA = 0.8
 
 
 # ---- the transform service's own condition walker, ported --------------------------------
-# `flows config validate` reports ONE fatal per run, so a document with three condition
-# defects costs three network round trips; this names all of them in one local pass. The
-# service validates `props.visibility.condition` and `states[].condition` with a single
+# `flows config validate` lists a stage's problems only once every earlier stage passes, so a
+# condition defect can wait behind an element defect for a second round trip; this names them
+# all in one local pass. The service validates `props.visibility.condition` and `states[].condition` with a single
 # function (`findInvalidExpressionPath`), which is why two codes share one walker here.
 # Both are frequent transformer refusals.
 EXPR_TYPES = {'const', 'switch', '&&', '||', '==', '!=', 'has', 'notHas', 'empty',
@@ -2129,31 +2129,23 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             bad.append(f"{label} declared more than once: "
                        f"{', '.join(str(x) for x in dupes)}")
 
-    # --- id hygiene: the black-screen class ------------------------------------------------
+    # --- id hygiene ----------------------------------------------------------------------
     #
-    # An element id becomes an IDENTIFIER in the generated runtime script. A character outside
-    # `[A-Za-z0-9_]` therefore produces a syntactically broken script, and the flow draws a
-    # BLACK SCREEN on device while every gate here is green: `flows config validate` passes a
-    # hyphenated id, the schema types ids as bare strings, and `config preview` renders the
-    # config rather than the transformer's output, so it draws the screen correctly.
-    #
-    # SCREEN IDS ARE DELIBERATELY EXCLUDED, and this is a correction rather than an omission.
-    # The rule as stated upstream covers screen ids too, and the corpus refutes that: 4 of 36
-    # screen ids across the tracked and raw exports are bare UUIDs (hyphens and all), each the
-    # ENTRY screen of a flow whose status is `published` — `comparison-paywall.json`'s only
-    # screen is one. A check that fires on real published builder output is worse than none.
-    # Element ids carry no such exception: 911 of 911 across the same 12 configs are clean.
-    off = [(s_['id'], eid) for s_ in d.get('screens') or []
-           for eid in (s_.get('elements') or {}).get('map', {})
-           if not _ID_RE.fullmatch(str(eid))]
-    if off:
-        bad.append(f"element id(s) outside [A-Za-z0-9_]: "
-                   f"{', '.join(f'{a}/{b}' for a, b in off[:4])}"
-                   f"{', …' if len(off) > 4 else ''} — the id becomes an identifier in the "
-                   f"generated runtime script, so a hyphen or a dot breaks the script and the "
-                   f"screen renders BLACK on device. Nothing else catches it: validate passes "
-                   f"it, the schema types ids as plain strings, and the preview draws the "
-                   f"config rather than the transformer's output")
+    # The transformer writes an element id into the generated runtime script with every
+    # character outside `[A-Za-z0-9_$]` turned into `_`, so `el-hero` is fine on its own. Two
+    # DIFFERENT ids that come out the same (`el-hero` and `el_hero`, on one screen or two) are
+    # not: the publish refuses the flow with a script syntax error that names neither element.
+    named = {}
+    for s_ in d.get('screens') or []:
+        for eid in (s_.get('elements') or {}).get('map', {}):
+            named.setdefault(re.sub(r'[^A-Za-z0-9_$]', '_', str(eid)), set()).add(str(eid))
+    clash = [sorted(v) for v in named.values() if len(v) > 1]
+    if clash:
+        bad.append("element ids that differ only in a character outside [A-Za-z0-9_$]: "
+                   + '; '.join(' and '.join(c) for c in clash[:4])
+                   + (', …' if len(clash) > 4 else '')
+                   + " — the generated script writes both with `_` in that place, and the "
+                     "publish refuses the flow with a script syntax error. Rename one of each")
 
     # One script per flow, so an id reused on a second screen collides in it — and it is the
     # same argument as every other duplicate above: a repeated id makes one entry unreachable
@@ -2206,8 +2198,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
     # The same script surface, one tier weaker: these are the heads of `<customId>.value`,
     # `<groupId>.selectedOptionId` and custom variables, so a malformed one lands in the
     # generated script too. Corpus-clean (0 off-charset across group ids, customIds and
-    # variable ids in all 12 configs) but with no reproduced black screen behind it, so it
-    # warns where an element id errors.
+    # variable ids in all 12 configs) but with no reproduced failure behind it, so it warns.
     soft = []
     for s_ in d.get('screens') or []:
         for g in s_.get('selectableGroups') or []:

@@ -2262,32 +2262,24 @@ element, it does not qualify as evidence — a device does.
   10's rule is confirmed, not inferred.
 - `_meta.screens[].products[]` requires `flowProductId`, matching the publish 422 from the other
   side. `webPaywallURL` also lives there.
-- **Element and variable ids must be simple identifiers** — letters, digits, underscore. Not a
-  style preference: see [Element and screen ids become identifiers](#element-and-screen-ids-become-identifiers).
+- **Two element ids must not differ only in a character outside `[A-Za-z0-9_$]`, and variable
+  ids stay letters, digits and underscore:** see [Element and screen ids become identifiers](#element-and-screen-ids-become-identifiers).
 
 ### Element and screen ids become identifiers
 
-An element id is emitted as an **identifier in the generated runtime script**. So a character
-outside `[A-Za-z0-9_]` (a hyphen, a dot, a space) in an element id produces a syntactically
-broken script and the flow renders a **black screen on device**. An id
-reused on a second screen collides in the same script, because there is one script per flow.
+The transformer writes an element id into the **generated runtime script** with every character
+outside `[A-Za-z0-9_$]` turned into `_`, so `el-hero` works. Two **different** ids that come out the
+same (`el-hero` and `el_hero`, on one screen or on two) collide there, and the publish refuses the
+flow with `script_build_violation` and a syntax error that names neither element. An id reused on a
+second screen collides in the same script too, because there is one script per flow.
+`verify-config.py` errors on both shapes, and `flowkit` cannot build either.
 
-**Every gate reachable from here is blind to it.** `flows config validate` passes a hyphenated id
-(recorded in [validate.md](validate.md) as a thing it does not catch), the schema types ids as
-bare strings, and `config preview` renders the *config* rather than the transformer's output, so
-it draws the screen correctly. `verify-config.py` errors on both shapes, and `flowkit` cannot
-build either.
+Screen ids are not script names: across the 7 tracked and 5 raw fixtures, **4 of 36 screen ids are
+bare UUIDs**, hyphens included, each the entry screen of a published flow.
 
-**Screen ids are the exception, and the corpus shows it rather than assumes it.** Across the 7 tracked and
-5 raw fixtures, **4 of 36 screen ids are bare UUIDs** — hyphens included — and each is the *entry*
-screen of a flow whose status is `published`; `comparison-paywall.json`'s only screen is one, and
-the raw export carries a UUID too, so it is not a sanitization artifact. A rule extended to screen
-ids would fire on real published builder output. Element ids carry no such exception: **911 of 911**
-across the same 12 configs are clean.
-
-The softer family is the same script surface one tier down: a `groupId`, an input `customId` and a
+The softer family is the script surface one tier down: a `groupId`, an input `customId` and a
 custom variable id are the heads of `<groupId>.selectedOptionId` and `<customId>.value`. All are
-corpus-clean, with no black screen reproduced behind them, so they warn rather than error — and a
+corpus-clean, with no failure reproduced behind them, so they warn rather than error — and a
 new screen still takes the `scr_` form and a new element an `el_`-prefixed one.
 
 ### `verticalAlign`, precisely
