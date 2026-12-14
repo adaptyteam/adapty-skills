@@ -3,7 +3,7 @@
 Preflight passed, so Adapty and the app agree. What is left is the store and the device.
 
 Creating products in Google Play Console and connecting Google Play to Adapty (service
-account, RTDN) are **not here** — they belong to `adapty-integration`. If preflight landed
+account, RTDN) are **not here** — they belong to `adapty-integration` and `store-connection`. If preflight landed
 on layer 3 or 4, route there.
 
 Full procedure: https://adapty.io/docs/testing-on-android.md

@@ -2,7 +2,7 @@
 
 All code is written and builds. Before you can test purchases, three external things must be configured. Work through them in order — each step depends on the previous one.
 
-Present this entire checklist to the user with the **exact product IDs and placement IDs from Phase 3 already filled in**. The user follows the steps; you answer questions.
+Present this entire checklist to the user with the **exact product IDs and placement IDs from Phase 3 already filled in**. The user follows the console steps; you write the store connection through the CLI, run the rest of the Adapty side through the CLI or MCP, and answer questions.
 
 ---
 
@@ -32,16 +32,17 @@ Adapty products need matching products in App Store Connect before purchases wor
 
 ## Part 2: Connect App Store to Adapty
 
-This is required for Adapty to validate purchases and receive subscription events. Complete all three sub-steps.
+This is required for Adapty to validate purchases and receive subscription events. Complete sub-steps 2a to 2d in this order; 2e is only for the push-to-stores path.
+
+**When the `store-connection` skill is installed, invoke it for this part:** it reads the connection status, gives the user each App Store Connect step, writes each key from its file path through the CLI's `stores` topic, and sends a test notification. Without it, run the steps below yourself. Start with `$ADAPTY stores status --app <APP_ID>`: it shows what is set and gives no order. The sub-steps below are the order: begin at the first one that the status shows as not set, and read the status again after each write. The shared secret (2c) is required: do not skip it after the In-App Purchase key. **A key goes to Adapty only as a file path: never open, print or paste a key file, and never ask the user to paste a key.** Each write runs after the user's yes to what it changes: a `stores` write with `--yes` (`apps update` takes the app ID as its argument, has no `--yes` and asks nothing); a write over a key that is already set is refused (409 `store_key_already_set`, CLI exit 6) with the stored key's ID, and is sent again with `--replace --yes` only after a separate yes to that key, because the stored key cannot be restored. If `$ADAPTY stores --help` reports no such topic, try `npx --yes adapty@latest stores --help` once, then `npx --yes adapty@beta stores --help` once (use the first form that works); if both fail, or a `stores` command exits 4 with a 404 that has no error code of its own, use the dashboard steps under each sub-step.
 
 ### Step 2a: Provide Bundle ID and Apple app ID
 
 1. In App Store Connect → your app → **General → App Information**.
-2. Copy the **Bundle ID** from the General Information section.
-3. Open [Adapty Dashboard → App settings → iOS SDK](https://app.adapty.io/settings/ios-sdk).
-4. Paste the Bundle ID into the **Bundle ID** field.
-5. Back in App Store Connect, copy the **Apple ID** (numeric, also on the App Information page).
-6. In Adapty Dashboard → iOS SDK, paste it into the **Apple app ID** field.
+2. Copy the **Bundle ID** from the General Information section, and the **Apple ID** (numeric, also on the App Information page).
+3. Write them: `$ADAPTY apps update <APP_ID> --apple-bundle-id <BUNDLE_ID>`, then `$ADAPTY stores app-store set --app <APP_ID> --apple-app-id <APPLE_ID> --yes`.
+
+Dashboard fallback: [Adapty Dashboard → App settings → iOS SDK](https://app.adapty.io/settings/ios-sdk), the **Bundle ID** and **Apple app ID** fields.
 
 ### Step 2b: Generate and upload In-App Purchase Key
 
@@ -52,31 +53,41 @@ This is required for Adapty to validate purchases and receive subscription event
 4. Click **Download In-App Purchase Key**. Save the `.p8` file — it can only be downloaded once.
 5. Back in the same In-App Purchase list, note the **Key ID** for the key you just created.
 6. Note the **Issuer ID** shown above the key list.
-7. In [Adapty Dashboard → App settings → iOS SDK](https://app.adapty.io/settings/ios-sdk):
-   - Paste the **Issuer ID**
-   - Paste the **Key ID**
-   - Upload the `.p8` file
-8. Click **Save**.
+7. Write it by the file's path: `$ADAPTY stores app-store set --app <APP_ID> --in-app-purchase-key-file <PATH> --in-app-purchase-issuer-id <ISSUER_ID> --in-app-purchase-key-id <KEY_ID> --yes`. Adapty also saves the key as the promotional offers key in the same save when the app has none or one that holds the old or the new In-App Purchase key (only a separate promotional offers key, with another key ID, is kept); tell the user each place that `written` of the answer names as saved or kept.
 
-### Step 2c: Enable App Store Server Notifications
+Dashboard fallback: in [Adapty Dashboard → App settings → iOS SDK](https://app.adapty.io/settings/ios-sdk), paste the **Issuer ID** and the **Key ID**, upload the `.p8` file, and click **Save**.
+
+### Step 2c: Provide the App-Specific Shared Secret
+
+Adapty needs it to validate older App Store receipts.
+
+1. In App Store Connect → your app → **General → App Information → App-Specific Shared Secret → Manage**.
+2. Click **Generate**, or copy the secret shown there (32 hex characters).
+3. Ask the user to save it alone in a text file named `app-store-shared-secret.txt` and give its path. Never ask the user to paste the secret in the chat.
+4. Write it by the file's path: `$ADAPTY stores app-store set --app <APP_ID> --shared-secret-file <PATH> --yes`.
+
+Dashboard fallback: in [Adapty Dashboard → App settings → iOS SDK](https://app.adapty.io/settings/ios-sdk), paste it in the **App Store Connect shared secret** field and click **Save**.
+
+### Step 2d: Enable App Store Server Notifications
 
 Server notifications are required for subscription events (renewals, cancellations, refunds) to reach Adapty.
 
-1. In [Adapty Dashboard → App settings → iOS SDK](https://app.adapty.io/settings/ios-sdk), copy the **URL for App Store server notification**.
+1. Get the URL: `$ADAPTY stores status --app <APP_ID> --json`, the App Store `notifications.url` (dashboard fallback: copy the **URL for App Store server notification** in [App settings → iOS SDK](https://app.adapty.io/settings/ios-sdk)).
 2. In App Store Connect → your app → **General → App Information → App Store Server Notifications**.
-3. Paste the URL into both:
+3. Paste the URL into both, with **Version 2** notifications:
    - **Production Server URL**
    - **Sandbox Server URL**
 4. Save in App Store Connect.
+5. Prove it: `$ADAPTY stores app-store test-notification --app <APP_ID> --json`, then, after a minute, `$ADAPTY stores app-store test-result --app <APP_ID> --token <TEST_NOTIFICATION_TOKEN> --requested-at <REQUESTED_AT> --json` with the two values it answered. `received` means Apple's test reached Adapty; `not_received` gives the cause.
 
-### Step 2d: App Store Connect API key *(only for the push-to-stores path)*
+### Step 2e: App Store Connect API key *(only for the push-to-stores path)*
 
 Skip this unless the user chose to create products **in the store by a push from Adapty** (Step 4, path C). Linking products that already exist does not need it.
 
 > **This is a different key pair from the In-App Purchase Key in Step 2b.** Both are generated in App Store Connect under Users and Access, and both label their fields **Issuer ID** and **Key ID**, so they are easy to confuse. The In-App Purchase key lets Adapty *validate* purchases; this one lets Adapty *write* products into App Store Connect. Having one does not give you the other.
 
-1. In App Store Connect → **Users and Access → Integrations → App Store Connect API**, generate a key with access to your app.
-2. In [Adapty Dashboard → App settings → iOS SDK](https://app.adapty.io/settings/ios-sdk), add it under **App Store Connect API key**.
+1. In App Store Connect → **Users and Access → Integrations → App Store Connect API**, **Team Keys**, generate a key with **Access: Admin** (it cannot change later), and download its `.p8` file ([App Store Connect API key](https://adapty.io/docs/app-store-connect-api-key.md)).
+2. Write it by the file's path: `$ADAPTY stores app-store set --app <APP_ID> --app-store-connect-key-file <PATH> --app-store-connect-issuer-id <ISSUER_ID> --app-store-connect-key-id <KEY_ID> --yes`. Adapty saves it with no check with Apple, as the dashboard does: check the key ID and the issuer ID on the card against the Team Keys tab. Dashboard fallback: [Adapty Dashboard → App settings → iOS SDK](https://app.adapty.io/settings/ios-sdk), **App Store Connect API key**.
 
 Full steps: https://adapty.io/docs/app-store-connection-configuration.md
 
