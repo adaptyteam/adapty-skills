@@ -2536,6 +2536,70 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                         f"the overlay a fill layer of the container (a corner control goes "
                         f"absolute, listed after it); otherwise drop the zIndex")
 
+    # A negative margin pulls neighbours together in the render (CSS), but publishing keeps only part
+    # of it. A negative top or leading margin becomes an offset, which also shortens the element's
+    # wrapper only when its height is fixed; a negative bottom or trailing one is dropped. So a
+    # negative margin.bottom leaves its gap on a phone, and a negative margin.top on an element
+    # without a fixed height moves only that element there, while the render moves everything after
+    # it too. Measured with the transformer on develop and main and on iOS and Android. The trailing
+    # side is left alone: the builder's own carousel page shells carry a negative right margin. No
+    # real export carries either shape. A footer is pinned, so it does not count as content after.
+    def _flow(e):
+        pos = (e.get('props') or {}).get('position')
+        return e.get('type') != 'footer' and (not isinstance(pos, dict)
+                                              or pos.get('type', 'relative') == 'relative')
+
+    def _fixed_h(e):
+        h = (e.get('props') or {}).get('height')
+        return isinstance(h, dict) and h.get('type') == 'fixed'
+
+    def _neg(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and v < 0
+
+    def _margin_pulls(m, node, chain):
+        kids = [(c, m.get(c.get('id'))) for c in node.get('children') or [] if isinstance(c, dict)]
+        kids = [(c, e) for c, e in kids if isinstance(e, dict)]
+        for i, (c, e) in enumerate(kids):
+            margins = [(e.get('props') or {}).get('margin')]
+            margins += [(st or {}).get('margin') for st in (e.get('propsByState') or {}).values()
+                        if isinstance(st, dict)]
+            for mg in margins:
+                if not isinstance(mg, dict):
+                    continue
+                if _neg(mg.get('bottom')):
+                    yield 'bottom', e, mg['bottom']
+                if _neg(mg.get('top')) and _flow(e) and not _fixed_h(e):
+                    # what follows, at this level and then above, up to the first fixed-height
+                    # ancestor: a fixed height keeps the parent's size, so nothing after it moves
+                    levels = [(kids, i)] + [(k, j) for k, j, _ in chain]
+                    for n, (sibs, j) in enumerate(levels):
+                        if any(_flow(x) for _, x in sibs[j + 1:]):
+                            yield 'top', e, mg['top']
+                            break
+                        if n < len(chain) and _fixed_h(chain[n][2]):
+                            break
+            yield from _margin_pulls(m, c, [(kids, i, e)] + chain)
+
+    holders = [(s.get('id'), s.get('elements') or {}) for s in d.get('screens', [])]
+    holders += [(cid, c) for cid, c in (d.get('components') or {}).items() if isinstance(c, dict)]
+    seen = set()
+    for where, els_ in holders:
+        if not isinstance(els_, dict):
+            continue
+        for side, e, v in _margin_pulls(els_.get('map') or {}, els_.get('hierarchy') or {}, []):
+            if (where, e['id'], side) in seen:
+                continue
+            seen.add((where, e['id'], side))
+            if side == 'bottom':
+                warn.append(f"{where}/{e['id']}: margin.bottom {v} — the render pulls what follows up "
+                            f"by it, but publishing drops a negative bottom margin, so on a phone the "
+                            f"gap stays. Overlap with a negative gap on the parent stack instead")
+            else:
+                warn.append(f"{where}/{e['id']}: margin.top {v} on an element without a fixed "
+                            f"height, with content after it — on a phone only this element moves "
+                            f"up, while the render moves what follows up too. Give it a fixed "
+                            f"height, or overlap with a negative gap on the parent stack")
+
     # A screen-sized image or video taken out of flow (absolute or fixed) is a background made the
     # wrong way. On a device, even listed first on its screen, it sits over its siblings and
     # takes the taps of every option, and a box wider than the screen widens the screen. Preview
