@@ -1425,10 +1425,10 @@ def main():
         return fk.screen(sid, [fk.text(fk.rich('Hi'), node_id=eid, preset='body',
                                        color_id='ink')], **kw)
 
-    check('config() raises on an element id with a hyphen',
-          raises(lambda: _doc([_scr('scr_1', 'el-hero')])))
-    check('config() raises on an element id with a dot',
-          raises(lambda: _doc([_scr('scr_1', 'el.hero')])))
+    check('config() accepts an element id with a hyphen — the script writes it as `_`',
+          _doc([_scr('scr_1', 'el-hero')]) is not None)
+    check('config() raises on el-hero and el_hero — the same name in the generated script',
+          raises(lambda: _doc([_scr('scr_1', 'el-hero'), _scr('scr_2', 'el_hero')])))
     check('config() accepts a UUID SCREEN id — real published exports use one',
           _doc([_scr('9fd7c4e1-2b3a-4c5d-8e6f-0a1b2c3d4e5f', 'el_ok')]) is not None)
     check('config() raises on the same element id across two screens',

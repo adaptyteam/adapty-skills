@@ -7,7 +7,7 @@
 # Why this exists: the gates were three separate commands, i.e. three agent turns at ~30 s of
 # round-trip each — far more than the checks themselves cost. Order is deliberate: the local
 # structural walk first (it names every defect at once), then the schema shape check, then
-# `validate` (one fatal per round trip, and the only one that needs the network).
+# `validate` (one stage's problems per round trip, and the only one that needs the network).
 #
 # Exit 0 only if nothing blocking was found. `validate` needs an existing flow id purely as a
 # target; the call is read-only and saves nothing.
@@ -244,29 +244,51 @@ else
     esac
     printf '%s\n' "$raw"
   }
-  verdict_of() {  # $1 = config file -> the verdict, one line
-    run_validate "$1" | $PY -c '
+  # $1 = config file, $2 = the answer file -> the verdict on line 1, then the warnings line. A
+  # refusal's `issues` mix warnings in with the errors, often dozens ahead of the one that refused
+  # the flow, so the verdict lists the errors alone.
+  verdict_of() {
+    run_validate "$1" > "$2"
+    $PY -c '
 import json,sys
-raw=sys.stdin.read()
+raw=open(sys.argv[1], encoding="utf-8").read()
 try: d=json.loads(raw)
 except Exception:
-    err=" ".join(open(sys.argv[1], encoding="utf-8", errors="replace").read().split())
+    err=" ".join(open(sys.argv[2], encoding="utf-8", errors="replace").read().split())
     print("UNPARSEABLE — the CLI printed no JSON: " + (raw.strip() or err)[:200]); raise SystemExit
+def line(i): return str(i.get("message")) + (" @ " + str(i["path"]) if i.get("path") else "")
 v=d.get("valid")
+iss=d.get("issues") or []
+errs=[i for i in iss if i.get("severity") != "warning"]
+warns=[i for i in iss if i.get("severity") == "warning"] + (d.get("warnings") or [])
 if v is True:  print("valid: true")
 elif v is False:
-    iss=d.get("issues") or []
-    print("valid: false — " + "; ".join(str(i.get("message")) for i in iss[:3] or ["(no issues listed)"]))
+    shown=errs or iss
+    print(f"valid: false — {len(errs)} error(s): " + "; ".join(line(i) for i in shown[:5] or [{"message": "(no issues listed)"}])
+          + ("; …" if len(shown) > 5 else ""))
 else:
-    print("API ERROR (not a verdict — retry this run alone, not beside another): " + json.dumps(d)[:160])
-' "$VERR" 2>/dev/null
+    print("API ERROR (not a verdict — retry this run alone, not beside another): " + json.dumps(d)[:160]); raise SystemExit
+if warns:
+    print(f"{len(warns)} warning(s), properties the device drops: " + "; ".join(line(i) for i in warns[:3]) + ("; …" if len(warns) > 3 else ""))
+' "$2" "$VERR" 2>/dev/null
   }
-  verdict="$(verdict_of "$CFG")"
-  echo "   $verdict"
+  errors_of() {  # $1 = answer file -> one error per line, "message @ path"
+    $PY -c '
+import json,sys
+try: d=json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception: raise SystemExit
+for i in d.get("issues") or []:
+    if i.get("severity") != "warning": print(str(i.get("message")) + " @ " + str(i.get("path")))
+' "$1" 2>/dev/null | sort -u
+  }
+  ANS="$(mktemp "${TMPDIR:-/tmp}/adapty-validate.XXXXXX")"
+  out="$(verdict_of "$CFG" "$ANS")"
+  verdict="$(printf '%s\n' "$out" | head -1)"
+  printf '%s\n' "$out" | sed 's/^/   /'
   case "$verdict" in "valid: true") ;; *) fail=1 ;; esac
-  # A fatal the fetched config already had is not this run's, and it hides any fatal of this
-  # run's behind it, since validate reports one per run. Without this line the agent cannot tell
-  # the two apart; SKILL.md says what to do with it.
+  # An error the fetched config already had is not this run's, and the stage it fails can hide
+  # this run's errors behind it. Without this line the agent cannot tell the two apart; SKILL.md
+  # says what to do with it.
   case "$verdict" in "valid: false"*)
     # The backup is the `config get` envelope; validate takes the bare config inside it.
     bare="$(mktemp "${TMPDIR:-/tmp}/adapty-baseline.XXXXXX")"
@@ -275,12 +297,23 @@ import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 json.dump(d.get("config", d) if isinstance(d, dict) else d, open(sys.argv[2], "w", encoding="utf-8"))
 ' "$BASELINE" "$bare" 2>/dev/null
-    if [ -s "$bare" ] && [ "$(verdict_of "$bare")" = "$verdict" ]; then
-      echo "   ALREADY IN $(basename "$BASELINE"): the fetched config fails with this same fatal, before"
-      echo "   this run's edit. It is not yours, and it hides anything of yours behind it."
+    if [ -s "$bare" ]; then
+      BANS="$(mktemp "${TMPDIR:-/tmp}/adapty-validate-base.XXXXXX")"
+      verdict_of "$bare" "$BANS" >/dev/null
+      mine="$(comm -23 <(errors_of "$ANS") <(errors_of "$BANS"))"
+      old="$(comm -12 <(errors_of "$ANS") <(errors_of "$BANS") | grep -c . || true)"
+      if [ "${old:-0}" -gt 0 ] && [ -z "$mine" ]; then
+        echo "   ALREADY IN $(basename "$BASELINE"): the fetched config fails with these same errors, before"
+        echo "   this run's edit. They are not yours, and their stage can hide anything of yours behind it."
+      elif [ "${old:-0}" -gt 0 ]; then
+        echo "   ALREADY IN $(basename "$BASELINE"): $old of these errors were in the fetched config. Yours:"
+        printf '%s\n' "$mine" | head -5 | sed 's/^/     /'
+      fi
+      rm -f "$BANS"
     fi
     rm -f "$bare" ;;
   esac
+  rm -f "$ANS"
   rm -f "$VERR"
 fi
 

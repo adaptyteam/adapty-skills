@@ -159,9 +159,8 @@ def ids_after(config, *, prefix='el'):
     _ids = Ids(prefix, start=start, taken=taken)
     return _ids
 
-# An id that reaches the generated runtime script as an identifier: element ids, group ids,
-# input customIds, custom variable ids. Screen ids are excluded -- real published exports use
-# bare UUIDs for the entry screen. Same pattern as `verify-config.py`'s `_ID_RE`.
+# An id that reaches the generated runtime script as an identifier: group ids, input
+# customIds, custom variable ids. Same pattern as `verify-config.py`'s `_ID_RE`.
 _IDENT = re.compile(r'[A-Za-z0-9_]+')
 
 # `language[-Script][-REGION]` as the transformer accepts it: any casing, `-` or `_`. It writes
@@ -5044,22 +5043,20 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                 f'locale code {code!r} is not `language[-Script][-REGION]` (`en`, `pt-BR`, '
                 f'`zh-Hans`, `es-419`); the publish refuses it.')
 
-    # An element id becomes an IDENTIFIER in the generated runtime script -- the same code path
-    # the condition-variable check below documents. A character outside [A-Za-z0-9_] breaks the
-    # script and the flow draws a BLACK SCREEN on device, with `flows config validate`, the
-    # schema check and `config preview` all green: the preview renders the config, not the
-    # transformer's output. One script per flow, so a reused id collides in it too.
-    #
-    # SCREEN ids are not checked, deliberately: 4 of 36 screen ids in the corpus are bare UUIDs, each the entry screen of a published flow.
+    # The generated runtime script writes an element id with every character outside
+    # [A-Za-z0-9_$] turned into `_`, so two different ids that come out the same collide there,
+    # and the publish refuses the flow. One script per flow, so a reused id collides in it too.
     seen_ids = {}
+    script_names = {}
     for s_ in screens:
         for eid in (s_.get('elements') or {}).get('map', {}):
-            if not _IDENT.fullmatch(str(eid)):
+            name = re.sub(r'[^A-Za-z0-9_$]', '_', str(eid))
+            if script_names.setdefault(name, eid) != eid:
                 raise ValueError(
-                    f'element id {eid!r} on screen {s_.get("id")!r} has a character outside '
-                    f'[A-Za-z0-9_]. The id is emitted as an identifier in the generated runtime '
-                    f'script, so this renders a BLACK SCREEN on device while every local gate '
-                    f'stays green. Use `eid()` or an `Ids()` instance.')
+                    f'element ids {script_names[name]!r} and {eid!r} are the same name in the '
+                    f'generated runtime script, which writes each character outside '
+                    f'[A-Za-z0-9_$] as `_`; the publish refuses the flow. Use `eid()` or an '
+                    f'`Ids()` instance.')
             if eid in seen_ids:
                 raise ValueError(
                     f'element id {eid!r} is used on both {seen_ids[eid]!r} and '

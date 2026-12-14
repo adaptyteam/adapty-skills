@@ -226,28 +226,23 @@ report. `test-store-check.py` covers the checker alone and a `flow-audit` copied
 Their calibration lives in
 [store-review.md](../plugin/skills/paywall-compliance/references/store-review.md).
 
-## `test-id-hygiene.py` — the black-screen class, and the scope that is the finding
+## `test-id-hygiene.py` — script names, cross-screen ids and locale codes
 
-Three checks: element-id charset, the same element id on two screens, and locale-code shape. Each
-is a defect no reachable gate can see — `flows config validate` passes a hyphenated id, the schema
-types ids as bare strings, and `config preview` draws the *config*, so the screen renders
-correctly while a device renders black.
+Three checks: two element ids that come out as the same script name, the same element id on two
+screens, and locale-code shape.
 
-**The scope is the part worth reading before changing anything.** Two of the three checks are
-narrower than the rule they came from, and the corpus is why:
-
-- **Screen ids are excluded.** 4 of 36 screen ids across the tracked and raw fixtures are bare
-  UUIDs, each the entry screen of a `published` flow — and the raw copies carry UUIDs too, so it
-  is real builder output rather than a sanitization artifact. Element ids have no such exception:
-  911 of 911 are clean. Negative-tested — extending the check to screen ids reddens 4 corpus
-  lines plus the pinned UUID case.
+- **A character outside `[A-Za-z0-9_$]` in an element id is fine on its own.** The transformer
+  writes it as `_` in the generated script, and a hyphenated id gives byte-identical output to
+  its underscored twin. Two different ids that end up the same name (`el-hero` and `el_hero`,
+  on one screen or two) are refused at publish with a script syntax error that names neither
+  element, so that pair is what fires.
 - **The locale pattern allows a script subtag.** The obvious `^[a-z]{2}(-[A-Z]{2})?$` would flag
   `sr-Latn`, a real code in `onboarding-multilocale.json`. Negative-tested — that regex reddens
   the fixture plus `zh-Hans`, `zh-Hant-HK`, `es-419` and `fil`.
 
-Each of the three mechanisms was also disabled in turn, reddening exactly its own cases (4 / 1 /
-3 / 6 across charset, cross-screen dupes, the soft identifier family and locale codes) and nothing
-else. `flowkit` refuses to build any of these shapes, with matching checks in `test-flowkit.py`.
+Group ids, input `customId`s and custom variable ids warn when they leave `[A-Za-z0-9_]`.
+`flowkit` refuses to build the colliding pair, the cross-screen reuse and the bad locale code,
+with matching checks in `test-flowkit.py`.
 
 ## `test-flowkit.py` — the guardrail on the authoring helpers
 

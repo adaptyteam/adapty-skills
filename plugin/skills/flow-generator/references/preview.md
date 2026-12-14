@@ -253,9 +253,8 @@ one it shows that is not there:
   list with **no** preview-side symptom at all, so it cannot be found by iterating here: it is
   found on a device, or by a user.
 
-- **An element id that cannot be an identifier — the black-screen class.** This page draws the
-  *config*, so an element id with a character outside `[A-Za-z0-9_]`, or one reused on a second
-  screen, draws correctly here and renders **black on device**; `verify-config.py` errors on both
+- **An element id reused on a second screen.** This page draws the *config*, so it draws
+  correctly here while the generated script collides on device; `verify-config.py` errors on it
   ([flow-schema.md](flow-schema.md#element-and-screen-ids-become-identifiers)).
 
 - **Which typeface the device will actually use.** The page loads the webfont from

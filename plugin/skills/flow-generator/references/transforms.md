@@ -285,8 +285,7 @@ id or two screens renaming onto one target rather than half-applying. `verify-co
 on an orphaned key as the backstop for an edit made by hand anyway.
 
 **Do not extend it to element ids.** `el_XXXX` map keys reach no analytics at all, and they
-compile into the generated runtime script, where a character outside `[A-Za-z0-9_]` is a black
-screen on device. The id a customer actually sees for an input or a quiz option is
+compile into the generated runtime script, so a rename has nothing to gain. The id a customer actually sees for an input or a quiz option is
 `props.customId`, which they can already set in the builder — see `flow-schema.md` trap 7b, which
 also owns the silent-drop hazard when one is blank or duplicated.
 
