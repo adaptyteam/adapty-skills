@@ -79,9 +79,7 @@ Adapty side only. Unenrolled keywords do not count, but enrolling one again take
 
 ### Proposal
 
-For an ad group or campaign, one block: name, country, how many keywords, the target and currency
-(with `client_target_cpp` set for the app and country in `candidates`, say the keywords follow that
-one and the target given here counts only after a `reset-target`),
+For an ad group or campaign, one block: name, country, how many keywords, the target and currency,
 the company limit with free places, and which keywords will not fit. Then one row per keyword you can
 name (all in a single-keyword launch, the ones with a bid above the cap in a large set):
 
@@ -115,8 +113,8 @@ no batch size; start with one ad group, read the result, then take the next. Key
 4. Read `bulk-status` and tell the user by reason: how many connected, how many skipped and why, the
    company limit and places now taken, how many were left out for the limit. Compare a few with the
    proposal through `asa keyword-autopilot get` and `list`: `status` is `ramp`, `target_cpp` and
-   `currency` match (with a client target: `target_source: client` and `final_target_cpp` at it),
-   `cap` as expected, `enabled` true (or `awaiting_activation`), Apple bid unchanged. For a single `enroll`, read it back before the next.
+   `currency` match, `cap` as expected, `enabled` true (or `awaiting_activation`), Apple bid
+   unchanged. For a single `enroll`, read it back before the next.
 5. A refusal is an answer; never work around it.
 
 Reasons a keyword is refused or skipped (the strings of `eligibility` and of `bulk-status`; a single
