@@ -98,7 +98,7 @@ add what only coins show:
 - **Coins per dollar** of the subscription against the packs: a subscription that gives fewer
   coins per dollar than a pack at the same price competes on habit, not value.
 - **Coin use:** `vc_purchased` grouped by `source` splits the coins of subscriptions from those of
-  packs. A rising `vc_on_hand` with a flat `vc_spent` means buyers hold coins they do not use; a
+  packs; scheduled credits count with the subscriptions. A rising `vc_on_hand` with a flat `vc_spent` means buyers hold coins they do not use; a
   high `vc_expired` on a subscription whose coins expire means subscribers lose coins, a reason to
   cancel.
 
