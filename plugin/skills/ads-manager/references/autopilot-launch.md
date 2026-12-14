@@ -46,7 +46,8 @@ explicit yes. **Preview (`dry_run`) is the default; never switch to Live without
 
 Moving to Live is per app and its own write: pick the app(s) with the user, then
 `asa keyword-autopilot update --mode live --adam-id <id>` for each; `--all-apps` only when the user
-asked for every app (over MCP `mode` without `adam_id` is all apps). It has its own confirmation, only
+asked for every app. Over MCP the update tool takes no app: one app goes Live only through the CLI or
+the Adapty dashboard, and `mode` is sent there only when the user asked for every app. It has its own confirmation, only
 after the user has read Preview decisions for that app's keywords. Read `apps` back: the app reads
 `live`. State what Live
 does: bids change from the next run (every keyword in `ramp` is raised step by step toward the cap,
@@ -231,8 +232,9 @@ stays separate.
 1. Read `status`. Stage 1 is done when `enabled` is true and every app in `apps` reads `dry_run`; a
    company just connected is already there.
 2. Read `enabled` and `apps`. Enabling keeps every app's mode, so an app stored as Live goes Live the
-   moment the company is enabled, and a company that is off shows every app as `dry_run`, so a stored
-   Live is invisible: set `update --mode dry_run --all-apps` while it is off (its own yes; it is always
+   moment the company is enabled, and a company that is off shows every app and its own `dry_run` as
+   `dry_run` (the MCP tool descriptions call that the stored choice; it is not), so a stored Live is
+   invisible: set `update --mode dry_run --all-apps` (MCP: `mode: dry_run`) while it is off (its own yes; it is always
    sent), read `status` back, and only then enable. Never one call for both. If `enabled` is true and
    an app reads `live`, it is already Live: tell the user and stop. If `enabled` is true and the apps
    read `dry_run` only because `live_available` is false, they will go Live when that becomes
