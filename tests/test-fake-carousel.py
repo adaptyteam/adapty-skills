@@ -311,16 +311,28 @@ def colour_dot(i, active):
     return d
 
 
-def stepper(positions, n=3, by_colour=False):
+def stepper(positions, n=3, by_colour=False, chip=False):
     """One screen per entry in `positions`, each with the same `n`-marker row and the
     active marker at that index -- Lingua Pro's "Progress dots", screen by screen. The
-    active marker is a wide pill, or with `by_colour` a dot in another colour."""
+    active marker is a wide pill, or with `by_colour` a dot in another colour, or with
+    `chip` a wider chip holding the step number as a child text."""
     base = fake([dot(0), dot(1), dot(2)])
     screens = []
     for k, pos in enumerate(positions):
         row = ([colour_dot(i, i == pos) for i in range(n)] if by_colour else
-               [dot(i, w=26 if i == pos else 8, h=4, r=999) for i in range(n)])
+               [dot(i, w=(40 if chip else 26) if i == pos else 8, h=(20 if chip else 4) if i == pos else 4, r=999)
+                for i in range(n)])
         doc = fake(row)
+        if chip:
+            m = doc['screens'][0]['elements']['map']
+            m['el_chiptext'] = {'id': 'el_chiptext', 'type': 'text', 'states': [], 'props': {
+                'position': {'type': 'relative'}, 'width': {'type': 'hug'},
+                'height': {'type': 'hug'}, 'layout': 'auto-height',
+                'content': {'_localizable': True, 'values': {'en': [
+                    {'type': 'paragraph', 'content': [{'type': 'text', 'text': str(pos + 1)}]}]}}}}
+            strip = next(c for c in doc['screens'][0]['elements']['hierarchy']['children']
+                         if c['id'] == 'el_dotrow')
+            strip['children'][pos]['children'] = [{'id': 'el_chiptext'}]
         blob = json.dumps(doc['screens'][0]).replace('"el_', f'"el_s{k}')
         scr = json.loads(blob)
         scr['id'] = f'scr_step{k}'
@@ -344,6 +356,12 @@ audits('...and flow-audit agrees', stepper([0, 1], n=2, by_colour=True), expect=
 fires('the same two dots copied unchanged onto two screens still fire',
       stepper([1, 1], n=2, by_colour=True), FAKE)
 audits('...and flow-audit agrees', stepper([1, 1], n=2, by_colour=True))
+# The active marker is a chip with the step number inside: it has children, so it is no leaf.
+silent('a step row whose active marker is a chip with a child moves across three screens',
+       stepper([0, 1, 2], chip=True))
+audits('...and flow-audit agrees', stepper([0, 1, 2], chip=True), expect=False)
+fires('the same chip row copied unchanged onto two screens still fires',
+      stepper([1, 1], chip=True), FAKE)
 
 print()
 if fails:
