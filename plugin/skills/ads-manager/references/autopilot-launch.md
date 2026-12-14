@@ -232,9 +232,8 @@ stays separate.
 1. Read `status`. Stage 1 is done when `enabled` is true and every app in `apps` reads `dry_run`; a
    company just connected is already there.
 2. Read `enabled` and `apps`. Enabling keeps every app's mode, so an app stored as Live goes Live the
-   moment the company is enabled, and a company that is off shows every app and its own `dry_run` as
-   `dry_run` (the MCP tool descriptions call that the stored choice; it is not), so a stored Live is
-   invisible: set `update --mode dry_run --all-apps` (MCP: `mode: dry_run`) while it is off (its own yes; it is always
+   moment the company is enabled, and a company that is off shows every app as `dry_run`, so a stored
+   Live is invisible: set `update --mode dry_run --all-apps` while it is off (its own yes; it is always
    sent), read `status` back, and only then enable. Never one call for both. If `enabled` is true and
    an app reads `live`, it is already Live: tell the user and stop. If `enabled` is true and the apps
    read `dry_run` only because `live_available` is false, they will go Live when that becomes
