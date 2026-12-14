@@ -22,8 +22,8 @@ for the paywall at a glance. Use the bare form:
 
 **What this catches, precisely.** It catches the class no structural check can see: wrong
 spacing, a magic-number indent, a detached element, a state that is silently wrong. It does
-**not** subsume [Verify](../SKILL.md#verify) — both defects in trap 10, injected into a known-good
-config, still render. They lose a selected-tab highlight and nothing
+**not** subsume [Verify](../SKILL.md#verify) — the tab-group defect in trap 10, injected into a known-good
+config, still renders. It loses a selected-tab highlight and nothing
 else, which is visible to someone who knows what the screen should look like and invisible to
 any "did anything draw" test. The structural rows catch them for free; keep walking them.
 

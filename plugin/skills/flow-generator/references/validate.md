@@ -173,7 +173,6 @@ A clean `validate` is a floor, not a proof. Every one of these passed with `vali
 | `fill: "banana"` and most malformed props | the schema check (`validate-with-schema.mjs`) |
 | `schemaVersion: 999` | the schema check |
 | A top-level `status` / `id` on a file deliverable | `references/verify-config.py` |
-| An element with no `states` key — a config the builder cannot open | `references/verify-config.py` |
 | A ref naming no catalog entry, or an entry of the wrong `kind` | `references/verify-config.py` — the field renders nothing, and the refusal, if any, names the catalog path rather than the element |
 | An untranslated field | nothing, by design — it falls back to the default locale; `references/verify-config.py` warns per locale |
 | A colour that is not `{type: hex, hex}` or `{type: color-style, colorId}` — a theme entry `{id}` where a reference belongs, or a fill layer `{type: color, color}` in `border.color` or `props.color` (a `text`'s own `color` may also be a gradient). The Flow Builder crashes on open and the flow cannot be edited from the dashboard; the device renders it | `references/verify-config.py` (an error); the schema check too, but that one is advisory |

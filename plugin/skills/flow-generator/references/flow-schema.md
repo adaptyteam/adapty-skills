@@ -54,7 +54,8 @@ screen that omits the `root` wrapper, or that makes `hierarchy` an array of node
 render.
 
 An element inside `elements.map` has at most seven keys: `id`, `type`, `props` always;
-`states` on every screen element in all three exports and on no element inside `components`;
+`states` on every screen element in all three exports and on no element inside `components`
+(the builder also opens a screen element without it);
 and `caption`, `interactions`, `propsByState` optionally. `props` content varies by `type`.
 
 ### Preview values: `previewValues`
@@ -821,11 +822,10 @@ offsets, so an offset is not evidence of `absolute` (trap 6); and 3 elements —
 
 The save endpoint validates the document, not the render. A config can pass
 every invariant above, save cleanly, round-trip byte-intact — and leave the builder unable
-to open the flow. Both causes below are invisible to every referential check:
+to open the flow. The cause below is invisible to every referential check:
 
 | Cause | Where it comes from | The rule |
 | :--- | :--- | :--- |
-| Elements with no `states` key | A screen assembled the way `components` elements are written, where `states` legitimately never appears (see the seven-key element note above) | **Every element under a screen's `elements.map` carries `states`; `[]` is correct.** The absence is only legal inside `components`. |
 | A tab group declared `{"type": "tabs"}` | `tabs` is a real string in the builder transformer's source — a *source-level* constant, not a group type | Group `type` is one of the four in the vocabulary table. A tab group is `single_choice`. |
 
 Neither is caught by `flows config validate` — against production

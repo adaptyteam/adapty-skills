@@ -147,14 +147,13 @@ Measured 2026-08-20 by injecting the two defects from `flow-schema.md` trap 10 i
 
 | Defect | `verify-config` | `render-check` blank test | `render-check` baseline diff |
 | :--- | :--- | :--- | :--- |
-| 108 elements missing `states` | **caught** | passed | caught — 1.2% |
 | group typed `tabs` not `single_choice` | **caught** | passed | caught — 1.2% |
 | every screen emptied | caught | **caught** | — |
 
 Two things follow, and both are easy to get backwards:
 
-**The structural checks are the trap-10 defense, not the render.** Both broken configs draw
-pixels; they just lose a selected-tab highlight. "Did anything render" is blind to that.
+**The structural checks are the trap-10 defense, not the render.** The broken config draws
+pixels; it just loses a selected-tab highlight. "Did anything render" is blind to that.
 
 **The baseline diff works but is not portable.** The control — an unmodified config against its
 own baseline — is 0.00%, so there is no false-positive floor to tune around, which is what makes
@@ -163,7 +162,7 @@ one taken in Linux CI. `render-baseline/` is gitignored deliberately: it is a lo
 "I changed a skeleton, did the render move?", and calling it a CI gate would be false.
 
 **And a preview is not the builder.** The preview page and the Flow Builder's editor are
-different renderers. Both configs that broke the builder render fine here, so a clean render
+different renderers. A config that broke the builder renders fine here, so a clean render
 means "this looked right at this size", never "the flow opens".
 
 
