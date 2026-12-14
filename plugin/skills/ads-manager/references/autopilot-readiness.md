@@ -23,8 +23,7 @@ Other autopilot references, opened only when the request reaches them:
 1. **Mode and company first.** `asa whoami` (access, Apple connection), `asa keyword-autopilot status`
    and `asa budget-autopilot status`: say in plain words whether each part is on, and Preview or
    Live per app: the mode is per app and a company can mix both, so read `apps` (`adam_id`, `mode`),
-   not the company `dry_run` / `mode`, which read Live when any app is Live (the MCP tool descriptions
-   call the company `dry_run` the stored choice; it is not). An app reads `dry_run`
+   not the company `dry_run` / `mode`, which read Live when any app is Live. An app reads `dry_run`
    while the part is off or `live_available` is false, whatever is stored. Currency: `asa orgs list`.
 2. **Read rule automations before any enrollment** (`asa automations list`, then `get`): see
    `## Keyword checks: what you can verify`, item 7.
