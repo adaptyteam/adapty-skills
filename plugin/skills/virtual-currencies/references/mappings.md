@@ -33,7 +33,10 @@ nothing and writes no ledger row.
 
 ### A rule
 
-Each rule has an `id` and a `trigger`:
+Each rule has an `id` and a `trigger`. The server gives the `id`: a read shows it for every rule,
+also on a mapping saved before rules existed (its ids stay the same from read to read). A read
+shows all six keys of a rule (`id`, `trigger`, `amount`, `expires`, `credit_schedule`, `stopped`),
+with `null` for the keys the rule does not use.
 
 | `trigger` | Product | Gives | Keys |
 |---|---|---|---|
@@ -50,9 +53,15 @@ Each rule has an `id` and a `trigger`:
   inside the stop are never granted.
 - The keys `amount_overrides` (on a rule) and `ends` (in `credit_schedule`) are reserved: the
   server refuses them.
+- **Rules of one trigger on one mapping have the same `expires`** (schedule rules are out of this
+  rule). Their amounts add up into one credit: two `purchase_or_renewal` rules of 500 and 100 with
+  the same `expires` give 600 at each payment. Two such rules with different `expires` are refused,
+  as one credit holds one expiry for each currency. The way out: on a subscription, give the coins
+  that expire otherwise as a schedule rule; on a one-time product, give them in another currency.
 
-**`expires`:** no `expires` key means the coins never expire. Otherwise one object, with the
-types each trigger allows:
+**`expires`:** no `expires` key or `null` means the coins never expire (a read shows `null`).
+Otherwise one object, with the types each trigger allows (a read of `period_end` shows
+`"value": null`):
 
 | `expires` | Means | Allowed on |
 |---|---|---|
@@ -87,7 +96,9 @@ types each trigger allows:
   one trigger) works only when the feature is on for the app ("Refusals the server sends").
 - **The old fields `credit_per_purchase`, `credit_per_cycle`, `expiring` and
   `credit_on_trial_start` are deprecated:** a read still has them, with a value only when one rule
-  of their trigger exists and it expires never or at the period end (`expiring`), else `null`.
+  of their trigger gives it, else `null`: `credit_per_purchase` is the amount of the one
+  `purchase` rule, whatever its expiry; `credit_per_cycle` and `expiring` need one
+  `purchase_or_renewal` rule that expires never or at the period end.
   Never read the coins from them; read `rules`. A `null` old field on a mapping with rules is not an
   empty mapping.
 
@@ -118,8 +129,9 @@ items in one upsert, one item for each product.
 
 - **Each item is the whole mapping, and its `rules` the whole list of its rules:** a rule left out
   is deleted. To change one rule, send every other rule as the read shows it.
-- **Send each rule you keep with its `id` as read;** a new rule goes without an `id`. A stop or a
-  change of a rule keeps its `id`.
+- **Send each rule you keep with its `id` as read;** a new rule goes without an `id`, and the
+  server gives it one (read the currency again to see it). A stop or a change of a rule keeps its
+  `id`. Never make up an `id`: the server keeps an unknown one as sent, as a new rule.
 - Send `rules` and none of the old fields.
 - The upsert never removes a mapping: a product it does not name keeps its mapping as it is.
 - The CLI checks the file before it reads or asks: not JSON, not a list or an empty list is exit
@@ -189,15 +201,19 @@ Say the reason in plain words and ask; never retry with changed values to get a 
   Read again, new card, new yes.
 - **400 on create:** the code is used in the app, or the app has 20 currencies. The CLI and the
   tools pass the server's text as it is.
-- **400 on a mapping:** the server's text names the item and the reason: an unknown or a missing
-  field, coins below the minimum, a product type that differs from the product or from the stored
-  mapping, a trigger or an `expires` type the product or the trigger does not allow (the text names
-  the allowed ones), a schedule interval longer than the billing period, a second schedule rule
-  with the same interval, or a reserved key.
+- **400 on a mapping:** `errors` maps the path of the field (such as
+  `upsert.0.subscription.rules.1.expires`, item and rule counted from 0) to the server's text, which
+  names the reason: an unknown or a missing field, coins below the minimum, a product type that
+  differs from the product or from the stored mapping, a trigger or an `expires` type the product or
+  the trigger does not allow (the text names the allowed ones), a schedule interval longer than the
+  billing period (`schedule_interval_longer_than_billing_period`), a second schedule rule with the
+  same interval, two rules of one trigger with different `expires` (the text names the way out,
+  "A rule"), or a reserved key. Most of these come with the general `error_code` `base_error`:
+  read the path and the text, not the code. Say the reason at the product and the rule it names.
 - **409 `mapping_rules_not_expressible`:** a write in the old fields over a mapping whose rules
   those fields cannot express; nothing was written. Read the currency again and write `rules`.
-- **The feature is not on for the app:** the server refuses a rule that the old fields cannot
-  express, and nothing was written. Say so and stop; the rules that the old fields can express,
+- **400 `grant_rules_not_enabled`:** the feature is not on for the app, so the server refuses a
+  rule that the old fields cannot express, and nothing was written. Say so and stop; the rules that the old fields can express,
   a stop and a removal still work.
 - **404 on a removal:** the product has no mapping in the currency (already removed?). Read the
   currency again.
