@@ -2826,18 +2826,20 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
             thin_opacity(e.get('propsByState'), f'{eid}.propsByState')
         thin_opacity(s['props'], f'screen {s["id"]}')
 
-        # A price variable resolves only against the screen's DECLARED products, and only
-        # the builder can declare one — by attaching it to a `product` element. A screen with
-        # price variables but no product element is therefore unattachable, not merely
-        # unattached: the builder rejects it with "Unknown Product Id" on publish. A `const`
-        # purchase payload buys a product but declares nothing, so it does not satisfy this.
+        # A price variable resolves against the screen's DECLARED products, the entries of
+        # `_meta.screens[<id>].products`. A `product` element is what the builder declares
+        # from when it saves; a declaration written into `_meta` serves as well. A screen with
+        # price variables and neither has nothing to resolve them against ("Unknown Product
+        # Id"). A `const` purchase payload buys a product but declares nothing.
         has_price_var = 'prod_price' in json.dumps(s)
         has_product_el = any(e['type'] == 'product' for e in s['elements']['map'].values())
-        if has_price_var and not has_product_el:
-            bad.append(f'screen {s["id"]}: uses price variables but has no `product` element, '
-                       f'so no product can ever be attached and the variables cannot resolve '
-                       f'(builder reports "Unknown Product Id"). Wrap the price block in a '
-                       f'`product` element, even if the design has no visible plan card.')
+        declared_here = bool((ms.get(s['id']) or {}).get('products'))
+        if has_price_var and not has_product_el and not declared_here:
+            bad.append(f'screen {s["id"]}: uses price variables but has no `product` element '
+                       f'and declares no product in `_meta.screens["{s["id"]}"].products`, so '
+                       f'the variables cannot resolve (builder reports "Unknown Product Id"). '
+                       f'Wrap the price block in a `product` element, even if the design has '
+                       f'no visible plan card.')
 
         # A group member's ELEMENT TYPE is load-bearing. StackProps has no groupId
         # and no default, so a stack carrying them is not a member: the props are ignored, it
