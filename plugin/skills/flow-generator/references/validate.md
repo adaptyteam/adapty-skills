@@ -95,7 +95,8 @@ Each entry carries its `code` and `path`; the path names the element, as in
   (`/screens/0/elements/map/el_x/props/objectFit`). Below version 12 it points into the migrated
   copy the server checked. `gates.sh` matches screens by id when it compares with the baseline.
 - **The keys the Builder, a migration or the backend write are not findings:** no `status`, the
-  root `locales` and `defaultLocale`.
+  root `locales` and `defaultLocale`. Nor are the legacy values the Builder still reads: a `#RGB`
+  colour, `theme.fonts` below version 12, `objectFit: "fill"`, `contentMode`.
 - **At most 50 entries, errors first;** `total` (in the write's `validation`) is the count before
   the cut, and `schema_findings_not_listed` counts the findings with no place in the config you sent.
 - **The write answers the same check** in its `validation` (`valid`, `issues`, `warnings`, `total`,

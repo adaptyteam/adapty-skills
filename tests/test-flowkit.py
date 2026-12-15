@@ -961,7 +961,7 @@ def main():
     check('a comparison auto-wraps a bare value as a const, which is what the walker wants',
           fk.eq(fk.ref('g.selectedOptionId'), 'gold')['right']
           == {'type': 'const', 'value': 'gold'})
-    check('`assign` is refused as a condition (schema-legal, no case in the walker)',
+    check('`assign` is refused as a condition (no case in the walker)',
           raises(lambda: fk.when({'type': 'assign', 'left': fk.ref('a'),
                                   'right': fk.lit(1)})))
     check('...but `assign` is exactly what set_variable emits, where it IS legal',

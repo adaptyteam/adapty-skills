@@ -1374,10 +1374,9 @@ const  var  ==  !=  >  <  has  notHas  in  notIn  empty  notEmpty  size  &&  || 
 ```
 
 **Seventeen of them have a case in the condition walker. `assign` does not**, so it falls
-through to `default` and the flow is refused. It is schema-legal, and it is genuinely legal
-inside a `setVariable` payload — it is illegal only *as a condition*. Same class as an empty
-theme-colour hex: a rule the consumer enforces and the schema does not state, so
-neither the schema check nor `config preview` objects. 0 of 8 real exports use it anywhere.
+through to `default` and the flow is refused. It is genuinely legal
+inside a `setVariable` payload — it is illegal only *as a condition*, and the schema check refuses
+it there too; `config preview` does not object. 0 of 8 real exports use it anywhere.
 
 Shape rules, all enforced by that walker:
 
@@ -2383,9 +2382,10 @@ locally. A `states[].condition` is **not** evaluated; see
 The filled state, and with it whether a variable reference resolves, is checked locally only
 through a sample value ([Preview values](#preview-values-previewvalues)), per the failure modes above.
 
-**The schema cannot check a condition at all.** Every condition, and a `conditional` action's
-payload, is typed as an unconstrained value, so a well-formed expression and a broken one both
-pass. Never reshape a condition to satisfy the schema; it has no opinion here.
+**The schema checks only a condition's shape.** A condition that is not an expression object (a
+string such as `"flag == true"`), an expression `type` it does not know, or `assign` used as a
+condition fails it. Every shape the transform service accepts passes, so a well-formed expression
+that means the wrong thing passes too. Never reshape a valid condition to satisfy the schema.
 
 `flows config validate` reaches the transform service and does check the
 *references* inside a condition — a `const` compared against an undeclared product, a `groupId`
