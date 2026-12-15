@@ -182,6 +182,7 @@ Each file **owns** its facts; link rather than restate, or the copies drift.
 | [media.md](references/media.md) | The screen has an image: the upload's limits, element-versus-`fill` shapes, geometry, and when to rasterize |
 | [custom-elements.md](references/custom-elements.md) | The user wants something the builder has no element for that the app could draw — a Lottie or Rive animation, a map, a chart, a camera, a live coin balance or a spend button, a view from the app — or flow values passed to such a view and a value it sends back, and the templates in [custom-elements/](references/custom-elements/) |
 | [products.md](references/products.md) | Before touching a `product` element — `products create` writes to a live dashboard |
+| [layouts.md](references/layouts.md) | `config get` shows a `layouts_count` over 1, or the user names an iPad, a tablet, a small or large phone, or one platform: what each layout holds, an edit that reaches every layout, previewing one layout, adding one |
 | [history.md](references/history.md) | The user asks about an earlier version: the list, a look at one, a restore into the draft, a rollback of a publish, a duplicate to a new flow; a copy of a flow to another app (`flows duplicate --to-app`); an archived flow to bring back (`flows restore`) |
 | [merge.md](references/merge.md) | The flow has been edited by a human since it was generated, or you are tempted to re-run a build script over an existing flow |
 | [transforms.md](references/transforms.md) | You hit a point where two answers are defensible and silence is the only wrong one |
@@ -390,14 +391,8 @@ binds and the geometry: [media.md](references/media.md). Over MCP, the upload li
 first. The upload, the face and name checks, the config reference and the publish:
 [media.md → Uploading a font](references/media.md#uploading-a-font).
 
-**`flows draft` and `flows layouts`:** the draft with every layout (Phone, Tablet, custom widths,
-iOS or Android). `draft update --file` takes the `draft get --json` output and writes it whole: each
-stored layout stays in `layouts` or goes into `deleted_layout_ids` (in neither: refused with
-`flow_draft_layouts_missing`), and its `remote_configs` replace the stored list. A `409`
-`flow_config_conflict` (exit 4) wrote nothing: read the draft again. Over MCP these commands have
-no tool of their own: the draft is read with `flows_draft_query` and written with `flows_draft_edit`,
-which take a short Python program (their descriptions give its variables); call `flows_draft_edit`
-only after the same yes of the user as `draft update` and `layouts delete`.
+**`flows draft` and `flows layouts`** read and write every layout of a flow (Phone, Tablet, custom
+widths): [layouts.md](references/layouts.md).
 
 **Never write a command name the CLI does not have** (there is no `flows delete`: [Safety](#safety)), and never invent a flag —
 `config validate` takes only `--app`, `--config`/`--config-file` and `--json`.
@@ -408,8 +403,8 @@ Four facts about the config commands that are not guessable:
   updated_at}`, plus `publication_status`, `transform_error` and `publication_error` when the last
   publish failed; `status` can be missing, so read it with a default. `config` is the shared
   content with the default layout; a `layouts_count` over 1 means more layouts, which `config get`
-  does not show and `config update` keeps, except that a screen it adds, renames or deletes is
-  added, renamed or deleted in each of them too: say so in the approval ask (`flows draft get` shows them). The document you transform is the `config` field, and both `update` and
+  does not show; `config update` writes the default layout only (a screen it adds, renames or deletes
+  changes in each layout too), so an edit to such a flow goes through [layouts.md](references/layouts.md). The document you transform is the `config` field, and both `update` and
   `validate` take that field alone. Handing `validate` the envelope returns
   `Invalid flow input` — which reads exactly like a broken config and is not one. (`preview`
   is the odd one out: it accepts either.)
@@ -538,6 +533,7 @@ the only way back to that draft, so keep it in a folder that survives a reboot, 
 $ADAPTY flows config get --app $APP $FLOW --json > flow.working.json
 cp flow.working.json flow.backup.json
 jq .config flow.working.json > draft.json
+jq -r 'select((.layouts_count // 1) > 1) | "LAYOUTS: \(.layouts_count): read references/layouts.md before the edit"' flow.working.json
 ```
 
 **If `config get` or `config update` dies with `Maximum call stack size exceeded`, the flow is
