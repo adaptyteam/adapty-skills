@@ -526,14 +526,9 @@ order, each with its own key and read-back, and say once which safeguard it skip
 recommend", apply or dismiss a recommendation, how an applied one did: open
 `references/budget-advisor.md` first. It advises once a day and changes nothing until the user
 applies one recommendation; the budget autopilot (workflow 14) moves budgets by itself, so never
-offer one as the other. Read `summary` → `list` → `get <id>`; apply or dismiss only after naming
-each campaign's budget now and after and getting the yes, then run the command `get` printed, with
-`--yes` (it pins `--refreshed-at`, and `--resume` or `--abandon` when an apply is unfinished). Over
-MCP the apply and dismiss tools have no preview and write on any valid call: build the card from
-`get`, and call the tool once, after the yes, with your own `idempotency_key`. A 5xx to a write is
-not a no and not a refusal: read `get` and `journal` before anything else. A
-`404` "Budget advisor is not enabled for this company" means the company is not in its beta: say
-so and stop; never retry it or fall back to a manual budget change unasked.
+offer one as the other. Read `summary` → `list` → `get <id>`; an apply or a dismiss runs only
+after the user's yes to the card the reference builds, and its refusals and lost answers are handled
+there.
 
 ```
 $ADAPTY asa budget-advisor summary

@@ -78,11 +78,14 @@ Example of the card's shape, not words to copy:
 
 ### With the CLI
 
-Run the `apply` command `get` printed, with the rule flag the user chose and `--yes`. It carries
-`--refreshed-at`, so a card that changed since is refused, not applied. For another step or an own amount the
-CLI can show you the change first: run the command with that change and without `--yes`. Outside a terminal it
-sends nothing, prints the preview and exits 2 with the exact command that confirms it. Show that preview, ask
-again, then run that command.
+The card is the server's preview, not your arithmetic:
+
+1. Run the `apply` command `get` printed, with the step or own amount and the rule flag the user chose, and
+   without `--yes`. It sends nothing: it prints the server's preview (each budget now and after, and the rules)
+   and exits 2 with the exact command that confirms this change.
+2. Show that preview as the card and get the yes.
+3. Run the command the preview printed, unchanged. It carries `--refreshed-at`, so a card that changed since is
+   refused, not applied.
 
 ### Over MCP
 
@@ -95,10 +98,12 @@ write call.
    `receiver_daily_budget`) are the budgets after; an own amount gives the receiver what `## Own amount` says.
    When the card has an unfinished apply, its budgets are the ones in `## Unfinished apply`, not a variant's.
 2. Show the card and get the yes to that exact change.
-3. Choose an `idempotency_key` of your own (a new UUID) for this change and keep it until the change is settled.
+3. Choose a new `idempotency_key` (a UUID) for each call you make after a yes. Reuse it only to repeat that same
+   call after a lost answer or a 409 `cli_idempotency_in_progress` (`## Refusals and lost answers`); the same
+   key with another body is refused (422 `cli_idempotency_key_reuse`).
 4. Call `asa_budget_advisor_apply` once: `recommendation_id`, `refreshed_at` from that `get`, `variant_id` or
-   `daily_budget`, `insurance` or `season_return` if chosen, `resume_action_id` (= `last_action.action_id`) when
-   it finishes an unfinished apply, and your `idempotency_key`.
+   `daily_budget`, `insurance` or `season_return` if chosen, and your `idempotency_key`. Finishing an unfinished
+   apply sends `resume_action_id` (= `last_action.action_id`) and no `idempotency_key`.
 5. A refusal sends nothing and names the current values: read `get` again, make a new card, ask again.
 
 ## Own amount
@@ -107,7 +112,8 @@ write call.
 A raise stays above the current budget and at most doubles it; a donor stays below its budget and keeps at
 least half. A raise above +40% is applied without the ladder.
 
-For a move the server gives the receiver the spend the donor frees, not the whole cut:
+For a move the server gives the receiver the spend the donor frees, not the whole cut. The CLI's preview shows
+the receiver's budget; over MCP work it out:
 
 ```
 S              = the move variant's daily_budget / 0.8   (the donor's 7-day average daily spend)
@@ -142,8 +148,8 @@ with its own rule set; it never takes another amount. Show its state from `last_
 campaign: `daily_budget_before` → `daily_budget_after` and `outcome` — `applied` (done), `refused` or `not_sent`
 (unchanged), `unknown` or empty (not known, it may have changed: the server reads that budget at Apple when it
 finishes). Say what changed already,
-what is left, and when and via what it started. The CLI command carries `--resume <action_id>`; over MCP pass
-`resume_action_id`.
+what is left, and when and via what it started. The CLI command carries `--resume <action_id>` and no
+`--idempotency-key`; over MCP pass `resume_action_id` and no `idempotency_key`.
 
 ## Dismiss
 
@@ -151,7 +157,7 @@ what is left, and when and via what it started. The CLI command carries `--resum
 [--comment <text>]` changes no budget and hides the same advice for 14 days. Ask the reason in the user's
 words and map it. Same flow as apply: card, yes, then the command the CLI prints (`--refreshed-at`, and
 `--abandon <action_id>` when a move is half done). Over MCP: the card from `get`, the yes, then one
-`asa_budget_advisor_dismiss` call with `refreshed_at`, `reason`, your own `idempotency_key`, and
+`asa_budget_advisor_dismiss` call with `refreshed_at`, `reason`, a new `idempotency_key`, and
 `abandon_action_id` (= `last_action.action_id`) when a move is half done.
 
 **Dismissing a half-done move ends its unfinished apply for good:** the budgets it changed stay, nothing is
