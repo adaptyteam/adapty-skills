@@ -141,8 +141,8 @@ Consequences, and this file is the authority on all of them:
 - **A `product` element with no product attached is a documented publish blocker**:
   <https://adapty.io/docs/flow-common-issues.md>. Say in your report which screens need an
   attachment pass before the user tries to publish.
-- **And until they are attached, `validate` reports nothing else**:
-  [validate.md → unsettled products](validate.md#unsettled-products-hide-everything-else).
+- **And until they are attached, `validate` holds back the actions**:
+  [validate.md → An earlier stage hides the products](validate.md#an-earlier-stage-hides-the-products).
 - **Builder-owned means do not OMIT it either, not just do not author it.** `config update`
   replaces the whole config, so a script that regenerates a config from source and emits
   `_meta.screens: {}` **destroys attachments the user made in the builder** — a live block can
@@ -187,9 +187,8 @@ The chain, end to end:
    pair in the registry; the registry is what reaches `_meta`. A screen with no registry of its
    own has one materialized from its product usages, which lands in the same place — see
    [the screen registry](#the-screen-registry-owns-the-declaration).
-4. So a screen with no `product` element has nothing to attach a product *to* — which means no
-   declaration is possible, which means the variable can never resolve. Not "needs an attachment
-   pass": **unattachable**.
+4. So a screen with no `product` element and no declaration you wrote into its `_meta` entry
+   yourself ([below](#declare-the-products-yourself-and-a-new-flow-previews-on-a-device-immediately)) has nothing to resolve the variable against.
 
 The failure is explicit once you publish:
 
@@ -203,7 +202,7 @@ its own ([below](#a-purchase-can-bind-a-product-with-no-product-element)) and gi
 element to attach, so a screen whose CTA carries a `const` purchase still cannot resolve a price
 variable.
 
-**So: if a screen shows a price, it needs a `product` element, whatever the design looks like.**
+**So: if a screen shows a price, give it a `product` element, whatever the design looks like.**
 A single-plan paywall with no visible picker still wraps its price block in one — give it the
 `groupId` of a `product`-typed group and `default: true`, and it renders exactly like the plain
 stack it replaces while giving the builder something to attach. The price block goes *inside*

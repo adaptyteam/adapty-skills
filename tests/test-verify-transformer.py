@@ -5,9 +5,9 @@ Repo-only, like everything under `tests/`. It runs the shipped script as a subpr
 never imports it, so nothing writes a `__pycache__` into `references/`, which the
 copy-install path would ship.
 
-These checks exist because `flows config validate` reports ONE fatal per run: a document
-with three condition defects costs three network round trips, where this names all of them
-locally in one pass. Each case below is one code the transform service refuses with a hard
+These checks exist because `flows config validate` lists a stage's problems only once every
+earlier stage passes: a condition defect can wait behind an element defect for a second round
+trip, where this names all of them locally in one pass. Each case below is one code the transform service refuses with a hard
 422, ranked from production logs over the 40 days to 2026-08-28.
 
 Two halves, and both matter equally. A check that misses its defect buys nothing over the
@@ -209,6 +209,28 @@ fires('productRef: a price ref still trips the unattachable-screen check',
       with_visibility({'type': 'productRef', 'target': {'kind': 'product', 'id': 'p'},
                        'field': 'prod_price'}),
       'no `product` element')
+def price_var_on_screen(declare):
+    """A price variable on a screen with no `product` element, its product declared on the
+    paywall screen and, with `declare`, on this screen's own `_meta` entry too."""
+    d = load()
+    pay = next(s for s in d['screens']
+               if any(e['type'] == 'product' for e in s['elements']['map'].values()))
+    entry = d['_meta']['screens'][pay['id']]['products'][0]
+    s = d['screens'][3]
+    s, eid, e = first_element({'screens': [s]}, lambda e: e.get('type') == 'text')
+    e.setdefault('props', {})['visibility'] = {'type': 'conditional', 'condition': {
+        'type': '==', 'left': {'type': 'var', 'variableId': f"{entry['id']}.prod_price"},
+        'right': {'type': 'const', 'value': 'x'}}}
+    if declare:
+        d['_meta']['screens'].setdefault(s['id'], {})['products'] = [
+            dict(entry, flowProductId='0c8d6a52-4f5e-5b8a-9d1e-000000000001')]
+    return d
+
+
+no_error('price variable: a screen that declares its product in `_meta` needs no `product` element',
+         price_var_on_screen(True), 'no `product` element')
+fires('price variable: a screen that neither has a `product` element nor declares one',
+      price_var_on_screen(False), 'no `product` element')
 silent('productRef: a selected target, fieldless (identity)',
        with_visibility({'type': 'productRef', 'target': {'kind': 'selected', 'groupId': 'g'}}))
 fires('productRef: no target',

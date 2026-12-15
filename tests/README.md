@@ -107,6 +107,7 @@ python3 tests/test-icon-assets.py                                        # the v
 python3 tests/test-id-hygiene.py                                         # id charset, cross-screen dupes, locale codes
 python3 tests/test-color-shape.py                                        # every IColor is hex or color-style
 python3 tests/test-text-gradient.py                                      # text gradient: verify-config refuses undrawn ones and gradients elsewhere, warns on stop alpha and legibility; text_gradient() guards
+python3 tests/test-inline-colors.py                                      # per-state span colours: verify-config warns on a dark/light swap that leaves coloured words and on ignored inlineColors; on_selected(inline_colors=) guards
 python3 tests/test-theme-styles.py                                       # layered theme colours: refusals, transparent text, flowkit stacks
 python3 tests/test-customid-analytics.py                                 # the customId an input/option reports under
 python3 tests/test-video-element.py                                      # the unset video + its fixed height, and the catalog contract
@@ -147,14 +148,13 @@ Measured 2026-08-20 by injecting the two defects from `flow-schema.md` trap 10 i
 
 | Defect | `verify-config` | `render-check` blank test | `render-check` baseline diff |
 | :--- | :--- | :--- | :--- |
-| 108 elements missing `states` | **caught** | passed | caught — 1.2% |
 | group typed `tabs` not `single_choice` | **caught** | passed | caught — 1.2% |
 | every screen emptied | caught | **caught** | — |
 
 Two things follow, and both are easy to get backwards:
 
-**The structural checks are the trap-10 defense, not the render.** Both broken configs draw
-pixels; they just lose a selected-tab highlight. "Did anything render" is blind to that.
+**The structural checks are the trap-10 defense, not the render.** The broken config draws
+pixels; it just loses a selected-tab highlight. "Did anything render" is blind to that.
 
 **The baseline diff works but is not portable.** The control — an unmodified config against its
 own baseline — is 0.00%, so there is no false-positive floor to tune around, which is what makes
@@ -163,7 +163,7 @@ one taken in Linux CI. `render-baseline/` is gitignored deliberately: it is a lo
 "I changed a skeleton, did the render move?", and calling it a CI gate would be false.
 
 **And a preview is not the builder.** The preview page and the Flow Builder's editor are
-different renderers. Both configs that broke the builder render fine here, so a clean render
+different renderers. A config that broke the builder renders fine here, so a clean render
 means "this looked right at this size", never "the flow opens".
 
 
@@ -226,28 +226,23 @@ report. `test-store-check.py` covers the checker alone and a `flow-audit` copied
 Their calibration lives in
 [store-review.md](../plugin/skills/paywall-compliance/references/store-review.md).
 
-## `test-id-hygiene.py` — the black-screen class, and the scope that is the finding
+## `test-id-hygiene.py` — script names, cross-screen ids and locale codes
 
-Three checks: element-id charset, the same element id on two screens, and locale-code shape. Each
-is a defect no reachable gate can see — `flows config validate` passes a hyphenated id, the schema
-types ids as bare strings, and `config preview` draws the *config*, so the screen renders
-correctly while a device renders black.
+Three checks: two element ids that come out as the same script name, the same element id on two
+screens, and locale-code shape.
 
-**The scope is the part worth reading before changing anything.** Two of the three checks are
-narrower than the rule they came from, and the corpus is why:
-
-- **Screen ids are excluded.** 4 of 36 screen ids across the tracked and raw fixtures are bare
-  UUIDs, each the entry screen of a `published` flow — and the raw copies carry UUIDs too, so it
-  is real builder output rather than a sanitization artifact. Element ids have no such exception:
-  911 of 911 are clean. Negative-tested — extending the check to screen ids reddens 4 corpus
-  lines plus the pinned UUID case.
+- **A character outside `[A-Za-z0-9_$]` in an element id is fine on its own.** The transformer
+  writes it as `_` in the generated script, and a hyphenated id gives byte-identical output to
+  its underscored twin. Two different ids that end up the same name (`el-hero` and `el_hero`,
+  on one screen or two) are refused at publish with a script syntax error that names neither
+  element, so that pair is what fires.
 - **The locale pattern allows a script subtag.** The obvious `^[a-z]{2}(-[A-Z]{2})?$` would flag
   `sr-Latn`, a real code in `onboarding-multilocale.json`. Negative-tested — that regex reddens
   the fixture plus `zh-Hans`, `zh-Hant-HK`, `es-419` and `fil`.
 
-Each of the three mechanisms was also disabled in turn, reddening exactly its own cases (4 / 1 /
-3 / 6 across charset, cross-screen dupes, the soft identifier family and locale codes) and nothing
-else. `flowkit` refuses to build any of these shapes, with matching checks in `test-flowkit.py`.
+Group ids, input `customId`s and custom variable ids warn when they leave `[A-Za-z0-9_]`.
+`flowkit` refuses to build the colliding pair, the cross-screen reuse and the bad locale code,
+with matching checks in `test-flowkit.py`.
 
 ## `test-flowkit.py` — the guardrail on the authoring helpers
 

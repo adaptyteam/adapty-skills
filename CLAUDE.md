@@ -32,6 +32,7 @@ Gemini CLI), all shipped in one plugin, `adapty-skills`:
 | `purchase-testing` | The first sandbox purchase and every failed one |
 | `refund-saver` | Runs Refund Saver through the CLI's `refund-saver` topic or its MCP tools: store readiness, the switch, store and per-user preferences, consent policy, troubleshooting |
 | `retention-messaging` | Runs Apple Retention Messaging through the CLI's `retention-messaging` topic or its MCP tools: setup status, URL and performance test, messages, their status and numbers |
+| `store-connection` | Connects an app to the App Store and Google Play through the CLI's `stores` topic only: status, keys by file path, notification URL and topic, key check, test notification |
 | `virtual-currencies` | Runs virtual currencies through the CLI's `virtual-currencies` topic or its MCP tools: currencies, product mappings, the coin ledger, a user's balances and a manual correction of one user's balance |
 
 Three distribution channels: the Claude Code plugin (marketplace `.claude-plugin/marketplace.json`,
@@ -148,7 +149,7 @@ template, not the rule.
   `npx --yes adapty@beta` attempt; never gate on a version number. A check that only updates the
   CLI and never blocks is allowed; a minimum version or a refusal by version number is not. Over
   MCP the command is the tool `<topic>_<command>`: `## CLI or MCP` is one text in every skill that
-  calls Adapty, so change every copy together and keep each skill's preference line after it.
+  calls Adapty (except `store-connection`, which is CLI only), so change every copy together and keep each skill's preference line after it.
 - **Verify CLI facts against each command's own source** (`static flags`, description) in
   `adaptyteam/adapty-cli`, not prose, `--help` or flag-set composition; enumerate `dist/commands/`.
   Print `--version` with anything you test.
@@ -320,6 +321,16 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **Only the CLI uploads images and adds bullet points;** with MCP only the skill names the CLI command or the dashboard and does not run it.
 - **Never repeat a create whose answer was lost;** find the candidates by name and read each by id.
 - **Commands and flags come from `src/cli/commands/retention-messaging/**` in `adapty-cli`, the change-file keys from `src/sdk/adapty/retention-messaging/change.ts`, the MCP parameters from the `retention_messaging_*` tools (`message_type` for `--type`);** the skill names only the flags it needs and sends the rest to `--help`.
+- **The server owns the list of retention message locale codes;** the skill gives the code shape and the refusal, never a copy of the list.
+
+### `store-connection`
+
+- **Store connection is CLI only:** the skill uses no Adapty MCP tool and has no `## CLI or MCP` section; a client with no shell gets the dashboard steps.
+- **A key goes only by file path** (`--*-file`); the skill never opens, prints, pastes or summarizes a key file, and never puts a key in a flag or the chat.
+- **Before the first key step the skill shows suggested agent deny rules for the key files** (`Read(//**/*.p8)`, the full Google key path, `Read(//**/app-store-shared-secret*)` for the shared secret file: a Claude Code path with no `//` or `~/` matches only under the working folder); the user adds them. **After a saved key whose check is `valid`, it offers to delete or move the file** (the shared secret file too) and changes it only on the user's yes.
+- **Every write runs only after the user's yes to its card;** replacing a stored key is its own yes, shown with the stored key's ID, then `--replace --yes`. An unattended run never writes.
+- **The Google Play test proves only the delivery from the topic to Adapty;** every result says so and sends the user to Play Console's own test button for the Play Console setting.
+- **Commands and flags come from `src/cli/commands/stores/**` in `adapty-cli`;** each `stores` command keeps its fallback to the dashboard steps in the references.
 
 ### `virtual-currencies`
 

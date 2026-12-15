@@ -22,8 +22,8 @@ for the paywall at a glance. Use the bare form:
 
 **What this catches, precisely.** It catches the class no structural check can see: wrong
 spacing, a magic-number indent, a detached element, a state that is silently wrong. It does
-**not** subsume [Verify](../SKILL.md#verify) — both defects in trap 10, injected into a known-good
-config, still render. They lose a selected-tab highlight and nothing
+**not** subsume [Verify](../SKILL.md#verify) — the tab-group defect in trap 10, injected into a known-good
+config, still renders. It loses a selected-tab highlight and nothing
 else, which is visible to someone who knows what the screen should look like and invisible to
 any "did anything draw" test. The structural rows catch them for free; keep walking them.
 
@@ -253,9 +253,8 @@ one it shows that is not there:
   list with **no** preview-side symptom at all, so it cannot be found by iterating here: it is
   found on a device, or by a user.
 
-- **An element id that cannot be an identifier — the black-screen class.** This page draws the
-  *config*, so an element id with a character outside `[A-Za-z0-9_]`, or one reused on a second
-  screen, draws correctly here and renders **black on device**; `verify-config.py` errors on both
+- **An element id reused on a second screen.** This page draws the *config*, so it draws
+  correctly here while the generated script collides on device; `verify-config.py` errors on it
   ([flow-schema.md](flow-schema.md#element-and-screen-ids-become-identifiers)).
 
 - **Which typeface the device will actually use.** The page loads the webfont from

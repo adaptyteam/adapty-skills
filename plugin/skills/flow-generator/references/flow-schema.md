@@ -54,7 +54,8 @@ screen that omits the `root` wrapper, or that makes `hierarchy` an array of node
 render.
 
 An element inside `elements.map` has at most seven keys: `id`, `type`, `props` always;
-`states` on every screen element in all three exports and on no element inside `components`;
+`states` on every screen element in all three exports and on no element inside `components`
+(the builder also opens a screen element without it);
 and `caption`, `interactions`, `propsByState` optionally. `props` content varies by `type`.
 
 ### Preview values: `previewValues`
@@ -290,7 +291,7 @@ invariants above, and is still wrong. This table is the index into them.
 
 The numbers are this file's addressing scheme: other files, and two checker messages in
 `verify-config.py` and `render-check.py`, cite them as **trap N**. They are therefore stable — a
-trap is never renumbered, a new one takes the next free number (**31**), and a new trap with no
+trap is never renumbered, a new one takes the next free number (**32**), and a new trap with no
 row here is unreachable, because the number is the only address anyone cites.
 
 | trap | the thing that parses and is still wrong |
@@ -331,6 +332,7 @@ row here is unreachable, because the number is the only address anyone cites.
 | 28 | A permission request leads on through `onResult` — and only the app can answer it |
 | 29 | `layout.adaptive` turns a gap stack from its base props only, and as designed only on a new enough SDK |
 | 30 | A background that changes with a condition is `fillRules` on the screen, and a tab compares its option ID, not its label |
+| 31 | A state's text `color` does not reach a word with its own colour — the state's `inlineColors` does |
 
 ### 1. A localizable field is a ref, and its entry's `kind` decides the value shape
 
@@ -495,7 +497,7 @@ Worth having in full, because it is the answer to "what do I bind instead of typ
 | `offer_price_per_{day,week,month,year}` | the offer price converted; a pay-up-front offer is spread over its full length, a free trial is zero |
 | `is_free_trial`, `is_pay_up_front`, `is_pay_as_you_go` | booleans, for conditional visibility |
 | `is_monthly_plan` | boolean: this user buys the binding under the monthly plan |
-| `intro_price`, `intro_billing_period`, `intro_full_duration` | the offer's first **paid** phase, where `offer_*` reads its first phase: for a Google Play offer "7 days free, then $2.99/month for 3 months", `offer_price` is the trial and `intro_price` is $2.99. Empty when the offer has no paid phase. Not on the docs page yet |
+| `intro_price`, `intro_billing_period`, `intro_full_duration` | the offer's first **paid** phase, where `offer_*` reads its first phase: for a Google Play offer "7 days free, then $2.99/month for 3 months", `offer_price` is the trial and `intro_price` is $2.99. Empty when the offer has no paid phase |
 | `has_intro_price` | boolean: the offer has a paid phase. False on Android SDKs older than 4.4.2, which send only the first phase: gate an intro-price line on it |
 
 Three things to carry with them. **Every `offer_*` field is empty when the user is not eligible for
@@ -821,11 +823,10 @@ offsets, so an offset is not evidence of `absolute` (trap 6); and 3 elements —
 
 The save endpoint validates the document, not the render. A config can pass
 every invariant above, save cleanly, round-trip byte-intact — and leave the builder unable
-to open the flow. Both causes below are invisible to every referential check:
+to open the flow. The cause below is invisible to every referential check:
 
 | Cause | Where it comes from | The rule |
 | :--- | :--- | :--- |
-| Elements with no `states` key | A screen assembled the way `components` elements are written, where `states` legitimately never appears (see the seven-key element note above) | **Every element under a screen's `elements.map` carries `states`; `[]` is correct.** The absence is only legal inside `components`. |
 | A tab group declared `{"type": "tabs"}` | `tabs` is a real string in the builder transformer's source — a *source-level* constant, not a group type | Group `type` is one of the four in the vocabulary table. A tab group is `single_choice`. |
 
 Neither is caught by `flows config validate` — against production
@@ -1628,6 +1629,37 @@ trap 17 holds for its overrides. Rules the builder keeps, so keep them too:
   A row with a value or `empty` but no variable stops publication.
   See [trap 14b](#14b-a-condition-is-an-expression-tree-and-assign-is-the-one-type-it-may-not-use).
 
+### 31. A state's text `color` does not reach a word with its own colour — the state's `inlineColors` does
+
+A span's own colour (`attrs.color`) is drawn in every state of its text. A state recolours it
+with `inlineColors`, only in `propsByState.<state>` of a `text`: the Flow Builder's "Text colors
+in <state name>" list in Typography.
+
+```json
+"propsByState": {"selected": {
+  "color": {"type": "color-style", "colorId": "white"},
+  "inlineColors": [{"from": {"type": "color-style", "colorId": "accent"},
+                    "to": {"type": "color-style", "colorId": "white"}}]}}
+```
+
+- **Matched by colour, not by word or language.** Every span whose colour is `from` shows `to`
+  while the state is active, in every locale: the same hex (any case, `#RGB` = `#RRGGBB`) and
+  opacity (100 when left out), or the same theme colour id. A hex `from` does not match a span
+  bound to the theme colour with that hex. Keep one entry per colour: the Flow Builder draws the
+  first entry for a colour, publishing the first one that is a valid change. An entry that maps a
+  colour to itself, or whose `from` or `to` is not one colour, is ignored.
+- **Out of reach:** a conditional text (`switch` content) keeps its span colours in every state
+  on the phone. Inside a `timer`, leave `inlineColors` off: a text there with countdown digits
+  keeps its span colours, and one without them shows empty on the phone in that state. A word
+  that must change there goes in its own `text`, coloured by that element's `color`, which a
+  state does change. A text whose `color` is a gradient paints over its spans anyway.
+
+`flowkit.on_selected(node, color=..., inline_colors={"accent": "white"})` writes it.
+`verify-config.py` refuses it on a text without digits in a timer, and warns on the ignored shapes,
+on a state that swaps a text between dark and light while its coloured words keep their colour, and
+(with `--baseline`) on a word whose own colour was removed in a text a state recolours: that changes
+it in every state.
+
 ### 29. `layout.adaptive` turns a gap stack from its base props only, and as designed only on a new enough SDK
 
 `layout.adaptive` turns a vertical or horizontal stack into the other direction on a wide window
@@ -1722,9 +1754,9 @@ element's state is two optional screen props beside `fill`, the builder's **Fill
 Each of these parses and shows something other than it reads:
 
 - **A rule fill with transparency does not show the Otherwise behind it.** The screen shows
-  black there (with a slide-in or bounce screen transition, the first screen's bottom colour; in
-  a flow whose screens share a promoted image, that image). A tint over a photo goes in the same
-  rule as the photo. `verify-config.py` warns on a rule fill with no opaque layer.
+  black there (with a slide-in or bounce screen transition, the first screen's bottom colour). A
+  tint over a photo goes in the same rule as the photo. `verify-config.py` warns on a rule fill
+  with no opaque layer.
 - **There is no flow-wide rule.** Each screen carries its own `fillRules`; a second screen with
   the same background change repeats them.
 - **On iOS SDK 4.0.0 up to 4.3.0** the Otherwise can show for one frame when a rule screen opens.
@@ -2262,32 +2294,24 @@ element, it does not qualify as evidence — a device does.
   10's rule is confirmed, not inferred.
 - `_meta.screens[].products[]` requires `flowProductId`, matching the publish 422 from the other
   side. `webPaywallURL` also lives there.
-- **Element and variable ids must be simple identifiers** — letters, digits, underscore. Not a
-  style preference: see [Element and screen ids become identifiers](#element-and-screen-ids-become-identifiers).
+- **Two element ids must not differ only in a character outside `[A-Za-z0-9_$]`, and variable
+  ids stay letters, digits and underscore:** see [Element and screen ids become identifiers](#element-and-screen-ids-become-identifiers).
 
 ### Element and screen ids become identifiers
 
-An element id is emitted as an **identifier in the generated runtime script**. So a character
-outside `[A-Za-z0-9_]` (a hyphen, a dot, a space) in an element id produces a syntactically
-broken script and the flow renders a **black screen on device**. An id
-reused on a second screen collides in the same script, because there is one script per flow.
+The transformer writes an element id into the **generated runtime script** with every character
+outside `[A-Za-z0-9_$]` turned into `_`, so `el-hero` works. Two **different** ids that come out the
+same (`el-hero` and `el_hero`, on one screen or on two) collide there, and the publish refuses the
+flow with `script_build_violation` and a syntax error that names neither element. An id reused on a
+second screen collides in the same script too, because there is one script per flow.
+`verify-config.py` errors on both shapes, and `flowkit` cannot build either.
 
-**Every gate reachable from here is blind to it.** `flows config validate` passes a hyphenated id
-(recorded in [validate.md](validate.md) as a thing it does not catch), the schema types ids as
-bare strings, and `config preview` renders the *config* rather than the transformer's output, so
-it draws the screen correctly. `verify-config.py` errors on both shapes, and `flowkit` cannot
-build either.
+Screen ids are not script names: across the 7 tracked and 5 raw fixtures, **4 of 36 screen ids are
+bare UUIDs**, hyphens included, each the entry screen of a published flow.
 
-**Screen ids are the exception, and the corpus shows it rather than assumes it.** Across the 7 tracked and
-5 raw fixtures, **4 of 36 screen ids are bare UUIDs** — hyphens included — and each is the *entry*
-screen of a flow whose status is `published`; `comparison-paywall.json`'s only screen is one, and
-the raw export carries a UUID too, so it is not a sanitization artifact. A rule extended to screen
-ids would fire on real published builder output. Element ids carry no such exception: **911 of 911**
-across the same 12 configs are clean.
-
-The softer family is the same script surface one tier down: a `groupId`, an input `customId` and a
+The softer family is the script surface one tier down: a `groupId`, an input `customId` and a
 custom variable id are the heads of `<groupId>.selectedOptionId` and `<customId>.value`. All are
-corpus-clean, with no black screen reproduced behind them, so they warn rather than error — and a
+corpus-clean, with no failure reproduced behind them, so they warn rather than error — and a
 new screen still takes the `scr_` form and a new element an `el_`-prefixed one.
 
 ### `verticalAlign`, precisely
@@ -2686,6 +2710,7 @@ never treat its absence here as evidence the file is invalid.
 | typography `weight` | `regular`, `medium`, `semibold`, `bold` | `medium` in `comparison` only |
 | `text.props.layout` | `auto-height` | the only value observed |
 | `text.props.color` | a colour, or a linear gradient `{type: "gradient", angle, stops}` | the gradient is not in the tracked exports: the published schema's `TextProps.color`, the Flow Builder's text Color picker. `flowkit.text_gradient()`; [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient) |
+| `text.propsByState.<state>.inlineColors` | `[{from, to}]`, two colours each | not in the tracked exports: the Flow Builder's "Text colors in <state name>" list, read from its source, the transformer's source and the published schema. `flowkit.on_selected(..., inline_colors={...})`; [trap 31](#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does) |
 | `layout.adaptive` (a `stack`) | `{condition: [{metric: "available_width", min: 600}], direction}`, `direction` the other one than `layout.direction` | not in the tracked exports: the shape the builder's Adaptive direction checkbox writes, read from the builder's source and the published schema's `$defs.LayoutAdaptive`. `flowkit.stack(..., adaptive=True)`; [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk) |
 | screen `props.fillRules`, `props.fillTransition` | `[{when, fill}]`; `{type: none\|fade, duration, easing}` | not in the tracked exports: the published schema and the builder's Fill → Conditional. [Trap 30](#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label) |
 | `timer.props.behavior` | `start_at_every_appear` | `timer` only. The schema also has `start_at_first_appear`, `start_at_first_appear_persisted`, `until_date` (counts down to `props.endDate` `{date, time, timeZone}` and ignores `duration`: [patterns.md](patterns.md#a-countdown)) and `developer_defined` (Flow Builder's "Developer defined": the app sets the end date through the SDK, keyed by the Timer ID, which is the timer's `customId`; `duration` is ignored. The publish refuses it with an empty Timer ID, `missing_timer_id`, or one with a line break, an internal timer prefix or another timer's element id, `invalid_timer_id`) |
@@ -2723,6 +2748,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. A date or time picker has no default: the wheel opens on today (within its min and max), but the answer stays empty and nothing is reported until the user moves it, so a formula or condition on it needs the empty case. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |
 | a headline, a word or a price in a gradient, gradient text, letters filled with a gradient | The `text`'s own `color` as a linear gradient, `flowkit.text(..., gradient=flowkit.text_gradient(...))`, never an image of the words. It paints the whole element, so an accent word is its own `text`: [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient). |
+| a coloured word that changes with the selection — "Save 50%" turns white on the selected card, the accent word follows the selected look | The text's state carries `inlineColors` beside its `color`: `flowkit.on_selected(text_node, color=..., inline_colors={"<span colour>": "<colour while selected>"})`. A state's `color` alone leaves a word with its own colour as it was: [trap 31](#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does). |
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | An **app-set variable**: a `variables[]` entry with `appSet: true` whose `name` the app's code sends (`flowkit.app_value()`), shown by a rich-text `variable` node and read by logic like any variable. It needs app code — [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |

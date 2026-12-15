@@ -283,9 +283,9 @@ These already live in `skills/flow-generator/references/verify-config.py`. `flow
 `audit-flow.py` is a defect in this skill, not a redundancy.
 
 The transformer-refusal rows below are why phase 4 runs the local gates *before*
-`flows config validate`: the service reports **one fatal per run**, so a document with several
-of these costs one network round trip each. Measured on a real flow with several
-defects injected — `verify-config.py` named 19 in one local pass; `validate` returned 1.
+`flows config validate`: the service lists one stage's problems at a time, so a document with
+defects in several stages costs a network round trip per stage, where `verify-config.py` names
+them all in one local pass.
 
 | Check | Owner |
 | :--- | :--- |

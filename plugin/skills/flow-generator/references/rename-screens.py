@@ -8,9 +8,8 @@ so a customer forwarding events to Amplitude or Mixpanel reads `scr_oAPBHPa7 -> 
 instead of `welcome -> signup`, and has to keep an id->name mapping by hand. Everything else
 in that payload is already author-supplied and already settable in the builder: an input and
 an option report `props.customId`, a group reports `selectableGroups[].id`. Element `el_XXXX`
-map keys never leave the config at all -- do not rename those to "tidy up", because they DO
-compile into the generated runtime script and a bad one is a black screen on device
-(`verify-config.py` owns that rule).
+map keys never leave the config at all -- do not rename those to "tidy up": they compile into
+the generated runtime script, and `verify-config.py` owns the rules for them.
 
 THREE reference sites, and the set is closed rather than guessed:
 
@@ -38,8 +37,7 @@ tool they forward to, so a funnel spanning the rename splits in two. It is a ren
 feature far more than a rename-anytime one.
 
 Screen ids are NOT restricted to `[A-Za-z0-9_]`. Hyphens are fine and bare UUIDs are common --
-4 of 36 screen ids in the corpus are UUIDs, each the entry screen of a published flow -- because
-a screen id is not emitted as an identifier in the generated script the way an element id is.
+4 of 36 screen ids in the corpus are UUIDs, each the entry screen of a published flow.
 
     usage: rename-screens.py CONFIG old=new [old=new ...]      print the result to stdout
            rename-screens.py CONFIG --map renames.json         same, renames from a JSON object
@@ -88,7 +86,9 @@ def plan(config, renames):
     # every chained rename would look like a collision.
     for old, new in renames.items():
         if new in existing and new != old and new not in renames:
-            problems.append(f'{old!r} -> {new!r} collides with a screen that already exists')
+            problems.append(f'{old!r} -> {new!r} collides with a screen that already exists. '
+                            f'To put {old!r} in its place, delete that screen first, then '
+                            f'rename: every navigate to {new!r} then leads to it')
 
     # Two sources landing on one target silently deletes a screen from `_meta.screens` and
     # merges two nodes of the navigation graph.

@@ -246,7 +246,7 @@ print('\nrefuses rather than half-renaming:')
 
 for name, args, why in [
     ('an unknown source id', ('scr_nope=welcome',), 'no screen with'),
-    ('a target that already exists', ('scr_one=scr_two',), 'collides'),
+    ('a target that already exists, and says how to take its place', ('scr_one=scr_two',), 'delete that screen first'),
     ('two sources onto one target', ('scr_one=x', 'scr_two=x'), 'all rename to'),
     ('an empty target', ('scr_one=',), 'empty id'),
 ]:

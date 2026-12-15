@@ -650,14 +650,14 @@ baseline — a v9 config validates clean. The flow must already exist, so on new
 (it says what to do); run alone, `validate` is read as [validate.md](references/validate.md) says.
 
 > **Done here is a run that printed `valid: true` over the exact bytes you are about to write.**
-> It reports one fatal per run, so fix, re-run, repeat — a shorter list is not progress.
+> It lists the problems of one stage at a time, so fix, re-run, repeat — a shorter list is not progress.
 
-**When `gates.sh` prints `ALREADY IN` under the verdict, the fatal was in the live flow before your
-edit.** Make your edit anyway:
+**When `gates.sh` prints `ALREADY IN` under the verdict, those errors were in the live flow before
+your edit.** Fix every error it lists under `Yours:`. Then, for the ones that were already there:
 
-1. Copy the draft to a scratch file, fix the blocker there, and run `gates.sh` over that copy.
-   That is the only way to see whether your own edit is clean, because the old fatal hides
-   anything of yours behind it.
+1. Copy the draft to a scratch file, fix them there, and run `gates.sh` over that copy. That is
+   the only way to see whether your own edit is clean, because their stage can hide anything of
+   yours behind it.
 2. Once the copy prints `valid: true`, save your edit as the user asked, without the fix, and ask
    with the fix named:
 
@@ -669,16 +669,15 @@ edit.** Make your edit anyway:
    the one fix.)*
 3. On a yes, save the fixed copy.
 
-**And while the products are unsettled it reports nothing but the products** — binding is an
-early stage, so an unbound card or an undeclared product hides every later defect behind it.
-That is what makes the local walk above the fast path rather than the thorough one: it names
-those defects anyway, at no round trip.
-[validate.md](references/validate.md#unsettled-products-hide-everything-else).
+**A stage that fails hides the stages after it** — broken element structure hides the
+products, and unsettled products hide the actions. That is what makes the local walk above the
+fast path rather than the thorough one: it names those defects anyway, at no round trip.
+[validate.md](references/validate.md#stages-each-lists-all-of-its-problems-and-hides-the-ones-after-it).
 
 **Neither check is a proof, and they do not overlap.** `validate` catches the stranded references
 the schema cannot see — an undeclared product, a `groupId` or a `navigate` pointing at something
-that is gone. It also passes `fill: "banana"`, `schemaVersion: 999`, an element with no `states`,
-and every property the service will silently drop on the device. The schema check answers the
+that is gone, and it warns about each property the device will drop. It passes `fill: "banana"`,
+and `schemaVersion: 999`. The schema check answers the
 opposite question and knows nothing about publishability. Coverage both ways, and how to read each
 message family: [validate.md](references/validate.md).
 
@@ -767,7 +766,7 @@ all render as *pages* that pass a "did anything draw" check. `shoot.sh` uses the
 input ([`preview-with-playwright.mjs`](references/preview-with-playwright.mjs)) whenever it can; if
 it fell back to the URL route and the render is blank, slow or wrong, run the install command it
 prints — do not shrink the config. If you cannot render at all, say
-so and ask the user to look; never report the work finished on a clean validate.
+so and ask the user to look at the links `shoot.sh` prints; never report the work finished on a clean validate.
 
 **Asked for an App Store review screenshot of a flow screen:** [preview.md → When to take an App Store review screenshot](references/preview.md#when-to-take-an-app-store-review-screenshot).
 
@@ -1122,7 +1121,7 @@ the printed replacement. A face update on a family other flows use needs a yes t
 ## Verify
 
 Walked in phase 3 **before** the two commands, because this finds every row at once locally where
-`validate` reports one per round trip.
+`validate` holds a later stage back until the earlier ones pass.
 
 **`references/verify-config.py` ships and phase 3 runs it, and it mechanises all but two of the
 referential rows.** So do not re-derive them by eye: run it, and read its output as the checklist.
@@ -1137,13 +1136,14 @@ The full statements — what each invariant is, what breaks it, what a violation
 | an image URL is one **`flows media upload` or an upload over MCP answered in this session** | a plausible `public-media.adapty.io` path is indistinguishable from a real one |
 | `_meta.icons[].raw` is **real** SVG — resolved through `icons.py`, not written by you | presence is checkable, authenticity is not |
 | **every price variable's field agrees with its product's period** | needs the catalog, not the config |
+| a word with its own colour in a text you recolour for a state keeps that colour there; change it in the state's `inlineColors` ([trap 31](references/flow-schema.md#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does)), never by removing its colour, which changes it in every state | a removed colour shows only against `--baseline` |
 
 That last one is a **hard stop, not a disclosure**: if the catalog has no product with the period
 the design needs, stop before the write.
 
 **Publish blockers** ([Common issues](https://adapty.io/docs/flow-common-issues.md)): a screen with
-zero elements, a product element with no product, an incomplete interaction. `validate` reports one
-per run. **Never treat a publish blocker as protection for a defect you left in** — the user clears
+zero elements, a product element with no product, an incomplete interaction. `validate` lists them
+a stage at a time. **Never treat a publish blocker as protection for a defect you left in** — the user clears
 blockers, and clearing one often activates whatever it was masking
 ([products.md](references/products.md)).
 
