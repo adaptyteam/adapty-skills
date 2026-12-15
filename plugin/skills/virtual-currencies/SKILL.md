@@ -121,7 +121,9 @@ Example of the question's shape, not words to copy:
 > 1. The Adapty CLI: I install it, and you sign in once in the browser.
 > 2. The Adapty MCP server: you add it to your AI tool and sign in; nothing to install.
 
-**This skill prefers the CLI** when both are ready. Everything this skill does works both ways.
+**This skill prefers the CLI** when both are ready. Everything this skill does works both ways,
+except a rule write while the MCP tool has no `rules` (`references/mappings.md`, "The mapping file
+and the MCP list").
 
 ## The CLI
 
@@ -215,7 +217,8 @@ Example of a card's shape, not words to copy:
 > - Annual: 30 → 50 gems at each payment
 > - Coin pack S: new, 10 gems for each purchase
 >
-> **Purchases from now on credit the new numbers;** past purchases keep what they got. Change it?
+> **Annual subscribers get 50 from their next payment,** which can be a year away; Coin pack S
+> purchases from now on. Past purchases keep what they got. Change it?
 
 Then call the tool, or run the command: `create`, `mappings upsert` and `mappings delete` with
 `--yes` (the two mapping commands with the token too), `update` with no `--yes` (it has no such

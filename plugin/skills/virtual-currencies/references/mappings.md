@@ -132,7 +132,9 @@ items in one upsert, one item for each product.
 - **Send each rule you keep with its `id` as read;** a new rule goes without an `id`, and the
   server gives it one (read the currency again to see it). A stop or a change of a rule keeps its
   `id`. Never make up an `id`: the server keeps an unknown one as sent, as a new rule.
-- Send `rules` and none of the old fields.
+- Send `rules` and none of the old fields. When the MCP tool's schema has no `rules`, a rule write
+  goes through the CLI or the dashboard: say so, and never squeeze a schedule or an expiry into
+  `credit_per_cycle` or `expiring`.
 - The upsert never removes a mapping: a product it does not name keeps its mapping as it is.
 - The CLI checks the file before it reads or asks: not JSON, not a list or an empty list is exit
   2, and nothing is sent. It passes the items as written: the server checks the rules.
@@ -168,8 +170,13 @@ purchase`, `, expire <N> intervals later`.
 | every rule the same | the same | leave it out of the card: the server reports it as `unchanged` |
 
 Then: **each user gets the new rules from their next payment;** past grants stay. For a stop:
-**no scheduled credit of that rule from now on, for any user.** For a one-time product: purchases
-from now on credit the new numbers.
+**no scheduled credit of that rule from now on, for any user;** a start later does not give the
+credits missed during the stop. For a one-time product: purchases from now on credit the new
+numbers.
+
+On an App Store product, a `duration` expiry makes it an expiring consumable, with Apple's own
+terms; add one line that it needs Apple's approval and link
+https://developer.apple.com/in-app-purchase/expiring-consumables/.
 
 **A removal:** one product for each removal, as `<product>: <sentence of each rule> → none`, and
 **its purchases stop giving coins, with no ledger row to show it;** an open schedule finishes the
@@ -202,14 +209,15 @@ Say the reason in plain words and ask; never retry with changed values to get a 
 - **400 on create:** the code is used in the app, or the app has 20 currencies. The CLI and the
   tools pass the server's text as it is.
 - **400 on a mapping:** `errors` maps the path of the field (such as
-  `upsert.0.subscription.rules.1.expires`, item and rule counted from 0) to the server's text, which
-  names the reason: an unknown or a missing field, coins below the minimum, a product type that
-  differs from the product or from the stored mapping, a trigger or an `expires` type the product or
-  the trigger does not allow (the text names the allowed ones), a schedule interval longer than the
-  billing period (`schedule_interval_longer_than_billing_period`), a second schedule rule with the
-  same interval, two rules of one trigger with different `expires` (the text names the way out,
-  "A rule"), or a reserved key. Most of these come with the general `error_code` `base_error`:
-  read the path and the text, not the code. Say the reason at the product and the rule it names.
+  `upsert.0.subscription.rules.1.expires`, item and rule counted from 0) to the server's text, and
+  `error_code` names the refusal (with several refused fields, the first one's; every field is
+  listed): `mapping_requires_rules`, `trigger_not_allowed`, `duplicate_rule_id`,
+  `duplicate_schedule_interval`, `rule_expires_conflict` (two rules of one trigger with different
+  `expires`; the text names the way out, "A rule"), `invalid_mapping_shape`, `invalid_rule_shape`,
+  `expires_type_not_allowed`, `invalid_expires_value`, `reserved_key` or
+  `schedule_interval_longer_than_billing_period`. A wrong type, an unknown key or trigger, or a
+  missing key is `base_error`: read the path and the text. Say the reason at the product and the
+  rule it names.
 - **409 `mapping_rules_not_expressible`:** a write in the old fields over a mapping whose rules
   those fields cannot express; nothing was written. Read the currency again and write `rules`.
 - **400 `grant_rules_not_enabled`:** the feature is not on for the app, so the server refuses a
