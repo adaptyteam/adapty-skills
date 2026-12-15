@@ -86,7 +86,9 @@ def plan(config, renames):
     # every chained rename would look like a collision.
     for old, new in renames.items():
         if new in existing and new != old and new not in renames:
-            problems.append(f'{old!r} -> {new!r} collides with a screen that already exists')
+            problems.append(f'{old!r} -> {new!r} collides with a screen that already exists. '
+                            f'To put {old!r} in its place, delete that screen first, then '
+                            f'rename: every navigate to {new!r} then leads to it')
 
     # Two sources landing on one target silently deletes a screen from `_meta.screens` and
     # merges two nodes of the navigation graph.

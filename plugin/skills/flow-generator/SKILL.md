@@ -766,7 +766,7 @@ all render as *pages* that pass a "did anything draw" check. `shoot.sh` uses the
 input ([`preview-with-playwright.mjs`](references/preview-with-playwright.mjs)) whenever it can; if
 it fell back to the URL route and the render is blank, slow or wrong, run the install command it
 prints — do not shrink the config. If you cannot render at all, say
-so and ask the user to look; never report the work finished on a clean validate.
+so and ask the user to look at the links `shoot.sh` prints; never report the work finished on a clean validate.
 
 **Asked for an App Store review screenshot of a flow screen:** [preview.md → When to take an App Store review screenshot](references/preview.md#when-to-take-an-app-store-review-screenshot).
 
