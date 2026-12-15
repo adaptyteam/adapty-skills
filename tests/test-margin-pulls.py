@@ -89,6 +89,34 @@ ab = fk.stack([text('Badge')], fixed_w=40, fixed_h=20, position=fk.absolute(top=
 check('silent when only an absolute sibling follows', not has(run(doc(text('Head'), text('Pulled', margin={'top': -18}), ab)), TOP))
 foot = fk.footer([fk.stack([text('Go')], fixed_h=56)], fill_=fk.fill('ink'))
 check('silent when only the footer follows', not has(run(doc(text('Head'), text('Pulled', margin={'top': -18}), foot)), TOP))
+row = fk.stack([text('Label', margin={'top': -2}, node_id='el_lab'), text('Icon')], direction='horizontal')
+check('silent when only a sibling in the same row follows', not has(run(doc(text('Head'), row)), TOP))
+row = fk.stack([text('Label', margin={'top': -2}, node_id='el_lab'), text('Icon')], direction='horizontal')
+btn = fk.stack([text('Go')], fixed_h=56)
+check('fires through a row with content after the row', has(run(doc(text('Head'), row, btn)), TOP, 'el_lab'))
+comp = {'cmp_t': {'map': {'el_ct': {'id': 'el_ct', 'type': 'text', 'props': {
+    'content': 'x', 'margin': {'top': -6}}, 'states': []}}, 'hierarchy': {'id': 'root', 'children': [{'id': 'el_ct'}]}}}
+check('fires at the end of a global component', has(run(doc(text('A'), components=comp)), TOP, 'el_ct'))
+
+print('\nnegative margin.bottom, where nothing is pulled:')
+ab = fk.stack([text('Badge')], fixed_w=40, fixed_h=20, position=fk.absolute(top=0, left=0),
+              margin={'bottom': -4}, node_id='el_badge')
+check('silent on an absolute badge', not has(run(doc(text('Head'), ab, text('After'))), BOTTOM))
+block = fk.stack([text('Line'), text('Last', margin={'bottom': -8}, node_id='el_last')], fixed_h=120)
+check('silent on the last child of a fixed-height block', not has(run(doc(block, text('After'))), BOTTOM))
+row = fk.stack([text('Left', margin={'bottom': -8}, node_id='el_left'), text('Right')], direction='horizontal')
+check('silent when only a sibling in the same row follows', not has(run(doc(text('Head'), row)), BOTTOM))
+check('silent with nothing after it', not has(run(doc(text('Head'), text('End', margin={'bottom': -8}))), BOTTOM))
+
+print('\nan element without an id:')
+d = doc(text('Pulled', margin={'top': -18}, node_id='el_p'), text('After'))
+for scr in d['screens']:
+    scr['elements']['map'].get('el_p', {}).pop('id', None)
+try:
+    run(d)
+    check('the checker does not crash', True)
+except RuntimeError as err:
+    check('the checker does not crash', False, str(err)[-300:])
 
 print()
 print(f'{len(fails)} failure(s): ' + ', '.join(fails) if fails else 'all checks passed')
