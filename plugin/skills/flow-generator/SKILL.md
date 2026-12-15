@@ -357,6 +357,12 @@ $ADAPTY flows config preview  <CONFIG_FILE> [--screen <id>] [--device <id>] [--o
 $ADAPTY flows config update   <FLOW_ID> --app <APP_UUID> \
     (--config-file <file|-> | --config <json-string>) --remote-configs <json> \
     [--expected-updated-at <int>]   # --remote-configs is required: a write replaces the stored list
+$ADAPTY flows draft get       <FLOW_ID> --app <APP_UUID> --json     # the whole draft: shared_config, every layout, remote_configs
+$ADAPTY flows draft update    <FLOW_ID> --app <APP_UUID> --file <draft.json|-> [--yes]  # asks first; --yes only on the user's yes
+$ADAPTY flows layouts list    <FLOW_ID> --app <APP_UUID>
+$ADAPTY flows layouts add     <FLOW_ID> --app <APP_UUID> --device phone|tablet|custom [--platform universal|ios|android] \
+    [--size small|large] [--min-width N] [--name <name>] [--copy-of <LAYOUT_ID>]   # the screens of the default layout or of --copy-of
+$ADAPTY flows layouts delete  <FLOW_ID> <LAYOUT_ID> --app <APP_UUID> [--yes]   # a delete: only on the user's yes
 $ADAPTY flows media upload    <IMAGE_FILE> --app <APP_UUID> --json  # PNG/JPEG/WEBP, ≤ 20 MiB; no SVG, GIF or HEIC
 $ADAPTY flows media upload-video <VIDEO_FILE> --app <APP_UUID> --json  # mp4/webm, ≤ 30 s, ≥ 640 px each side
 $ADAPTY flows update  --app <APP_UUID> <FLOW_ID> --name <name>      # --name required; a `Method "PUT" not allowed`: rename in the builder
@@ -384,6 +390,23 @@ binds and the geometry: [media.md](references/media.md). Over MCP, the upload li
 first. The upload, the face and name checks, the config reference and the publish:
 [media.md → Uploading a font](references/media.md#uploading-a-font).
 
+**`flows draft` and `flows layouts`:** the draft with every layout (Phone, Tablet, custom widths,
+iOS or Android). `draft update --file` takes the `draft get --json` output and writes it whole: each
+stored layout stays in `layouts` or goes into `deleted_layout_ids` (in neither: refused with
+`flow_draft_layouts_missing`), and its `remote_configs` replace the stored list. A `409`
+`flow_config_conflict` (exit 4) wrote nothing: the draft changed after the read, a layout deleted
+since included; read the draft again and make the change on that read. A `400`
+`flow_draft_layout_unknown` (exit 4) wrote nothing either: a layout ID the draft does not have;
+read the draft again and make the change on that read, not only its IDs (after your own first
+write to a published flow, the new IDs are in `layout_id_map`). Over MCP these commands have
+no tool of their own: the draft is read with `flows_draft_query` and written with `flows_draft_edit`,
+which take a short Python program (their descriptions give its variables); call `flows_draft_edit`
+only after the same yes of the user as `draft update` and `layouts delete`. On a
+`flow_config_conflict` it writes nothing and does not run the program again: it answers
+`written: false` with the reason and the advice to follow before the next call. When the fresh
+read changes what that next call deletes or replaces (a layout, a remote config), ask the user
+again before it.
+
 **Never write a command name the CLI does not have** (there is no `flows delete`: [Safety](#safety)), and never invent a flag —
 `config validate` takes only `--app`, `--config`/`--config-file` and `--json`.
 
@@ -391,7 +414,10 @@ Four facts about the config commands that are not guessable:
 
 - **`config get` returns an envelope, not the config**: `{config, remote_configs, status,
   updated_at}`, plus `publication_status`, `transform_error` and `publication_error` when the last
-  publish failed; `status` can be missing, so read it with a default. The document you transform is the `config` field, and both `update` and
+  publish failed; `status` can be missing, so read it with a default. `config` is the shared
+  content with the default layout; a `layouts_count` over 1 means more layouts, which `config get`
+  does not show and `config update` keeps, except that a screen it adds, renames or deletes is
+  added, renamed or deleted in each of them too: say so in the approval ask (`flows draft get` shows them). The document you transform is the `config` field, and both `update` and
   `validate` take that field alone. Handing `validate` the envelope returns
   `Invalid flow input` — which reads exactly like a broken config and is not one. (`preview`
   is the odd one out: it accepts either.)
@@ -399,16 +425,22 @@ Four facts about the config commands that are not guessable:
   it inside `config`. Do not emit it in a config you send to `update`, and do not treat its
   absence as a defect. (A *browser export* does carry `status` and `id` at the top level — that
   is a different document shape, and phase 5 covers what to do when the user wants a file.)
-- **The lock token comes from `flows config get` and from nothing else.** Two fields share the
+- **The lock token comes from `flows config get`, `flows draft get` or the current row of
+  `flows versions list`, and from nothing else.** The three give one value, and `config update`,
+  `draft update` and `versions restore` each take it (`draft update --file` sends the one in its
+  file). Your own `draft update`, `layouts add` or `layouts delete` changes it too: after one,
+  `config get` into `flow.working.json` again and patch from that read, as on a 409. Your own
+  `config update` makes a draft file you hold stale the same way: read the draft again. Two fields share the
   name `updated_at` and mean different things. The `config get` envelope carries it as epoch
-  milliseconds (`1787210847609`), and it marks the last change to the **content**. That value
+  milliseconds (`1787210847609`), and it marks the last change to the **content**, any layout
+  included, also one that `config get` does not show. That value
   is the optimistic lock. `flows get`, `flows list` and `flows create` carry an **ISO string**
   (`2026-09-24T12:14:40Z`), and it marks the last change to the flow **row** (name, status). You
   already hold that one after a publish poll, and it is the wrong one.
 - **The token is the one your draft is based on, so it lives in `flow.working.json`.** Phase 2's
   `config get` writes it there, and every successful `config update --json` you move into that file replaces it
   with the new one (the echoed value equals the next `get`'s). Read it from that file, never from a
-  fresh `config get` just before the write: a fresh read is whoever saved last, which makes the
+  fresh `config get`, `draft get` or `versions list` just before the write: a fresh read is whoever saved last, which makes the
   lock pass over the very edit it exists to catch.
 
   ```bash
@@ -964,6 +996,8 @@ into `flow.working.json`, re-apply your change **to their config**, tell the use
 saved in between by the person the message names (often the user themselves, in the builder),
 and write again. The builder can auto-save a cleanup of `states` that bumps
 the version and that `diff-config.py` does not show: diff the raw JSON when the summary is empty.
+When both are empty, the change was in a layout that `config get` does not show (`layouts_count`
+over 1): say so, not that their version differs; re-get and re-apply as usual.
 Never force
 past it and never re-send your local copy — that is the content that would erase their work. If
 their version differs in ways you did not author, ask rather than restore.
