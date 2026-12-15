@@ -766,7 +766,7 @@ all render as *pages* that pass a "did anything draw" check. `shoot.sh` uses the
 input ([`preview-with-playwright.mjs`](references/preview-with-playwright.mjs)) whenever it can; if
 it fell back to the URL route and the render is blank, slow or wrong, run the install command it
 prints — do not shrink the config. If you cannot render at all, say
-so and ask the user to look; never report the work finished on a clean validate.
+so and ask the user to look at the links `shoot.sh` prints; never report the work finished on a clean validate.
 
 **Asked for an App Store review screenshot of a flow screen:** [preview.md → When to take an App Store review screenshot](references/preview.md#when-to-take-an-app-store-review-screenshot).
 
@@ -1136,6 +1136,7 @@ The full statements — what each invariant is, what breaks it, what a violation
 | an image URL is one **`flows media upload` or an upload over MCP answered in this session** | a plausible `public-media.adapty.io` path is indistinguishable from a real one |
 | `_meta.icons[].raw` is **real** SVG — resolved through `icons.py`, not written by you | presence is checkable, authenticity is not |
 | **every price variable's field agrees with its product's period** | needs the catalog, not the config |
+| a word with its own colour in a text you recolour for a state keeps that colour there; change it in the state's `inlineColors` ([trap 31](references/flow-schema.md#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does)), never by removing its colour, which changes it in every state | a removed colour shows only against `--baseline` |
 
 That last one is a **hard stop, not a disclosure**: if the catalog has no product with the period
 the design needs, stop before the write.

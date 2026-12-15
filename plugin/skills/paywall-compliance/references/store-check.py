@@ -384,9 +384,10 @@ def check_compliance(config):
         # (4) Every link is plainly something else -- the other legal page or a
         # checkout -- so none can be this one: a blocker, like having no link at all.
         # `legal` and `policy` never count as "something else": a /legal page often
-        # serves both documents.
+        # serves both documents, and so may a button labelled "Legal", whatever its url.
         other = (OTHER_THAN_PRIVACY if name == 'no-privacy-link' else OTHER_THAN_TERMS)
-        if all(other & (ut | lt) for ut, lt in zip(url_token_sets, label_token_sets)):
+        if all(other & (ut | lt) and 'legal' not in lt
+               for ut, lt in zip(url_token_sets, label_token_sets)):
             out.append(finding(
                 'blocker', 'compliance', name,
                 f'There is no link to your {label}: every link in the flow opens '

@@ -84,6 +84,12 @@ immutable once created.
 console, character for character. A subscription whose base plan is not activated returns
 nothing, with no error to read.
 
+**The paywall names an offer that Play or Adapty does not have** — this does not fail a
+purchase. The SDK sells the base plan without the offer and logs `Offer <offer> was not found
+for the base plan <base plan> for the product <product>`. So a missing offer costs the user the
+discount or trial, never the sheet: look elsewhere for a purchase that fails, and fix the offer
+in Play Console or on the paywall product.
+
 **Play said the payment went through, but the app got billing response code 6** (`ERROR`,
 the SDK's `BILLING_ERROR`) and the paywall stayed up — an internal Google Play error, often
 transient, so the purchase can exist while the app was told it failed. Check the
