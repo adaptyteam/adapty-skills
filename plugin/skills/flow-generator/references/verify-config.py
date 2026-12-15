@@ -2965,13 +2965,12 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                    f'they want: bind it to a theme colour, or remove the fill to keep the current look')
 
     # Every colour an element carries is an `Color`: `{type: hex, hex}` or
-    # `{type: color-style, colorId}`, nothing else. The Flow Builder's renderer throws on any
-    # other shape and takes the WHOLE editor down with a generic error screen, so the flow can
-    # no longer be opened or fixed from the dashboard. Every other gate passes it: `config update`
-    # stores it, `flows config validate` returns `valid: true`, and the device renders. Only the
-    # advisory schema check sees it. The two shapes an author actually writes are named, because
-    # each is a different mix-up: a theme colour ENTRY (`{id}`) where a reference belongs, and a
-    # fill LAYER (`{type: color, color}`) where a plain colour belongs.
+    # `{type: color-style, colorId}`, nothing else. Publishing drops any other shape, so the device
+    # and the Flow Builder draw nothing there, and the author's colour silently disappears. Every
+    # other gate passes it: `config update` stores it and `flows config validate` returns
+    # `valid: true`. Only the advisory schema check sees it. The two shapes an author actually
+    # writes are named, because each is a different mix-up: a theme colour ENTRY (`{id}`) where
+    # a reference belongs, and a fill LAYER (`{type: color, color}`) where a plain colour belongs.
     # The one exception is a `text` element's own `color`, which may also be a linear gradient
     # (`text_gradient_problem`).
     bad_colors, undrawn, faded, extra = [], [], [], []
@@ -3006,8 +3005,9 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                     f'`color` and `position`; the schema refuses anything else: '
                     f'{", ".join(extra[:6])}. Remove it')
     if bad_colors:
-        bad.append(f'{len(bad_colors)} colour value(s) are not a valid colour — the Flow Builder '
-                   f'crashes on open, while validate and the device pass it. A colour is '
+        bad.append(f'{len(bad_colors)} colour value(s) are not a valid colour — publishing drops '
+                   f'it, so the device and the Flow Builder draw nothing there, while validate '
+                   f'passes it. A colour is '
                    f'{{"type": "hex", "hex": "#RRGGBB"}} or {{"type": "color-style", "colorId": '
                    f'"<theme colour id>"}}: ' + '; '.join(bad_colors[:6])
                    + (f'; and {len(bad_colors) - 6} more' if len(bad_colors) > 6 else ''))

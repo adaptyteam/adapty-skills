@@ -181,7 +181,7 @@ def color(color_id):
     """A reference to a theme colour by id.
 
     Takes the id string only. A dict passed here (a fill layer, a hex colour, a theme entry)
-    would be wrapped as `colorId` and emit a colour the Flow Builder crashes on, so it raises.
+    would be wrapped as `colorId` and emit a colour that draws nothing, so it raises.
     """
     if not isinstance(color_id, str) or not color_id.strip():
         raise TypeError(f'color() takes a theme colour id string, got {color_id!r}. For a literal '
