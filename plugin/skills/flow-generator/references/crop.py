@@ -198,7 +198,8 @@ def run(src, dst, box, do_key=False, fit=None):
     px = crop_box(rows, nch, box)
     cw, ch = x1 - x0, y1 - y0
     key, dev = border_stats(px)
-    notes.append(f'crop {cw}x{ch} from {src}')
+    notes.append(f'crop {cw}x{ch} at {x0},{y0} from {src}, a {w}x{h} image: --box counts its '
+                 f'pixels, not those of a smaller copy you looked at')
 
     if do_key:
         notes.append(f'backdrop ({key[0]:.0f},{key[1]:.0f},{key[2]:.0f}) max deviation {dev:.0f}')
