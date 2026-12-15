@@ -87,6 +87,9 @@ check('  ...and offers "widen it" first', any('Widen it' in ln for ln in out))
 png(P('ok.png'), solid(40, 40, (250, 250, 250)))
 code, _ = crop.run(P('ok.png'), P('o3.png'), (0, 0, 80, 80))
 check('box outside the image is usage error', code == 2, f'code={code}')
+code, out = crop.run(P('ok.png'), P('o5.png'), (2, 2, 10, 10))
+check('a crop names the source size, the space --box is measured in',
+      code == 0 and any('40x40' in ln for ln in out), out)
 code, _ = crop.run(P('nope.png'), P('o4.png'), (0, 0, 4, 4))
 check('unreadable source is usage error', code == 2, f'code={code}')
 

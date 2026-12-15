@@ -122,11 +122,11 @@ with tempfile.TemporaryDirectory() as tmp:
 print('\nlegal links: a link that is plainly something else is not the missing one')
 
 
-def legal_findings(urls):
-    """tabs-paywall.json with its two link buttons labelled "Link" and pointed at `urls`,
-    in order, so only the url can say what each link is."""
+def legal_findings(urls, labels=('Link', 'Link')):
+    """tabs-paywall.json with its two link buttons labelled `labels` (by default "Link", so
+    only the url can say what each link is) and pointed at `urls`, in order."""
     text = open(os.path.join(FIX, 'tabs-paywall.json'), encoding='utf-8').read()
-    text = text.replace('"Terms"', '"Link"').replace('"Privacy"', '"Link"')
+    text = text.replace('"Terms"', f'"{labels[0]}"').replace('"Privacy"', f'"{labels[1]}"')
     olds = ('https://example.com/terms', 'https://example.com/privacy')
     for i, old in enumerate(olds):
         assert text.count(f'"{old}"') == 1, old
@@ -150,6 +150,9 @@ check('privacy and a payment page only: no Terms link is a blocker',
 got = legal_findings(['https://example.com/legal', 'https://example.com/checkout'])
 check('a /legal page may serve both: a question, never a blocker',
       got == {'no-privacy-link': 'question'}, got)
+got = legal_findings(['https://example.com/privacy', 'https://example.com/pay'], ('Legal', 'Link'))
+check('a "Legal" button on a privacy address may serve both: a question, never a blocker',
+      got == {'no-terms-link': 'question'}, got)
 got = legal_findings(['https://example.com/terms', 'https://example.com/help'])
 check('an unexplained link keeps it a question', got == {'no-privacy-link': 'question'}, got)
 
