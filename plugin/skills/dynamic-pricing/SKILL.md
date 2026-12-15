@@ -9,7 +9,7 @@ Adapty gives a user an **Intent Index** from 1 to 100: their percentile among th
 viewers by how likely they are to buy within 14 days. Adapty rebuilds it every Monday from the
 user's store country and store, with a lift for the device class; attribution is not part of it. A
 user with no score is in no intent segment. Segments read it through the field `intent_index`
-(`intent_index:BETWEEN:71,100`). Only apps Adapty has turned it on for have the field.
+(`intent_index:BETWEEN:71,100`). Every app has it.
 
 The intent segments are the app's own, listed on the Intent Index tab of the dashboard's Segments
 page. **When the app has none, this skill creates them first:** three by default (**Intent: High**
@@ -263,8 +263,7 @@ Each step is in [references/run.md](references/run.md) under the same heading.
 1. **[Read](references/run.md#read):** the app's flows, paywalls, placements and segments; then
    the pick.
 2. **[Intent segments](references/run.md#intent-segments):** the ones the app has, or the user's
-   choice when `prices.py segments` says they cannot be used as they are; when it has none, `prices.py bands` and a yes, then the segments through `audiences`; a stop when the app has
-   no Intent Index.
+   choice when `prices.py segments` says they cannot be used as they are; when it has none, `prices.py bands` and a yes, then the segments through `audiences`.
 3. **[The plan card](references/run.md#the-plan-card):** `prices.py`, then the card above.
 4. **[Products](references/run.md#products):** a copy of each product for each segment that gets a
    copy, pushed to the stores, with its prices and trial.
@@ -283,7 +282,6 @@ A run that stops while the stores review the products picks up in a later run at
 - Never change the original flow or paywall, its products or their prices.
 - Never change, merge or delete the user's intent segments; when they do not fit, the user picks
   some of them or new ones are made next to them.
-- Never build anything when the app has no Intent Index (`segment_intent_index_unavailable`).
 - Never write the placement before every copy is `approved` in every store it was pushed to.
 - Never create a product, a copy or a segment a second time: find it by name first.
 - Never set a price `prices.py` did not give, unless the user named it.

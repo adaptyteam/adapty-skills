@@ -93,10 +93,6 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    >
    > **Create 6 segments?** Or the default three.
 
-4. **The app has no Intent Index:** a segment write fails with `segment_intent_index_unavailable`.
-   The CLI lists no profile fields, so this error is the only sign. Say that Adapty has not turned
-   the Intent Index on for this app yet, and build nothing.
-
 A segment's `profile_count` right after a create is not its size (`audiences` says why): never
 judge a segment from it.
 

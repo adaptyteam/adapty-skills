@@ -244,7 +244,7 @@ value format from here. Labels are the dashboard's.
 | `subscription_expiration_date` | Subscription expiration date | `YYYY-MM-DD` |
 | `total_revenue_usd` | Calculated total revenue USD | a number |
 | `virtual_currency_balance__<code>` | Virtual currency: <name> (<code>) | the balance the user can spend now, a whole number 0 or more; `<`, `<=`, `>`, `>=`, `BETWEEN`, `IN`, `NOT IN`. The code is the currency's, letter case kept, from `virtual-currencies list` or `analytics values --dimension virtual_currency`; a code the app does not have is refused |
-| `intent_index` | Intent Index | a whole number 1–100; `>=`, `<=`, `>`, `<`, `BETWEEN`. Only on apps Adapty has enabled it for: elsewhere a write fails with `segment_intent_index_unavailable`. A profile with no score matches no `intent_index` filter |
+| `intent_index` | Intent Index | a whole number 1–100; `>=`, `<=`, `>`, `<`, `BETWEEN`. A profile with no score matches no `intent_index` filter |
 | `age` | Age | a number |
 | `gender` | Gender | `f`, `m`, `o` |
 | `customer_user_id` | App User ID | usually `IS NULL` / `IS NOT NULL` |
