@@ -244,6 +244,7 @@ value format from here. Labels are the dashboard's.
 | `subscription_expiration_date` | Subscription expiration date | `YYYY-MM-DD` |
 | `total_revenue_usd` | Calculated total revenue USD | a number |
 | `virtual_currency_balance__<code>` | Virtual currency: <name> (<code>) | the balance the user can spend now, a whole number 0 or more; `<`, `<=`, `>`, `>=`, `BETWEEN`, `IN`, `NOT IN`. The code is the currency's, letter case kept, from `virtual-currencies list` or `analytics values --dimension virtual_currency`; a code the app does not have is refused |
+| `intent_index` | Intent Index | a whole number 1–100; `>=`, `<=`, `>`, `<`, `BETWEEN`. Only on apps Adapty has enabled it for: elsewhere a write fails with `segment_intent_index_unavailable`. A profile with no score matches no `intent_index` filter |
 | `age` | Age | a number |
 | `gender` | Gender | `f`, `m`, `o` |
 | `customer_user_id` | App User ID | usually `IS NULL` / `IS NOT NULL` |
@@ -293,7 +294,8 @@ building, and say what each option means. Labels are the dashboard's (https://ad
    title that could match, and compare `filters[]`. A segment with the same filters is the one to
    use — say so. Never create a twin.
 4. **Create** if nothing matches, with a title that says who is in it ("Germany & Austria, store
-   country"). `profile_count` is `0` on creation and fills in later, so it proves nothing yet.
+   country"). `profile_count` right after a create is not the segment's size (it can show the app's
+   total profiles for about 20 minutes, until the recount), so it proves nothing yet.
 5. **Place the new audience directly before the regular default.** That is the only position where
    nobody who matches an existing segment changes what they see. If the request means the new
    audience should win over an existing one ("instead of what they see now", a user who could be

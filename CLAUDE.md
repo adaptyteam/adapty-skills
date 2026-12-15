@@ -21,6 +21,7 @@ Gemini CLI), all shipped in one plugin, `adapty-skills`:
 | `adapty-integration` | Integrates the Adapty SDK into a mobile app end to end, including migrations from other purchase systems |
 | `ads-manager` | Operates Apple Search Ads through `adapty asa` |
 | `audiences` | Creates or reuses segments and adds them as placement audiences |
+| `dynamic-pricing` | Gives each Intent Index segment its own prices: a copy of the flow or paywall the user picks per segment, with copied products, live on its audience or A/B tested first |
 | `flow-audit` | Read-only: is this Flow Builder flow ready for production |
 | `flow-generator` | Reads, transforms, builds and writes Flow Builder configs; attaches a published flow to a placement |
 | `growth-advisor` | Reads the app's subscription numbers through the read-only `analytics` topic and its prices through `product-prices`, and returns hypotheses to A/B test |

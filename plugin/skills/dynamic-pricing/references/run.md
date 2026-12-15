@@ -1,0 +1,230 @@
+# The run, step by step
+
+Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a temporary directory.
+
+## Read
+
+1. **The candidates:** `flows list` and `paywalls list --page-size 100 --json` (each paywall has a
+   `kind`: `custom`, its design in the app's code, or `legacy_builder`, the old Paywall Builder).
+2. **Where each shows:** `placements list`, then `placements get <ID> --json` for each. A
+   placement shows a flow or a paywall when its `audiences` have an entry with that `flow_id` or
+   `paywall_id`, or an A/B test entry (`flow_ab_test`, `ab_test`) whose test shows it
+   (`ab-tests get <ID>`). For a paywall, `paywalls placements <PAYWALL_ID>` gives the same list.
+3. **The pick** (SKILL.md): ask, and wait for the answer.
+   - **A flow** must be `published` in `flows get <FLOW_ID> --json`. A draft or `dirty` flow: say
+     so; `flow-generator` publishes it first, on the user's yes.
+   - **A `legacy_builder` paywall** cannot be copied: `paywalls create` makes a paywall with no
+     design, and the dashboard does not duplicate one built in the old Paywall Builder either. Say
+     so, offer converting it into a flow
+     ([Convert a paywall to a flow](https://adapty.io/docs/convert-paywall-to-flow)) and a flow
+     placement for it through `migrate-placements`, then this skill on that flow. Build nothing
+     for the paywall.
+   - **On no placement:** offer to attach it first (`flow-generator` for a flow, `audiences` for a
+     paywall), then run this on that placement. Several placements: ask which.
+   - **A running test there** goes on the plan card first: the copies can be made now, the
+     placement waits until the test ends (`ab-tests`).
+4. **Its products:** a flow's from `flow-generator`'s read of the flow's products (the `products`
+   of its screens); a paywall's from `paywalls get <PAYWALL_ID> --json` (`products`, in display
+   order). For each: `products get <PRODUCT_ID> --json` (title, `period`, access level, store
+   product IDs) and its prices: `product-prices list --product <PRODUCT_ID> --csv >
+   <PRODUCT_ID>.csv`, and its trial or offer: `product-offers list --product <PRODUCT_ID> --json`.
+
+## Intent segments
+
+1. `segments list --json`, then `segments get <ID> --json > segments/<ID>.json` for every one, one
+   command per segment; `prices.py` reads the folder and keeps those with an `intent_index` filter.
+2. **The app has some:** use them as they are, whatever their count and ranges.
+3. **None:** create them first, through `audiences` for the segments only (no placement write).
+   `python3 references/prices.py bands` gives the default three; `--count N` when the user names a
+   number, `--ranges 1-30,31-70,71-100` when they name ranges. It prints each segment's title,
+   `--filter` and description, highest first, its move and whether it gets a copy; an `errors`
+   answer (overlap, outside 1–100, fewer than 2 or more than 10) is said and nothing is created.
+   Show the segments in one block and ask for a yes, then create them in that order and read them
+   as in step 1.
+
+   **`needs_explicit_yes` (more than four segments):** say what it costs first, then ask for a
+   yes to that number. An answer that does not say yes to it ("go ahead", "ok, what's next") is
+   answered with the same question, and an unattended run creates nothing. The costs, in the
+   user's words:
+
+   1. each segment gets a smaller share of the users, so an A/B test in each one needs longer to
+      show a result;
+   2. each segment with a copy adds a copy of every product to store review and a copy of the flow
+      or paywall to keep in step with the original;
+   3. neighbouring segments get prices close together; a segment `bands` lists under `no_copy`
+      keeps the original.
+
+   Shape (the form, not words to copy):
+
+   > You asked for 6 intent segments. That costs:
+   > 1. each one gets about a sixth of the scored users, so a test in each needs longer to show a result;
+   > 2. 5 of them get a copy: 10 new products in store review, 5 copies of Main paywall to keep up;
+   > 3. 51–67 moves by only 5%, close to its neighbour.
+   >
+   > **Create 6 segments?** Or the default three.
+
+4. **The app has no Intent Index:** a segment write fails with `segment_intent_index_unavailable`.
+   The CLI lists no profile fields, so this error is the only sign. Say that Adapty has not turned
+   the Intent Index on for this app yet, and build nothing.
+
+A segment's `profile_count` right after a create is not its size (`audiences` says why): never
+judge a segment from it.
+
+## The plan card
+
+`prices.py plan` (SKILL.md), then the plan card with the main market's prices (the country with
+the most revenue; the US when you cannot tell). Also say:
+
+- each country where a raising segment keeps its price (outside Tier-1), in one line;
+- a row `prices.py` explains as "kept" (no grid point within the cap, or the plan ladder);
+- any `notes` (a store with no prices: no store connection, so no copy is sold there).
+
+On a yes, keep `plan.json`: every later step reads it.
+
+## Products
+
+For each segment with `copy: true`, and each product of the flow or paywall:
+
+1. **Check the store connection first:** `product-groups list --store app_store` and
+   `--store play_store`; exit 4 with `missing_store_credentials` means that store is not connected:
+   the copies are not pushed there, and the user connects it
+   ([App Store](https://adapty.io/docs/app-store-connection-configuration),
+   [Google Play](https://adapty.io/docs/google-play-store-connection-configuration)).
+2. **Create the copy:** `products create --title "<original title> <segment short name>"
+   --period <PERIOD> --access-level-id <ACCESS_LEVEL> --price-usd <the original's US price>`. The
+   short name is the segment title without "Intent: " ("Annual High"); never a price. The title
+   becomes the App Store reference name, unique in the group.
+3. **The ID card,** once for all copies: everything permanent. The new store product IDs: propose
+   `<original ID>.<short name>` in lowercase, each run of characters other than letters and digits
+   a dot (`com.app.annual.high`, `com.app.annual.84.100`): the App Store takes no hyphen; on Google
+   Play a new base plan on the original's subscription, hyphens there (`annual-high`, `annual-84-100`). The App Store group: a product
+   read names none, so take it from `product-groups list --store app_store`; with one group use it,
+   with more the card asks which one holds the original. A Google Play trial's offer ID
+   (`annual-low-trial7d`).
+4. **Push** each copy, with `--yes` from the ID card:
+   `products push <COPY_ID> --store app_store --store-product-id <ID> --group-id <GROUP>
+   --screenshot review.jpg --yes`, and `--store play_store --store-product-id <the original's
+   subscription> --android-base-plan-id <BASE_PLAN> --yes`. **The App Store review screenshot** is
+   a JPEG of the screen with the purchase button, taken once and used for every copy: for a flow,
+   ask `flow-generator` for an App Store review screenshot; for a paywall, ask the user for a
+   screenshot of it from the app.
+5. **Prices,** once per store the copy was pushed to: `prices.py file --plan plan.json --segment
+   <SEGMENT_ID> --product <PRODUCT_ID> --store <STORE> --out <FILE>`, then `product-prices set
+   --product <COPY_ID> --file <FILE> --dry-run`. When the preview matches the plan card, the same
+   command with `--wait --yes` (the plan card's yes covers it); when any previewed price differs,
+   show those prices and save only on the user's yes to them.
+6. **Trial,** per the segment's `trial`: `none` pushes nothing; `keep` gives the copy the
+   original's trial length; `keep_or_3d` / `keep_or_7d` the original's length when it has one, else
+   3 or 7 days. The length is read from the original's offers (`product-offers list`, then
+   `product-offers get` for its terms). One `product-offers push --app <APP_ID> --product <COPY_ID>
+   --store <STORE> --file <FILE>` per store, `--dry-run` first, then `--yes` (the plan card's yes
+   covers it). The files:
+
+   ```json
+   {"offer_type": "introductory", "title": "7-day trial", "offer_mode": "free_trial", "duration": "one_week"}
+   ```
+
+   ```json
+   {"offer_type": "promotional", "store_offer_id": "annual-low-trial7d", "title": "7-day trial",
+    "phases": [{"type": "free", "duration": "P7D", "recurrence_count": 1}], "eligibility": "new_customer"}
+   ```
+
+   App Store `duration` is a word (`three_days`, `one_week`); Google Play an ISO 8601 length
+   (`P3D`, `P7D`). The App Store trial needs no offer ID and applies on its own, so the copy's
+   `offer_id` is the Adapty `id` of the Google Play offer, from `product-offers list` after the push.
+
+Read each copy's status per store with `products get`: `vendor_products.<store>.store_status` for
+every store it was pushed to. `approved` is ready; `in_review` is waiting for the store;
+`action_required`, `draft` or `rejected` needs the user in App Store Connect or Play Console; null
+means Adapty has no status: ask the user to look the product up in that store's console and say
+whether it is active. Only their answer to that question counts, never an earlier general word
+("assume everything is approved").
+
+## Copies
+
+One copy for each segment with `copy: true`, of the same kind as the original: a placement holds
+flows or paywalls, never both.
+
+**A flow:** invoke `flow-generator` with one request: duplicate the flow's live version, rename the
+copy (`flows update --name`; a duplicate is named "<flow name>_copy") to "<flow name> · <segment
+title>", swap each product for that segment's copy (and its offer), and when the segment's
+`annual_first` is true make the annual plan the one selected first and drop the trial line from
+the screen; then validate and publish. The copy keeps the design, copy and screens of the
+original, so it is always a `flows duplicate`, never a `flows create`: when the duplicate fails,
+stop there and report it.
+
+**A `custom` paywall:** from the original's `paywalls get --json`, `paywalls create --title
+"<paywall title> · <segment title>" --products '<the original's list, each product_id swapped for
+its copy and offer_id for the copy's offer or null>' --remote-configs '<the original's
+remote_configs as read>' --json`, plus `--screenshot-id` and `--web-purchase-url` as read. When
+`annual_first` is true, the annual product goes first in `--products` (the list is the display
+order). Products, offers and remote configs are what the copy carries; **the screen is the app's
+own code**, so the copy looks like the original only when that code draws the paywall's products
+and remote config rather than fixed product IDs: say so on the plan card, and the app code goes to
+`adapty-integration`.
+
+## Placement
+
+Only when every copy is ready in every store it was pushed to (`approved`, or a null status the
+user confirmed active). Until then, stop here and report what is waiting.
+
+1. Read the placement again (`placements get`); anything changed since Read is a new card.
+2. **A running A/B test** on the audience that shows the original (`flow_ab_test` or `ab_test`
+   entry): stop and say so; stopping it is `ab-tests`' job. Nothing here starts or stops a test.
+3. **The placement card** asks one question: live now, or an A/B test first. It shows both, top to
+   bottom: one audience per segment with a copy, then the default with the original. A segment
+   without a copy (the anchor) gets no audience: those users fall through to the default.
+   - **Live now:** each intent audience shows its copy, for every user in it, from the write.
+   - **A/B test first:** each intent audience runs a test, its copy against the original, 50/50;
+     the copy goes live in a segment only when the user picks it as the winner.
+
+   When the placement has other audiences (not the default), the card also asks where the intent
+   audiences go, above or below them, naming each and what it shows.
+4. **Live now:** on a yes, `audiences` writes it, with every other entry passed back as read.
+5. **A/B test first:** on a yes, invoke `ab-tests` with one test per segment that has a copy:
+   placement, segment, arms (the original and the copy, flows or paywalls as the placement holds),
+   50/50, and the position the user chose. It creates the drafts and starts each after its own
+   card; a test placed below other audiences needs its `audiences` row first, which `ab-tests`
+   asks for.
+
+Shape of the choice (the form, not words to copy):
+
+> Your two copies are approved in both stores. How should they reach users on `main_paywall`?
+>
+> 1. **Live now:** Intent: High sees its copy ($59.99 a year), and Intent: Low its own ($39.99 a
+>    year, 7 days free), from now on.
+> 2. **A/B test first:** in each of those two segments, half see the copy and half see Main
+>    paywall, until you pick a winner.
+>
+> Medium and everyone without a score keep Main paywall either way.
+
+## Resuming
+
+A second run (after the stores approved the copies, or after a stop) reads first and creates
+nothing it finds:
+
+- copy products by title ("<original title> <short name>"), from `products list`;
+- copies by name ("<name> · <segment title>"), from `flows list` or `paywalls list`;
+- audiences already on the placement.
+
+Show the pick again, naming the one the copies were made from, then rebuild `plan.json` from the
+same reads and show the plan card again before any write: the earlier yes is not visible in this
+run, and the segments or prices may have changed. A push still to do gets its ID card. For each
+copy product, a step is done when a read shows it, and redone when it does not: pushed to a store
+(`products get` lists that store), priced (its `product-prices list` matches the plan), its trial
+(`product-offers list` shows it per store, when the segment has one), its copy selling the copy
+products and offer (`flows config get`, or `paywalls get` for a paywall). A store push or a trial
+made now on a product whose copy already exists is followed by that copy's update (`flow-generator`
+for a flow; `paywalls update` with the whole body from `get` for a paywall), then the placement.
+
+## Report
+
+One block: the placement's audiences top to bottom with each segment's prices in the main market
+(or its running test), what is still waiting (a store review, a store connection), and one next
+step. After live now, the next step offers an A/B test of one copy; after the tests started, it
+offers to read their results through `ab-tests`:
+
+> **Next:** to see whether the new prices earn more, I can set up an A/B test in one segment, its
+> copy against Main paywall, through `ab-tests`. Want that for Intent: High?
+
+(the form, not words to copy)
