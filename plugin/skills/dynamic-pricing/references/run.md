@@ -4,13 +4,15 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
 
 ## Read
 
-1. **The candidates:** `flows list` and `paywalls list --page-size 100 --json` (each paywall has a
+1. **The app** (SKILL.md, "The user picks"): `apps list`, and the question when the user has not
+   named one.
+2. **The candidates:** `flows list` and `paywalls list --page-size 100 --json` (each paywall has a
    `kind`: `custom`, its design in the app's code, or `legacy_builder`, the old Paywall Builder).
-2. **Where each shows:** `placements list`, then `placements get <ID> --json` for each. A
+3. **Where each shows:** `placements list`, then `placements get <ID> --json` for each. A
    placement shows a flow or a paywall when its `audiences` have an entry with that `flow_id` or
    `paywall_id`, or an A/B test entry (`flow_ab_test`, `ab_test`) whose test shows it
    (`ab-tests get <ID>`). For a paywall, `paywalls placements <PAYWALL_ID>` gives the same list.
-3. **The pick** (SKILL.md): ask, and wait for the answer.
+4. **The pick** (SKILL.md): ask, and wait for the answer.
    - **A flow** must be `published` in `flows get <FLOW_ID> --json`. A draft or `dirty` flow: say
      so; `flow-generator` publishes it first, on the user's yes.
    - **A `legacy_builder` paywall** cannot be copied: `paywalls create` makes a paywall with no
@@ -23,7 +25,7 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
      paywall), then run this on that placement. Several placements: ask which.
    - **A running test there** goes on the plan card first: the copies can be made now, the
      placement waits until the test ends (`ab-tests`).
-4. **Its products:** a flow's from `flow-generator`'s read of the flow's products (the `products`
+5. **Its products:** a flow's from `flow-generator`'s read of the flow's products (the `products`
    of its screens); a paywall's from `paywalls get <PAYWALL_ID> --json` (`products`, in display
    order). For each: `products get <PRODUCT_ID> --json` (title, `period`, access level, store
    product IDs) and its prices: `product-prices list --product <PRODUCT_ID> --csv >
@@ -33,7 +35,35 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
 
 1. `segments list --json`, then `segments get <ID> --json > segments/<ID>.json` for every one, one
    command per segment; `prices.py` reads the folder and keeps those with an `intent_index` filter.
-2. **The app has some:** use them as they are, whatever their count and ranges.
+2. **The app has some:** `python3 references/prices.py segments --segments segments/`.
+   `needs_choice` false: use them as they are. True (a range overlaps another, a segment also
+   filters on another field, only one, or more than four): show them in one block, highest first,
+   each with its range, what is wrong (`problems`, or the count), and ask which to use:
+
+   1. **all of them,** only when `problems` is empty; more than four takes the cost block and the
+      explicit yes below;
+   2. **some of them,** the ones the user names: copy their files to a new folder, run `segments`
+      on it again, and use that folder from here on;
+   3. **new segments next to them,** three by default, made as in step 3; a title the app already
+      has gets its range ("Intent: High 71–100"); the plan reads only the new ones.
+
+   The user's segments are never changed or deleted. A range no segment covers (`gaps`) is said
+   in one line: those users see the original. Unattended: show the block and stop.
+
+   Shape (the form, not words to copy):
+
+   > Your app has 7 intent segments, and they cannot be priced together as they are:
+   >
+   > - **Intent: High** 71–100 and **Hot buyers** 80–100 overlap
+   > - **Cold** 1–10 lies inside **Intent: Low** 1–30
+   > - **VIP intent US** also filters by country
+   >
+   > Which should I use?
+   > 1. **Some of them:** name them, for example Intent: High, Medium and Low (they cover 1–100 with
+   >    no overlap).
+   > 2. **Three new segments** next to these: 71–100, 31–70, 1–30.
+   >
+   > I change none of your segments.
 3. **None:** create them first, through `audiences` for the segments only (no placement write).
    `python3 references/prices.py bands` gives the default three; `--count N` when the user names a
    number, `--ranges 1-30,31-70,71-100` when they name ranges. It prints each segment's title,
@@ -86,10 +116,12 @@ On a yes, keep `plan.json`: every later step reads it.
 For each segment with `copy: true`, and each product of the flow or paywall:
 
 1. **Check the store connection first:** `product-groups list --store app_store` and
-   `--store play_store`; exit 4 with `missing_store_credentials` means that store is not connected:
-   the copies are not pushed there, and the user connects it
+   `--store play_store`; exit 4 with `missing_store_credentials` means that store is not connected.
+   Say so and offer to connect it now; on a yes invoke `store-connection`, then check again. Without
+   that skill, the dashboard pages
    ([App Store](https://adapty.io/docs/app-store-connection-configuration),
-   [Google Play](https://adapty.io/docs/google-play-store-connection-configuration)).
+   [Google Play](https://adapty.io/docs/google-play-store-connection-configuration)). A store still
+   not connected gets no copies; the run goes on with the other one.
 2. **Create the copy:** `products create --title "<original title> <segment short name>"
    --period <PERIOD> --access-level-id <ACCESS_LEVEL> --price-usd <the original's US price>`. The
    short name is the segment title without "Intent: " ("Annual High"); never a price. The title

@@ -4,6 +4,12 @@
   prices.py plan --segments <segments/ or segments.json> --product <ID>:<period>=<prices.csv> [--product ...] --json
   prices.py file --plan <plan.json> --segment <SEGMENT_ID> --product <ID> --store app_store|play_store --out <file.csv>
   prices.py bands [--count N | --ranges 1-30,31-70,71-100]
+  prices.py segments --segments <segments/ or segments.json>
+
+`segments` checks the intent segments the app already has: each one's range, move and copy, highest first, the
+`problems` that keep them from being priced together (overlap, another filter, a range outside 1-100), the `gaps` no
+segment covers, and `needs_choice`, true when the user must choose which to use: a problem, fewer than two, or more
+than four (then `needs_explicit_yes` too).
 
 `bands` gives the intent segments to create when the app has none: title, `--filter` and description of each, highest
 first, with the move and whether it gets a copy. The default is Adapty's three (71-100, 31-70, 1-30); another count
@@ -355,6 +361,47 @@ def bands(ranges: list[tuple[int, int]]) -> dict:
             'copies': sum(1 for b in out if b['copy']), 'no_copy': [b['title'] for b in out if not b['copy']]}
 
 
+def review(segments: list[dict]) -> dict:
+    """The app's own intent segments: can they be priced as they are, or must the user choose?"""
+    problems, found = [], []
+    for seg in segments:
+        try:
+            rng = intent_range(seg)
+        except ValueError as exc:
+            problems.append(str(exc))
+            found.append({'id': _sid(seg), 'title': seg.get('title'), 'range': None})
+            continue
+        if rng is None:
+            continue
+        lo, hi = rng
+        if lo > hi or lo < SCORE_MIN or hi > SCORE_MAX:
+            problems.append(f'"{seg.get("title")}" covers {lo}-{hi}; an Intent Index range lies within 1-100.')
+        found.append({'id': _sid(seg), 'title': seg.get('title'), 'range': [lo, hi]})
+    ranged = sorted((f for f in found if f['range']), key=lambda f: f['range'])
+    for a, b in zip(ranged, ranged[1:]):
+        if b['range'][0] <= a['range'][1]:
+            problems.append(f'"{a["title"]}" ({a["range"][0]}-{a["range"][1]}) and "{b["title"]}" '
+                            f'({b["range"][0]}-{b["range"][1]}) overlap; a user would match both.')
+    gaps, nxt = [], SCORE_MIN
+    for f in ranged:
+        lo, hi = f['range']
+        if lo > nxt:
+            gaps.append(f'{nxt}-{lo - 1}')
+        nxt = max(nxt, hi + 1)
+    if ranged and nxt <= SCORE_MAX:
+        gaps.append(f'{nxt}-{SCORE_MAX}')
+    if not problems and ranged:
+        anchor = pick_anchor([tuple(f['range']) for f in ranged])
+        for i, f in enumerate(ranged):
+            move = 0 if i == anchor else move_for_range(*f['range'])
+            f['move'], f['copy'] = move, i != anchor and abs(move) >= MIN_MOVE
+    count = len(found)
+    return {'segments': sorted(found, key=lambda f: f['range'] or [0, 0], reverse=True), 'count': count,
+            'problems': problems, 'gaps': gaps if ranged else [],
+            'needs_choice': bool(problems) or count < COUNT_MIN or count > MAX_PLAIN_COUNT,
+            'needs_explicit_yes': count > MAX_PLAIN_COUNT}
+
+
 # -- commands
 
 def read_segments(path: str) -> list[dict]:
@@ -421,6 +468,11 @@ def cmd_bands(args) -> int:
     return 1 if result['errors'] else 0
 
 
+def cmd_segments(args) -> int:
+    print(json.dumps(review(read_segments(args.segments)), ensure_ascii=False, indent=2))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='cmd', required=True)
@@ -437,8 +489,10 @@ def main() -> int:
     b = sub.add_parser('bands')
     b.add_argument('--count', type=int)
     b.add_argument('--ranges')
+    r = sub.add_parser('segments')
+    r.add_argument('--segments', required=True)
     args = parser.parse_args()
-    return {'plan': cmd_plan, 'file': cmd_file, 'bands': cmd_bands}[args.cmd](args)
+    return {'plan': cmd_plan, 'file': cmd_file, 'bands': cmd_bands, 'segments': cmd_segments}[args.cmd](args)
 
 
 if __name__ == '__main__':

@@ -268,6 +268,31 @@ check('bands CLI overlap: exit 1', p.returncode == 1)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--ranges', 'low,high'], capture_output=True, text=True)
 check('bands CLI bad ranges: exit 2', p.returncode == 2)
 
+# -- segments: the intent segments the app already has
+r = prices.review(PRESETS)
+check('segments presets: no choice, Medium the anchor', r['needs_choice'] is False and r['gaps'] == []
+      and [s['copy'] for s in r['segments']] == [True, False, True], r)
+r = prices.review(DEFAULT_FIVE)
+check('segments five: a choice and an explicit yes, the other segment left out',
+      r['count'] == 5 and r['needs_choice'] and r['needs_explicit_yes'] and r['problems'] == [], r)
+r = prices.review([segment('a', 'Hot', 'BETWEEN', [60, 100]), segment('b', 'Warm', 'BETWEEN', [40, 70])])
+check('segments overlap: a problem, a choice', r['needs_choice'] and 'overlap' in r['problems'][0], r)
+r = prices.review([segment('a', 'Top', '>=', [80]), segment('b', 'Bottom', '<=', [20])])
+check('segments gap: 21-79 named, no choice for two clean ones', r['gaps'] == ['21-79'] and not r['needs_choice'], r)
+mixed = segment('m', 'Intent US', 'BETWEEN', [71, 100])
+mixed['filters'].append({'field_name': 'ip_country', 'operator': 'IN', 'value_list': ['US']})
+r = prices.review([mixed, PRESETS[1], PRESETS[2]])
+check('segments with another filter: a problem', r['needs_choice'] and 'ip_country' in r['problems'][0], r)
+check('segments one: a choice', prices.review([PRESETS[0]])['needs_choice'] is True)
+check('segments none: count 0, a choice', prices.review([DEFAULT_FIVE[-1]])['count'] == 0)
+many = [segment(f's{i}', f'Intent {i}', 'BETWEEN', [i, i]) for i in range(1, 41)]
+check('segments forty: a choice and an explicit yes', prices.review(many)['needs_explicit_yes'] is True)
+with tempfile.TemporaryDirectory() as t:
+    f = pathlib.Path(t) / 's.json'
+    f.write_text(json.dumps(DEFAULT_FIVE))
+    p = subprocess.run([sys.executable, '-I', str(SCRIPT), 'segments', '--segments', str(f)], capture_output=True, text=True)
+    check('segments CLI: exit 0, highest first', p.returncode == 0 and json.loads(p.stdout)['segments'][0]['range'] == [81, 100], p.stderr)
+
 if failures:
     print(f'\n{len(failures)} failed')
     sys.exit(1)

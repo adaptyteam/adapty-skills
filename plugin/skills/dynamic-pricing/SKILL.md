@@ -14,7 +14,8 @@ user with no score is in no intent segment. Segments read it through the field `
 The intent segments are the app's own, listed on the Intent Index tab of the dashboard's Segments
 page. **When the app has none, this skill creates them first:** three by default (**Intent: High**
 71–100, **Intent: Medium** 31–70, **Intent: Low** 1–30), or the count or ranges the user names. It
-uses whatever intent segments the app already has: any number, any ranges.
+uses the ones the app already has; when they cannot be priced as they are (overlapping, mixed with
+another filter, only one, or more than four), the user chooses which to use or to make new ones.
 
 This skill turns one flow or paywall, **the one the user picks,** into a price ladder: **for each
 intent segment, a copy that sells copies of its products at that segment's prices, shown to that
@@ -33,7 +34,7 @@ It does not own:
 - **The intent segments and the placement write** → `audiences`, which creates a missing segment
   (segment only) and keeps every A/B test entry as read.
 - **The A/B tests of the copies** → `ab-tests`, which creates and starts them with its own card.
-- **Store connections and app code** → `adapty-integration`.
+- **Store connections** → `store-connection`; **app code** → `adapty-integration`.
 - **Why a number moved, or a price for one country** → `growth-advisor`.
 
 ## How you sound
@@ -120,9 +121,8 @@ options.
 Example of the question's shape, not words to copy:
 
 > I can reach your Adapty account in two ways. Which one should I set up?
-> 1. The Adapty CLI (better for this): I install it, and you sign in once in the browser.
+> 1. The Adapty CLI: I install it, and you sign in once in the browser.
 > 2. The Adapty MCP server: you add it to your AI tool and sign in; nothing to install.
-
 
 **This skill prefers the CLI** when both are ready. Over MCP only, the price CSVs, the price files
 and the review screenshot still need the CLI: say so and offer to set it up.
@@ -171,6 +171,9 @@ Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. 
 
 ## The user picks the flow or paywall
 
+**First the app.** When the user has not named one, or the name matches more than one in
+`apps list`, ask which, listing them by name; with one app, use it and name it in the pick.
+
 Before any write, the user picks what to price. List the app's flows and paywalls with the
 placements that show each ([Read](references/run.md#read)) and ask in this block. **Never pick one
 yourself,** even when there is one candidate: then the block asks to confirm it. A request that
@@ -179,8 +182,8 @@ unattended run shows the list and stops.
 
 Shape of the pick (the form, not words to copy):
 
-> Which one should I set up dynamic pricing for? High and Low intent get their own copy with
-> their own prices; Medium keeps the original.
+> Which one in **<app name>** should I set up dynamic pricing for? High and Low intent get their
+> own copy with their own prices; Medium keeps the original.
 >
 > 1. **Main paywall** (flow), on `main_paywall` and `onboarding_end`
 > 2. **Settings upsell** (paywall, your app's own design), on `settings`
@@ -199,7 +202,7 @@ python3 references/prices.py plan --segments segments/ \
 ```
 
 `segments/` holds the `segments get --json` answer of every segment, one file each (the list has no
-filters). `<PERIOD>` is the product's `period` from `products get`. It keeps the segments with an
+filters), or only the ones the user chose in [Intent segments](references/run.md#intent-segments). `<PERIOD>` is the product's `period` from `products get`. It keeps the segments with an
 `intent_index` filter and gives each one:
 
 - **the move:** 0.6 × (the range's midpoint − 50)%, to the nearest 5%, at most ±30%. The three
@@ -259,8 +262,8 @@ Each step is in [references/run.md](references/run.md) under the same heading.
 
 1. **[Read](references/run.md#read):** the app's flows, paywalls, placements and segments; then
    the pick.
-2. **[Intent segments](references/run.md#intent-segments):** the ones the app has; when it has
-   none, `prices.py bands` and a yes, then the segments through `audiences`; a stop when the app has
+2. **[Intent segments](references/run.md#intent-segments):** the ones the app has, or the user's
+   choice when `prices.py segments` says they cannot be used as they are; when it has none, `prices.py bands` and a yes, then the segments through `audiences`; a stop when the app has
    no Intent Index.
 3. **[The plan card](references/run.md#the-plan-card):** `prices.py`, then the card above.
 4. **[Products](references/run.md#products):** a copy of each product for each segment that gets a
@@ -278,7 +281,8 @@ A run that stops while the stores review the products picks up in a later run at
 
 - Never pick the flow or paywall yourself; the user picks or confirms it.
 - Never change the original flow or paywall, its products or their prices.
-- Never merge, rename or recreate the user's intent segments; work with the ranges they have.
+- Never change, merge or delete the user's intent segments; when they do not fit, the user picks
+  some of them or new ones are made next to them.
 - Never build anything when the app has no Intent Index (`segment_intent_index_unavailable`).
 - Never write the placement before every copy is `approved` in every store it was pushed to.
 - Never create a product, a copy or a segment a second time: find it by name first.
