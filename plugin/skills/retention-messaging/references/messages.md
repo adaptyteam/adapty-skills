@@ -171,4 +171,8 @@ supported code, the same codes as Apple's locale shortcode table under "Limits".
 - **Before an edit, read the message.** When it already has a translation under the new code, the
   write replaces that text: show the user the saved text and the new one, and write only after a
   yes to replace it.
+- **A saved translation under a refused code** (the refusal names a language the edit did not
+  change; every edit writes every saved language back): move that text to the code from `Use` in
+  the same edit, `remove_localizations` with the old code and `localizations` with the new one,
+  after a yes that names the language and both codes.
 - Write again only after the user's yes.
