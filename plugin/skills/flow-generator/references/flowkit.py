@@ -1595,7 +1595,7 @@ def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
         props['startSlide'] = slides[start_slide - 1]['id']
     return _node('carousel', props, children=slides, node_id=node_id, **kw)
 
-def text(content, *, preset='body', color_id=None, gradient=None, align='left', width=None,
+def text(content, *, preset='body', color_id=None, gradient=None, align=None, width=None,
          margin=None, position=None, visibility=None, max_lines=None, auto_shrink=False, **kw):
     """A text element. `preset` names a `typography` entry the document must declare.
 
@@ -1605,6 +1605,10 @@ def text(content, *, preset='body', color_id=None, gradient=None, align='left', 
     `visibility` is the same argument `stack()` takes: `hidden()`, `visible()` or
     `when(condition)`, and hiding collapses the space (trap 14). `width` defaults to `fill`, or
     to `auto` when `position` anchors the text left and right (see `absolute()`).
+
+    `align` left out starts the text where the language starts: on the left, and on the right in
+    a right-to-left language. `'left'` and `'right'` stay on that side in every language; `'center'`
+    centres it.
 
     `max_lines` caps the lines; longer text ends in "…". `auto_shrink=True` instead shrinks the
     whole text to fit those lines, down to 10% of its size, in every locale. It needs
@@ -1624,10 +1628,15 @@ def text(content, *, preset='body', color_id=None, gradient=None, align='left', 
             "content[id].values[<localeId>] once localization.py catalog has run. A string that is "
             'the same in every language is written once: a locale with no value falls back to the '
             'default one.')
-    props = {'font': {'preset': preset}, 'align': align,
+    if align not in (None, 'left', 'center', 'right'):
+        raise ValueError(f"text(align={align!r}): use 'center', 'left' or 'right', or leave it out "
+                         "to start where the language starts")
+    props = {'font': {'preset': preset},
              'width': _width(width, None, position), 'height': size('hug'),
              'layout': 'auto-height',
              'content': content, 'position': position or relative(), 'decoration': 'none'}
+    if align is not None:
+        props['align'] = align
     if max_lines is not None:
         props['maxLines'] = max_lines
     if auto_shrink:
