@@ -108,11 +108,12 @@ a new bullet point is refused with the CLI command to name.
 
 ## The numbers
 
-`messages list` returns `data[]` with `message_id`, `name`, `type`, `state`, `products_count`,
-`started_at`, and six numbers over the last 12 months, plus `meta.pagination` (`page`,
+The fields below mean the same in `messages list` and in the report ("The report" below), which
+gives them for the days you choose. `messages list` returns `data[]` with `message_id`, `name`,
+`type`, `state`, `products_count`, `started_at`, and six numbers over the last 12 months, plus `meta.pagination` (`page`,
 `pages`, `count`) and `meta.exists` (whether the environment has any message at all, filters
 aside). An Adapty test message and the realtime texts are never in the list; a realtime text's
-numbers are on the dashboard's Messages page.
+numbers are in the report and on the dashboard's Messages page.
 
 | Field | Dashboard column | What it is |
 |---|---|---|
@@ -123,13 +124,59 @@ numbers are on the dashboard's Messages page.
 | `save_rate` | Save rate | saved users ÷ views older than 24 hours × 100 |
 | `saved_revenue` | Saved revenue | what retained subscribers paid after the view, USD, before Apple's commission |
 
-Rates have one decimal and are `0.0` when nothing is counted yet. Saved users above retained is
-normal: a saved subscriber whose next payment has not come is not retained yet. A default message
+In the list, rates have one decimal and are `0.0` when nothing is counted yet. Saved users above
+retained is normal: a saved subscriber whose next payment has not come is not retained yet. A default message
 often shows fewer views than an Everyone promo on the same product, because it is the Fallback; a promo with
 few or no views can sit below an audience that answers first. The
 dashboard table counts the period selected above it (Last 30 days by default), so its numbers
 can differ from the list's. More:
 https://adapty.io/docs/retention-messaging-analytics
+
+## The report
+
+`report` gives the numbers of any days in the last six months, split the way the user asks. It asks
+Apple nothing and changes nothing, so it runs with no setup status, no message list and no yes:
+
+```bash
+$ADAPTY retention-messaging report --app <app> --mode production \
+  --date-from <YYYY-MM-DD> --date-to <YYYY-MM-DD> --group-by product --group-by country --json
+```
+
+- **Days are UTC and both count.** Take today from `date -u +%F`. A week is Monday to Sunday.
+- **Split:** `--group-by` `message`, `product`, `country` or `date`, once each, in any mix; only
+  the ones the user asked for. None gives one total row. `--message-id` keeps one message.
+- **A file:** `--csv > <file>` instead of `--json` writes every row (CLI only). A scheduled job can
+  run this command as it is: it asks nothing and takes no `--yes`.
+- **Many rows** (a split by day and country can give thousands): write them to a file and add them
+  up with a script, never by eye. Over MCP, add them up in an `analytics_execute` program that calls
+  `retention_messaging_report`.
+- **No such command after the beta try, and no such tool:** say so and offer the last 12 months in
+  total from `messages list`, or the dashboard's Messages page for other days.
+
+`data[]` holds the rows, `meta` the request and `calculated_at`. A row has the fields of its split
+(`date`; `product_id`, `product_name`; `country`; `message_id`, `message_name`, `message_type`,
+`message_status`, `message_started_at`, `promo_offer_id[]`, `plan_switch_product_id[]`) and the
+fields of "The numbers", plus `churned`, `pending` and `matured` (views older than 24 hours).
+
+- **An empty rate (`null`) means no outcome is known yet,** or no views at all: say that, never 0%.
+  Rates are percents with two decimals.
+- **A total over rows:** add the counts and the revenue, then compute the rate from the sums
+  (`retained` ÷ (`retained` + `churned`), `saved_users` ÷ `matured`); never average rates. Round
+  revenue only after adding.
+- **Realtime texts count in every split** (`message_type` `realtime`). Split by message, every
+  message of the environment is there: one with no views is a row of zeros with an empty product,
+  country and day. An empty `data[]` means no views in these days.
+- **`Unknown` is a view with no known country.** The country comes from the subscriber's purchases,
+  so it can be wrong for someone who changed their store country.
+- **`message_status` is the state Adapty last saved,** and `message_started_at` can be later than the
+  first view.
+- **Outcomes are as of `calculated_at`:** the same days read later can give other numbers.
+- **In sandbox, outcomes can be missing:** Adapty imports only production purchases for analytics.
+
+**Run one report at a time:** an app gets one running report and 5 requests in 10 seconds. The CLI
+and the tool wait and try again by themselves when the service is busy. A report stopped as too
+long or too large never runs again as it was, over the CLI or MCP: take fewer splits, or shorter
+parts of the period one after another and add up their rows, and tell the user what you changed.
 
 ## Refusals the server sends
 
@@ -149,7 +196,9 @@ https://adapty.io/docs/retention-messaging-analytics
 | `retention_message_invalid_status_transition` | activate a message that is not inactive, or deactivate one that is not live | read its state; say so |
 | `retention_bullets_not_allowed`, `retention_image_not_allowed` | bullets or an image on a promo | drop them |
 | `retention_default_association_invalid`, `retention_promo_association_invalid`, `retention_message_type_immutable` | the wrong link for the type | fix the links |
-| `retention_message_not_found` | no such message in this app, or a realtime text | take the id from the list; a realtime text is the dashboard's |
+| `retention_message_not_found` | no such message in this app, or a realtime text; in a report, no such message in this environment | take the id from the list, or from a report by message; a realtime text is changed in the dashboard |
+| `retention_report_busy`, `throttled` | other reports run, or too many requests | wait the seconds it names, then once more |
+| `retention_report_timeout`, `retention_report_too_large` | the report was stopped; no data came | fewer splits or a shorter period; never the same report again |
 | `permission_denied` | not the user's app, or a read-only MCP sign-in | another app, or sign in with write access |
 
 ### A refused locale

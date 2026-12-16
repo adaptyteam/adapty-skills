@@ -321,6 +321,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **Every write runs only after the user's yes to its card:** create and status change in both Apple environments, the edit card says each edit goes back to Apple's review, and replacing another URL in Apple is its own yes and `--replace-other-url`. Reads take no yes on either path: the CLI and MCP reads have the same side effects as opening the dashboard page.
 - **Only the CLI uploads images and adds bullet points;** with MCP only the skill names the CLI command or the dashboard and does not run it.
 - **Never repeat a create whose answer was lost;** find the candidates by name and read each by id.
+- **A question about numbers is `report` alone,** with no setup status, message list or yes before it; `messages list` gives only the 12-month totals. An empty rate is "not known yet", never 0%, and a stopped report never runs again unchanged.
 - **Commands and flags come from `src/cli/commands/retention-messaging/**` in `adapty-cli`, the change-file keys from `src/sdk/adapty/retention-messaging/change.ts`, the MCP parameters from the `retention_messaging_*` tools (`message_type` for `--type`);** the skill names only the flags it needs and sends the rest to `--help`.
 - **The server owns the list of retention message locale codes;** the skill gives the code shape and the refusal, never a copy of the list.
 

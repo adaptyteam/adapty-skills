@@ -1,6 +1,6 @@
 ---
 name: retention-messaging
-description: Use when a user wants to keep iOS subscribers on Apple's Cancel Subscription screen with Adapty Retention Messaging — check whether it is set up, give Apple Adapty's URL, run Apple's performance test, create or edit default and promo messages, activate or deactivate one, or read how each message performs. Triggers on "keep subscribers who cancel", "show a message on the cancel screen", "set up retention messaging", "is retention messaging on", "create a retention message", "add a German translation to my retention message", "deactivate this message", "how are my retention messages doing", "save rate", "saved revenue".
+description: Use when a user wants to keep iOS subscribers on Apple's Cancel Subscription screen with Adapty Retention Messaging — check whether it is set up, give Apple Adapty's URL, run Apple's performance test, create or edit default and promo messages, activate or deactivate one, or read or export how messages perform in a period, by message, product, country or day. Triggers on "keep subscribers who cancel", "show a message on the cancel screen", "set up retention messaging", "is retention messaging on", "create a retention message", "add a German translation to my retention message", "deactivate this message", "how are my retention messages doing", "which countries does my retention message work in", "export my retention messages to CSV", "save rate", "saved revenue".
 ---
 
 # Retention Messaging: Apple's cancel screen
@@ -45,10 +45,10 @@ It does not own:
 - **Audiences, their order, Show to and realtime texts:** dashboard only. Audiences and their
   order are on the Audiences page; Show to is set on the create page of a new promo or realtime
   text; a realtime text is made from Create message on the Messages page.
-  The CLI and the tools see only default and promo messages; their list and reads leave realtime
-  texts out. **The segment an audience needs is checked here:** look for it in `segments list
-  --page-size 100`. A missing one: offer to create it, and on a yes invoke `audiences` for the
-  segment only, saying it is for a Retention Messaging audience (Who hides a segment that filters
+  The CLI and the tools list, read and change only default and promo messages; a realtime text is
+  only in the `report`, with its numbers. **The segment an audience needs is checked here:** look
+  for it in `segments list --page-size 100`. A missing one: offer to create it, and on a yes invoke
+  `audiences` for the segment only, saying it is for a Retention Messaging audience (Who hides a segment that filters
   on the subscription product, its expiration date, the paid access level or a virtual currency
   balance). Then the user picks it under Who on the Audiences page, or Show to on a new message.
   Both also list templates, such as In free trial: name one that fits, since the user can pick it
@@ -177,11 +177,12 @@ version: no "up to date", no version number. A new shell does not keep `$ADAPTY`
 when the user limits your reads or asks you to change nothing:** they read and update only the CLI
 tool on this computer, never the user's Adapty data.
 
-Then probe `$ADAPTY retention-messaging setup-status --help`. If it reports no such topic, try
-`npx --yes adapty@beta retention-messaging setup-status --help` once (use that form if it works).
-If that fails too, say the CLI does not support Retention Messaging yet and offer MCP when it is
-ready, else the dashboard. Do not compare version numbers. `--yes` on `npx` is required: without
-it `npx` waits for a confirmation nobody gives. In `zsh`, run `setopt shwordsplit` before using a
+Then probe `$ADAPTY retention-messaging setup-status --help`, or `$ADAPTY retention-messaging report
+--help` for a question about numbers. If it reports no such command, try the same probe once with
+`npx --yes adapty@beta` in place of `$ADAPTY` (use that form if it works). If that fails too, say
+the CLI does not support Retention Messaging yet (or only its report) and offer MCP when it is
+ready, else the dashboard; for the report first read `references/messages.md`, "The report". Do not
+compare version numbers. `--yes` on `npx` is required: without it `npx` waits for a confirmation nobody gives. In `zsh`, run `setopt shwordsplit` before using a
 multi-word `$ADAPTY`. Write a literal `adapty` in a command you show the user.
 
 Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. Read with
@@ -193,7 +194,8 @@ Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. 
 | `realtime-url get` | `realtime_url_get` | Adapty's URL for Apple, one for both environments | no |
 | `realtime-url configure --mode <m>` | `realtime_url_configure` | gives Apple Adapty's URL for that environment | yes card |
 | `performance-test start` | `performance_test_start` | Apple's test, sandbox only | no |
-| `messages list --mode <m>` | `messages_list` | the messages of one environment with their numbers | no |
+| `report --mode <m> --date-from <day> --date-to <day> [--group-by <split>]` | `report` | the numbers of a period, by message, product, country or day | no |
+| `messages list --mode <m>` | `messages_list` | the messages of one environment, with their last 12 months in total | no |
 | `messages get <id>` | `messages_get` | one message whole | no |
 | `messages create --mode <m> --file <json> [--image <png>]` | `messages_create` | a new message, sent to Apple's review | yes card, both environments |
 | `messages update <id> [--file <json>] [flags]` | `messages_update` | changes only what is named | yes card |
@@ -225,7 +227,8 @@ about the plan. "No", silence or a change of plan: send nothing.
 - **Reads need no yes,** over the CLI and over MCP. A status read saves the result of Apple's
   test (while `sandbox.probe_error` is set, it returns the stored test status and does not ask
   Apple), and a list or message read saves Apple's review results, as the dashboard does when it
-  opens the page; that can start showing a message the user and Apple already approved.
+  opens the page; that can start showing a message the user and Apple already approved. The
+  `report` has no such effect: it asks Apple nothing and changes nothing.
 - **A read limit the user sets wins.** When the user names what you may read, read only that; any
   other read is a Next step that waits for their yes.
 - **Give Apple the URL.** Card: Apple sends this environment's cancel-screen requests to Adapty;
@@ -268,6 +271,9 @@ stops and reports the card and the command for the user to run, written with a l
 and **without** `--yes`.
 
 ## Workflow
+
+**A question about numbers, or an export of them, is step 4 alone:** no setup status, no message
+list and no yes before it.
 
 1. **Read the setup status** first (`setup-status`) and lead with what it means:
    - `credentials` `missing`: the App Store setup comes first: `store-connection` writes it
@@ -318,9 +324,10 @@ and **without** `--yes`.
    App Store Connect API key is set
    (https://adapty.io/docs/troubleshoot-app-store-integration#products-dont-appear-or-show-no-app-store-status). Write the English texts and each language yourself, within the
    limits. Choose the title position now: it cannot change later.
-4. **Read the numbers:** `messages list --mode production` (every number covers the last
-   12 months). Say what each number means once, from `references/messages.md`,
-   "The numbers".
+4. **Read the numbers:** open `references/messages.md`, "The report", and run `report` for the
+   days and the split the user asked for, production unless they say sandbox. No days named: the
+   last 30, and say so. It goes back six months; only for the last 12 months in total read
+   `messages list`. Say what each number means once, from "The numbers" in the same file.
 5. **Edit:** name only what changes; everything else stays. Deleting a language, a bullet point,
    a product or the image is only an explicit remove field. A new bullet point needs its text in
    every language of the message.
