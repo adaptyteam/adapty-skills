@@ -62,6 +62,9 @@ DEVICE=ipad-pro-13 bash references/shoot.sh <that file> <screen ids>
 ```
 
 The file is the config the server publishes for that layout, so `flows config validate` takes it too.
+It is for preview and validate only: never send it to `flows config update`, which would write it
+over the default layout and add or delete screens in the other layouts. To change a layout, use
+[An edit on a flow with more than one layout](#an-edit-on-a-flow-with-more-than-one-layout).
 Render each layout at the edges of the devices it serves:
 
 | Layout | Devices |
