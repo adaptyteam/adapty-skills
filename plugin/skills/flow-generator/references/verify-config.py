@@ -2611,6 +2611,54 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                             f"up, while the render moves what follows up too. Give it a fixed "
                             f"height, or overlap with a negative gap on the parent stack")
 
+    # A child wider than its column is never centred or end-aligned: the canvas and the published flow
+    # both start it at the column's left edge, so a wide text centred in a narrow frame leaves the
+    # screen on the right. A negative margin.left moves it back. Only a fixed width inside a
+    # fixed-width vertical stack is read: the margin is exact there, and any other column is as wide
+    # as the phone. Nothing inside a horizontal stack starts over like this, at any depth.
+    def _fixed_w(e):
+        w = (e.get('props') or {}).get('width')
+        v = w.get('value') if isinstance(w, dict) and w.get('type') == 'fixed' else None
+        return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+    def _num(box, side):
+        v = box.get(side) if isinstance(box, dict) else None
+        return v if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+
+    def _overwide(m, node, parent):
+        props = (parent or {}).get('props') or {}
+        lay = props.get('layout') if isinstance(props.get('layout'), dict) else {}
+        if lay.get('direction') == 'horizontal':
+            return
+        room = _fixed_w(parent or {})
+        if room is not None:
+            room -= _num(props.get('padding'), 'left') + _num(props.get('padding'), 'right')
+        for c in node.get('children') or []:
+            e = m.get(c.get('id')) if isinstance(c, dict) else None
+            if not isinstance(e, dict):
+                continue
+            width = _fixed_w(e)
+            if (room is not None and width is not None and width > room and _flow(e)
+                    and lay.get('direction') != 'free' and lay.get('alignH') in ('center', 'end')
+                    and not _neg(_num((e.get('props') or {}).get('margin'), 'left'))):
+                yield e.get('id') or c.get('id') or '?', width, room, lay['alignH']
+            yield from _overwide(m, c, e)
+
+    for where, els_ in ([(s.get('id'), s) for s in d.get('screens', [])]
+                        + [(cid, c) for cid, c in (d.get('components') or {}).items()]):
+        if not isinstance(els_, dict):
+            continue
+        root = els_ if 'elements' in els_ else None
+        els_ = els_.get('elements') if root else els_
+        if not isinstance(els_, dict):
+            continue
+        for eid, width, room, align in _overwide(els_.get('map') or {}, els_.get('hierarchy') or {}, root):
+            shift = (width - room) / (2 if align == 'center' else 1)
+            warn.append(f"{where}/{eid}: {width:g} wide in a column {room:g} wide with alignH "
+                        f"{align} — a child wider than its column starts at the column's left edge "
+                        f"whatever alignH says, so it runs off to the right. Set margin.left to "
+                        f"{-shift:g} to put it back, or make it fit")
+
     # A screen-sized image or video taken out of flow (absolute or fixed) is a background made the
     # wrong way. On a device, even listed first on its screen, it sits over its siblings and
     # takes the taps of every option, and a box wider than the screen widens the screen. Preview

@@ -2062,7 +2062,10 @@ A word wider than its text box never draws on one line on a device: it breaks be
 is cut with "…". Lettering that should run past both screen edges needs a text box
 wider than the word (a box too wide costs nothing) that does not widen the column: an absolute text
 anchored left and right past the screen edges with `width: auto`, in a fixed-height block, or a
-fixed-width text alone in a frame no wider than 320 with clip content off. A frame with a fixed
+fixed-width text alone in a centred fixed-width frame no wider than 320, with clip content off and
+`margin.left` = −(text width − frame width) / 2: −440 for 1200 in 320. A child wider than its
+column starts at the column's left edge whatever `alignH` says, so without that margin the word
+leaves the screen on the right; `verify-config.py` warns. A frame with a fixed
 height is at least as tall as the font's line on a device, which is about 1.5 × `size` for some
 display faces: Android draws a taller line from the frame's top, lower than the render shows.
 `verify-config.py` warns on the negative margins a phone does not follow.
