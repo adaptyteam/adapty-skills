@@ -3861,8 +3861,8 @@ VALUE_FLAGS = ('--catalog', '--stores', '--name', '--flow-id', '--status',
                '--placements', '--ab-tests', '--sibling-locales', '--custom-actions',
                '--offers', '--fonts', '--countries', '--sdk', '--versions')
 
-# What the user said each custom action ID does. A flow cannot request a permission,
-# show the rating sheet or sign anyone in: each of those is a `custom` action whose
+# What the user said each custom action ID does. A flow cannot show the rating sheet or
+# sign anyone in, and older flows ask for a permission the same way: each is a `custom` action whose
 # meaning only the app's code knows, so the store rules for those screens can only be
 # applied once the user has named it.
 CUSTOM_KINDS = ('permission', 'tracking', 'review', 'sign-in', 'other', 'none')

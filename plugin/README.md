@@ -477,7 +477,7 @@ You get back your flow written out as a line (often the first time anyone has se
 
 **It also works forwards**, the same way its paywall counterpart does. Ask for an onboarding rather than a critique of one and the library becomes the reference: a skeleton chosen for your category from what your app can actually back, a per-screen build list, and the short list of things it refuses to invent — a projected outcome nobody modelled, real proof numbers, an asset nobody has a file for. `flow-generator` calls it at both ends, so a generated sequence is held to the same library a live one would be.
 
-One constraint it will tell you about rather than quietly working around: **a flow cannot request a permission.** It can render the soft prompt that makes the ask land better, but the system dialog belongs to your app code — so permission-timing findings arrive as a handoff, not as something the builder can ship for you.
+A flow asks for a permission with the builder's Request permission action, after a soft prompt of its own if you want one; your app still answers the request, so it tells you when the app code needs a change.
 
 ## How it keeps you safe
 

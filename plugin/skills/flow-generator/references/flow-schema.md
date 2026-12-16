@@ -507,7 +507,11 @@ an offer**, so a line built around one silently loses its number for everyone el
 3 weeks in the docs' own example), so they are not interchangeable. And the period's words come
 from the device, not the render: iOS prints whole weeks of days as weeks and 12 months as a year
 (a 7-day trial reads "1 week"), while Android prints the period as Google Play stores it (P7D
-reads "7 days"). Write copy that reads right with either, never a number beside the field.
+reads "7 days"). The words are in the app's language, never the flow's: iOS uses only languages
+the app itself is localized into, else English, and Android drops languages its build filters out.
+Where that does not hold, write the length as translated copy in a switch on
+`<groupId>.selectedProduct` ([Conditional text](#conditional-text-one-switch-on-the-property-one-catalog-entry-per-branch)).
+Write copy that reads right with either, never a number beside the field.
 
 A boolean is for visibility, never for text: the transform service refuses one inside rich text
 (`boolean_product_var_in_text`).
