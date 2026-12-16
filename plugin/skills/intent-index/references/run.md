@@ -99,7 +99,8 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    when the user names a number, `--ranges 1-30,31-70,71-100` when they name ranges, and
    `--where <lo-hi>=<field>:<OPERATOR>:<values>` for each condition the user puts on one segment
    ("High only on iOS": `--where 71-100=platform:IN:iOS`), field and values from the field table in
-   `audiences`. It prints each segment's title, `filters` (one `--filter` each) and description,
+   `audiences`. `iOS` leaves out iPads: Adapty records them as `iPadOS`, as it does `macOS` and
+   `visionOS`, so the block names the Apple platforms the user left out and asks whether to add them. It prints each segment's title, `filters` (one `--filter` each) and description,
    highest first, its move and whether it gets a copy; an `errors`
    answer (overlap, outside 1–100, fewer than 2 or more than 10) is said and nothing is created.
    Show the segments in one block, with each line of `outside` ("71–100 on another platform sees the
