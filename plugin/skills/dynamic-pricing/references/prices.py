@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Prices per Intent Index segment for the dynamic-pricing skill.
 
-  prices.py plan --segments <segments/ or segments.json> --product <ID>:<period>=<prices.csv> [--product ...] --json
+  prices.py plan --segments <segments/ or segments.json> --product <ID>:<period>=<prices.csv> [--product ...]
+                [--intro <ID> ...] [--no-trials] --json
   prices.py file --plan <plan.json> --segment <SEGMENT_ID> --product <ID> --store app_store|play_store --out <file.csv>
   prices.py volume --new-subscriptions N
   prices.py bands --new-subscriptions N [--count N | --ranges 1-30,31-70,71-100]
@@ -26,6 +27,17 @@ segments.json: a JSON array of `segments get --json` answers (the list has no fi
 holding one answer per file. Segments without a
 `intent_index` filter are left out. prices.csv: `product-prices list --csv` of a product the flow or paywall sells. period: the
 product's period from `products get` (weekly, monthly, two_months, trimonthly, semiannual, annual, lifetime).
+
+`plan` gives each segment above the anchor a raise (`lever` raise) on a copy of every product. A segment below it
+gets a cheaper way in, the first that applies: a new weekly plan when the flow or paywall has none (`add_weekly`:
+monthly / 3, else annual / 7, with a 3-day free trial; the other products stay as they are); else, per product
+(`trial_or_cut`), a free trial on a subscription with no introductory offer (`trial`: 3 days on weekly, 7 on longer
+plans, the price kept) and the price cut on one that has one. `--intro <ID>`: a product that already has an
+introductory offer (a free trial or a paid one) in either store. Each product entry says its `change`, its `trial`
+(none, keep, 3d, 7d) and whether it is copied (`copy`); the new weekly is `new-weekly`, with `new` true.
+`new_trials` is true when the plan adds a free trial anywhere: the user decides whether trials suit the app.
+`--no-trials` (their no): no new trial anywhere; each product that would get one is cut instead, and the new weekly
+plan comes without one.
 
 `plan` exits 1 with `errors` when the ranges cannot be priced (overlap, outside 1-100, no intent segment); nothing
 should be created then. `file` writes a file for `product-prices set --file` that carries every country of that
@@ -72,18 +84,32 @@ def pick_anchor(ranges: list[tuple[int, int]]) -> int:
     return min(range(len(ranges)), key=lambda i: abs((ranges[i][0] + ranges[i][1]) / 2 - 50))
 
 
-def trial_for(move: int, copy: bool) -> tuple[str, bool]:
-    """(trial, annual_first). none: no trial; keep: as in the original; keep_or_3d / keep_or_7d: the original's
-    trial, or a 3- / 7-day free trial when it has none."""
-    if not copy:
-        return 'keep', False
+def trial_for(move: int) -> tuple[str, bool]:
+    """A raise's (trial, annual_first): none (no trial, annual selected first) from +20%; keep (as in the original)
+    below that."""
     if move >= 20:
         return 'none', True
-    if move > 0:
-        return 'keep', False
-    if move > -20:
-        return 'keep_or_3d', False
-    return 'keep_or_7d', False
+    return 'keep', False
+
+
+NEW_WEEKLY = 'new-weekly'
+WEEKLY_FROM = (('monthly', 3), ('annual', 7))
+
+
+def weekly_source(products: list[tuple[str, str, list[dict]]]) -> tuple[str, int] | None:
+    """(product, divisor) a new weekly plan is priced from; None when the plans already have a weekly one or
+    have neither a monthly nor an annual one."""
+    periods = {period: pid for pid, period, _ in reversed(products)}
+    if 'weekly' in periods:
+        return None
+    for period, div in WEEKLY_FROM:
+        if period in periods:
+            return periods[period], div
+    return None
+
+
+def free_trial(period: str) -> str:
+    return '3d' if period == 'weekly' else '7d'
 
 
 def _step(price: Decimal, period: str) -> Decimal:
@@ -115,6 +141,8 @@ def snap(price: Decimal, period: str, currency: str, store: str, up: bool, like:
     if like is not None and price >= 100 and like >= 100:
         rest = like % step
         ending = step - rest if rest else Decimal(0)
+    elif like is not None and like == like.to_integral_value() and step == 1:
+        ending = Decimal(1)
     if ending >= step:
         ending = Decimal(0)
     n = ((price + ending) / step).to_integral_value(rounding=ROUND_CEILING if up else ROUND_FLOOR)
@@ -198,7 +226,8 @@ def read_prices(path: str) -> list[dict]:
         return list(csv.DictReader(fh))
 
 
-def build_plan(segments: list[dict], products: list[tuple[str, str, list[dict]]]) -> dict:
+def build_plan(segments: list[dict], products: list[tuple[str, str, list[dict]]],
+               intro: frozenset = frozenset(), trials: bool = True) -> dict:
     errors, notes = [], []
     intent = []
     for seg in segments:
@@ -220,7 +249,7 @@ def build_plan(segments: list[dict], products: list[tuple[str, str, list[dict]]]
             errors.append(f'"{a.get("title")}" ({ra[0]}-{ra[1]}) and "{b.get("title")}" ({rb[0]}-{rb[1]}) overlap; '
                           'a user would match both.')
     if errors:
-        return {'anchor': None, 'segments': [], 'errors': errors, 'notes': notes}
+        return {'anchor': None, 'segments': [], 'new_trials': False, 'errors': errors, 'notes': notes}
 
     anchor = pick_anchor([rng for _, rng in intent])
     for store, name in (('app_store', 'App Store'), ('play_store', 'Google Play')):
@@ -231,28 +260,78 @@ def build_plan(segments: list[dict], products: list[tuple[str, str, list[dict]]]
     for i, (seg, (lo, hi)) in enumerate(intent):
         move = 0 if i == anchor else move_for_range(lo, hi)
         copy = i != anchor and abs(move) >= MIN_MOVE
-        trial, annual_first = trial_for(move, copy)
         entry = {'id': _sid(seg), 'title': seg.get('title'), 'range': [lo, hi], 'move': move if copy else 0,
-                 'trial': trial, 'annual_first': annual_first, 'copy': copy, 'products': []}
-        if copy:
-            entry['products'] = price_segment(move, products)
+                 'lever': None, 'annual_first': False, 'copy': copy, 'products': []}
+        if copy and move > 0:
+            trial, entry['annual_first'] = trial_for(move)
+            entry['lever'] = 'raise'
+            entry['products'] = price_segment(move, products, {pid for pid, _, _ in products}, trial)
             if all(r['new'] == r['now'] for p in entry['products'] for r in p['rows']):
-                entry.update(copy=False, move=0, products=[])
-                entry['trial'], entry['annual_first'] = trial_for(0, False)
+                entry.update(copy=False, move=0, lever=None, annual_first=False, products=[])
                 notes.append(f'"{seg.get("title")}": no price moves on the store price grids within the cap; '
                              'it keeps the original flow.')
+        elif copy:
+            source = weekly_source(products)
+            if source:
+                entry['lever'] = 'add_weekly'
+                entry['products'] = [new_weekly(products, *source, trial='3d' if trials else 'none')]
+            else:
+                entry['lever'] = 'trial_or_cut'
+                cut = {pid for pid, period, _ in products if not trials or pid in intro or period not in PERIOD_ORDER}
+                entry['products'] = price_segment(move, products, cut, 'keep')
+                for p in entry['products']:
+                    if p['change'] == 'cut' and all(r['new'] == r['now'] for r in p['rows']):
+                        p.update(change='none', copy=False, trial='keep', rows=[])
+                if not any(p['copy'] for p in entry['products']):
+                    entry.update(copy=False, move=0, lever=None, products=[])
+                    notes.append(f'"{seg.get("title")}": no price moves on the store price grids within the cap '
+                                 'and every product has an introductory offer; it keeps the original flow.')
         out.append(entry)
     same = {}
     for e in out:
         if e['copy']:
-            key = json.dumps([[r['country'], r['store'], r['new']] for p in e['products'] for r in p['rows']])
+            key = json.dumps([[p['product_id'], p['trial']] + [[r['country'], r['store'], r['new']] for r in p['rows']]
+                              for p in e['products']])
             if key in same:
                 notes.append(f'"{e["title"]}" gets the same prices as "{same[key]}".')
             same.setdefault(key, e['title'])
-    return {'anchor': _sid(intent[anchor][0]), 'segments': out, 'errors': [], 'notes': notes}
+    new_trials = any(p['trial'] in ('3d', '7d') for e in out for p in e['products'])
+    return {'anchor': _sid(intent[anchor][0]), 'segments': out, 'new_trials': new_trials, 'errors': [], 'notes': notes}
 
 
-def price_segment(move: int, products: list[tuple[str, str, list[dict]]]) -> list[dict]:
+def new_weekly(products: list[tuple[str, str, list[dict]]], source: str, div: int, trial: str = '3d') -> dict:
+    """A weekly plan priced at the source plan / div, landed below on the grid, under every other plan's price."""
+    periods = {pid: period for pid, period, _ in products}
+    now_of: dict[tuple[str, str], dict[str, Decimal]] = {}
+    for pid, period, rows in products:
+        for row in rows:
+            for store in STORES:
+                v = (row.get(f'{store}_synced_price') or '').strip()
+                if v and period in PERIOD_ORDER:
+                    now_of.setdefault((store, row.get('region_code', '')), {})[period] = Decimal(v)
+    rows_out = []
+    for row in next(rows for pid, _, rows in products if pid == source):
+        for store in STORES:
+            base_s = (row.get(f'{store}_synced_price') or '').strip()
+            if not base_s:
+                continue
+            code, currency, base = row.get('region_code', ''), row.get(f'{store}_currency', ''), Decimal(base_s)
+            price = snap(base / div, 'weekly', currency, store, up=False, like=base)
+            ladder = dict(now_of.get((store, code), {}))
+            for _ in range(20):
+                ladder['weekly'] = price
+                if keeps_ladder(ladder):
+                    break
+                price = snap(price - Decimal('0.02'), 'weekly', currency, store, up=False, like=base)
+            rows_out.append({'country': code, 'region_name': row.get('region_name', ''), 'store': store,
+                             'currency': currency, 'now': '', 'new': _fmt(price, base_s),
+                             'reason': f'new weekly plan: {periods[source]} / {div}'})
+    return {'product_id': NEW_WEEKLY, 'new': True, 'from': source, 'period': 'weekly', 'change': 'new_weekly',
+            'trial': trial, 'copy': True, 'rows': rows_out}
+
+
+def price_segment(move: int, products: list[tuple[str, str, list[dict]]], moved: set, trial: str) -> list[dict]:
+    """Every product copied; those in `moved` move by `move`, the others keep their price and get a free trial."""
     # (store, country) -> {product_id: row}
     result = {pid: [] for pid, _, _ in products}
     periods = {pid: period for pid, period, _ in products}
@@ -266,7 +345,9 @@ def price_segment(move: int, products: list[tuple[str, str, list[dict]]]) -> lis
                 code = row.get('region_code', '')
                 currency = row.get(f'{store}_currency', '')
                 now = Decimal(now_s)
-                if move > 0 and code not in TIER1:
+                if pid not in moved:
+                    new, reason = now, 'kept: a free trial instead of a lower price'
+                elif move > 0 and code not in TIER1:
                     new, reason = now, 'raise outside Tier-1: kept'
                 else:
                     new = new_price(now, move, period, currency, store)
@@ -280,7 +361,15 @@ def price_segment(move: int, products: list[tuple[str, str, list[dict]]]) -> lis
         for pid, cell in by_pid.items():
             cell['new'] = _fmt(cell['new'], cell['now'])
             result[pid].append(cell)
-    return [{'product_id': pid, 'rows': rows} for pid, rows in result.items()]
+    out = []
+    for pid, rows in result.items():
+        if pid in moved:
+            change, t = ('raise' if move > 0 else 'cut'), trial
+        else:
+            change, t = 'trial', free_trial(periods[pid])
+        out.append({'product_id': pid, 'period': periods[pid], 'change': change, 'trial': t, 'copy': True,
+                    'rows': rows})
+    return out
 
 
 def _keep_ladder(by_pid: dict[str, dict], periods: dict[str, str], move: int) -> None:
@@ -446,7 +535,7 @@ def cmd_plan(args) -> int:
             print(f'--product takes <ID>:<period>=<prices.csv>, got {spec}', file=sys.stderr)
             return 2
         products.append((pid, period, read_prices(path)))
-    plan = build_plan(segments, products)
+    plan = build_plan(segments, products, frozenset(args.intro), not args.no_trials)
     print(json.dumps(plan, ensure_ascii=False, indent=2 if not args.json else None))
     return 1 if plan['errors'] else 0
 
@@ -461,6 +550,10 @@ def cmd_file(args) -> int:
     product = next((p for p in seg['products'] if p['product_id'] == args.product), None)
     if product is None:
         print(f'Product {args.product} is not in segment {args.segment}.', file=sys.stderr)
+        return 1
+    if not product.get('copy'):
+        print(f'Product {args.product} keeps the original in segment {args.segment}: no copy, no prices to set.',
+              file=sys.stderr)
         return 1
     rows = [r for r in product['rows'] if r['store'] == args.store]
     with open(args.out, 'w', newline='', encoding='utf-8') as fh:
@@ -505,6 +598,8 @@ def main() -> int:
     p = sub.add_parser('plan')
     p.add_argument('--segments', required=True)
     p.add_argument('--product', action='append', default=[])
+    p.add_argument('--intro', action='append', default=[])
+    p.add_argument('--no-trials', action='store_true')
     p.add_argument('--json', action='store_true')
     f = sub.add_parser('file')
     f.add_argument('--plan', required=True)

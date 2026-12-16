@@ -29,7 +29,10 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    of its screens); a paywall's from `paywalls get <PAYWALL_ID> --json` (`products`, in display
    order). For each: `products get <PRODUCT_ID> --json` (title, `period`, access level, store
    product IDs) and its prices: `product-prices list --product <PRODUCT_ID> --csv >
-   <PRODUCT_ID>.csv`, and its trial or offer: `product-offers list --product <PRODUCT_ID> --json`.
+   <PRODUCT_ID>.csv`, and its offers: `product-offers list --product <PRODUCT_ID> --json`. A product
+   **has an introductory offer** when that list holds an offer with `offer_type` `introductory`, or
+   one with a `play_store` entry in `store_offers` (Google Play has no introductory type: its trials
+   are offers too). Each such product goes to `prices.py plan` as `--intro <PRODUCT_ID>`.
 6. **The placement's purchases:** `analytics values --dimension placement_id --json` gives the
    placement's value; then `analytics chart --chart subscriptions_new --date-from <30 days ago>
    --date-to <yesterday> --filter placement_id=<VALUE> --json`, and its total is the number. New
@@ -102,8 +105,8 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    1. each segment gets a smaller share of the buyers, so an A/B test in each one may never reach
       about 470 buyers per flow or paywall; five segments need about 10,000 new subscriptions a
       month;
-   2. each segment with a copy adds a copy of every product to store review and a copy of the flow
-      or paywall to keep in step with the original;
+   2. each segment with a copy adds its new and copied products to store review and a copy of the
+      flow or paywall to keep in step with the original;
    3. neighbouring segments get prices close together; a segment `bands` lists under `no_copy`
       keeps the original.
 
@@ -128,6 +131,15 @@ judge a segment from it.
 `prices.py plan` (SKILL.md), then the plan card with the main market's prices (the country with
 the most revenue; the US when you cannot tell). Also say:
 
+- for a segment below the anchor, what it gets instead of the original, from its `lever`: a new
+  weekly plan (`add_weekly`, with its price and 3 days free), or per product a free trial at the
+  same price (`trial`) or a lower price (`cut`, the product already has an introductory offer);
+  and that this is a cheaper way in to test: more buyers is likely, more revenue only a test shows;
+- **`new_trials` true: ask whether free trials suit the app,** always, as its own question on the
+  card: a trial gives the first days away, and where each use costs money (an AI app, for one) a
+  trial user who never pays can cost more than the trial brings. A yes to the card does not answer
+  it. On no trials, run `plan` again with `--no-trials` (those products get the lower price
+  instead, a new weekly plan comes without a trial) and show the new card;
 - each country where a raising segment keeps its price (outside Tier-1), in one line;
 - a row `prices.py` explains as "kept" (no grid point within the cap, or the plan ladder);
 - any `notes` (a store with no prices: no store connection, so no copy is sold there).
@@ -136,7 +148,8 @@ On a yes, keep `plan.json`: every later step reads it.
 
 ## Products
 
-For each segment with `copy: true`, and each product of the flow or paywall:
+For each segment with `copy: true`, and each of its products with `copy: true` (a product with
+`copy: false` stays the original, in the copy too):
 
 1. **Check the store connection first:** `product-groups list --store app_store` and
    `--store play_store`; exit 4 with `missing_store_credentials` means that store is not connected.
@@ -148,18 +161,23 @@ For each segment with `copy: true`, and each product of the flow or paywall:
 2. **Create the copy:** `products create --title "<original title> <segment short name>"
    --period <PERIOD> --access-level-id <ACCESS_LEVEL> --price-usd <the original's US price>`. The
    short name is the segment title without "Intent: " ("Annual High"); never a price. The title
-   becomes the App Store reference name, unique in the group.
+   becomes the App Store reference name, unique in the group. **The new weekly plan**
+   (`new-weekly`, `new: true`) has no original: `--title "Weekly <short name>" --period weekly`,
+   the access level of the product in its `from`, and `--price-usd` its US price from the plan.
 3. **The ID card,** once for all copies: everything permanent. The new store product IDs: propose
    `<original ID>.<short name>` in lowercase, each run of characters other than letters and digits
    a dot (`com.app.annual.high`, `com.app.annual.84.100`): the App Store takes no hyphen; on Google
    Play a new base plan on the original's subscription, hyphens there (`annual-high`, `annual-84-100`). The App Store group: a product
    read names none, so take it from `product-groups list --store app_store`; with one group use it,
    with more the card asks which one holds the original. A Google Play trial's offer ID
-   (`annual-low-trial7d`).
+   (`annual-low-trial7d`). The new weekly plan: the App Store ID of the product in its `from` with
+   the last part `weekly`, then the short name (`com.app.monthly` → `com.app.weekly.low`); on
+   Google Play a new base plan on that product's subscription (`weekly-low`).
 4. **Push** each copy, with `--yes` from the ID card:
    `products push <COPY_ID> --store app_store --store-product-id <ID> --group-id <GROUP>
    --screenshot review.jpg --yes`, and `--store play_store --store-product-id <the original's
-   subscription> --android-base-plan-id <BASE_PLAN> --yes`. **The App Store review screenshot** is
+   subscription> --android-base-plan-id <BASE_PLAN> --yes` (the new weekly plan: the subscription
+   of the product in its `from`). **The App Store review screenshot** is
    a JPEG of the screen with the purchase button, taken once and used for every copy: for a flow,
    ask `flow-generator` for an App Store review screenshot; for a paywall, ask the user for a
    screenshot of it from the app.
@@ -168,10 +186,9 @@ For each segment with `copy: true`, and each product of the flow or paywall:
    --product <COPY_ID> --file <FILE> --dry-run`. When the preview matches the plan card, the same
    command with `--wait --yes` (the plan card's yes covers it); when any previewed price differs,
    show those prices and save only on the user's yes to them.
-6. **Trial,** per the segment's `trial`: `none` pushes nothing; `keep` gives the copy the
-   original's trial length; `keep_or_3d` / `keep_or_7d` the original's length when it has one, else
-   3 or 7 days. The length is read from the original's offers (`product-offers list`, then
-   `product-offers get` for its terms). One `product-offers push --app <APP_ID> --product <COPY_ID>
+6. **Trial,** per the product's `trial`: `none` pushes nothing; `keep` gives the copy a free trial
+   of the original offer's `duration`, when it has one; `3d` and `7d` a free trial of 3 or 7 days.
+   One `product-offers push --app <APP_ID> --product <COPY_ID>
    --store <STORE> --file <FILE>` per store, `--dry-run` first, then `--yes` (the plan card's yes
    covers it). The files:
 
@@ -202,18 +219,19 @@ flows or paywalls, never both.
 
 **A flow:** invoke `flow-generator` with one request: duplicate the flow's live version, rename the
 copy (`flows update --name`; a duplicate is named "<flow name>_copy") to "<flow name> · <segment
-title>", swap each product for that segment's copy (and its offer), and when the segment's
-`annual_first` is true make the annual plan the one selected first and drop the trial line from
-the screen; then validate and publish. The copy keeps the design, copy and screens of the
+title>", swap each product with `copy: true` for that segment's copy (and its offer), add the new
+weekly plan when the segment has one, as a plan of its own before the longer ones with its offer
+and the selected plan unchanged, and when the segment's `annual_first` is true make the annual plan
+the one selected first and drop the trial line from the screen; then validate and publish. The copy keeps the design, copy and screens of the
 original, so it is always a `flows duplicate`, never a `flows create`: when the duplicate fails,
 stop there and report it.
 
 **A `custom` paywall:** from the original's `paywalls get --json`, `paywalls create --title
 "<paywall title> · <segment title>" --products '<the original's list, each product_id swapped for
 its copy and offer_id for the copy's offer or null>' --remote-configs '<the original's
-remote_configs as read>' --json`, plus `--screenshot-id` and `--web-purchase-url` as read. When
-`annual_first` is true, the annual product goes first in `--products` (the list is the display
-order). Products, offers and remote configs are what the copy carries; **the screen is the app's
+remote_configs as read>' --json`, plus `--screenshot-id` and `--web-purchase-url` as read. The new
+weekly plan goes in `--products` before the longer plans. When `annual_first` is true, the annual
+product goes first in `--products` (the list is the display order). Products, offers and remote configs are what the copy carries; **the screen is the app's
 own code**, so the copy looks like the original only when that code draws the paywall's products
 and remote config rather than fixed product IDs: say so on the plan card, and the app code goes to
 `adapty-integration`.
@@ -246,8 +264,8 @@ Shape of the choice (the form, not words to copy):
 
 > Your two copies are approved in both stores. How should they reach users on `main_paywall`?
 >
-> 1. **Live now:** Intent: High sees its copy ($59.99 a year), and Intent: Low its own ($39.99 a
->    year, 7 days free), from now on.
+> 1. **Live now:** Intent: High sees its copy ($59.99 a year), and Intent: Low its own ($5.99 a
+>    week, 7 days free on the annual plan), from now on.
 > 2. **A/B test first:** in each of those two segments, half see the copy and half see Main
 >    paywall, until you pick a winner.
 >
@@ -258,7 +276,8 @@ Shape of the choice (the form, not words to copy):
 A second run (after the stores approved the copies, or after a stop) reads first and creates
 nothing it finds:
 
-- copy products by title ("<original title> <short name>"), from `products list`;
+- copy products by title ("<original title> <short name>", and "Weekly <short name>"), from
+  `products list`;
 - copies by name ("<name> · <segment title>"), from `flows list` or `paywalls list`;
 - audiences already on the placement.
 

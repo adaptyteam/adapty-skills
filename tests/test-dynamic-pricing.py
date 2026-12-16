@@ -120,21 +120,68 @@ with tempfile.TemporaryDirectory() as d:
     check('presets: anchor is Medium', plan.get('anchor') == 'pm', plan.get('anchor'))
     check('presets: Medium makes no copy', by.get('pm', {}).get('copy') is False)
     check('presets: High +20, no trial, annual first',
-          by.get('ph', {}).get('move') == 20 and by['ph'].get('trial') == 'none' and by['ph'].get('annual_first') is True,
-          by.get('ph'))
-    check('presets: Low -20, keep or 7-day trial',
-          by.get('pl', {}).get('move') == -20 and by['pl'].get('trial') == 'keep_or_7d', by.get('pl'))
+          by.get('ph', {}).get('move') == 20 and by['ph'].get('lever') == 'raise' and by['ph'].get('annual_first') is True
+          and all(p['trial'] == 'none' for p in by['ph']['products']), by.get('ph'))
+    low = {p['product_id']: p for p in by.get('pl', {}).get('products', [])}
+    check('presets: Low has a weekly plan, so trial or cut', by.get('pl', {}).get('lever') == 'trial_or_cut', by.get('pl'))
+    check('presets: Low, no intro offers: a free trial on each, prices kept',
+          low.get('w', {}).get('trial') == '3d' and low.get('a', {}).get('trial') == '7d'
+          and all(p['change'] == 'trial' and all(r['new'] == r['now'] for r in p['rows']) for p in low.values()), low)
+    code, plan = run(tmp, PRESETS, [('w', 'weekly', price_csv(WEEKLY)), ('a', 'annual', price_csv(ANNUAL))],
+                     ('--intro', 'w'))
+    low = {p['product_id']: p for s in plan.get('segments', []) if s['id'] == 'pl' for p in s['products']}
+    us = {pid: next(r for r in p['rows'] if r['country'] == 'US' and r['store'] == 'app_store') for pid, p in low.items()}
+    check('presets: Low weekly with an intro offer is cut, keeps its offer',
+          low.get('w', {}).get('change') == 'cut' and low['w']['trial'] == 'keep' and us['w']['new'] == '4.99', us)
+    check('presets: Low annual without one gets 7 days, same price',
+          low.get('a', {}).get('change') == 'trial' and low['a']['trial'] == '7d' and us['a']['new'] == '39.99', us)
+    check('presets: a new trial is flagged for the user', plan.get('new_trials') is True, plan.get('new_trials'))
+    code, plan = run(tmp, PRESETS, [('w', 'weekly', price_csv(WEEKLY)), ('a', 'annual', price_csv(ANNUAL))],
+                     ('--no-trials',))
+    low = {p['product_id']: p for s in plan.get('segments', []) if s['id'] == 'pl' for p in s['products']}
+    check('no trials: every Low product is cut instead, nothing flagged',
+          {p['change'] for p in low.values()} == {'cut'} and plan.get('new_trials') is False, low)
+    code, plan = run(tmp, PRESETS, [('a', 'annual', price_csv(ANNUAL))], ('--no-trials',))
+    nw = next((s['products'][0] for s in plan.get('segments', []) if s['id'] == 'pl'), {})
+    check('no trials: the new weekly plan has none', nw.get('new') is True and nw.get('trial') == 'none', nw)
+    code, plan = run(tmp, PRESETS, [('w', 'weekly', price_csv(WEEKLY)), ('a', 'annual', price_csv(ANNUAL))],
+                     ('--intro', 'w', '--intro', 'a'))
+    low = {p['product_id']: p for s in plan.get('segments', []) if s['id'] == 'pl' for p in s['products']}
+    check('presets: Low, both with intro offers: both cut',
+          {p['change'] for p in low.values()} == {'cut'}, low)
+
+    # -- no weekly plan: Low gets a new one
+    MONTHLY = [('United States', 'US', 'USD', '9.99'), ('India', 'IN', 'INR', '299')]
+    code, plan = run(tmp, PRESETS, [('m', 'monthly', price_csv(MONTHLY)), ('a', 'annual', price_csv(ANNUAL))])
+    low = next((s for s in plan.get('segments', []) if s['id'] == 'pl'), {})
+    nw = (low.get('products') or [{}])[0]
+    nus = {(r['store'], r['country']): r['new'] for r in nw.get('rows', [])}
+    check('no weekly: Low adds a weekly plan and only that',
+          low.get('lever') == 'add_weekly' and len(low['products']) == 1 and nw.get('new') is True
+          and nw.get('product_id') == 'new-weekly' and nw.get('trial') == '3d', low)
+    check('no weekly: priced from monthly / 3', nus.get(('app_store', 'US')) == '2.99' and nus.get(('play_store', 'US')) == '2.99', nus)
+    check('no weekly: a whole-number currency stays whole', nus.get(('app_store', 'IN')) == '99', nus)
+    code, plan = run(tmp, PRESETS, [('a', 'annual', price_csv(ANNUAL))])
+    nw = next((s['products'][0] for s in plan.get('segments', []) if s['id'] == 'pl'), {})
+    nus = {(r['store'], r['country']): r['new'] for r in nw.get('rows', [])}
+    check('no weekly, no monthly: from annual / 7', nus.get(('app_store', 'US')) == '4.99' and nus.get(('app_store', 'IN')) == '279.00', nus)
+    check('no weekly: the new weekly keeps the ladder', all(Decimal(v) * 4 <= Decimal('39.99') for (st, c), v in nus.items() if c == 'US'))
+    code, plan = run(tmp, PRESETS, [('l', 'lifetime', price_csv([('United States', 'US', 'USD', '99.99')]))])
+    low = next((s for s in plan.get('segments', []) if s['id'] == 'pl'), {})
+    check('lifetime only: no weekly, the price is cut', low.get('lever') == 'trial_or_cut'
+          and low['products'][0]['change'] == 'cut', low)
 
     # -- five segments: any number of ranges works
-    code, plan = run(tmp, DEFAULT_FIVE, [('w', 'weekly', price_csv(WEEKLY)), ('a', 'annual', price_csv(ANNUAL))])
+    code, plan = run(tmp, DEFAULT_FIVE, [('w', 'weekly', price_csv(WEEKLY)), ('a', 'annual', price_csv(ANNUAL))],
+                     ('--intro', 'w', '--intro', 'a'))
     check('default five: exit 0', code == 0, plan)
     by = {s['id']: s for s in plan.get('segments', [])}
     check('default five: only intent segments kept', set(by) == {'s1', 's2', 's3', 's4', 's5'}, set(by))
     check('default five: anchor is Medium', plan.get('anchor') == 's3')
     check('Medium makes no copy', by.get('s3', {}).get('copy') is False and not by.get('s3', {}).get('products'))
-    check('Very high: no trial, annual first', by.get('s5', {}).get('trial') == 'none' and by['s5'].get('annual_first') is True)
-    check('Low: keep or 3-day trial', by.get('s2', {}).get('trial') == 'keep_or_3d')
-    check('Very low: keep or 7-day trial', by.get('s1', {}).get('trial') == 'keep_or_7d')
+    check('Very high: no trial, annual first', by.get('s5', {}).get('annual_first') is True
+          and all(p['trial'] == 'none' for p in by['s5']['products']))
+    check('High: keeps the trial', all(p['trial'] == 'keep' for p in by.get('s4', {}).get('products', [])))
 
     def rows(sid, pid, store='app_store'):
         for p in by[sid]['products']:
@@ -183,7 +230,7 @@ with tempfile.TemporaryDirectory() as d:
           code == 0 and plan.get('anchor') == 'all' and plan['segments'][0]['copy'] is False, plan)
 
     # -- no Play prices
-    code, plan = run(tmp, DEFAULT_FIVE, [('a', 'annual', price_csv(ANNUAL, play=False))])
+    code, plan = run(tmp, DEFAULT_FIVE, [('a', 'annual', price_csv(ANNUAL, play=False))], ('--intro', 'a'))
     by = {s['id']: s for s in plan.get('segments', [])}
     check('no Play: exit 0 with a note', code == 0 and any('Google Play' in n for n in plan.get('notes', [])), plan)
     check('no Play: no Play rows', all(r['store'] == 'app_store' for p in by['s1']['products'] for r in p['rows']))

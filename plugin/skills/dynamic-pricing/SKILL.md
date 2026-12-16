@@ -24,8 +24,9 @@ uses the ones the app already has; when they cannot be priced as they are (overl
 another filter, only one, or more than three), the user chooses which to use or to make new ones.
 
 This skill turns one flow or paywall, **the one the user picks,** into a price ladder: **for each
-intent segment, a copy that sells copies of its products at that segment's prices, shown to that
-segment's audience on the placement.** The original and its products never change. The segment
+intent segment, a copy with that segment's prices and plans, shown to that segment's audience on
+the placement.** A segment above the anchor pays more; one below it gets a cheaper way in: a weekly
+plan, a free trial, or a lower price. The original and its products never change. The segment
 whose range holds 50 is the anchor and keeps the original, and so does everyone outside the intent
 segments.
 
@@ -204,12 +205,13 @@ from your own arithmetic or judgement. It reads the intent segments and each pro
 
 ```bash
 python3 references/prices.py plan --segments segments/ \
-  --product <PRODUCT_ID>:<PERIOD>=<PRODUCT_ID>.csv [--product ...] > plan.json
+  --product <PRODUCT_ID>:<PERIOD>=<PRODUCT_ID>.csv [--product ...] [--intro <PRODUCT_ID> ...] > plan.json
 ```
 
 `segments/` holds the `segments get --json` answer of every segment, one file each (the list has no
-filters), or only the ones the user chose in [Intent segments](references/run.md#intent-segments). `<PERIOD>` is the product's `period` from `products get`. It keeps the segments with an
-`intent_index` filter and gives each one:
+filters), or only the ones the user chose in [Intent segments](references/run.md#intent-segments). `<PERIOD>` is the product's `period` from `products get`; `--intro` names each product that
+already has an introductory offer ([Read](references/run.md#read), step 5). It keeps the segments
+with an `intent_index` filter and gives each one:
 
 - **the move:** 0.6 × (the range's midpoint − 50)%, to the nearest 5%, at most ±30%. The three
   default three come out at High +20%, Medium the anchor, Low −20%;
@@ -217,9 +219,15 @@ filters), or only the ones the user chose in [Intent segments](references/run.md
   price grid, with the plan ladder kept. **A raise applies only in Tier-1 countries** (the US,
   Canada, the UK, Western Europe and the Nordics, Australia, New Zealand, Japan, South Korea): the
   same raise loses elsewhere, so those countries keep their price in a raising segment;
-- **the trial:** `none` (no trial, and the annual plan selected first) at +20% or more; `keep`
-  (as in the original) for a smaller raise; `keep_or_3d` and `keep_or_7d` (the original's trial,
-  or a 3- or 7-day free trial when it has none) for a cut under and from 20%;
+- **above the anchor, a raise** (`lever` `raise`) on a copy of every product, with no trial and
+  the annual plan selected first from +20%, the original's trial below that;
+- **below the anchor, a cheaper way in,** the first that applies: **a new weekly plan** when the
+  flow or paywall has none (`add_weekly`: the monthly price ÷ 3, else the annual ÷ 7, with 3 days
+  free; the other plans stay the original's); else, per product (`trial_or_cut`), **a free trial
+  at the same price** on a plan with no introductory offer (3 days weekly, 7 days longer) and **the
+  price cut by the move** on one that already has an introductory offer. **Whether free trials
+  suit the app is always the user's call:** when the plan adds one (`new_trials`), the plan card
+  asks, and on a no `--no-trials` gives those products the lower price instead;
 - **`copy: false`** for the anchor and for a move under 5%: that segment keeps the original.
 
 It exits 1 with `errors` when the ranges overlap, leave 1–100, or the app has no intent segment:
@@ -233,7 +241,8 @@ yes to the block that names it:
 
 1. **The pick** (above) chooses what to price; it writes nothing.
 2. **The plan card:** every segment, its range, the move, the price now → new in the main market
-   for each plan, the trial; then the products, copies and audiences it means. One yes covers the
+   for each plan, the trial; then the products, copies and audiences it means; and, when the plan
+   adds a free trial, whether trials suit the app. One yes covers the
    product creates, the price saves and the copies.
 3. **The ID card:** what is permanent: the new store product IDs, the App Store group and each
    Google Play trial's offer ID. Its yes is the `--yes` of the push.
@@ -255,7 +264,13 @@ Shape of the plan card (the form, not words to copy):
 > |---|---|---|---|---|
 > | Intent: High | 71–100 | $7.99 → $9.99 | $49.99 → $59.99 | none; annual selected first |
 > | Intent: Medium | 31–70 | $7.99 | $49.99 | as now (the original) |
-> | Intent: Low | 1–30 | $7.99 → $5.99 | $49.99 → $39.99 | as now; 7 days free on Annual |
+> | Intent: Low | 1–30 | $7.99 → $5.99 | $49.99 | Weekly's 3 days as now; 7 days free on Annual |
+>
+> Low is a cheaper way in to test: Weekly already has a trial, so its price goes down, and Annual
+> gets a trial at the same price. More buyers is likely; whether it earns more, only a test shows.
+>
+> **Do free trials suit your app?** If each use costs you money, as in an AI app, a trial user who
+> never pays can cost more than the trial brings; then Annual gets the lower price instead.
 >
 > That is 4 new products (copies of Weekly and Annual for High and Low), 2 copies of Main paywall,
 > and 2 audiences on `main_paywall`; Medium and everyone without a score keep Main paywall. **The
@@ -271,8 +286,8 @@ Each step is in [references/run.md](references/run.md) under the same heading.
 2. **[Intent segments](references/run.md#intent-segments):** the ones the app has, or the user's
    choice when `prices.py segments` says they cannot be used as they are; when it has none, `prices.py bands` and a yes, then the segments through `audiences`; a stop when the app has no Intent Index.
 3. **[The plan card](references/run.md#the-plan-card):** `prices.py`, then the card above.
-4. **[Products](references/run.md#products):** a copy of each product for each segment that gets a
-   copy, pushed to the stores, with its prices and trial.
+4. **[Products](references/run.md#products):** for each segment that gets a copy, its copied
+   products and any new weekly plan, pushed to the stores, with their prices and trials.
 5. **[Copies](references/run.md#copies):** a flow copy through `flow-generator`, or a paywall copy
    with `paywalls create`, for each such segment.
 6. **[Placement](references/run.md#placement):** once every copy product is `approved`, the
