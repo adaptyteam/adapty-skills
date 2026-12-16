@@ -66,7 +66,7 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    command per segment; `prices.py` reads the folder and keeps those with an `intent_index` filter.
 2. **The app has some:** `python3 references/prices.py segments --segments segments/
    --new-subscriptions <N>`. `needs_choice` false: use them as they are. True (a range overlaps
-   another, a segment also filters on another field, only one, or more than three): show them in one block, highest first,
+   another, only one, or more than three): show them in one block, highest first,
    each with its range, what is wrong (`problems`, or the count), and ask which to use:
 
    1. **all of them,** only when `problems` is empty; more than three takes the cost block and the
@@ -77,7 +77,9 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
       has gets its range ("Intent: High 71–100"); the plan reads only the new ones.
 
    The user's segments are never changed or deleted. A range no segment covers (`gaps`) is said
-   in one line: those users see the original. Unattended: show the block and stop.
+   in one line: those users see the original. A segment that also filters on another field keeps
+   that filter as its `conditions`; each line of `outside` ("71-100 without platform IN iOS") is
+   said the same way. Unattended: show the block and stop.
 
    Shape (the form, not words to copy):
 
@@ -85,7 +87,6 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    >
    > - **Intent: High** 71–100 and **Hot buyers** 80–100 overlap
    > - **Cold** 1–10 lies inside **Intent: Low** 1–30
-   > - **VIP intent US** also filters by country
    >
    > Which should I use?
    > 1. **Some of them:** name them, for example Intent: High, Medium and Low (they cover 1–100 with
@@ -95,11 +96,15 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    > I change none of your segments.
 3. **None:** create them first, through `audiences` for the segments only (no placement write).
    `python3 references/prices.py bands --new-subscriptions <N>` gives the default three; `--count N`
-   when the user names a number, `--ranges 1-30,31-70,71-100` when they name ranges. It prints each segment's title,
-   `--filter` and description, highest first, its move and whether it gets a copy; an `errors`
+   when the user names a number, `--ranges 1-30,31-70,71-100` when they name ranges, and
+   `--where <lo-hi>=<field>:<OPERATOR>:<values>` for each condition the user puts on one segment
+   ("High only on iOS": `--where 71-100=platform:IN:iOS`), field and values from the field table in
+   `audiences`. `iOS` leaves out iPads: Adapty records them as `iPadOS`, as it does `macOS` and
+   `visionOS`, so the block names the Apple platforms the user left out and asks whether to add them. It prints each segment's title, `filters` (one `--filter` each) and description,
+   highest first, its move and whether it gets a copy; an `errors`
    answer (overlap, outside 1–100, fewer than 2 or more than 10) is said and nothing is created.
-   Show the segments in one block and ask for a yes, then create them in that order and read them
-   as in step 1.
+   Show the segments in one block, with each line of `outside` ("71–100 on another platform sees the
+   original"), and ask for a yes, then create them in that order and read them as in step 1.
 
    **`needs_explicit_yes` (more than three segments, or `too_few`):** with `too_few` the yes from
    [The placement's purchases](#read) already covers it. More than three: say what it costs first, then ask for a
@@ -184,7 +189,10 @@ For each segment with `copy: true`, and each of its products with `copy: true` (
    `products push <COPY_ID> --store app_store --store-product-id <ID> --group-id <GROUP>
    --screenshot review.jpg --yes`, and `--store play_store --store-product-id <the original's
    subscription> --android-base-plan-id <BASE_PLAN> --yes` (the new weekly plan: the subscription
-   of the product in its `from`). **The App Store review screenshot** is
+   of the product in its `from`). **A segment whose `conditions` limit `platform`** to Apple
+   platforms (`iOS`, `iPadOS`, `macOS`, `visionOS`) pushes its copies to the App Store only, and to
+   `Android` to Google Play only: no user on the other store sees that copy. The plan card and the ID
+   card say so. **The App Store review screenshot** is
    a JPEG of the screen with the purchase button, taken once and used for every copy: for a flow,
    ask `flow-generator` for an App Store review screenshot; for a paywall, ask the user for a
    screenshot of it from the app.
@@ -256,7 +264,8 @@ user confirmed active). Until then, stop here and report what is waiting.
    entry): stop and say so; stopping it is `ab-tests`' job. Nothing here starts or stops a test.
 3. **The placement card** asks one question: live now, or an A/B test first. It shows both, top to
    bottom: one audience per segment with a copy, then the default with the original. A segment
-   without a copy (the anchor) gets no audience: those users fall through to the default.
+   without a copy (the anchor) gets no audience: those users fall through to the default, and so do
+   the users of a segment's range who fail its condition (High on Android when High is iOS only).
    - **Live now:** each intent audience shows its copy, for every user in it, from the write.
    - **A/B test first:** each intent audience runs a test, its copy against the original, 50/50;
      the copy goes live in a segment only when the user picks it as the winner.

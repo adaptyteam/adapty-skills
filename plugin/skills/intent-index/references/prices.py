@@ -15,12 +15,12 @@ five. An A/B test needs about 470 buyers per flow or paywall in each segment to 
 segment buys least, so it falls short first.
 
 `segments` checks the intent segments the app already has: each one's range, move and copy, highest first, the
-`problems` that keep them from being priced together (overlap, another filter, a range outside 1-100), the `gaps` no
-segment covers, and `needs_choice`, true when the user must choose which to use: a problem, fewer than two, or more
+`problems` that keep them from being priced together (overlap, a range outside 1-100), the `gaps` no segment covers,
+the `outside` users of a range who fail its segment's `conditions` (filters on other fields), and `needs_choice`, true when the user must choose which to use: a problem, fewer than two, or more
 than three (then `needs_explicit_yes` too); `needs_explicit_yes` is also true under 3,000 new subscriptions.
 
-`bands` gives the intent segments to create when the app has none: title, `--filter` and description of each, highest
-first, with the move and whether it gets a copy. The default is Adapty's three (71-100, 31-70, 1-30); another count
+`bands` gives the intent segments to create when the app has none: title, `filters` and description of each, highest
+first, with the move and whether it gets a copy; `--where 71-100=platform:IN:iOS` adds a condition to one band. The default is Adapty's three (71-100, 31-70, 1-30); another count
 splits 1-100 evenly. `needs_explicit_yes` is true past three segments or under 3,000 new subscriptions (`too_few`).
 
 segments.json: a JSON array of `segments get --json` answers (the list has no filters), or a folder
@@ -189,15 +189,23 @@ def _sid(seg: dict) -> str | None:
     return seg.get('id') or seg.get('segment_id')
 
 
+def condition(f: dict) -> str:
+    """A filter on another field, as the CLI writes it: `platform:IN:iOS`."""
+    vals = ','.join(str(v) for v in f.get('value_list') or [])
+    return f'{f.get("field_name")}:{str(f.get("operator", "")).upper()}' + (f':{vals}' if vals else '')
+
+
+def conditions(seg: dict) -> list[str]:
+    """What an intent segment asks besides its score: users in its range who fail one see another audience."""
+    return [condition(f) for f in seg.get('filters') or [] if f.get('field_name') != 'intent_index']
+
+
 def intent_range(seg: dict) -> tuple[int, int] | None:
-    """The score range of an intent segment, None for another segment; ValueError when it cannot be priced."""
-    filters = seg.get('filters') or []
-    if not any(f.get('field_name') == 'intent_index' for f in filters):
+    """The score range of an intent segment, None for another segment; ValueError when it cannot be priced.
+    Filters on other fields (`conditions`) narrow who is in the segment, not its range."""
+    filters = [f for f in seg.get('filters') or [] if f.get('field_name') == 'intent_index']
+    if not filters:
         return None
-    others = sorted({str(f.get('field_name')) for f in filters if f.get('field_name') != 'intent_index'})
-    if others:
-        raise ValueError(f'"{seg.get("title")}" also filters on {", ".join(others)}; dynamic pricing prices a '
-                         'segment that filters on intent_index only.')
     lo, hi, found = SCORE_MIN, SCORE_MAX, False
     for f in filters:
         found = True
@@ -260,7 +268,8 @@ def build_plan(segments: list[dict], products: list[tuple[str, str, list[dict]]]
     for i, (seg, (lo, hi)) in enumerate(intent):
         move = 0 if i == anchor else move_for_range(lo, hi)
         copy = i != anchor and abs(move) >= MIN_MOVE
-        entry = {'id': _sid(seg), 'title': seg.get('title'), 'range': [lo, hi], 'move': move if copy else 0,
+        entry = {'id': _sid(seg), 'title': seg.get('title'), 'range': [lo, hi], 'conditions': conditions(seg),
+                 'move': move if copy else 0,
                  'lever': None, 'annual_first': False, 'copy': copy, 'products': []}
         if copy and move > 0:
             trial, entry['annual_first'] = trial_for(move)
@@ -444,8 +453,35 @@ def parse_ranges(text: str) -> list[tuple[int, int]]:
     return sorted(out, reverse=True)
 
 
-def bands(ranges: list[tuple[int, int]], few: bool = False) -> dict:
-    errors = []
+def parse_where(items: list[str]) -> dict[tuple[int, int], list[str]]:
+    """`--where 71-100=platform:IN:iOS`: a filter on another field for the band with that range."""
+    out: dict[tuple[int, int], list[str]] = {}
+    for item in items:
+        rng, sep, filt = item.partition('=')
+        field = filt.split(':', 1)[0].strip()
+        if not sep or ':' not in filt or not field:
+            raise ValueError(f'--where takes lo-hi=field:OPERATOR:values such as 71-100=platform:IN:iOS, got "{item}"')
+        if field == 'intent_index':
+            raise ValueError(f'--where "{item}": the range already sets intent_index; use --ranges.')
+        out.setdefault(parse_ranges(rng)[0], []).append(filt.strip())
+    return out
+
+
+def _words(filt: str) -> str:
+    """`platform:IN:iOS` → `platform IN iOS`, for a description or a line to the user."""
+    return ' '.join(part for part in filt.replace(',', ', ').split(':', 2) if part)
+
+
+def _label(filt: str) -> str:
+    """`platform:IN:iOS` → `iOS`; anything else as written, for a title."""
+    field, _, rest = filt.partition(':')
+    op, _, vals = rest.partition(':')
+    return vals.replace(',', ', ') if op.upper() == 'IN' and vals else f'{field} {op} {vals}'.strip()
+
+
+def bands(ranges: list[tuple[int, int]], few: bool = False, where: dict | None = None) -> dict:
+    where = where or {}
+    errors = [f'--where {lo}-{hi}: no segment has that range.' for lo, hi in where if (lo, hi) not in ranges]
     if not COUNT_MIN <= len(ranges) <= COUNT_MAX:
         errors.append(f'{len(ranges)} segments: dynamic pricing takes {COUNT_MIN} to {COUNT_MAX}.')
     for lo, hi in ranges:
@@ -463,10 +499,15 @@ def bands(ranges: list[tuple[int, int]], few: bool = False) -> dict:
     for i, (lo, hi) in enumerate(ranges):
         move = 0 if i == anchor else move_for_range(lo, hi)
         title = f'Intent: {names[i]}' if names else f'Intent: {lo}-{hi}'
-        out.append({'title': title, 'filter': f'intent_index:BETWEEN:{lo},{hi}',
-                    'description': f'Intent Index from {lo} to {hi}', 'move': move,
-                    'copy': i != anchor and abs(move) >= MIN_MOVE})
-    return {'segments': out, 'errors': [], 'too_few': few, 'needs_explicit_yes': few or len(ranges) > DEFAULT_COUNT,
+        extra = where.get((lo, hi), [])
+        if extra:
+            title += ' · ' + ' · '.join(_label(x) for x in extra)
+        out.append({'title': title, 'filters': [f'intent_index:BETWEEN:{lo},{hi}', *extra],
+                    'description': f'Intent Index from {lo} to {hi}' + ''.join(f', {_words(x)}' for x in extra),
+                    'conditions': extra, 'move': move, 'copy': i != anchor and abs(move) >= MIN_MOVE})
+    outside = [f'{lo}-{hi} without {" and ".join(_words(c) for c in x)}' for (lo, hi), x in sorted(where.items(), reverse=True)]
+    return {'segments': out, 'errors': [], 'outside': outside, 'too_few': few,
+            'needs_explicit_yes': few or len(ranges) > DEFAULT_COUNT,
             'copies': sum(1 for b in out if b['copy']), 'no_copy': [b['title'] for b in out if not b['copy']]}
 
 
@@ -478,14 +519,14 @@ def review(segments: list[dict], few: bool = False) -> dict:
             rng = intent_range(seg)
         except ValueError as exc:
             problems.append(str(exc))
-            found.append({'id': _sid(seg), 'title': seg.get('title'), 'range': None})
+            found.append({'id': _sid(seg), 'title': seg.get('title'), 'range': None, 'conditions': conditions(seg)})
             continue
         if rng is None:
             continue
         lo, hi = rng
         if lo > hi or lo < SCORE_MIN or hi > SCORE_MAX:
             problems.append(f'"{seg.get("title")}" covers {lo}-{hi}; an Intent Index range lies within 1-100.')
-        found.append({'id': _sid(seg), 'title': seg.get('title'), 'range': [lo, hi]})
+        found.append({'id': _sid(seg), 'title': seg.get('title'), 'range': [lo, hi], 'conditions': conditions(seg)})
     ranged = sorted((f for f in found if f['range']), key=lambda f: f['range'])
     for a, b in zip(ranged, ranged[1:]):
         if b['range'][0] <= a['range'][1]:
@@ -505,8 +546,10 @@ def review(segments: list[dict], few: bool = False) -> dict:
             move = 0 if i == anchor else move_for_range(*f['range'])
             f['move'], f['copy'] = move, i != anchor and abs(move) >= MIN_MOVE
     count = len(found)
+    outside = [f'{f["range"][0]}-{f["range"][1]} without {" and ".join(_words(c) for c in f["conditions"])}'
+               for f in ranged if f['conditions']]
     return {'segments': sorted(found, key=lambda f: f['range'] or [0, 0], reverse=True), 'count': count,
-            'problems': problems, 'gaps': gaps if ranged else [],
+            'problems': problems, 'gaps': gaps if ranged else [], 'outside': outside,
             'too_few': few,
             'needs_choice': bool(problems) or count < COUNT_MIN or count > DEFAULT_COUNT,
             'needs_explicit_yes': few or count > DEFAULT_COUNT}
@@ -578,10 +621,11 @@ def cmd_bands(args) -> int:
     count = args.count or DEFAULT_COUNT
     try:
         ranges = parse_ranges(args.ranges) if args.ranges else (PRESETS if count == 3 else even_ranges(count))
+        where = parse_where(args.where)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
-    result = bands(ranges, not enough(args.new_subscriptions))
+    result = bands(ranges, not enough(args.new_subscriptions), where)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 1 if result['errors'] else 0
 
@@ -613,6 +657,7 @@ def main() -> int:
     b.add_argument('--new-subscriptions', type=int, required=True)
     b.add_argument('--count', type=int)
     b.add_argument('--ranges')
+    b.add_argument('--where', action='append', default=[])
     r = sub.add_parser('segments')
     r.add_argument('--segments', required=True)
     r.add_argument('--new-subscriptions', type=int, required=True)
