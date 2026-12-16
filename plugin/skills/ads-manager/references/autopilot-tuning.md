@@ -51,9 +51,9 @@ app and country has no client target.
 ## What each write does and when
 
 - A keyword write acts on one keyword per call (`enroll`, `unenroll`), or on an ad group, a campaign
-  or a list of keywords with `bulk-enroll` (read with `bulk-status`; no cancel). The keyword part acts at its next scheduled
-  run (several times a day plus one daily run). Enrolling makes no Apple call and sets no starting
-  bid; it continues from the Apple bid at that moment.
+  or a list of keywords with `bulk-enroll` (read with `bulk-status`; no cancel). The keyword part
+  acts at its next scheduled run (several times a day plus one daily run). Enrolling makes no Apple
+  call and sets no starting bid; it continues from the Apple bid at that moment.
 - Company limit: 50000 connected keywords by default. State the limit and free places before
   `bulk-enroll`: when not everything fits, the places go to the keywords with the highest 28-day
   spend, and a keyword taken off still takes a place when enrolled again. Raising the limit is done

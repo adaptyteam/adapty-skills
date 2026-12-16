@@ -82,8 +82,9 @@ Adapty side only. Unenrolled keywords do not count, but enrolling one again take
 
 ### Proposal
 
-For an ad group, campaign or list, one block: name (for a list, its count and the keywords with their own caps and targets), country, how many keywords, the target and currency,
-the company limit with free places, and which keywords will not fit. Then one row per keyword you can
+For an ad group, campaign or list, one block: name (for a list, which keywords carry a cap or a
+target of their own), country, how many keywords, the target and currency, the company limit with
+free places, and which keywords will not fit. Then one row per keyword you can
 name (all in a single-keyword launch, the ones with a bid above the cap in a large set):
 
 - text and id, campaign, country; current bid and status, with currency;
@@ -97,9 +98,9 @@ name (all in a single-keyword launch, the ones with a bid above the cap in a lar
   them, a keyword it paused stays paused, the original bid is not restored. Name the previous bid so
   the user can set it by hand. Enrolling again restarts the test.
 
-State how many keywords the confirmation covers: for an ad group, campaign or list, the whole scope. Name
-no batch size; start with one ad group, read the result, then take the next. Keywords chosen from
-`eligibility`: give the count, let the user choose all or a part.
+State how many keywords the confirmation covers: for an ad group, campaign or list, the whole
+scope. Name no batch size; start with one ad group, read the result, then take the next. Keywords
+chosen from `eligibility`: give the count, let the user choose all or a part.
 
 ### Execute and verify
 
@@ -141,7 +142,7 @@ Reasons a keyword is refused or skipped (the strings of `eligibility` and of `bu
 | `economics_unavailable` | Fewer than 50 installs in the country over 180 days (all sources), or no funnel data | Take countries where data exists; a target or cap does not help |
 | `autopilot_disabled` | The keyword part is off for the company | Switching on is its own write and yes |
 | `already_enrolled` | Already connected | Nothing; changes go through `references/autopilot-tuning.md` |
-| `paused_in_apple` (ad group or campaign call only) | Paused in Apple Ads, left out | Activate it in Apple Ads, then connect |
+| `paused_in_apple` (`bulk-enroll` only) | Paused in Apple Ads, left out | Activate it in Apple Ads, then connect |
 | `not_found` | Unknown, deleted, not theirs, or too new to have synced; a wrong id in a list is counted here, not refused | Check the id; retry later with a fresh key |
 
 Other answers: 409 already enrolled; 403 no write access to the organization; 429 request budget out
