@@ -32,7 +32,12 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    <PRODUCT_ID>.csv`, and its offers: `product-offers list --product <PRODUCT_ID> --json`. A product
    **has an introductory offer** when that list holds an offer with `offer_type` `introductory`, or
    one with a `play_store` entry in `store_offers` (Google Play has no introductory type: its trials
-   are offers too). Each such product goes to `prices.py plan` as `--intro <PRODUCT_ID>`.
+   are offers too). Each such product goes to `prices.py plan` as `--intro <PRODUCT_ID>`. Adapty
+   lists only the offers it created: a trial set up in App Store Connect or Play Console is not
+   there. So before the plan card, ask about each of the original's products the plan gives a new
+   trial (`trial` `3d` or `7d`; never the new weekly plan) whether it has one in a store console,
+   and how long and in which store. A yes makes it
+   `--intro` too; then `plan` runs again and the trials question below is asked of the new plan.
 6. **The placement's purchases:** `analytics values --dimension placement_id --json` gives the
    placement's value; then `analytics chart --chart subscriptions_new --date-from <30 days ago>
    --date-to <yesterday> --filter placement_id=<VALUE> --json`, and its total is the number. New
@@ -170,8 +175,10 @@ For each segment with `copy: true`, and each of its products with `copy: true` (
    Play a new base plan on the original's subscription, hyphens there (`annual-high`, `annual-84-100`). The App Store group: a product
    read names none, so take it from `product-groups list --store app_store`; with one group use it,
    with more the card asks which one holds the original. A Google Play trial's offer ID
-   (`annual-low-trial7d`). The new weekly plan: the App Store ID of the product in its `from` with
-   the last part `weekly`, then the short name (`com.app.monthly` → `com.app.weekly.low`); on
+   (`annual-low-trial7d`): every Google Play trial a copy gets, new or kept, has one, its base plan
+   then `trial` and the days (`weekly-low-trial3d`). The new weekly plan: the App Store ID of the
+   product in its `from` with the last part `weekly`, then the short name (`com.app.monthly` →
+   `com.app.weekly.low`); on
    Google Play a new base plan on that product's subscription (`weekly-low`).
 4. **Push** each copy, with `--yes` from the ID card:
    `products push <COPY_ID> --store app_store --store-product-id <ID> --group-id <GROUP>
@@ -187,7 +194,8 @@ For each segment with `copy: true`, and each of its products with `copy: true` (
    command with `--wait --yes` (the plan card's yes covers it); when any previewed price differs,
    show those prices and save only on the user's yes to them.
 6. **Trial,** per the product's `trial`: `none` pushes nothing; `keep` gives the copy a free trial
-   of the original offer's `duration`, when it has one; `3d` and `7d` a free trial of 3 or 7 days.
+   of the original offer's `duration` in each store that has it (a console trial: the length and
+   store the user named); `3d` and `7d` a free trial of 3 or 7 days.
    One `product-offers push --app <APP_ID> --product <COPY_ID>
    --store <STORE> --file <FILE>` per store, `--dry-run` first, then `--yes` (the plan card's yes
    covers it). The files:
@@ -203,7 +211,9 @@ For each segment with `copy: true`, and each of its products with `copy: true` (
 
    App Store `duration` is a word (`three_days`, `one_week`); Google Play an ISO 8601 length
    (`P3D`, `P7D`). The App Store trial needs no offer ID and applies on its own, so the copy's
-   `offer_id` is the Adapty `id` of the Google Play offer, from `product-offers list` after the push.
+   `offer_id` is the Adapty `id` of the Google Play offer, from `product-offers list` after the push,
+   also when the original binds its App Store introductory offer
+   ([offers](https://adapty.io/docs/create-offer)).
 
 Read each copy's status per store with `products get`: `vendor_products.<store>.store_status` for
 every store it was pushed to. `approved` is ready; `in_review` is waiting for the store;
