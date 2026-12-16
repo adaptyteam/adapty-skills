@@ -2455,6 +2455,24 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                         f"{w.get('type')!r} — only `auto` stretches between the anchors; this width "
                         f"starts at `left`, ignores `right` and can run past the right edge")
 
+    # A right-to-left language mirrors the flow, but a text aligned `left` stays on the left in it.
+    # A text with no `align`, on the element and on its preset, starts where the language starts.
+    RTL = {'ar', 'he', 'fa', 'ur', 'ps', 'yi', 'sd', 'ku', 'prs', 'dv', 'ckb', 'ug'}
+    _locs = ((d.get('localization') or {}).get('locales') or d.get('locales') or [])
+    _codes = [(l.get('code') if isinstance(l, dict) else l) for l in _locs]
+    rtl = sorted({c for c in _codes if isinstance(c, str)
+                  and c.replace('_', '-').split('-')[0].lower() in RTL})
+    if rtl:
+        lefts = [f"{s['id']}/{e['id']}" for s, e in els()
+                 if e.get('type') == 'text' and (e.get('props') or {}).get('align') == 'left']
+        lefts += [f"preset {t.get('id')}" for t in ((d.get('theme') or {}).get('typography') or [])
+                  if isinstance(t, dict) and (t.get('settings') or {}).get('align') == 'left']
+        if lefts:
+            warn.append(f"{len(lefts)} text(s) or preset(s) aligned 'left' in a flow with "
+                        f"{', '.join(rtl)}: they stay on the left in that language. Remove `align` to "
+                        f"start where the language starts: {', '.join(lefts[:6])}"
+                        + (' …' if len(lefts) > 6 else ''))
+
     # A negative zIndex sends an element behind the fill of every ancestor that has one, so a
     # timeline rail at `zIndex: -10` inside a filled card draws nothing at all. The fix is paint
     # order: declare the element before the sibling it must sit under and drop the zIndex. On a
