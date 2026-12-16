@@ -202,6 +202,12 @@ with tempfile.TemporaryDirectory() as tmp:
     check('KEEP: with every finding kept, the gate passes',
           'KEPT on the user' in out and 'ALL GATES PASS' in out, out)
 with tempfile.TemporaryDirectory() as tmp:
+    _S3 = dict(_S, path='/screens/0/elements/map/el_k/props/objectFit')
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_S3, _S), FAKE_BASE_BODY=_ok(_S3), BASELINE=base, KEEP=kept),
+                APP, FLOW).communicate(timeout=120)[0]
+    check('KEEP: beside a finding the flow already had, a kept value is not listed as yours',
+          'KEPT on the user' in out and 'Yours:' not in out and 'ALL GATES PASS' in out, out)
+with tempfile.TemporaryDirectory() as tmp:
     changed = dict(_S, message='"objectFit" is "stretch"; the allowed values are "fit", "cover"')
     out = gates(env_for(tmp, FAKE_BODY=_ok(changed), FAKE_BASE_BODY=_ok(), BASELINE=base, KEEP=kept),
                 APP, FLOW).communicate(timeout=120)[0]

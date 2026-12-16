@@ -88,8 +88,9 @@ Each entry carries its `code` and `path`; the path names the element, as in
 | `schema_wrong_type` | the value | the expected and the written type |
 | `schema_not_checked` | `/schemaVersion`, or `""` | why nothing was checked: a version newer than the server knows |
 
-- **A finding never refuses the flow.** The flow saves and publishes with it; the value is what the
-  Builder or the device does not read. What to do with one is
+- **A finding never refuses the flow.** The flow saves and publishes with it. It says the value is
+  outside the Builder's schema, not that the device ignores it: an Open URL `url` written as plain
+  text still opens. So never tell the user a finding breaks the screen. What to do with one is
   [SKILL.md phase 3](../SKILL.md#3-check-the-shape-then-clear-the-publish-gate).
 - **The path is a JSON Pointer into the config as sent**, a screen by its index
   (`/screens/0/elements/map/el_x/props/objectFit`). Below version 12 it points into the migrated

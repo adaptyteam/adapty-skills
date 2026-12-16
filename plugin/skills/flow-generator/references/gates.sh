@@ -301,6 +301,14 @@ json.dump(d.get("config", d) if isinstance(d, dict) else d, open(sys.argv[2], "w
       mine="$(comm -23 <(entries_of "$ANS" $kind "$CFG") <(entries_of "$BANS" $kind "$bare"))"
       old="$(comm -12 <(entries_of "$ANS" $kind "$CFG") <(entries_of "$BANS" $kind "$bare") | grep -c . || true)"
       label="$([ $kind = errors ] && echo "errors" || echo "schema findings")"
+      # KEEP: a file of the lines below that the user chose to keep, one per line, copied as
+      # printed. Those are decided: they no longer stop the gate, are not listed as yours, and
+      # nobody asks again.
+      if [ $kind = schema ] && [ -n "$mine" ] && [ -n "${KEEP:-}" ] && [ -f "$KEEP" ]; then
+        kept="$(printf '%s\n' "$mine" | grep -cxF -f "$KEEP" || true)"
+        mine="$(printf '%s\n' "$mine" | grep -vxF -f "$KEEP" || true)"
+        [ "${kept:-0}" -gt 0 ] && echo "   KEPT on the user's word ($(basename "$KEEP")): $kept schema finding(s). Decided: do not raise them again."
+      fi
       if [ "${old:-0}" -gt 0 ] && [ -z "$mine" ]; then
         echo "   ALREADY IN $(basename "$BASELINE"): the fetched config has these same $label, before this run's edit."
         [ $kind = errors ] && echo "   They are not yours, and their stage can hide anything of yours behind it."
@@ -309,19 +317,10 @@ json.dump(d.get("config", d) if isinstance(d, dict) else d, open(sys.argv[2], "w
         printf '%s\n' "$mine" | head -5 | sed 's/^/     /'
       fi
       if [ $kind = schema ] && [ -n "$mine" ]; then
-        # KEEP: a file of the lines below that the user chose to keep, one per line, copied as
-        # printed. Those are decided: they no longer stop the gate, and nobody asks again.
-        if [ -n "${KEEP:-}" ] && [ -f "$KEEP" ]; then
-          kept="$(printf '%s\n' "$mine" | grep -cxF -f "$KEEP" || true)"
-          mine="$(printf '%s\n' "$mine" | grep -vxF -f "$KEEP" || true)"
-          [ "${kept:-0}" -gt 0 ] && echo "   KEPT on the user's word ($(basename "$KEEP")): $kept schema finding(s). Decided: do not raise them again."
-        fi
-        if [ -n "$mine" ]; then
-          fail=1
-          if [ "${old:-0}" -eq 0 ]; then
-            echo "   the schema findings are this edit's: fix each value you chose before the write. Yours:"
-            printf '%s\n' "$mine" | head -10 | sed 's/^/     /'
-          fi
+        fail=1
+        if [ "${old:-0}" -eq 0 ]; then
+          echo "   the schema findings are this edit's: fix each value you chose before the write. Yours:"
+          printf '%s\n' "$mine" | head -10 | sed 's/^/     /'
         fi
       fi
     done
