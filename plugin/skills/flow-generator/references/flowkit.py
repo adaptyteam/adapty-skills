@@ -1256,7 +1256,26 @@ def _node(kind, props, *, children=None, caption=None, states=None,
                                  'actions': actions}]
     if children:                       # a leaf carries no `_children`, so it goes into a map as is
         node['_children'] = list(children)
+    _check_stretched_margin(kind, props)
     return node
+
+
+def _check_stretched_margin(kind, props):
+    """A side margin on an element stretched between `left` and `right`. The width the anchors
+    give it lands on the margin's own box, and iOS draws a margin outside that box, so a phone
+    shifts the element sideways by the margin instead of narrowing it; the preview narrows it.
+    The inset is the anchors' own."""
+    pos, margin = props.get('position') or {}, props.get('margin')
+    if not (pos.get('type') in ('absolute', 'fixed')
+            and pos.get('left') is not None and pos.get('right') is not None):
+        return
+    sides = margin if isinstance(margin, dict) else {'left': margin, 'right': margin}
+    if any(sides.get(k) for k in ('left', 'right')):
+        left, right = (pos['left'] + (sides.get('left') or 0), pos['right'] + (sides.get('right') or 0))
+        raise ValueError(
+            f"{kind}(margin=...) on an element anchored left AND right: a phone shifts it sideways "
+            f"by the margin instead of narrowing it, while the preview narrows it. Inset it with "
+            f"the anchors and drop the side margin: left={left}, right={right}")
 
 
 def _check_stretch(props):

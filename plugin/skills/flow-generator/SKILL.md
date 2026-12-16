@@ -76,7 +76,7 @@ ID is taken that only a delete of its placement frees. Fill their slots and do n
 The missing-assets block, when it goes out and its slots: [build.md → The missing-assets block](references/build.md#the-missing-assets-block).
 
 **Name what the builder cannot do yet, beside it**: for each behaviour or effect in the design the
-flow does not perform (creating an account, a location or camera prompt, a blur), say what the screen really
+flow does not perform (creating an account, an app-rating prompt, a blur), say what the screen really
 does ("sends `create_account` to your app; the flow creates no account") and the routes that fit — a
 custom action your app answers with its own screen or with an app value the flow moves on by
 ([trap 25](references/flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable)), a second flow on its own placement if the
@@ -285,7 +285,9 @@ diff before any retry.
 
 **Over MCP, check a whole config's size before you send it.** Configs above roughly 30 KB have
 failed to reach the tool. Above that, offer the CLI once; never seed a stub and push the rest
-through the edit tool in compressed pieces.
+through the edit tool in compressed pieces. To render a saved config over MCP, have
+`flows_config_query` return it without image `previewValue`s and other languages, write that to a
+file and render the file, or give the user `flows_versions_preview`'s test-on-device link.
 
 ## Resolve the CLI
 

@@ -1020,9 +1020,8 @@ It is the only component in that catalog carrying an `insertion_policy` (`screen
 props are the plain container set — `position: relative`, `width: fill`, `height: hug`, padding,
 and **an opaque `fill`**. `flowkit.footer([...])` emits it.
 
-**On a screen with a footer, keep the screen's `layout.alignV` at `start`.** `center` or `end`
-pins the content against an estimated footer height; on iOS a taller real footer then covers the
-content, and a button under it takes no taps.
+**On a screen with a footer, keep the screen's `layout.alignV` at `start`** (`verify-config.py`
+warns on `center` and `end`, which a taller real footer covers on a device).
 
 **One screen rendered eight ways**, changing a single thing at a time
 (content 14x80pt against a 900px viewport, so an in-flow bar sits below the fold):
@@ -1127,6 +1126,8 @@ close button, a corner badge — and the fallback if a device shows the `footer`
 [Layout discipline](#layout-discipline-the-support-channel-keeps-re-learning).
 
 `fixed` with `left`/`right`/`bottom` plus `width: auto` is the docked-CTA pattern (trap 9).
+An element anchored left and right is inset by `left` and `right`, never by a side margin:
+`flowkit` refuses one and `verify-config.py` warns on it.
 
 ```json
 {"id": "el_…", "type": "stack", "caption": "Button",

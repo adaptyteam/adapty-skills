@@ -77,5 +77,30 @@ check('flowkit defaults such an element to auto',
 check('flowkit takes fixed_w with one horizontal anchor',
       fk.stack([], fixed_w=300, position=fk.absolute(left=16, bottom=24))['props']['width'].get('type') == 'fixed')
 
+# A side margin on an element anchored left and right: a phone shifts it instead of narrowing it.
+MARGIN = 'with a side margin'
+check('SILENT: the real export carries no side margin on an anchored element', MARGIN not in run(BASE))
+doc = copy.deepcopy(BASE)
+anchored(doc)[0]['props']['margin'] = {'left': 24, 'right': 24}
+out = run(doc)
+check('FIRES: anchored left+right with a side margin', out.count(MARGIN) == 1, out[:300])
+doc = copy.deepcopy(BASE)
+anchored(doc)[0]['props']['margin'] = {'top': 8, 'bottom': 8}
+check('SILENT: anchored left+right with only a vertical margin', MARGIN not in run(doc))
+for f in sorted(glob.glob(os.path.join(ROOT, 'tests', 'fixtures*', '*.json'))):
+    check(f'SILENT (side margin) on real export {os.path.relpath(f, ROOT)}',
+          MARGIN not in run(json.load(open(f))))
+try:
+    fk.stack([], position=pos, margin={'left': 8, 'right': 8})
+    check('flowkit refuses a side margin on an element anchored left and right', False, 'no error')
+except ValueError as e:
+    check('flowkit refuses a side margin on an element anchored left and right, naming the anchors',
+          'left=24, right=24' in str(e), str(e))
+check('flowkit takes a vertical margin on such an element',
+      fk.stack([], position=pos, margin={'top': 8})['props']['margin'] == {'top': 8})
+check('flowkit takes a side margin with one horizontal anchor',
+      fk.stack([], fixed_w=300, position=fk.absolute(left=16, bottom=24),
+               margin={'left': 8})['props']['margin'] == {'left': 8})
+
 print(f'\n{len(fails)} failure(s)')
 sys.exit(1 if fails else 0)

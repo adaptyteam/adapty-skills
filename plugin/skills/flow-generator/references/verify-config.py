@@ -2473,6 +2473,32 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                         f"start where the language starts: {', '.join(lefts[:6])}"
                         + (' …' if len(lefts) > 6 else ''))
 
+    # A side margin on an element stretched between left and right: the anchors' width lands on
+    # the margin's box, and iOS draws the margin outside it, so a phone shifts the element
+    # sideways instead of narrowing it, while the preview narrows it.
+    for s, e in els():
+        p = (e.get('props') or {})
+        pos, mg = p.get('position'), p.get('margin')
+        if not (isinstance(pos, dict) and pos.get('type') in ('absolute', 'fixed')
+                and pos.get('left') is not None and pos.get('right') is not None):
+            continue
+        sides = mg if isinstance(mg, dict) else {'left': mg, 'right': mg}
+        if any(isinstance(sides.get(k), (int, float)) and sides.get(k) for k in ('left', 'right')):
+            warn.append(f"{s['id']}/{e['id']}: {pos.get('type')}, anchored left+right, with a side "
+                        f"margin — a phone shifts it sideways by the margin instead of narrowing it, "
+                        f"while the preview narrows it. Add the margin to `left` and `right` and drop it")
+
+    # A screen with a footer keeps its content at the top: `center` or `end` pins the content
+    # against an estimated footer height, so a taller real footer covers it on a device.
+    for s in d.get('screens', []):
+        lay = (s.get('props') or {}).get('layout')
+        if not (isinstance(lay, dict) and lay.get('alignV') in ('center', 'end')):
+            continue
+        if any(e.get('type') == 'footer' for e in s['elements']['map'].values()):
+            warn.append(f"screen {s['id']}: has a footer and layout.alignV {lay.get('alignV')!r} — on "
+                        f"a device a taller footer covers the content (the preview does not show it). "
+                        f"Set alignV to 'start'")
+
     # A negative zIndex sends an element behind the fill of every ancestor that has one, so a
     # timeline rail at `zIndex: -10` inside a filled card draws nothing at all. The fix is paint
     # order: declare the element before the sibling it must sit under and drop the zIndex. On a
