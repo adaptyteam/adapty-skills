@@ -280,7 +280,7 @@ Adapty's keyword autopilot manages the bid of the keywords you enroll and can pa
 | `asa keyword-autopilot get <keyword-id>` | positional autopilot keyword id | One keyword's card: enrollment, current epoch (since the last bid change, with spend and funnel counts), recent decisions. |
 | `asa keyword-autopilot enroll` | `--targeting-keyword`, `--target-cpp`; optional `--cap`, `--country`, `--aggressiveness` | Enrolls one keyword. `--targeting-keyword` is the **targeting keyword id** (`internal_id`) from `asa keywords list`, not an autopilot id. |
 | `asa keyword-autopilot eligibility` | `--targeting-keyword` (repeatable, 1 to 200, at most 5 apps); optional `--target-cpp`, `--country`, applied to every keyword | Reads only, enrolls nothing. One line per keyword: `eligible`, or `not eligible` with a `reason`, and `default_cap`. |
-| `asa keyword-autopilot bulk-enroll` | exactly one of `--ad-group` / `--campaign` (UUID), `--target-cpp`; optional `--country`, `--aggressiveness`, `--no-wait`, `--poll-interval` (default `5`), `--timeout` (default `900`) | Connects every eligible keyword of the ad group or campaign as one background operation. No `--cap`: the cap is computed. MCP: `ad_group_id` or `campaign_id`, `wait_seconds`. |
+| `asa keyword-autopilot bulk-enroll` | exactly one of `--ad-group` / `--campaign` (UUID) and `--keywords-file` (a JSON list, `-` reads stdin), `--target-cpp`; optional `--country`, `--aggressiveness`, `--no-wait`, `--poll-interval` (default `5`), `--timeout` (default `900`) | Connects every eligible keyword of the ad group or campaign, or the keywords of the list, as one background operation. No `--cap` flag: the cap is computed, unless a keyword of the list carries its own. MCP: `ad_group_id`, `campaign_id` or `keywords`, `wait_seconds`. |
 | `asa keyword-autopilot bulk-status <operation-id>` | positional operation id | One operation: status, `considered`, `enrolled`, `ranked_without_spend`, `company_limit`, `connected_total` and a line per skip reason. |
 | `asa keyword-autopilot unenroll <keyword-id>` | positional autopilot keyword id | Takes the keyword off the autopilot. |
 | `asa keyword-autopilot status` | none | `enabled`, `apps` (`adam_id`, `mode` `dry_run` / `live` / `off` as in effect, `updated_at`, `updated_by`), company `dry_run` and `mode` (`live` when any app is Live), `effective_enabled`, `live_available`. Read an app's mode from `apps`, not from the company fields. |
@@ -325,6 +325,16 @@ another operation. A `failed` operation exits 1; one unfinished 90 minutes after
 `bulk-status` skip reasons: `paused_in_apple`, `already_enrolled`, `company_limit_reached`,
 `maximize_conversions`, `not_search_results`, `multi_country`, `country_required`, `app_not_linked`,
 `economics_unavailable`, `autopilot_disabled`, `not_found`.
+
+**A list of keywords.** `--keywords-file FILE` (`-` reads stdin) replaces `--ad-group` and `--campaign`:
+a JSON array of 1 to 200 items `{"targeting_keyword_internal_id": UUID, "cap": amount, "target_cpp":
+amount}`, no keyword twice; `cap` (at least 0.01) and `target_cpp` are optional per keyword. The id is the
+targeting keyword id of `asa keywords list`, not an autopilot id. `--target-cpp` stays required and is the
+target of every keyword without its own; `--country` and `--aggressiveness` apply to the whole list. A
+`cap` is used as given (rounded to cents), a keyword without one gets the computed cap. Everything else
+is as for an ad group: one operation, the same skip reasons, the company limit, no cancel. An unknown,
+deleted or foreign id is not refused: it is counted as `not_found`. `bulk-status` prints `Scope: keywords`
+(`scope_id` is `null`). MCP: `keywords`, a list of `targeting_keyword_internal_id`, `cap`, `target_cpp`.
 
 **What the autopilot writes to Apple Ads.** Only the keyword bid and the keyword status, and the status
 only as `PAUSED`. It never resumes a keyword, adds or removes keywords, or changes match types,
