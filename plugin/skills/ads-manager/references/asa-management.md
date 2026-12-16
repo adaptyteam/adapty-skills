@@ -283,8 +283,8 @@ Adapty's keyword autopilot manages the bid of the keywords you enroll and can pa
 | `asa keyword-autopilot bulk-enroll` | exactly one of `--ad-group` / `--campaign` (UUID), `--target-cpp`; optional `--country`, `--aggressiveness`, `--no-wait`, `--poll-interval` (default `5`), `--timeout` (default `900`) | Connects every eligible keyword of the ad group or campaign as one background operation. No `--cap`: the cap is computed. MCP: `ad_group_id` or `campaign_id`, `wait_seconds`. |
 | `asa keyword-autopilot bulk-status <operation-id>` | positional operation id | One operation: status, `considered`, `enrolled`, `ranked_without_spend`, `company_limit`, `connected_total` and a line per skip reason. |
 | `asa keyword-autopilot unenroll <keyword-id>` | positional autopilot keyword id | Takes the keyword off the autopilot. |
-| `asa keyword-autopilot status` | none | `enabled`, `apps` (`adam_id`, `mode` `dry_run` / `live` as in effect, `updated_at`, `updated_by`), company `dry_run` and `mode` (`live` when any app is Live), `effective_enabled`, `live_available`. Read an app's mode from `apps`, not from the company fields. |
-| `asa keyword-autopilot update` | `--enable` or `--disable`; or `--mode` (`dry_run` / `live`) with `--adam-id` (one app) or `--all-apps` | Turns the part on or off, or sets the mode of one app or of every app. MCP: `enabled`, `mode` and no app, so one app's mode is the CLI or the dashboard. |
+| `asa keyword-autopilot status` | none | `enabled`, `apps` (`adam_id`, `mode` `dry_run` / `live` / `off` as in effect, `updated_at`, `updated_by`), company `dry_run` and `mode` (`live` when any app is Live), `effective_enabled`, `live_available`. Read an app's mode from `apps`, not from the company fields. |
+| `asa keyword-autopilot update` | `--enable` or `--disable`; or `--mode` (`dry_run` / `live` / `off`) with `--adam-id` (one app) or `--all-apps` | Turns the part on or off, or sets the mode of one app or of every app. MCP: `enabled`, `mode` and no app, so one app's mode is the CLI or the dashboard. |
 | `asa keyword-autopilot decisions` | optional `--date-from`, `--date-to`, `--keyword`, `--severity` (`action` / `alert`, repeatable), `--limit` (default `100`, max `500`), `--offset` (max `10000`) | Bid changes, pauses and alerts, newest first, each with `text.title`, `text.saw`, `text.why`, `text.decision` and `bid_from`/`bid_to` or `status_from`/`status_to`. `--keyword` takes an autopilot keyword id. |
 | `asa keyword-autopilot report` | optional `--date-from`, `--date-to` (`YYYY-MM-DD`) | Per keyword for a window: status, tier, outcome numbers; `--json` has the daily rows. Heavy: at most 60 days; refused (422) for a company over its keyword limit or with more than 50000 journal entries in the window (the entry limit does not grow with the keyword limit: a large company asks one day at a time, and a much larger one is refused even for one day); daily rows end at the last complete day. |
 
@@ -346,8 +346,9 @@ already have a mode); without one, or together with `--enable` / `--disable`, ex
 company: 404. Same state as now: "Nothing to change" (exit 0), nothing sent. `--mode dry_run` is always sent:
 while the part is off every app reads `dry_run` in `status`, also one with Live stored. Live while
 `live_available` is false: error, exit 1, nothing sent. Live: a stderr warning that Live changes keyword
-bids and can pause keywords and never resumes one; then the usual confirmation. There is no "not connected"
-state for keywords.
+bids and can pause keywords and never resumes one; then the usual confirmation. `--mode off`: the autopilot
+leaves the app alone and changes no bids there; its targets and settings stay, and `--mode dry_run` or
+`--mode live` turns it back on. There is no "not connected" state for keywords.
 
 **Unenroll** makes no Apple call: bid and status stay (a paused keyword stays paused), history stays,
 the row stays with `enabled: false`; repeating is harmless. Enrolling again starts the test over
@@ -374,9 +375,9 @@ guard pauses campaigns that spend without trials or payments.
 
 | Command | Flags | Notes |
 |---|---|---|
-| `asa budget-autopilot status` | none | `enrolled`, `enabled`, `apps` (`adam_id`, `mode` `dry_run` / `live` as in effect, `updated_at`, `updated_by`; read an app's mode here), company `dry_run` and `mode` (`live` when any app is Live), `live_available`, last weekly run, `next_run_at`, `next_guard_check_at`, open decisions and spend guard alerts of the last 7 days. MCP: `with_campaigns` adds what `fronts` prints. |
+| `asa budget-autopilot status` | none | `enrolled`, `enabled`, `apps` (`adam_id`, `mode` `dry_run` / `live` / `off` as in effect, `updated_at`, `updated_by`; read an app's mode here), company `dry_run` and `mode` (`live` when any app is Live), `live_available`, last weekly run, `next_run_at`, `next_guard_check_at`, open decisions and spend guard alerts of the last 7 days. MCP: `with_campaigns` adds what `fronts` prints. |
 | `asa budget-autopilot enroll` | none | Connects the whole company: on, in Preview. Already connected: says so and sends nothing, whatever its state. |
-| `asa budget-autopilot update` | `--enable` or `--disable`; or `--mode` (`dry_run` / `live`) with `--adam-id` (one app) or `--all-apps` | Turns it on or off, or sets the mode of one app or of every app. MCP: `enabled`, `mode` and no app, so one app's mode is the CLI or the dashboard. |
+| `asa budget-autopilot update` | `--enable` or `--disable`; or `--mode` (`dry_run` / `live` / `off`) with `--adam-id` (one app) or `--all-apps` | Turns it on or off, or sets the mode of one app or of every app. MCP: `enabled`, `mode` and no app, so one app's mode is the CLI or the dashboard. |
 | `asa budget-autopilot fronts` | optional `--campaign-group`, `--adam-id` | Campaigns managed or excluded, each with its app's `mode`, with budgets, pending changes, exclusions. Not paginated; largest monthly budget first. No MCP tool: `asa_budget_autopilot_status` with `with_campaigns`. |
 | `asa budget-autopilot candidates` | optional `--adam-id`, `--country` (two letters), `--no-campaigns` (rows only; the campaign list of a large company runs past 100 KB) | Per app and country: `target_cpp` (estimate, or `null` with `target_cpp_reason`), `client_target_cpp`, observed `cpp`, `spend`, `payers`, eligible campaign and keyword counts, all in the row's `currency` (`null` is USD); then the campaigns with `currency`, `skip_kind` and a mixed roles hint. Slow, up to 45 s; works before connecting; writes nothing. MCP: `adam_id`, `country_or_region`, `include_campaigns`. |
 | `asa budget-autopilot decisions` | optional `--date-from`, `--date-to`, `--campaign`, `--campaign-group`, `--adam-id`, `--severity`, `--decision-kind`, `--execution-status` (last three repeatable), `--limit` (default `20`, max `200`), `--offset` (max `10000`) | Budget transfers, skips and spend guard pauses, newest first. |
@@ -425,7 +426,8 @@ Same state: "Nothing to change" (exit 0). `--mode dry_run` is always sent. Live 
 false: the CLI refuses (the API answers 409). Live: first lists on stderr the campaigns that go live (of that
 app or of all, up to 20, then "and N more") with a warning, then the confirmation. On a company that is off,
 `--mode live` only stores the app's mode (no campaign list); `status` still reads `dry_run` for every app
-until the part is on.
+until the part is on. `--mode off`: the autopilot leaves the app alone, its campaigns neither give nor receive
+budget; its targets and settings stay, and `--mode dry_run` or `--mode live` turns it back on.
 
 **Exclude and include.** `exclude`: the budget stays, applied changes are not reverted, open unsent
 changes are cancelled, the spend guard skips it; a campaign neither managed nor excluded answers 404.

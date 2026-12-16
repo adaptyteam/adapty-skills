@@ -34,6 +34,7 @@ Read the current state first (`keyword-autopilot list` or `get`, `budget-autopil
 | Campaign should leave the budget autopilot | Exclude it | Budget stays; applied changes not reverted; open unsent changes cancelled; the spend guard skips it | Include it; the next weekly run decides |
 | Campaign excluded after an outside change | Leave it excluded, or include it | Nothing was reverted. Including does not manage it at once | Exclude again |
 | Budget autopilot should stop writing for one app, or for all | `update --mode dry_run` with `--adam-id`, or `--all-apps` only if the user asked for all | Stops further writes for those apps and releases their campaign locks; restores nothing. Other apps keep their mode | The Live gate in `references/autopilot-launch.md` |
+| Budget autopilot should leave one app alone, its campaigns neither giving nor receiving budget | `update --mode off` with `--adam-id` (`--all-apps` only if the user asked for all) | Stops further writes for that app and leaves its campaigns out of the weekly run; restores nothing; its targets and settings stay. Other apps keep their mode | `update --mode dry_run` for the app, or Live through the gate in `references/autopilot-launch.md` |
 | Budget autopilot should be off | Disable it; if any app was Live and should not return to Live, first set those apps to `dry_run` | Same; restores nothing. Disabling keeps every app's mode: a later enable puts the apps stored as Live back to Live | Turn-on in `references/autopilot-launch.md` |
 
 The budget target moves in steps of at most 15 %, because 15 % or more makes the pair skip one weekly
@@ -65,7 +66,7 @@ app and country has no client target.
   taps cost more than the cap. A `working` or `provisional` keyword may be bid above the cap.
 - Read the mode of the keyword's app first (`apps` in `asa keyword-autopilot status`). In Preview an
   enroll moves no real bid and a pause is only logged; in Live it can. The mode is per app and
-  separate from the budget one: `update --mode dry_run|live` takes `--adam-id` (one app) or
+  separate from the budget one: `update --mode dry_run|live|off` takes `--adam-id` (one app) or
   `--all-apps` (only when the user asked for all; over MCP the tool takes no app, so one app is the CLI or the dashboard).
   `--enable` / `--disable` turn the company part on or off, keep every app's mode and cannot be
   combined with `--mode`. One write, its own yes, read `apps` back. `--mode dry_run` stops further
