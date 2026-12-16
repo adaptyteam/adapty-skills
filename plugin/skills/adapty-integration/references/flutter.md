@@ -526,7 +526,7 @@ curl -s "https://adapty.io/docs/flutter-present-flows-in-observer-mode.md?ref=sk
 
 **Checkpoint:** After a sandbox purchase through the existing purchase flow, the transaction appears in the Adapty dashboard **Event Feed**.
 
-**Gotcha:** No events in the dashboard → transactions aren't being reported to Adapty, or server notifications aren't configured in App settings → iOS SDK / Android SDK.
+**Gotcha:** No events in the dashboard → transactions aren't being reported to Adapty, or server notifications aren't configured in App settings → iOS SDK / Android SDK. `stores status` (CLI) shows what is set and when Adapty got the last store notification.
 
 ---
 
@@ -738,7 +738,7 @@ Do not proceed to the manual checklist until both builds are clean. Do not hand 
 
 Read and follow `references/store-setup-ios.md` (in this skill directory). It contains the store-side checklist — the three things that must be true before a purchase can work:
 1. Creating products in App Store Connect
-2. Connecting App Store to Adapty (Bundle ID, In-App Purchase Key, Server Notifications)
+2. Connecting App Store to Adapty (Bundle ID, In-App Purchase Key, Server Notifications) — through the CLI's `stores` commands (the `store-connection` skill when installed), with the dashboard as the fallback
 3. Giving the flow a design — via the `flow-generator` skill, a template, Figma, from scratch, or converted from a legacy paywall *(Flow Builder only)*
 
 Once those three hold, **the purchase itself belongs to the `purchase-testing` skill** — test accounts, device state, running it, confirming it reached Adapty, and diagnosing it when it does not. Invoke it rather than working through a store console here.
@@ -751,7 +751,7 @@ Present the iOS checklist to the user with the exact product IDs from Phase 3 al
 
 Read and follow `references/store-setup-android.md` (in this skill directory). It contains the store-side checklist — the three things that must be true before a purchase can work:
 1. Creating products in Google Play Console
-2. Connecting Google Play to Adapty (Service Account key, Package name) and enabling Real-Time Developer Notifications
+2. Connecting Google Play to Adapty (Service Account key, Package name) and enabling Real-Time Developer Notifications — through the CLI's `stores` commands (the `store-connection` skill when installed), with the dashboard as the fallback
 3. Giving the flow a design — via the `flow-generator` skill, a template, Figma, from scratch, or converted from a legacy paywall *(Flow Builder only)*
 
 Once those three hold, **the purchase itself belongs to the `purchase-testing` skill** — test accounts, device state, running it, confirming it reached Adapty, and diagnosing it when it does not. Invoke it rather than working through a store console here.
@@ -772,10 +772,10 @@ curl -s "https://adapty.io/docs/release-checklist.md?ref=skill-<sessionToken>"
 ```
 
 **Checkpoint:** All items confirmed:
-- App Store connected in App settings (iOS)
-- Google Play connected in App settings (Android)
-- App Store Server Notifications configured in App settings → iOS SDK
-- Google Play Real-Time Developer Notifications configured in App settings → Android SDK
+- App Store connected in App settings (iOS) — or check `stores status` (CLI)
+- Google Play connected in App settings (Android) — or check `stores status` (CLI)
+- App Store Server Notifications configured in App settings → iOS SDK — `stores status` (CLI) gives the URL to set in App Store Connect; only a recent last notification there shows that App Store Connect sends to Adapty
+- Google Play Real-Time Developer Notifications configured in App settings → Android SDK — `stores status` (CLI) gives the topic to paste into Play Console; only a recent last notification there shows that Play Console sends to Adapty
 - Sandbox purchase flow works end-to-end on both platforms
 - Premium content is gated on access level check
 - Restore purchases button present (Apple and Google requirement)

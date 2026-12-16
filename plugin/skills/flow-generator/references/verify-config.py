@@ -119,8 +119,7 @@ UNMAPPED_ELEMENT_TYPES = {
 }
 
 # The closed set of product-variable fields, from the public docs page the skill already links
-# (adapty.io/docs/onboarding-variables.md) plus the four `intro_*` / `has_intro_price` fields of
-# the builder's product field list. A field outside it is refused by the transform
+# (adapty.io/docs/onboarding-variables.md). A field outside it is refused by the transform
 # service as `unknown_product_field` -- which the service treats as the author's own typo, i.e.
 # fixable, unlike the product-registry codes beside it. Verified closed against the corpus: the
 # 15 distinct variableIds there use only `prod_price`, `prod_price_per_month` and
@@ -1435,9 +1434,10 @@ def catalog_findings(raw):
             elif _loc.is_empty(kind, v):
                 untranslated.setdefault(loc, []).append(label)
             elif _var_ids(v) != src_vars:
-                # A custom tag may differ per locale: each string's fallback comes from its own tag,
-                # which is the one way to translate a fallback. A price or any other variable may not.
-                shape = lambda ids: [None if i in tag_ids else i for i in ids]
+                # A custom tag may differ per locale, or be left out of one: each string's
+                # fallback comes from its own tag, and publishing checks no variable parity
+                # across locales. A price or any other variable may not differ.
+                shape = lambda ids: [i for i in ids if i not in tag_ids]
                 if shape(_var_ids(v)) == shape(src_vars):
                     per_locale_tags.update(i for i in _var_ids(v) + src_vars if i in tag_ids)
                     continue
@@ -1448,7 +1448,8 @@ def catalog_findings(raw):
         names = sorted((v.get('name') or v['id']) for v in raw.get('variables') or []
                        if isinstance(v, dict) and v.get('id') in per_locale_tags)
         warn.append(f'custom tags differ between locales ({", ".join(names)}): this publishes, and '
-                    f'each locale shows its own tag\'s fallback, but the app must pass the value '
+                    f'each locale shows only the tags in its own text, each with its own fallback; '
+                    f'if a translation lost a tag, put it back. The app must pass the value '
                     f'under every one of these names, or those locales show the fallback')
     for loc, labels in untranslated.items():
         warn.append(f'locale {loc}: {len(labels)} field(s) untranslated, so they show the {dflt} '
@@ -1700,7 +1701,7 @@ def unnamed_labels(screens, reserved=frozenset()):
     return out
 
 
-def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
+def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), baseline_spans=None):
     raw = unwrap(json.load(open(path, encoding='utf-8')))
     bad, warn = catalog_findings(raw)
     # Every check below reads THIS: the same document with each `{_lid}` ref inlined, so a check
@@ -2825,18 +2826,20 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             thin_opacity(e.get('propsByState'), f'{eid}.propsByState')
         thin_opacity(s['props'], f'screen {s["id"]}')
 
-        # A price variable resolves only against the screen's DECLARED products, and only
-        # the builder can declare one — by attaching it to a `product` element. A screen with
-        # price variables but no product element is therefore unattachable, not merely
-        # unattached: the builder rejects it with "Unknown Product Id" on publish. A `const`
-        # purchase payload buys a product but declares nothing, so it does not satisfy this.
+        # A price variable resolves against the screen's DECLARED products, the entries of
+        # `_meta.screens[<id>].products`. A `product` element is what the builder declares
+        # from when it saves; a declaration written into `_meta` serves as well. A screen with
+        # price variables and neither has nothing to resolve them against ("Unknown Product
+        # Id"). A `const` purchase payload buys a product but declares nothing.
         has_price_var = 'prod_price' in json.dumps(s)
         has_product_el = any(e['type'] == 'product' for e in s['elements']['map'].values())
-        if has_price_var and not has_product_el:
-            bad.append(f'screen {s["id"]}: uses price variables but has no `product` element, '
-                       f'so no product can ever be attached and the variables cannot resolve '
-                       f'(builder reports "Unknown Product Id"). Wrap the price block in a '
-                       f'`product` element, even if the design has no visible plan card.')
+        declared_here = bool((ms.get(s['id']) or {}).get('products'))
+        if has_price_var and not has_product_el and not declared_here:
+            bad.append(f'screen {s["id"]}: uses price variables but has no `product` element '
+                       f'and declares no product in `_meta.screens["{s["id"]}"].products`, so '
+                       f'the variables cannot resolve (builder reports "Unknown Product Id"). '
+                       f'Wrap the price block in a `product` element, even if the design has '
+                       f'no visible plan card.')
 
         # A group member's ELEMENT TYPE is load-bearing. StackProps has no groupId
         # and no default, so a stack carrying them is not a member: the props are ignored, it
@@ -2962,13 +2965,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                    f'they want: bind it to a theme colour, or remove the fill to keep the current look')
 
     # Every colour an element carries is an `Color`: `{type: hex, hex}` or
-    # `{type: color-style, colorId}`, nothing else. The Flow Builder's renderer throws on any
-    # other shape and takes the WHOLE editor down with a generic error screen, so the flow can
-    # no longer be opened or fixed from the dashboard. Every other gate passes it: `config update`
-    # stores it, `flows config validate` returns `valid: true`, and the device renders. Only
-    # validate's schema check sees it, as a warning. The two shapes an author actually writes are named, because
-    # each is a different mix-up: a theme colour ENTRY (`{id}`) where a reference belongs, and a
-    # fill LAYER (`{type: color, color}`) where a plain colour belongs.
+    # `{type: color-style, colorId}`, nothing else. Publishing drops any other shape, so the device
+    # and the Flow Builder draw nothing there, and the author's colour silently disappears. Every
+    # other gate passes it: `config update` stores it and `flows config validate` returns
+    # `valid: true`. Only validate's schema check sees it, as a warning. The two shapes an author
+    # actually writes are named, because each is a different mix-up: a theme colour ENTRY (`{id}`)
+    # where a reference belongs, and a fill LAYER (`{type: color, color}`) where a plain colour
+    # belongs.
     # The one exception is a `text` element's own `color`, which may also be a linear gradient
     # (`text_gradient_problem`).
     bad_colors, undrawn, faded, extra = [], [], [], []
@@ -3003,8 +3006,9 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     f'`color` and `position`; the schema refuses anything else: '
                     f'{", ".join(extra[:6])}. Remove it')
     if bad_colors:
-        bad.append(f'{len(bad_colors)} colour value(s) are not a valid colour — the Flow Builder '
-                   f'crashes on open, while validate and the device pass it. A colour is '
+        bad.append(f'{len(bad_colors)} colour value(s) are not a valid colour — publishing drops '
+                   f'it, so the device and the Flow Builder draw nothing there, while validate '
+                   f'passes it. A colour is '
                    f'{{"type": "hex", "hex": "#RRGGBB"}} or {{"type": "color-style", "colorId": '
                    f'"<theme colour id>"}}: ' + '; '.join(bad_colors[:6])
                    + (f'; and {len(bad_colors) - 6} more' if len(bad_colors) > 6 else ''))
@@ -3567,7 +3571,9 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
             # Two markers that differ are both unique: take the one with the smaller
             # signature, the same marker on every screen, so its index moves with the step.
             odd = [sig.index(min(sig))]
-        return len(kids), (odd[0] if len(odd) == 1 else None)
+        # The row's look (its kinds of marker) joins the key: rows that only share a length,
+        # say two unrelated three-child stacks, are not the same row on two screens.
+        return (len(kids), tuple(sorted(set(sig)))), (odd[0] if len(odd) == 1 else None)
 
     _rows = {}
     for _s in d.get('screens', []):
@@ -3575,7 +3581,9 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
 
         def _collect(n):
             kids = n.get('children') or []
-            if len(kids) >= 2 and all(not c.get('children') for c in kids):
+            # A marker may hold children (a chip with the step number): only the row's
+            # dot leaves must be leaves, so the guard sees the whole row either way.
+            if len(kids) >= 2 and any(not c.get('children') for c in kids):
                 ln, odd = _row_marker(n, _m)
                 if odd is not None:
                     _rows.setdefault(ln, []).append((_s['id'], n.get('id'), odd))
@@ -3795,6 +3803,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset()):
                     f'state replaces each prop whole, so the left-out key falls back to its '
                     f'default in that state instead of keeping the base value. Repeat it in the '
                     f'override. See flow-schema.md, trap 17')
+    inline_color_findings(d, bad, warn, baseline_spans)
     # A `product` ELEMENT WITH NOTHING IN IT. The single-plan shape where the plan's name and price
     # are loose text beside an empty (often hidden) `product` "attach point". The builder draws the
     # empty element as a 1x1 box the user has to find and delete by hand, while `config preview`
@@ -5418,6 +5427,317 @@ def _paint_count(layers):
     return sum(1 for x in layers or [] if isinstance(x, dict) and x.get('type') in ('color', 'gradient'))
 
 
+# ---- inline colours per state (flow-schema.md, trap 31) ---------------------------------------
+# A text has one rich-text content for all its states, so a span's own colour (`attrs.color`) is
+# drawn in every state, and a state's `color` reaches only the spans without one. A state
+# recolours them with `propsByState.<state>.inlineColors: [{from, to}]`, matched by colour: the
+# same hex (any case, #RGB = #RRGGBB) and opacity (100 when left out), or the same theme colour
+# id. Read from the builder's schema and canvas and the transformer's source. Publishing folds a
+# hex's own alpha digits into the colour before it compares, the builder does not; an 8-digit
+# span hex is rare enough that this checker matches as the builder does.
+# A state that swaps the text between dark and light (one colour reads on white, the other on
+# black, and they are at least this far apart, in either appearance) has swapped what is under the
+# text too, so a span left in its old colour is the likely defect. A muted grey turning near-black
+# is not a swap: the card under it did not change, and its accent words read as before.
+STATE_TEXT_FLIP_CONTRAST = 3.0
+# A text with no `color` of its own draws dark; this is what it is compared as.
+DEFAULT_TEXT_RGB = (0, 0, 0)
+
+
+def inline_color_key(c):
+    """What publishing and the builder match an inline colour on, or None for anything that is not
+    one readable colour (publishing drops such an entry)."""
+    if not isinstance(c, dict):
+        return None
+    if c.get('type') == 'color-style':
+        cid = c.get('colorId')
+        return f'style:{cid}' if isinstance(cid, str) and cid.strip() else None
+    if (c.get('type') == 'hex' and isinstance(c.get('hex'), str)
+            and SDK_HEX.fullmatch(c['hex'].strip())):
+        h = c['hex'].strip().lstrip('#').upper()
+        if len(h) in (3, 4):
+            h = ''.join(x * 2 for x in h)
+        op = c.get('opacity')
+        return f'hex:#{h}:{100 if op is None else op}'
+    return None
+
+
+def _inline_color_label(key):
+    kind, _, rest = key.partition(':')
+    if kind == 'style':
+        return f'theme colour {rest!r}'
+    h, _, op = rest.rpartition(':')
+    return h if op in ('100', '100.0') else f'{h} at opacity {op}'
+
+
+def span_color_keys(content):
+    """({key: colour} of the inline colours of a text, every locale and every branch, whether the
+    content is conditional). Conditional content keeps its shared colours on the phone."""
+    values = content.get('values') if isinstance(content, dict) else None
+    out, conditional = {}, False
+
+    def take(blocks):
+        for p in blocks if isinstance(blocks, list) else []:
+            for n in (p.get('content') if isinstance(p, dict) else None) or []:
+                c = (n.get('attrs') or {}).get('color') if isinstance(n, dict) else None
+                k = inline_color_key(c)
+                if k and k not in out:
+                    out[k] = c
+
+    def branches(sw):
+        for case in sw.get('cases') or []:
+            if isinstance(case, list) and len(case) == 2 and isinstance(case[1], dict):
+                yield case[1].get('value')
+        if isinstance(sw.get('default'), dict):
+            yield sw['default'].get('value')
+
+    for v in (values.values() if isinstance(values, dict) else [content]):
+        if isinstance(v, dict) and v.get('type') == 'switch':
+            conditional = True
+            for b in branches(v):
+                take(b)
+        else:
+            take(v)
+    return out, conditional
+
+
+def _has_token(content):
+    found = []
+
+    def walk(o):
+        if isinstance(o, dict):
+            if o.get('type') == 'token':
+                found.append(o)
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(content)
+    return bool(found)
+
+
+def _texts_in_timers(d):
+    """Ids of the elements inside a `timer`, per screen or component label."""
+    out = {}
+
+    def walk(m, n, inside, acc):
+        if not isinstance(n, dict):
+            return
+        e = m.get(n.get('id')) or {}
+        if inside:
+            acc.add(n.get('id'))
+        for c in n.get('children') or []:
+            walk(m, c, inside or e.get('type') == 'timer', acc)
+
+    for s in d.get('screens') or []:
+        el = s.get('elements') or {}
+        walk(el.get('map') or {}, el.get('hierarchy') or {}, False, out.setdefault(s.get('id'), set()))
+    for cid, c in (d.get('components') or {}).items():
+        c = c or {}
+        walk(c.get('map') or {}, c.get('hierarchy') or {}, False,
+             out.setdefault(f'component {cid}', set()))
+    return out
+
+
+def coloured_spans(d):
+    """{(element id, locale, span text): colour key} for the coloured spans of every text: the
+    baseline side of the "a word lost its colour" check."""
+    out = {}
+    for _where, k, e in iter_elements(d):
+        if not isinstance(e, dict) or e.get('type') != 'text':
+            continue
+        values = ((e.get('props') or {}).get('content') or {})
+        values = values.get('values') if isinstance(values, dict) else None
+        for loc, blocks in (values.items() if isinstance(values, dict) else []):
+            for p in blocks if isinstance(blocks, list) else []:
+                for n in (p.get('content') if isinstance(p, dict) else None) or []:
+                    if not isinstance(n, dict) or not str(n.get('text') or '').strip():
+                        continue
+                    key = inline_color_key((n.get('attrs') or {}).get('color'))
+                    if key:
+                        out[(k, loc, n['text'].strip())] = key
+    return out
+
+
+def inline_color_findings(d, bad, warn, baseline_spans=None):
+    """`inlineColors` that publishing ignores or that empties a text, a state that swaps a text
+    between dark and light while its coloured spans keep their colour, and (against a baseline)
+    a word whose own colour was removed in a text a state recolours."""
+    pals = [(palette(d, 'light'), 'light'), (palette(d, 'dark'), 'dark')]
+
+    def rgb(c, pal):
+        if c is None:
+            return DEFAULT_TEXT_RGB
+        got = resolve_color(c, pal)
+        return got[0] if got else None
+
+    def swap_in(a, b):
+        """The appearances in which `a` and `b` sit on opposite sides (one reads on white, the
+        other on black) at STATE_TEXT_FLIP_CONTRAST or more."""
+        out = []
+        for pal, name in pals:
+            ra, rb = rgb(a, pal), rgb(b, pal)
+            if not (ra and rb) or contrast(ra, rb) < STATE_TEXT_FLIP_CONTRAST:
+                continue
+            dark = [contrast(x, (255, 255, 255)) >= contrast(x, (0, 0, 0)) for x in (ra, rb)]
+            if dark[0] != dark[1]:
+                out.append(name)
+        return out
+
+    def reads_as(a, b):
+        """The span already looks like the state's text colour, so it follows in effect."""
+        got = [(rgb(a, pal), rgb(b, pal)) for pal, _ in pals]
+        got = [contrast(x, y) for x, y in got if x and y]
+        return bool(got) and all(r < MIN_LEGIBLE_CONTRAST for r in got)
+
+    in_timer = _texts_in_timers(d)
+    for where, k, e in iter_elements(d):
+        if not isinstance(e, dict):
+            continue
+        props = e.get('props') if isinstance(e.get('props'), dict) else {}
+        states = e.get('propsByState') if isinstance(e.get('propsByState'), dict) else {}
+        if e.get('type') != 'text':
+            for state, over in [(None, props)] + list(states.items()):
+                if isinstance(over, dict) and 'inlineColors' in over:
+                    warn.append(f'{where}: {k} is a `{e.get("type")}` with `inlineColors`, which only a '
+                                f'`text` has; publishing ignores it here. See flow-schema.md, trap 31')
+                    break
+            continue
+        if 'inlineColors' in props:
+            warn.append(f'{where}: {k} has `inlineColors` in its base props, where publishing and the '
+                        f'Flow Builder ignore it: it is read only from a state, '
+                        f'`propsByState.<state>.inlineColors`. Move it to the state whose look it '
+                        f'belongs to. See flow-schema.md, trap 31')
+        content = props.get('content')
+        spans, conditional = span_color_keys(content)
+        timer = k in in_timer.get(where, ())
+        # A WORD THAT LOST ITS OWN COLOUR. Removing a span's colour so that a state's text colour
+        # reaches it also recolours it in every other state (the unselected card), which is the
+        # usual way an edit "fixes" an accent that a selected look made unreadable.
+        recolouring = [st for st, ov in states.items() if isinstance(ov, dict)
+                       and inline_color_key(ov.get('color'))
+                       and inline_color_key(ov.get('color')) != inline_color_key(props.get('color'))]
+        if baseline_spans and recolouring:
+            now = coloured_spans({'screens': [{'id': where, 'elements': {'map': {k: e}}}]})
+            values = content.get('values') if isinstance(content, dict) else None
+            lost = {}
+            for loc, blocks in (values.items() if isinstance(values, dict) else []):
+                for p in blocks if isinstance(blocks, list) else []:
+                    for n in (p.get('content') if isinstance(p, dict) else None) or []:
+                        t = str(n.get('text') or '').strip() if isinstance(n, dict) else ''
+                        was = baseline_spans.get((k, loc, t))
+                        if t and was and (k, loc, t) not in now:
+                            lost.setdefault(t, was)
+            if lost:
+                words = ', '.join(f'"{t}" ({_inline_color_label(c)})' for t, c in lost.items())
+                warn.append(
+                    f'{where}: {k}: {words} had its own colour in the baseline and has none now, so '
+                    f'it takes the text colour in every state, also where '
+                    f'`{"`, `".join(recolouring)}` is not active (an unselected card). To change it '
+                    f'only in a state, keep its colour and add `inlineColors` to that state; if the '
+                    f'change everywhere is what was asked, leave it. See flow-schema.md, trap 31')
+        for state, over in states.items():
+            if not isinstance(over, dict):
+                continue
+            ic = over.get('inlineColors')
+            at = f'{where}: {k} `propsByState.{state}.inlineColors`'
+            if ic is not None:
+                if not isinstance(ic, list):
+                    warn.append(f'{at} is not a list of {{"from", "to"}} colours, so publishing '
+                                f'ignores it. See flow-schema.md, trap 31')
+                    continue
+                valid = [x for x in ic if isinstance(x, dict) and inline_color_key(x.get('from'))
+                         and inline_color_key(x.get('to'))
+                         and inline_color_key(x['from']) != inline_color_key(x['to'])]
+                if timer and valid and not conditional and not _has_token(content):
+                    bad.append(f'{at}: this text is inside a `timer` and has no countdown digits, so '
+                               f'publishing points its `{state}` look at strings it never writes, and '
+                               f'the phone shows the text empty in that state, while the Flow Builder '
+                               f'draws it recoloured. Remove `inlineColors`; to colour a word there per '
+                               f'state, give it its own `text` and set that element\'s `color` in the '
+                               f'state. See flow-schema.md, trap 31')
+                    continue
+                if timer and valid:
+                    warn.append(f'{at}: publishing does not recolour a text inside a `timer`; the '
+                                f'phone keeps its span colours while the Flow Builder draws them '
+                                f'recoloured. Remove it; to colour a word there per state, give it its '
+                                f'own `text`. See flow-schema.md, trap 31')
+                    continue
+                if conditional and valid:
+                    warn.append(f'{at}: the text is conditional, and the phone keeps a conditional '
+                                f'text\'s span colours in every state; the Flow Builder offers no '
+                                f'per-state colours for it either. To colour a word per state, give '
+                                f'it its own `text`. See flow-schema.md, trap 31')
+                    continue
+                froms = {}
+                for i, entry in enumerate(ic):
+                    if not (isinstance(entry, dict) and 'from' in entry and 'to' in entry):
+                        warn.append(f'{at}[{i}] needs both `from` and `to`; publishing ignores it')
+                        continue
+                    extra = sorted(set(entry) - {'from', 'to'})
+                    if extra:
+                        warn.append(f'{at}[{i}] carries {", ".join(map(repr, extra))}, which the '
+                                    f'schema refuses: an entry is only `from` and `to`')
+                    fk, tk = inline_color_key(entry['from']), inline_color_key(entry['to'])
+                    if fk is not None:
+                        froms.setdefault(fk, []).append(i)
+                    if fk is None or tk is None:
+                        side = 'from' if fk is None else 'to'
+                        warn.append(f'{at}[{i}].{side} is not one readable colour (a `color-style`, '
+                                    f'or a `hex` of 3, 4, 6 or 8 digits), so publishing ignores this '
+                                    f'entry')
+                        continue
+                    if fk == tk:
+                        warn.append(f'{at}[{i}] maps {_inline_color_label(fk)} to itself, which '
+                                    f'publishing ignores')
+                    elif fk not in spans:
+                        have = ', '.join(_inline_color_label(x) for x in spans) or 'none'
+                        warn.append(f'{at}[{i}]: no span of this text has '
+                                    f'{_inline_color_label(fk)} in any language, so this entry '
+                                    f'recolours nothing. A `from` must match a span\'s own colour '
+                                    f'exactly: a hex is not the theme colour with that hex. The '
+                                    f'span colours here: {have}. See flow-schema.md, trap 31')
+                for fk, idx in froms.items():
+                    if len(idx) > 1:
+                        warn.append(f'{at}: entries {", ".join(map(str, idx))} all recolour '
+                                    f'{_inline_color_label(fk)}. Keep one entry per colour: the '
+                                    f'Flow Builder draws the first one, publishing the first one that '
+                                    f'is a valid change, so the canvas and the phone can differ')
+                continue
+            if not spans:
+                continue
+            sc, bc = over.get('color'), props.get('color')
+            sk = inline_color_key(sc)
+            if sk is None or sk == inline_color_key(bc):
+                continue
+            flipped = swap_in(bc, sc)
+            if not flipped:
+                continue
+            kept = [x for x, c in spans.items() if x != sk and not reads_as(c, sc)]
+            if not kept:
+                continue
+            words = ', '.join(_inline_color_label(x) for x in kept)
+            head = (f'{where}: {k} `propsByState.{state}` swaps the text between dark and light '
+                    f'({_inline_color_label(inline_color_key(bc)) if bc else "no colour of its own"} '
+                    f'to {_inline_color_label(sk)}, in {" and ".join(flipped)} mode), but its coloured '
+                    f'span(s) keep {words} in that state: a span with its own colour does not follow '
+                    f'the text colour')
+            if timer or conditional:
+                warn.append(head + f'. This text is {"inside a `timer`" if timer else "conditional"}, '
+                            f'where `inlineColors` does not reach the phone: if those words should '
+                            f'change with the state, give them their own `text` and set its `color` '
+                            f'in the state; if they keep their colour on purpose, leave it. See '
+                            f'flow-schema.md, trap 31')
+            else:
+                warn.append(head + f', and this state has no `inlineColors`. If those words should '
+                            f'change with the state, add `inlineColors` to it ([{{"from": <the span '
+                            f'colour>, "to": <its colour in that state>}}]; '
+                            f'`flowkit.on_selected(..., inline_colors={{...}})`); if they keep their '
+                            f'colour on purpose, `"inlineColors": []` in the state says so and changes '
+                            f'nothing. See flow-schema.md, trap 31')
+
+
 def theme_style_findings(d, bad, warn):
     theme = d.get('theme') or {}
     colors = [c for c in theme.get('colors') or [] if isinstance(c, dict)]
@@ -5550,7 +5870,7 @@ args = sys.argv[1:]
 # had, word for word: those are not this edit's, so they are listed under ALREADY IN and do not
 # fail the run. Without this, a run editing a fetched flow reads that flow's own defects as
 # its own. A finding whose words changed (a count grew, an id moved) counts as new.
-baseline_text = baseline_images = base_found = None
+baseline_text = baseline_images = base_found = baseline_spans = None
 reserved = frozenset()
 base_name = ''
 if '--baseline' in args:
@@ -5572,6 +5892,7 @@ if '--baseline' in args:
     for _label, entry in iter_bound_images(base):
         has = isinstance(entry.get('previewValue'), str) and bool(entry['previewValue'].strip())
         baseline_images[entry['url']] = baseline_images.get(entry['url'], False) or has
+    baseline_spans = coloured_spans(base)
     del args[i:i + 2]
 if not args:
     sys.exit('usage: verify-config.py [--baseline <config.json>] <config.json> [more.json ...]')
@@ -5595,7 +5916,7 @@ for path in args:
         print(f'   {exc}')
         sys.exit(2)
     try:
-        bad, warn = check(path, baseline_text, baseline_images, reserved)
+        bad, warn = check(path, baseline_text, baseline_images, reserved, baseline_spans)
     except Exception as exc:                                  # noqa: BLE001 - the point is breadth
         import traceback
         print(f'{os.path.basename(path):34} CHECKER ERROR')

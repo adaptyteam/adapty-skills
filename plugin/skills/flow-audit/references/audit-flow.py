@@ -1637,7 +1637,9 @@ def _row_marker(node, m):
         # Two markers that differ are both unique: take the one with the smaller signature,
         # the same marker on every screen, so its index moves when the active dot moves.
         odd = [sig.index(min(sig))]
-    return (len(kids), odd[0] if len(odd) == 1 else None)
+    # The row's look (its kinds of marker) joins the key: rows that only share a length are
+    # not the same row on two screens.
+    return ((len(kids), tuple(sorted(set(sig)))), odd[0] if len(odd) == 1 else None)
 
 
 def _step_indicator_rows(config):
@@ -1656,7 +1658,8 @@ def _step_indicator_rows(config):
 
         def walk(node):
             kids = node.get('children') or []
-            if len(kids) >= 2 and all(not c.get('children') for c in kids):
+            # A marker may hold children (a chip with the step number).
+            if len(kids) >= 2 and any(not c.get('children') for c in kids):
                 length, odd = _row_marker(node, m)
                 if odd is not None:
                     rows.setdefault(length, []).append((s.get('id'), node.get('id'), odd))

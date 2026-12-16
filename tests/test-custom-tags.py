@@ -593,8 +593,13 @@ def main():
     dropped = copy.deepcopy(per)
     text_values(dropped)['sr'] = [{'type': 'paragraph', 'content': [
         {'type': 'text', 'text': 'Zdravo!', 'attrs': {}}]}]
-    check('a locale that drops the tag is still an error',
-          any('variable nodes differ' in l for l in all_lines(dropped)))
+    # Publishing checks no variable parity across locales, so a locale without the tag
+    # publishes and shows its words alone: a warning that names the tag, not an error.
+    dropped_lines = all_lines(dropped)
+    check('a locale that leaves the tag out is not an error',
+          not any('variable nodes differ' in l for l in dropped_lines), dropped_lines)
+    check('...it warns and names the tag',
+          any('custom tags differ' in l and 'user_name' in l for l in dropped_lines), dropped_lines)
     price = copy.deepcopy(per)
     text_values(price)['sr'][0]['content'][1]['attrs']['variableId'] = 'p1.prod_price'
     check('a locale whose price differs is still an error',

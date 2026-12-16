@@ -385,7 +385,7 @@ def main():
           fk.hex_color('#101828', opacity=6)['opacity'] == 6)
 
     # color() takes an id string; anything else used to be wrapped as `colorId` and emit a
-    # colour the Flow Builder crashes on open. The message is the guard's whole value.
+    # colour that draws nothing. The message is the guard's whole value.
     check('color() emits a color-style reference',
           fk.color('ink') == {'type': 'color-style', 'colorId': 'ink'})
     _layer = fk.fill('ink')[0]

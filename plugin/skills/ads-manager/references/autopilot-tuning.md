@@ -24,7 +24,7 @@ Read the current state first (`keyword-autopilot list` or `get`, `budget-autopil
 
 | Situation | Smallest correct intervention | Side effects | Way back |
 |---|---|---|---|
-| Wrong target for the keywords or budgets of an app and country | `set-target` with the user's number and `--currency` as `candidates` shows: one target for both parts | Keywords: from their next check, at most 15 % per check, the cap scales with it, no test restart, works in Preview. Budgets: from the next weekly review; moves no budget itself. 15 % or more makes that pair skip one review | `set-target` again, or `reset-target` |
+| Wrong target for the keywords or budgets of an app and country | `set-target` with the user's number and `--currency` as `candidates` shows: one target for both parts. Needs the budget part connected (`enrolled` in `budget-autopilot status`; else 404) | Keywords: from their next check, at most 15 % per check, the cap scales with it, no test restart, works in Preview. Budgets: from the next weekly review; moves no budget itself. 15 % or more makes that pair skip one review | `set-target` again, or `reset-target` |
 | Different target for one keyword only, or a cap-only change | Unenroll, then enroll again with the user's numbers | Restarts the test: evidence and counters reset; a keyword that had proved itself loses that. The bid stays. Counts only when the app and country has no client target | Enroll again; restarts again |
 | Return to the estimated target | `reset-target` | Keywords walk back to the target each was enrolled with, from their next check; budgets go to the estimate at the next weekly review (the same 15 % rule if the two are that far apart) | `set-target` again |
 | Keyword the autopilot paused, user wants it back | Three steps, each its own yes, in order: unenroll; resume in Apple Ads (`keywords update --status ACTIVE`); enroll again | Restarts the test; spend runs again from the Apple bid. Resuming while enrolled leaves it paused in the autopilot and unmanaged; enrolling while still paused in Apple leaves it waiting, unmanaged, until the keyword is on | Pause by hand; unenroll if enrolled |
@@ -65,8 +65,8 @@ app and country has no client target.
   taps cost more than the cap. A `working` or `provisional` keyword may be bid above the cap.
 - Read the mode of the keyword's app first (`apps` in `asa keyword-autopilot status`). In Preview an
   enroll moves no real bid and a pause is only logged; in Live it can. The mode is per app and
-  separate from the budget one: `update --mode dry_run|live` takes `--adam-id` (one app) or
-  `--all-apps` (only when the user asked for all; over MCP `mode` without `adam_id` is all apps).
+  separate from the budget one: `update --mode dry_run|live|off` takes `--adam-id` (one app) or
+  `--all-apps` (only when the user asked for all; over MCP the tool takes no app, so one app is the CLI or the dashboard).
   `--enable` / `--disable` turn the company part on or off, keep every app's mode and cannot be
   combined with `--mode`. One write, its own yes, read `apps` back. `--mode dry_run` stops further
   writes and restores nothing; Live follows the gate in `references/autopilot-launch.md`.
