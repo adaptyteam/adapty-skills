@@ -1522,7 +1522,8 @@ def _dot_color(value, default):
 def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
              dots=True, dot_size=6, dot_gap=6, dot_color=None, dot_active_color=None,
              fill_=None, padding=None, margin=None, corner=None, position=None,
-             visibility=None, start_slide=None, node_id=None, **kw):
+             visibility=None, start_slide=None, autoplay=None, autoplay_duration=300,
+             autoplay_easing='ease-in-out', node_id=None, **kw):
     """A swipeable `carousel`. Reviews, testimonials, sliders, swipeable cards, cards with dots.
 
     Reach for this whenever the design shows more than one card the user is meant to move
@@ -1551,6 +1552,12 @@ def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
     "Slide N". It is written as `props.startSlide`, the id of that slide. Omit it to open on the
     first slide. With a start slide configured, returning to the screen in the same flow
     session keeps the last slide the user saw.
+
+    **`autoplay` turns the slides by themselves:** the ms each slide stays, written as
+    `props.scrollAnimation: {delay, duration, easing}` with all three keys, which the schema
+    requires. The carousel waits `autoplay` ms, slides over `autoplay_duration` ms, goes from the
+    last slide back to the first, and starts again `autoplay` ms after the user swipes. Omit it
+    for a carousel that moves only on a swipe. The preview does not play it; a device does.
     """
     slides = list(slides)
     if len(slides) < 2:
@@ -1593,6 +1600,16 @@ def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
                 f'from 1 to {len(slides)} (1..{len(slides)}), the same "Slide N" as the builder. '
                 'Omit it to open on the first slide.')
         props['startSlide'] = slides[start_slide - 1]['id']
+    if autoplay is not None:
+        for name, ms in (('autoplay', autoplay), ('autoplay_duration', autoplay_duration)):
+            if type(ms) is not int or not 0 < ms <= ELEMENT_ANIMATION_MAX_MS:
+                raise ValueError(f'carousel({name}={ms!r}): whole ms, 1-{ELEMENT_ANIMATION_MAX_MS}. '
+                                 'Omit autoplay for a carousel that moves only on a swipe.')
+        if autoplay_easing not in ELEMENT_EASINGS:
+            raise ValueError(f'carousel(autoplay_easing={autoplay_easing!r}): use one of '
+                             f'{ELEMENT_EASINGS}')
+        props['scrollAnimation'] = {'delay': autoplay, 'duration': autoplay_duration,
+                                    'easing': autoplay_easing}
     return _node('carousel', props, children=slides, node_id=node_id, **kw)
 
 def text(content, *, preset='body', color_id=None, gradient=None, align=None, width=None,

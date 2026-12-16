@@ -1284,6 +1284,17 @@ def main():
         else:
             check(why, _make()['props'].get('startSlide') == _slides[arg - 1]['id'])
 
+    # autoplay: the builder's `scrollAnimation`, all three keys or the schema refuses it.
+    _two = lambda **k: fk.carousel([fk.stack([]), fk.stack([])], slide_w=300, slide_h=100, **k)
+    check('autoplay=3000 writes scrollAnimation with delay, duration and easing',
+          _two(autoplay=3000)['props'].get('scrollAnimation')
+          == {'delay': 3000, 'duration': 300, 'easing': 'ease-in-out'})
+    check('no autoplay writes no scrollAnimation key', 'scrollAnimation' not in _two()['props'])
+    check('autoplay=0 refuses', raises(lambda: _two(autoplay=0)))
+    check('autoplay as seconds (2.5) refuses', raises(lambda: _two(autoplay=2.5)))
+    check('an unknown autoplay_easing refuses',
+          raises(lambda: _two(autoplay=3000, autoplay_easing='spring')))
+
     _COLORS_MIN = [('bg', 'Background', '#FFFFFF', '#101014'),
                    ('ink', 'Ink', '#111114', '#F5F5F7')]
     _TYPO_MIN = [('body', 'Body', 16, 'regular')]
