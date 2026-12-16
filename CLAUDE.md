@@ -228,11 +228,10 @@ Standing rules only. The evidence for each is in the PR that set it.
 
 ### `ads-manager`
 
-- **Verify against `src/commands/asa/<topic>/<command>.ts`,** pin the commit, and detect drift by diffing flag sets and descriptions per command, not the file list.
+- **Verify against `src/commands/asa/<topic>/<command>.ts`, or the `src/cli/commands/asa/...` file it re-exports,** pin the commit, and detect drift by diffing flag sets and descriptions per command, not the file list.
 - **A rationalization-table row needs a byte-exact quote from a real run.**
 - **Keep the slots unguessable:** `--idempotency-key <key>` and `--<filter-from-that-list-s-matrix-row>` stay as they are.
 - **`SKILL.md` links into `asa-management.md` and `asa-metrics.md` by exact heading;** don't rename those headings.
-- **Budget advisor facts come from `src/cli/commands/asa/budget-advisor/*` and `docs/agent/asa-management.md`, `## Budget advisor`, in `adapty-cli`;** they live in `references/budget-advisor.md` alone, and its apply and dismiss run the command the CLI printed, never one built by hand.
 
 ### `audiences`
 

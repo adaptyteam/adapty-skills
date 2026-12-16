@@ -95,7 +95,8 @@ write call.
 
 1. Work the card out from `asa_budget_advisor_get`: `recommendation.daily_budget` (and
    `receiver_daily_budget` for a move) are the budgets now; an offered variant's `daily_budget` (and
-   `receiver_daily_budget`) are the budgets after; an own amount gives the receiver what `## Own amount` says.
+   `receiver_daily_budget`) are the budgets after; for an own amount on a move, the receiver's
+   budget after is not known before the write (`## Own amount`).
    When the card has an unfinished apply, its budgets are the ones in `## Unfinished apply`, not a variant's.
 2. Show the card and get the yes to that exact change.
 3. Choose a new `idempotency_key` (a UUID) for each call you make after a yes. Reuse it only to repeat that same
@@ -112,17 +113,10 @@ write call.
 A raise stays above the current budget and at most doubles it; a donor stays below its budget and keeps at
 least half. A raise above +40% is applied without the ladder.
 
-For a move the server gives the receiver the spend the donor frees, not the whole cut. The CLI's preview shows
-the receiver's budget; over MCP work it out:
-
-```
-S              = the move variant's daily_budget / 0.8   (the donor's 7-day average daily spend)
-receiver after = receiver now + max(min(S, donor now) - own amount, 0), rounded to the cent (half to even)
-```
-
-Donor 80.00 with a `move` variant of 64.00 gives S = 80.00; an own amount of 72.00 frees 8.00, so a receiver at
-50.00 goes to 58.00 (the offered variant: 64.00 and 66.00). Show both budgets this way. When the card has no
-`move` variant to read S from, offer the offered variant instead of a guess.
+For a move the server sets the receiver's new budget; it need not rise by the donor's cut. The CLI's preview
+shows it. Over MCP nothing shows it before the write: the card says the receiver gets the spend the donor frees
+and names no figure for it, not even an estimate or one to rule out; its new budget comes in the answer
+(`action.legs`). When the user wants the receiver's figure before deciding, offer the `move` variant (`get` shows its `receiver_daily_budget`) or the CLI.
 
 ## Rules
 
