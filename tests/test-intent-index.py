@@ -1,4 +1,4 @@
-"""dynamic-pricing's `prices.py`, driven offline: moves, the anchor, the grid, the ladder, the Tier-1 guard, price files.
+"""intent-index's `prices.py`, driven offline: moves, the anchor, the grid, the ladder, the Tier-1 guard, price files.
 
 Segments are `segments get --json` answers over `intent_index`; prices are `product-prices list --csv` files. Numbers are made up.
 """
@@ -15,7 +15,7 @@ from decimal import Decimal
 sys.dont_write_bytecode = True
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / 'plugin' / 'skills' / 'dynamic-pricing' / 'references' / 'prices.py'
+SCRIPT = ROOT / 'plugin' / 'skills' / 'intent-index' / 'references' / 'prices.py'
 spec = importlib.util.spec_from_file_location('prices', SCRIPT)
 prices = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(prices)

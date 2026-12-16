@@ -1,5 +1,5 @@
 ---
-name: dynamic-pricing
+name: intent-index
 description: Use when a user wants different prices for different users by the Intent Index in Adapty — set up dynamic pricing for a flow or a paywall, price by intent, charge high-intent users more and give low-intent users a cheaper plan or a trial, personalized pricing by segment, or redo the prices after the intent segments changed. Triggers on "set up dynamic pricing", "dynamic pricing for this flow", "dynamic pricing for my paywall", "price by Intent Index", "different prices per intent segment", "personalized pricing", "prices for high-intent users", "update dynamic pricing".
 ---
 

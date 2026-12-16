@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prices per Intent Index segment for the dynamic-pricing skill.
+"""Prices per Intent Index segment for the intent-index skill.
 
   prices.py plan --segments <segments/ or segments.json> --product <ID>:<period>=<prices.csv> [--product ...]
                 [--intro <ID> ...] [--no-trials] --json
