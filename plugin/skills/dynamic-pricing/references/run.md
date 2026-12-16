@@ -30,17 +30,38 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    order). For each: `products get <PRODUCT_ID> --json` (title, `period`, access level, store
    product IDs) and its prices: `product-prices list --product <PRODUCT_ID> --csv >
    <PRODUCT_ID>.csv`, and its trial or offer: `product-offers list --product <PRODUCT_ID> --json`.
+6. **The placement's purchases:** `analytics values --dimension placement_id --json` gives the
+   placement's value; then `analytics chart --chart subscriptions_new --date-from <30 days ago>
+   --date-to <yesterday> --filter placement_id=<VALUE> --json`, and its total is the number. New
+   subscriptions only: the placement's `purchases` metric counts renewals too. Then
+   `python3 references/prices.py volume --new-subscriptions <N>`; `bands` and `segments` take the
+   same `--new-subscriptions <N>`.
+   - **`enough` true (3,000 or more):** go on.
+   - **`enough` false (under 3,000):** before any write, say how many new subscriptions it had and
+     why that is few: an A/B test needs about 470 buyers for each flow or paywall in each segment
+     to show a 20% change, and the lowest segment buys least, so its test may never show a result.
+     Ask for an explicit yes to split it anyway; an answer that is not a yes to that gets the
+     question again, and an unattended run stops here.
+
+   Shape for few purchases (the form, not words to copy):
+
+   > `main_paywall` had 1,240 new subscriptions in the last 30 days. Dynamic pricing works best
+   > from about 3,000: an A/B test in each segment needs about 470 buyers per paywall to show a 20%
+   > change, and the segment with the lowest score fills up last.
+   >
+   > **Split it into three segments anyway?** Or I wait, and you ask me again when it gets about
+   > 3,000 a month.
 
 ## Intent segments
 
 1. `segments list --json`, then `segments get <ID> --json > segments/<ID>.json` for every one, one
    command per segment; `prices.py` reads the folder and keeps those with an `intent_index` filter.
-2. **The app has some:** `python3 references/prices.py segments --segments segments/`.
-   `needs_choice` false: use them as they are. True (a range overlaps another, a segment also
-   filters on another field, only one, or more than four): show them in one block, highest first,
+2. **The app has some:** `python3 references/prices.py segments --segments segments/
+   --new-subscriptions <N>`. `needs_choice` false: use them as they are. True (a range overlaps
+   another, a segment also filters on another field, only one, or more than three): show them in one block, highest first,
    each with its range, what is wrong (`problems`, or the count), and ask which to use:
 
-   1. **all of them,** only when `problems` is empty; more than four takes the cost block and the
+   1. **all of them,** only when `problems` is empty; more than three takes the cost block and the
       explicit yes below;
    2. **some of them,** the ones the user names: copy their files to a new folder, run `segments`
       on it again, and use that folder from here on;
@@ -65,20 +86,22 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    >
    > I change none of your segments.
 3. **None:** create them first, through `audiences` for the segments only (no placement write).
-   `python3 references/prices.py bands` gives the default three; `--count N` when the user names a
-   number, `--ranges 1-30,31-70,71-100` when they name ranges. It prints each segment's title,
+   `python3 references/prices.py bands --new-subscriptions <N>` gives the default three; `--count N`
+   when the user names a number, `--ranges 1-30,31-70,71-100` when they name ranges. It prints each segment's title,
    `--filter` and description, highest first, its move and whether it gets a copy; an `errors`
    answer (overlap, outside 1–100, fewer than 2 or more than 10) is said and nothing is created.
    Show the segments in one block and ask for a yes, then create them in that order and read them
    as in step 1.
 
-   **`needs_explicit_yes` (more than four segments):** say what it costs first, then ask for a
+   **`needs_explicit_yes` (more than three segments, or `too_few`):** with `too_few` the yes from
+   [The placement's purchases](#read) already covers it. More than three: say what it costs first, then ask for a
    yes to that number. An answer that does not say yes to it ("go ahead", "ok, what's next") is
    answered with the same question, and an unattended run creates nothing. The costs, in the
    user's words:
 
-   1. each segment gets a smaller share of the users, so an A/B test in each one needs longer to
-      show a result;
+   1. each segment gets a smaller share of the buyers, so an A/B test in each one may never reach
+      about 470 buyers per flow or paywall; five segments need about 10,000 new subscriptions a
+      month;
    2. each segment with a copy adds a copy of every product to store review and a copy of the flow
       or paywall to keep in step with the original;
    3. neighbouring segments get prices close together; a segment `bands` lists under `no_copy`
@@ -87,11 +110,15 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    Shape (the form, not words to copy):
 
    > You asked for 6 intent segments. That costs:
-   > 1. each one gets about a sixth of the scored users, so a test in each needs longer to show a result;
+   > 1. `main_paywall` had 6,200 new subscriptions last month; split six ways, a test in each segment may never reach the buyers it needs;
    > 2. 5 of them get a copy: 10 new products in store review, 5 copies of Main paywall to keep up;
    > 3. 51–67 moves by only 5%, close to its neighbour.
    >
    > **Create 6 segments?** Or the default three.
+
+4. **The app has no Intent Index:** a segment write fails with `segment_intent_index_unavailable`.
+   The CLI lists no profile fields, so this error is the only sign. Say that Intent Index is not on
+   for this app yet, and build nothing.
 
 A segment's `profile_count` right after a create is not its size (`audiences` says why): never
 judge a segment from it.

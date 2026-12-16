@@ -3,17 +3,24 @@
 
   prices.py plan --segments <segments/ or segments.json> --product <ID>:<period>=<prices.csv> [--product ...] --json
   prices.py file --plan <plan.json> --segment <SEGMENT_ID> --product <ID> --store app_store|play_store --out <file.csv>
-  prices.py bands [--count N | --ranges 1-30,31-70,71-100]
-  prices.py segments --segments <segments/ or segments.json>
+  prices.py volume --new-subscriptions N
+  prices.py bands --new-subscriptions N [--count N | --ranges 1-30,31-70,71-100]
+  prices.py segments --segments <segments/ or segments.json> --new-subscriptions N
+
+`volume` says whether the placement's purchases are enough to split it: N is its new subscriptions in the last 30
+days (renewals are not purchases here). The default is three segments. Under 3,000 (`enough` false) a split takes the
+user's explicit yes after a warning. More than three are not advised and take the explicit yes too: about 10,000 for
+five. An A/B test needs about 470 buyers per flow or paywall in each segment to show a 20% change, and the lowest
+segment buys least, so it falls short first.
 
 `segments` checks the intent segments the app already has: each one's range, move and copy, highest first, the
 `problems` that keep them from being priced together (overlap, another filter, a range outside 1-100), the `gaps` no
 segment covers, and `needs_choice`, true when the user must choose which to use: a problem, fewer than two, or more
-than four (then `needs_explicit_yes` too).
+than three (then `needs_explicit_yes` too); `needs_explicit_yes` is also true under 3,000 new subscriptions.
 
 `bands` gives the intent segments to create when the app has none: title, `--filter` and description of each, highest
 first, with the move and whether it gets a copy. The default is Adapty's three (71-100, 31-70, 1-30); another count
-splits 1-100 evenly. `needs_explicit_yes` is true past four segments.
+splits 1-100 evenly. `needs_explicit_yes` is true past three segments or under 3,000 new subscriptions (`too_few`).
 
 segments.json: a JSON array of `segments get --json` answers (the list has no filters), or a folder
 holding one answer per file. Segments without a
@@ -312,8 +319,21 @@ def _keep_ladder(by_pid: dict[str, dict], periods: dict[str, str], move: int) ->
 
 # -- segments to create
 
-MAX_PLAIN_COUNT = 4
 COUNT_MIN, COUNT_MAX = 2, 10
+DEFAULT_COUNT = 3
+SPLIT_MIN, FIVE_MIN = 3000, 10000
+BUYERS_PER_CELL = 470
+
+
+def enough(new_subscriptions: int) -> bool:
+    """A placement with this many new subscriptions in 30 days can be split without a warning."""
+    return new_subscriptions >= SPLIT_MIN
+
+
+def volume(new_subscriptions: int) -> dict:
+    return {'new_subscriptions': new_subscriptions, 'enough': enough(new_subscriptions), 'segments': DEFAULT_COUNT,
+            'needed_to_split': SPLIT_MIN, 'needed_for_five': FIVE_MIN,
+            'buyers_per_paywall_per_segment': BUYERS_PER_CELL}
 PRESETS = [(71, 100), (31, 70), (1, 30)]
 NAMES = {2: ['High', 'Low'], 3: ['High', 'Medium', 'Low'], 4: ['High', 'Medium-high', 'Medium-low', 'Low'],
          5: ['Very high', 'High', 'Medium', 'Low', 'Very low']}
@@ -335,7 +355,7 @@ def parse_ranges(text: str) -> list[tuple[int, int]]:
     return sorted(out, reverse=True)
 
 
-def bands(ranges: list[tuple[int, int]]) -> dict:
+def bands(ranges: list[tuple[int, int]], few: bool = False) -> dict:
     errors = []
     if not COUNT_MIN <= len(ranges) <= COUNT_MAX:
         errors.append(f'{len(ranges)} segments: dynamic pricing takes {COUNT_MIN} to {COUNT_MAX}.')
@@ -357,11 +377,11 @@ def bands(ranges: list[tuple[int, int]]) -> dict:
         out.append({'title': title, 'filter': f'intent_index:BETWEEN:{lo},{hi}',
                     'description': f'Intent Index from {lo} to {hi}', 'move': move,
                     'copy': i != anchor and abs(move) >= MIN_MOVE})
-    return {'segments': out, 'errors': [], 'needs_explicit_yes': len(ranges) > MAX_PLAIN_COUNT,
+    return {'segments': out, 'errors': [], 'too_few': few, 'needs_explicit_yes': few or len(ranges) > DEFAULT_COUNT,
             'copies': sum(1 for b in out if b['copy']), 'no_copy': [b['title'] for b in out if not b['copy']]}
 
 
-def review(segments: list[dict]) -> dict:
+def review(segments: list[dict], few: bool = False) -> dict:
     """The app's own intent segments: can they be priced as they are, or must the user choose?"""
     problems, found = [], []
     for seg in segments:
@@ -398,8 +418,9 @@ def review(segments: list[dict]) -> dict:
     count = len(found)
     return {'segments': sorted(found, key=lambda f: f['range'] or [0, 0], reverse=True), 'count': count,
             'problems': problems, 'gaps': gaps if ranged else [],
-            'needs_choice': bool(problems) or count < COUNT_MIN or count > MAX_PLAIN_COUNT,
-            'needs_explicit_yes': count > MAX_PLAIN_COUNT}
+            'too_few': few,
+            'needs_choice': bool(problems) or count < COUNT_MIN or count > DEFAULT_COUNT,
+            'needs_explicit_yes': few or count > DEFAULT_COUNT}
 
 
 # -- commands
@@ -455,21 +476,26 @@ def cmd_file(args) -> int:
     return 0
 
 
+def cmd_volume(args) -> int:
+    print(json.dumps(volume(args.new_subscriptions), ensure_ascii=False, indent=2))
+    return 0
+
+
 def cmd_bands(args) -> int:
+    count = args.count or DEFAULT_COUNT
     try:
-        ranges = parse_ranges(args.ranges) if args.ranges else (even_ranges(args.count) if args.count else PRESETS)
+        ranges = parse_ranges(args.ranges) if args.ranges else (PRESETS if count == 3 else even_ranges(count))
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
-    if args.count and args.count == 3:
-        ranges = PRESETS
-    result = bands(ranges)
+    result = bands(ranges, not enough(args.new_subscriptions))
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 1 if result['errors'] else 0
 
 
 def cmd_segments(args) -> int:
-    print(json.dumps(review(read_segments(args.segments)), ensure_ascii=False, indent=2))
+    few = not enough(args.new_subscriptions)
+    print(json.dumps(review(read_segments(args.segments), few), ensure_ascii=False, indent=2))
     return 0
 
 
@@ -486,13 +512,17 @@ def main() -> int:
     f.add_argument('--product', required=True)
     f.add_argument('--store', choices=STORES, required=True)
     f.add_argument('--out', required=True)
+    v = sub.add_parser('volume')
+    v.add_argument('--new-subscriptions', type=int, required=True)
     b = sub.add_parser('bands')
+    b.add_argument('--new-subscriptions', type=int, required=True)
     b.add_argument('--count', type=int)
     b.add_argument('--ranges')
     r = sub.add_parser('segments')
     r.add_argument('--segments', required=True)
+    r.add_argument('--new-subscriptions', type=int, required=True)
     args = parser.parse_args()
-    return {'plan': cmd_plan, 'file': cmd_file, 'bands': cmd_bands, 'segments': cmd_segments}[args.cmd](args)
+    return {'plan': cmd_plan, 'file': cmd_file, 'volume': cmd_volume, 'bands': cmd_bands, 'segments': cmd_segments}[args.cmd](args)
 
 
 if __name__ == '__main__':

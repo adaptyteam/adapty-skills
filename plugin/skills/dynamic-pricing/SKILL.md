@@ -6,16 +6,22 @@ description: Use when a user wants different prices for different users by the I
 # Dynamic pricing: one copy per intent segment
 
 Adapty gives a user an **Intent Index** from 1 to 100: their percentile among the app's paywall
-viewers by how likely they are to buy within 14 days. Adapty rebuilds it every Monday from the
-user's store country and store, with a lift for the device class; attribution is not part of it. A
-user with no score is in no intent segment. Segments read it through the field `intent_index`
-(`intent_index:BETWEEN:71,100`). Every app has it.
+viewers by how likely they are to buy within 14 days, from the purchase rate of the user's store
+country and store, with a lift for the device model; Adapty updates the rates every Monday, and
+attribution is not part of it. A user with no score is in no intent segment, and an app with too few
+paywall views and purchases has no scores at all. Segments read it through the field `intent_index`
+(`intent_index:BETWEEN:71,100`).
+
+**The placement's purchases are read before any split:** its new subscriptions in the last 30 days
+(not its `purchases`, which count renewals), through `prices.py volume`. Under 3,000, a test in each
+segment may never get enough buyers: say so and split only on an explicit yes. More than three
+segments are not advised (about 10,000 for five) and take the cost block and an explicit yes.
 
 The intent segments are the app's own, listed on the Intent Index tab of the dashboard's Segments
 page. **When the app has none, this skill creates them first:** three by default (**Intent: High**
 71–100, **Intent: Medium** 31–70, **Intent: Low** 1–30), or the count or ranges the user names. It
 uses the ones the app already has; when they cannot be priced as they are (overlapping, mixed with
-another filter, only one, or more than four), the user chooses which to use or to make new ones.
+another filter, only one, or more than three), the user chooses which to use or to make new ones.
 
 This skill turns one flow or paywall, **the one the user picks,** into a price ladder: **for each
 intent segment, a copy that sells copies of its products at that segment's prices, shown to that
@@ -182,8 +188,8 @@ unattended run shows the list and stops.
 
 Shape of the pick (the form, not words to copy):
 
-> Which one in **<app name>** should I set up dynamic pricing for? High and Low intent get their
-> own copy with their own prices; Medium keeps the original.
+> Which one in **<app name>** should I set up dynamic pricing for? I show you the intent segments
+> and the prices before I create anything.
 >
 > 1. **Main paywall** (flow), on `main_paywall` and `onboarding_end`
 > 2. **Settings upsell** (paywall, your app's own design), on `settings`
@@ -261,9 +267,9 @@ Shape of the plan card (the form, not words to copy):
 Each step is in [references/run.md](references/run.md) under the same heading.
 
 1. **[Read](references/run.md#read):** the app's flows, paywalls, placements and segments; then
-   the pick.
+   the pick, and the placement's new subscriptions in the last 30 days.
 2. **[Intent segments](references/run.md#intent-segments):** the ones the app has, or the user's
-   choice when `prices.py segments` says they cannot be used as they are; when it has none, `prices.py bands` and a yes, then the segments through `audiences`.
+   choice when `prices.py segments` says they cannot be used as they are; when it has none, `prices.py bands` and a yes, then the segments through `audiences`; a stop when the app has no Intent Index.
 3. **[The plan card](references/run.md#the-plan-card):** `prices.py`, then the card above.
 4. **[Products](references/run.md#products):** a copy of each product for each segment that gets a
    copy, pushed to the stores, with its prices and trial.
@@ -282,6 +288,8 @@ A run that stops while the stores review the products picks up in a later run at
 - Never change the original flow or paywall, its products or their prices.
 - Never change, merge or delete the user's intent segments; when they do not fit, the user picks
   some of them or new ones are made next to them.
+- Never split a placement with fewer than 3,000 new subscriptions in 30 days without the user's explicit yes (`prices.py volume`).
+- Never build anything when the app has no Intent Index (`segment_intent_index_unavailable`).
 - Never write the placement before every copy is `approved` in every store it was pushed to.
 - Never create a product, a copy or a segment a second time: find it by name first.
 - Never set a price `prices.py` did not give, unless the user named it.
