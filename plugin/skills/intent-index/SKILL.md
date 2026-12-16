@@ -20,8 +20,11 @@ segments are not advised (about 10,000 for five) and take the cost block and an 
 The intent segments are the app's own, listed on the Intent Index tab of the dashboard's Segments
 page. **When the app has none, this skill creates them first:** three by default (**Intent: High**
 71–100, **Intent: Medium** 31–70, **Intent: Low** 1–30), or the count or ranges the user names. It
-uses the ones the app already has; when they cannot be priced as they are (overlapping, mixed with
-another filter, only one, or more than three), the user chooses which to use or to make new ones.
+uses the ones the app already has; when they cannot be priced as they are (overlapping, only one,
+or more than three), the user chooses which to use or to make new ones. **A segment can also ask
+something besides its score** when the user says so ("High only on iOS"), or when the app's segment
+already does: it keeps its range and prices, and the users of its range who fail that condition see
+the original.
 
 This skill turns one flow or paywall, **the one the user picks,** into a price ladder: **for each
 intent segment, a copy with that segment's prices and plans, shown to that segment's audience on
@@ -240,7 +243,7 @@ Every write here is live for real users or permanent in a store, so it runs only
 yes to the block that names it:
 
 1. **The pick** (above) chooses what to price; it writes nothing.
-2. **The plan card:** every segment, its range, the move, the price now → new in the main market
+2. **The plan card:** every segment, its range and any condition, the move, the price now → new in the main market
    for each plan, the trial; then the products, copies and audiences it means; and, when the plan
    adds a free trial, whether trials suit the app. One yes covers the
    product creates, the price saves and the copies.

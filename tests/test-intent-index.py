@@ -267,8 +267,9 @@ with tempfile.TemporaryDirectory() as d:
     mixed = segment('m', 'Very high US', 'BETWEEN', [81, 100])
     mixed['filters'].append({'field_name': 'ip_country', 'operator': 'IN', 'value_list': ['US'], 'segment_filter_id': None})
     code, plan = run(tmp, [mixed, segment('md', 'Medium', 'BETWEEN', [41, 60])], [('a', 'annual', price_csv(ANNUAL))])
-    check('extra filter: exit 1', code == 1, str(plan)[:200])
-    check('extra filter: named', any('ip_country' in e for e in plan.get('errors', [])), str(plan.get('errors')))
+    vh = next((x for x in plan.get('segments', []) if x['id'] == 'm'), {})
+    check('extra filter: priced by its range, the condition carried', code == 0 and vh.get('copy') is True
+          and vh.get('conditions') == ['ip_country:IN:US'] and vh.get('move', 0) > 0, str(plan)[:300])
     cheap = [('United States', 'US', 'USD', '2.99')]
     code, plan = run(tmp, [segment('hi', 'High', 'BETWEEN', [61, 80]), segment('md', 'Medium', 'BETWEEN', [41, 60])],
                      [('w', 'weekly', price_csv(cheap))])
@@ -294,7 +295,7 @@ with tempfile.TemporaryDirectory() as d:
 # -- bands: the segments to create when the app has none
 d = prices.bands(prices.PRESETS)
 check('bands default: the three presets, highest first',
-      [b['filter'] for b in d['segments']] == ['intent_index:BETWEEN:71,100', 'intent_index:BETWEEN:31,70', 'intent_index:BETWEEN:1,30'])
+      [b['filters'][0] for b in d['segments']] == ['intent_index:BETWEEN:71,100', 'intent_index:BETWEEN:31,70', 'intent_index:BETWEEN:1,30'])
 check('bands default: titles and descriptions', [b['title'] for b in d['segments']] == ['Intent: High', 'Intent: Medium', 'Intent: Low']
       and d['segments'][0]['description'] == 'Intent Index from 71 to 100')
 check('bands default: Medium makes no copy, no explicit yes', d['no_copy'] == ['Intent: Medium'] and d['needs_explicit_yes'] is False)
@@ -318,13 +319,34 @@ p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions',
 check('bands CLI 4000: the presets, no explicit yes',
       p.returncode == 0 and len(json.loads(p.stdout)['segments']) == 3 and not json.loads(p.stdout)['needs_explicit_yes'], p.stdout)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000'], capture_output=True, text=True)
-check('bands CLI 6000: the presets by default', p.returncode == 0 and json.loads(p.stdout)['segments'][1]['filter'] == 'intent_index:BETWEEN:31,70', p.stderr)
+check('bands CLI 6000: the presets by default', p.returncode == 0 and json.loads(p.stdout)['segments'][1]['filters'] == ['intent_index:BETWEEN:31,70'], p.stderr)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000', '--count', '3'], capture_output=True, text=True)
-check('bands --count 3: the presets', p.returncode == 0 and json.loads(p.stdout)['segments'][1]['filter'] == 'intent_index:BETWEEN:31,70', p.stderr)
+check('bands --count 3: the presets', p.returncode == 0 and json.loads(p.stdout)['segments'][1]['filters'] == ['intent_index:BETWEEN:31,70'], p.stderr)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000', '--ranges', '1-40,30-100'], capture_output=True, text=True)
 check('bands CLI overlap: exit 1', p.returncode == 1)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000', '--ranges', 'low,high'], capture_output=True, text=True)
 check('bands CLI bad ranges: exit 2', p.returncode == 2)
+d = prices.bands(prices.PRESETS, where=prices.parse_where(['71-100=platform:IN:iOS']))
+check('bands --where: the condition on its band only, in the filters, title and description',
+      d['segments'][0]['filters'] == ['intent_index:BETWEEN:71,100', 'platform:IN:iOS']
+      and d['segments'][0]['title'] == 'Intent: High · iOS'
+      and d['segments'][0]['description'] == 'Intent Index from 71 to 100, platform IN iOS'
+      and d['segments'][1]['filters'] == ['intent_index:BETWEEN:31,70'] and d['segments'][1]['conditions'] == []
+      and d['outside'] == ['71-100 without platform IN iOS'] and d['segments'][0]['move'] == 20, d)
+check('bands --where on a range no band has: refused',
+      prices.bands(prices.PRESETS, where=prices.parse_where(['70-100=platform:IN:iOS']))['errors'] != [])
+for bad in ('platform:IN:iOS', '71-100=intent_index:>=:90', '71-100=platform'):
+    try:
+        prices.parse_where([bad])
+        check(f'--where {bad}: refused', False)
+    except ValueError:
+        check(f'--where {bad}: refused', True)
+p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000', '--where', '71-100=platform:IN:iOS',
+                    '--where', '71-100=store_country:IN:US'], capture_output=True, text=True)
+check('bands CLI two --where on one band: both filters, exit 0',
+      p.returncode == 0 and json.loads(p.stdout)['segments'][0]['filters'][1:] == ['platform:IN:iOS', 'store_country:IN:US'], p.stdout + p.stderr)
+p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000', '--where', 'iOS'], capture_output=True, text=True)
+check('bands CLI bad --where: exit 2', p.returncode == 2)
 
 # -- segments: the intent segments the app already has
 r = prices.review(PRESETS)
@@ -342,7 +364,10 @@ check('segments gap: 21-79 named, no choice for two clean ones', r['gaps'] == ['
 mixed = segment('m', 'Intent US', 'BETWEEN', [71, 100])
 mixed['filters'].append({'field_name': 'ip_country', 'operator': 'IN', 'value_list': ['US']})
 r = prices.review([mixed, PRESETS[1], PRESETS[2]])
-check('segments with another filter: a problem', r['needs_choice'] and 'ip_country' in r['problems'][0], r)
+check('segments with another filter: priced, its condition kept, the rest of its range named',
+      not r['needs_choice'] and r['problems'] == [] and r['segments'][0]['conditions'] == ['ip_country:IN:US']
+      and r['outside'] == ['71-100 without ip_country IN US'] and r['segments'][0]['copy'] is True, r)
+check('segments without conditions: nothing outside', prices.review(PRESETS)['outside'] == [])
 check('segments one: a choice', prices.review([PRESETS[0]])['needs_choice'] is True)
 check('segments none: count 0, a choice', prices.review([DEFAULT_FIVE[-1]])['count'] == 0)
 many = [segment(f's{i}', f'Intent {i}', 'BETWEEN', [i, i]) for i in range(1, 41)]
