@@ -106,7 +106,9 @@ Offer the existing active keywords, checked, as one group. Add no new keywords.
 2. Get the target first, then `asa keyword-autopilot eligibility` with it: up to 200 keywords of at
    most 5 apps per call, one `--targeting-keyword` per keyword. Reads only.
 3. Propose the eligible ones as one group: the count, then each keyword with match type,
-   `default_cap` and `suggested_start_bid` (55 % of the cap, a hint: enrolling writes no bid).
+   `default_cap`, `economics_source` and `suggested_start_bid` (55 % of the cap, a hint: enrolling
+   writes no bid). Keywords on `app_average` are listed apart: their cap is the user's decision
+   (`references/autopilot-launch.md`, `### Bid and cap`).
 4. List the not-eligible ones, each with its `reason` in the words of `## Campaign checks`.
 5. **Name the company limit before the user confirms:** 50000 connected keywords by default, which
    Adapty can raise. `company_limit_reached` carries `company_limit` and `company_connected`: say how
@@ -332,7 +334,9 @@ dates and currency as an observed average, from a window that ended long enough 
 arrive (a young window overstates it).
 
 **Bid cap.** `asa keyword-autopilot eligibility` with the target returns `default_cap` per keyword;
-show it in the proposal. A different cap is the user's own number. The cap limits raises while a
+show it in the proposal. A different cap is the user's own number; for a keyword whose
+`economics_source` is `app_average` it is the recommended cap, and the user's number is required
+(`references/autopilot-launch.md`, `### Bid and cap`). The cap limits raises while a
 keyword ramps and is tested; a keyword that proves itself may be bid above it. A bid above the cap:
 enrolling changes nothing. The autopilot cuts only when the price actually paid per tap in the
 current period is above the cap, and then sets 95 % of the cap (only if lower than the current bid).
