@@ -182,6 +182,7 @@ Each file **owns** its facts; link rather than restate, or the copies drift.
 | [media.md](references/media.md) | The screen has an image: the upload's limits, element-versus-`fill` shapes, geometry, and when to rasterize |
 | [custom-elements.md](references/custom-elements.md) | The user wants something the builder has no element for that the app could draw — a Lottie or Rive animation, a map, a chart, a camera, a live coin balance or a spend button, a view from the app — or flow values passed to such a view and a value it sends back, and the templates in [custom-elements/](references/custom-elements/) |
 | [products.md](references/products.md) | Before touching a `product` element — `products create` writes to a live dashboard |
+| [layouts.md](references/layouts.md) | `config get` shows a `layouts_count` over 1, or the user names an iPad, a tablet, a small or large phone, or one platform: what each layout holds, an edit that reaches every layout, previewing one layout, adding one |
 | [history.md](references/history.md) | The user asks about an earlier version: the list, a look at one, a restore into the draft, a rollback of a publish, a duplicate to a new flow; a copy of a flow to another app (`flows duplicate --to-app`); an archived flow to bring back (`flows restore`) |
 | [merge.md](references/merge.md) | The flow has been edited by a human since it was generated, or you are tempted to re-run a build script over an existing flow |
 | [transforms.md](references/transforms.md) | You hit a point where two answers are defensible and silence is the only wrong one |
@@ -390,22 +391,8 @@ binds and the geometry: [media.md](references/media.md). Over MCP, the upload li
 first. The upload, the face and name checks, the config reference and the publish:
 [media.md → Uploading a font](references/media.md#uploading-a-font).
 
-**`flows draft` and `flows layouts`:** the draft with every layout (Phone, Tablet, custom widths,
-iOS or Android). `draft update --file` takes the `draft get --json` output and writes it whole: each
-stored layout stays in `layouts` or goes into `deleted_layout_ids` (in neither: refused with
-`flow_draft_layouts_missing`), and its `remote_configs` replace the stored list. A `409`
-`flow_config_conflict` (exit 4) wrote nothing: the draft changed after the read, a layout deleted
-since included; read the draft again and make the change on that read. A `400`
-`flow_draft_layout_unknown` (exit 4) wrote nothing either: a layout ID the draft does not have;
-read the draft again and make the change on that read, not only its IDs (after your own first
-write to a published flow, the new IDs are in `layout_id_map`). Over MCP these commands have
-no tool of their own: the draft is read with `flows_draft_query` and written with `flows_draft_edit`,
-which take a short Python program (their descriptions give its variables); call `flows_draft_edit`
-only after the same yes of the user as `draft update` and `layouts delete`. On a
-`flow_config_conflict` it writes nothing and does not run the program again: it answers
-`written: false` with the reason and the advice to follow before the next call. When the fresh
-read changes what that next call deletes or replaces (a layout, a remote config), ask the user
-again before it.
+**`flows draft` and `flows layouts`** read and write every layout of a flow (Phone, Tablet, custom
+widths): [layouts.md](references/layouts.md).
 
 **Never write a command name the CLI does not have** (there is no `flows delete`: [Safety](#safety)), and never invent a flag —
 `config validate` takes only `--app`, `--config`/`--config-file` and `--json`.
@@ -416,8 +403,9 @@ Four facts about the config commands that are not guessable:
   updated_at}`, plus `publication_status`, `transform_error` and `publication_error` when the last
   publish failed; `status` can be missing, so read it with a default. `config` is the shared
   content with the default layout; a `layouts_count` over 1 means more layouts, which `config get`
-  does not show and `config update` keeps, except that a screen it adds, renames or deletes is
-  added, renamed or deleted in each of them too: say so in the approval ask (`flows draft get` shows them). The document you transform is the `config` field, and both `update` and
+  does not show; `config update` writes the shared content and the default layout only and keeps the
+  others, except that a screen it adds, renames or deletes is added, renamed or deleted in each of them
+  too (say so in the approval ask), so an edit to such a flow goes through [layouts.md](references/layouts.md). The document you transform is the `config` field, and both `update` and
   `validate` take that field alone. Handing `validate` the envelope returns
   `Invalid flow input` — which reads exactly like a broken config and is not one. (`preview`
   is the odd one out: it accepts either.)
@@ -550,6 +538,7 @@ the only way back to that draft, so keep it in a folder that survives a reboot, 
 $ADAPTY flows config get --app $APP $FLOW --json > flow.working.json
 cp flow.working.json flow.backup.json
 jq .config flow.working.json > draft.json
+jq -r 'select((.layouts_count // 1) > 1) | "LAYOUTS: \(.layouts_count): read references/layouts.md before the edit"' flow.working.json
 ```
 
 **If `config get` or `config update` dies with `Maximum call stack size exceeded`, the flow is
@@ -798,7 +787,7 @@ all render as *pages* that pass a "did anything draw" check. `shoot.sh` uses the
 input ([`preview-with-playwright.mjs`](references/preview-with-playwright.mjs)) whenever it can; if
 it fell back to the URL route and the render is blank, slow or wrong, run the install command it
 prints — do not shrink the config. If you cannot render at all, say
-so and ask the user to look; never report the work finished on a clean validate.
+so and ask the user to look at the links `shoot.sh` prints; never report the work finished on a clean validate.
 
 **Asked for an App Store review screenshot of a flow screen:** [preview.md → When to take an App Store review screenshot](references/preview.md#when-to-take-an-app-store-review-screenshot).
 
@@ -1170,6 +1159,7 @@ The full statements — what each invariant is, what breaks it, what a violation
 | an image URL is one **`flows media upload` or an upload over MCP answered in this session** | a plausible `public-media.adapty.io` path is indistinguishable from a real one |
 | `_meta.icons[].raw` is **real** SVG — resolved through `icons.py`, not written by you | presence is checkable, authenticity is not |
 | **every price variable's field agrees with its product's period** | needs the catalog, not the config |
+| a word with its own colour in a text you recolour for a state keeps that colour there; change it in the state's `inlineColors` ([trap 31](references/flow-schema.md#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does)), never by removing its colour, which changes it in every state | a removed colour shows only against `--baseline` |
 
 That last one is a **hard stop, not a disclosure**: if the catalog has no product with the period
 the design needs, stop before the write.

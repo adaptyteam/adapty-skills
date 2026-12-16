@@ -282,6 +282,12 @@ console asks for a second factor: say who can do that step, and wait.
 - **`store_key_rejected`:** Apple or Google did not accept the key: a wrong key ID or issuer ID, a
   revoked key, or a key of another account. Ask the user to check the IDs against the console; a
   new key is a new file.
+- **`app-store check` says the In-App Purchase key is `valid`, but `test-notification` answers
+  `store_key_rejected`:** the app is most likely not live on the App Store yet. The check also
+  accepts a key that only Apple's sandbox accepts; the test goes to Apple's production server,
+  which refuses the key of an app that is not released. The key is fine: ask for no new key,
+  replace no stored key, and change no Production Server URL. Tell the user the test works once
+  the app is live, and mark the test notification step skipped, not failed: the rest is done.
 - **`store_setting_format_invalid`, `store_setting_empty`, `store_key_parts_missing`:** the file or
   an ID has the wrong shape, is empty, or a part of the key is missing: the field names which.
 - **`store_key_not_set`:** a test notification or `create-topic` needs a key that is not stored:

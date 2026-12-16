@@ -290,10 +290,35 @@ if [ -z "$CHROME" ]; then
     if [ -x "$c" ] || command -v "$c" >/dev/null 2>&1; then CHROME="$c"; break; fi
   done
 fi
+# The CLI is the one SKILL.md phase 1 resolved: pass it as ADAPTY, or have `adapty` on PATH. This
+# script never launches a package itself, so what runs is always the CLI the run already chose.
+ADAPTY_BIN=${ADAPTY:-}
+if [ -z "$ADAPTY_BIN" ] && command -v adapty >/dev/null 2>&1; then ADAPTY_BIN="adapty"; fi
+if [ -z "$ADAPTY_BIN" ]; then
+  echo "shoot: no Adapty CLI. Install it (npm install -g adapty) or pass the command: ADAPTY='npx --yes adapty@latest' shoot.sh ..." >&2
+  exit 2
+fi
+
+if [ -n "$CHROME" ] && ! [ -x "$CHROME" ] && ! command -v "$CHROME" >/dev/null 2>&1; then
+  echo "shoot: CHROME=$CHROME is not a browser that runs here." >&2
+  CHROME=""; NOBROWSER=1
+fi
 if [ -z "$CHROME" ]; then
-  echo "shoot: no Chromium-based browser found (looked for Chrome, Edge, Brave, Chromium, Vivaldi, Opera)." >&2
+  [ "${NOBROWSER:-}" = 1 ] || echo "shoot: no Chromium-based browser found (looked for Chrome, Edge, Brave, Chromium, Vivaldi, Opera)." >&2
   echo "       Set CHROME to any Chromium-based browser, e.g." >&2
   echo "       CHROME='/Applications/Brave Browser.app/Contents/MacOS/Brave Browser' shoot.sh ..." >&2
+  # Nothing renders here, but the CLI's preview links open in any browser and on a phone:
+  # hand them to the user, who looks instead. They show the config as it is, in its default
+  # language, with no SAMPLES.
+  echo "       Nothing was rendered. Give the user these links to open (the config as it is):" >&2
+  for s in ${SCREENS:-__default__}; do
+    if [ "$s" = "__default__" ]; then link=$($ADAPTY_BIN flows config preview "$CFG" $DEVFLAG $ORIFLAG 2>&1)
+    else link=$($ADAPTY_BIN flows config preview "$CFG" --screen "$s" $DEVFLAG $ORIFLAG 2>&1); fi
+    case "$link" in
+      http*) echo "       $s: $link" ;;
+      *) echo "       $s: no link: $(printf '%s' "$link" | head -1)" ;;
+    esac
+  done
   exit 2
 fi
 
@@ -303,14 +328,6 @@ fi
 LINUX_FLAGS=""
 [ "$LINUX" = 1 ] && LINUX_FLAGS="--no-sandbox --disable-dev-shm-usage"
 
-# The CLI is the one SKILL.md phase 1 resolved: pass it as ADAPTY, or have `adapty` on PATH. This
-# script never launches a package itself, so what runs is always the CLI the run already chose.
-ADAPTY_BIN=${ADAPTY:-}
-if [ -z "$ADAPTY_BIN" ] && command -v adapty >/dev/null 2>&1; then ADAPTY_BIN="adapty"; fi
-if [ -z "$ADAPTY_BIN" ]; then
-  echo "shoot: no Adapty CLI. Install it (npm install -g adapty) or pass the command: ADAPTY='npx --yes adapty@latest' shoot.sh ..." >&2
-  exit 2
-fi
 
 # A copy made by preview-with-playwright.mjs, which owns the config copies (it needs no browser
 # for this). LOCALE renders that language, SAMPLES lays sample values over the config's own; the
