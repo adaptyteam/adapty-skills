@@ -3,11 +3,12 @@
 #
 #   gates.sh draft.json                          # local gates only
 #   gates.sh draft.json <APP_UUID> <FLOW_ID>     # + the ids read and the publish gate
+#   BASELINE=flow.backup.json KEEP=kept.txt gates.sh ...   # the fetched flow; the values the user kept
 #
 # Why this exists: the gates were three separate commands, i.e. three agent turns at ~30 s of
 # round-trip each — far more than the checks themselves cost. Order is deliberate: the local
-# structural walk first (it names every defect at once), then the schema shape check, then
-# `validate` (one stage's problems per round trip, and the only one that needs the network).
+# structural walk first (it names every defect at once), then the ids read, then `validate` (one
+# stage's problems per round trip, plus the schema findings, and the only one that needs it).
 #
 # Exit 0 only if nothing blocking was found. `validate` needs an existing flow id purely as a
 # target; the call is read-only and saves nothing.
@@ -27,10 +28,7 @@ if [ -z "$PY" ]; then
   done
 fi
 [ -n "$PY" ] || { echo "gates: no Python 3 found (tried python3, python, py -3) — set PYTHON=/path" >&2; exit 2; }
-# Absolutise both paths NOW. The schema step runs inside `cd "$AJV_DIR"`, so a relative path
-# resolves against the ajv cache dir, the node call cannot find the file, and because that step is
-# wrapped in `|| true` the gate is SILENTLY SKIPPED while the run still reports a pass. The -f
-# guard above does not catch it: it runs in the original cwd, where the relative path is fine.
+# Absolute paths, so every step reads the same file whatever directory it runs from.
 CFG="$(cd "$(dirname "$CFG")" && pwd)/$(basename "$CFG")"
 [ -n "${BASELINE:-}" ] && [ -f "$BASELINE" ] && \
   BASELINE="$(cd "$(dirname "$BASELINE")" && pwd)/$(basename "$BASELINE")"
@@ -68,53 +66,22 @@ if isinstance(n,int) and n>1:
     print(f"!! LAYOUTS: this flow has {n} layouts and this file is the default one. An edit to an element or a screen")
     print("   reaches only that layout through config update: read references/layouts.md before the write.")' "$BASELINE" 2>/dev/null
 fi
-echo "-- 1/4 structure (verify-config.py)"
-# BASELINE does double duty: the schema step uses it to suppress a v9 flow's pre-existing
-# findings, and verify-config.py uses it to tell a price THIS draft invented from one the flow
-# already had. Both are already absolute (see above), and this runs before any `cd`.
+echo "-- 1/3 structure (verify-config.py)"
+# BASELINE does double duty: verify-config.py uses it to tell a price THIS draft invented from one
+# the flow already had, and the publish gate to tell this edit's errors and schema findings from
+# the flow's own.
 if [ -n "${BASELINE:-}" ] && [ -f "$BASELINE" ]; then
   if $PY "$HERE/verify-config.py" --baseline "$BASELINE" "$CFG"; then :; else fail=1; fi
 else
   if $PY "$HERE/verify-config.py" "$CFG"; then :; else fail=1; fi
 fi
 
-echo "-- 2/4 schema shape (ADVISORY — does not decide the verdict)"
-# --config, not a positional. Pass BASELINE=flow.backup.json when editing a fetched config, or a
-# v9 flow buries you in pre-existing findings that are not yours.
-# ajv is installed ONCE into a cache dir, never resolved through `npx` per run: the npx form
-# costs over half of a gate run (about 12 s of 24) for a step that is only advisory, and from
-# the cache dir the same check takes well under a second. `loadAjv` searches cwd first, hence the subshell cd.
-AJV_DIR="${AJV_DIR:-$HOME/.cache/adapty-flow-schema}"
-if [ -f "$HERE/validate-with-schema.mjs" ]; then
-  if [ ! -d "$AJV_DIR/node_modules/ajv" ]; then
-    echo "   (installing ajv once into $AJV_DIR)"
-    mkdir -p "$AJV_DIR"
-    npm i --prefix "$AJV_DIR" ajv@8 --silent --no-audit --no-fund >/dev/null 2>&1 \
-      || echo "   (could not install ajv — schema step skipped)"
-  fi
-  if [ -d "$AJV_DIR/node_modules/ajv" ]; then
-    # no arrays: macOS ships bash 3.2, where an empty array under `set -u` is an unbound variable
-    if [ -n "${BASELINE:-}" ]; then
-      ( cd "$AJV_DIR" && node "$HERE/validate-with-schema.mjs" \
-          --config "$CFG" --baseline "$BASELINE" ) 2>&1 | tail -15 || true
-    else
-      ( cd "$AJV_DIR" && node "$HERE/validate-with-schema.mjs" --config "$CFG" ) 2>&1 | tail -15 || true
-    fi
-  fi
-else
-  echo "   (validate-with-schema.mjs missing — skipped)"
-fi
-
-# Advisory on purpose: `validate` outranks the schema in both directions, and configs the builder
-# itself saves still disagree with it in places (a `border.style`, an icon's `width`). Read its
-# findings — on an element you wrote they are usually real — but do not let them gate.
-
 # `validate` answers `valid: true` for a product id the app does not have, a store code in place
 # of an Adapty id, and an offer that is not one of its product's offers; the builder then
 # refuses the publish. So the ids are read against the app here: one
 # `products list`, and one `product-offers list` per product bound with an offer. A flow that binds
 # nothing makes no call.
-echo "-- 3/4 bound products and offers exist in the app"
+echo "-- 2/3 bound products and offers exist in the app"
 if [ -z "$APP" ]; then
   echo "   SKIPPED — pass APP_UUID to read them"
 else
@@ -202,7 +169,7 @@ PYEOF
   then :; else fail=1; fi
 fi
 
-echo "-- 4/4 publish gate (flows config validate)"
+echo "-- 3/3 publish gate and schema (flows config validate)"
 if [ -z "$APP" ] || [ -z "$FLOW" ]; then
   echo "   SKIPPED — pass APP_UUID and FLOW_ID to run it. A green local pass is NOT a publish gate."
   fail=1
@@ -252,74 +219,120 @@ else
     esac
     printf '%s\n' "$raw"
   }
-  # $1 = config file, $2 = the answer file -> the verdict on line 1, then the warnings line. A
-  # refusal's `issues` mix warnings in with the errors, often dozens ahead of the one that refused
-  # the flow, so the verdict lists the errors alone.
+  # $1 = config file, $2 = the answer file -> the verdict on line 1, then the schema and warning
+  # lines. A refusal's `issues` mix warnings in with the errors, often dozens ahead of the one that
+  # refused the flow, so the verdict lists the errors alone. The schema findings (`schema_*`) are
+  # warnings too, never a refusal, and they get their own line.
   verdict_of() {
     run_validate "$1" > "$2"
-    $PY -c '
-import json,sys
-raw=open(sys.argv[1], encoding="utf-8").read()
-try: d=json.loads(raw)
+    $PY - "$2" "$VERR" 2>/dev/null <<'PYEOF'
+import json, sys
+raw = open(sys.argv[1], encoding="utf-8").read()
+try:
+    d = json.loads(raw)
 except Exception:
-    err=" ".join(open(sys.argv[2], encoding="utf-8", errors="replace").read().split())
+    err = " ".join(open(sys.argv[2], encoding="utf-8", errors="replace").read().split())
     print("UNPARSEABLE — the CLI printed no JSON: " + (raw.strip() or err)[:200]); raise SystemExit
 def line(i): return str(i.get("message")) + (" @ " + str(i["path"]) if i.get("path") else "")
-v=d.get("valid")
-iss=d.get("issues") or []
-errs=[i for i in iss if i.get("severity") != "warning"]
-warns=[i for i in iss if i.get("severity") == "warning"] + (d.get("warnings") or [])
-if v is True:  print("valid: true")
+entries = (d.get("issues") or []) + (d.get("warnings") or [])
+errs = [i for i in entries if i.get("severity") != "warning"]
+schema = [i for i in entries if str(i.get("code") or "").startswith("schema_")]
+found = [i for i in schema if i.get("code") not in ("schema_not_checked", "schema_findings_not_listed")]
+warns = [i for i in entries if i.get("severity") == "warning" and i not in schema]
+v = d.get("valid")
+if v is True:
+    print("valid: true")
 elif v is False:
-    shown=errs or iss
-    print(f"valid: false — {len(errs)} error(s): " + "; ".join(line(i) for i in shown[:5] or [{"message": "(no issues listed)"}])
-          + ("; …" if len(shown) > 5 else ""))
+    print(f"valid: false — {len(errs)} error(s): " + "; ".join(line(i) for i in errs[:5] or [{"message": "(no issues listed)"}])
+          + ("; …" if len(errs) > 5 else ""))
 else:
     print("API ERROR (not a verdict — retry this run alone, not beside another): " + json.dumps(d)[:160]); raise SystemExit
+for i in schema:
+    if i.get("code") == "schema_not_checked":
+        print("schema: NOT CHECKED — " + str(i.get("message")))
+if found:
+    print(f"schema: {len(found)} finding(s): " + "; ".join(line(i) for i in found[:5]) + ("; …" if len(found) > 5 else ""))
+for i in schema:
+    if i.get("code") == "schema_findings_not_listed":
+        print("schema: " + str(i.get("message")))
 if warns:
     print(f"{len(warns)} warning(s), properties the device drops: " + "; ".join(line(i) for i in warns[:3]) + ("; …" if len(warns) > 3 else ""))
-' "$2" "$VERR" 2>/dev/null
+PYEOF
   }
-  errors_of() {  # $1 = answer file -> one error per line, "message @ path"
-    $PY -c '
-import json,sys
-try: d=json.load(open(sys.argv[1], encoding="utf-8"))
-except Exception: raise SystemExit
-for i in d.get("issues") or []:
-    if i.get("severity") != "warning": print(str(i.get("message")) + " @ " + str(i.get("path")))
-' "$1" 2>/dev/null | sort -u
+  # $1 = answer file, $2 = errors|schema, $3 = the config it answers -> one entry per line,
+  # "message @ path", sorted. A schema path names a screen by its index, so it is rewritten to the
+  # screen's id: a screen inserted ahead of another would otherwise make that one's old findings
+  # read as new.
+  entries_of() {
+    $PY - "$1" "$2" "$3" 2>/dev/null <<'PYEOF' | sort -u
+import json, re, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    raise SystemExit
+try:
+    c = json.load(open(sys.argv[3], encoding="utf-8"))
+    c = c.get("config", c) if isinstance(c, dict) and isinstance(c.get("config"), dict) else c
+    ids = [str(s.get("id")) for s in c.get("screens") or []]
+except Exception:
+    ids = []
+def by_id(m):
+    n = int(m.group(1))
+    return "/screens[" + ids[n] + "]" if n < len(ids) else m.group(0)
+for i in (d.get("issues") or []) + (d.get("warnings") or []):
+    code = str(i.get("code") or "")
+    if sys.argv[2] == "errors" and i.get("severity") != "warning" \
+            or sys.argv[2] == "schema" and code.startswith("schema_") \
+            and code not in ("schema_not_checked", "schema_findings_not_listed"):
+        print(str(i.get("message")) + " @ " + re.sub(r"^/screens/(\d+)", by_id, str(i.get("path"))))
+PYEOF
   }
   ANS="$(mktemp "${TMPDIR:-/tmp}/adapty-validate.XXXXXX")"
   out="$(verdict_of "$CFG" "$ANS")"
   verdict="$(printf '%s\n' "$out" | head -1)"
   printf '%s\n' "$out" | sed 's/^/   /'
   case "$verdict" in "valid: true") ;; *) fail=1 ;; esac
-  # An error the fetched config already had is not this run's, and the stage it fails can hide
-  # this run's errors behind it. Without this line the agent cannot tell the two apart; SKILL.md
-  # says what to do with it.
-  case "$verdict" in "valid: false"*)
-    # The backup is the `config get` envelope; validate takes the bare config inside it.
+  # An error or a schema finding the fetched config already had is not this run's, and an error's
+  # stage can hide this run's errors behind it. The flow's own schema findings do not block; this
+  # edit's do. Without these lines the agent cannot tell the two apart; SKILL.md says what to do.
+  case "$verdict" in "valid: "*)
     bare="$(mktemp "${TMPDIR:-/tmp}/adapty-baseline.XXXXXX")"
-    [ -n "${BASELINE:-}" ] && [ -f "$BASELINE" ] && $PY -c '
+    # The backup is the `config get` envelope; validate takes the bare config inside it.
+    [ -n "${BASELINE:-}" ] && [ -f "$BASELINE" ] && [ -n "$(entries_of "$ANS" errors "$CFG")$(entries_of "$ANS" schema "$CFG")" ] && $PY -c '
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 json.dump(d.get("config", d) if isinstance(d, dict) else d, open(sys.argv[2], "w", encoding="utf-8"))
 ' "$BASELINE" "$bare" 2>/dev/null
-    if [ -s "$bare" ]; then
-      BANS="$(mktemp "${TMPDIR:-/tmp}/adapty-validate-base.XXXXXX")"
-      verdict_of "$bare" "$BANS" >/dev/null
-      mine="$(comm -23 <(errors_of "$ANS") <(errors_of "$BANS"))"
-      old="$(comm -12 <(errors_of "$ANS") <(errors_of "$BANS") | grep -c . || true)"
+    BANS="$(mktemp "${TMPDIR:-/tmp}/adapty-validate-base.XXXXXX")"
+    [ -s "$bare" ] && verdict_of "$bare" "$BANS" >/dev/null
+    for kind in errors schema; do
+      mine="$(comm -23 <(entries_of "$ANS" $kind "$CFG") <(entries_of "$BANS" $kind "$bare"))"
+      old="$(comm -12 <(entries_of "$ANS" $kind "$CFG") <(entries_of "$BANS" $kind "$bare") | grep -c . || true)"
+      label="$([ $kind = errors ] && echo "errors" || echo "schema findings")"
+      # KEEP: a file of the lines below that the user chose to keep, one per line, copied as
+      # printed. Those are decided: they no longer stop the gate, are not listed as yours, and
+      # nobody asks again.
+      if [ $kind = schema ] && [ -n "$mine" ] && [ -n "${KEEP:-}" ] && [ -f "$KEEP" ]; then
+        kept="$(printf '%s\n' "$mine" | grep -cxF -f "$KEEP" || true)"
+        mine="$(printf '%s\n' "$mine" | grep -vxF -f "$KEEP" || true)"
+        [ "${kept:-0}" -gt 0 ] && echo "   KEPT on the user's word ($(basename "$KEEP")): $kept schema finding(s). Decided: do not raise them again."
+      fi
       if [ "${old:-0}" -gt 0 ] && [ -z "$mine" ]; then
-        echo "   ALREADY IN $(basename "$BASELINE"): the fetched config fails with these same errors, before"
-        echo "   this run's edit. They are not yours, and their stage can hide anything of yours behind it."
+        echo "   ALREADY IN $(basename "$BASELINE"): the fetched config has these same $label, before this run's edit."
+        [ $kind = errors ] && echo "   They are not yours, and their stage can hide anything of yours behind it."
       elif [ "${old:-0}" -gt 0 ]; then
-        echo "   ALREADY IN $(basename "$BASELINE"): $old of these errors were in the fetched config. Yours:"
+        echo "   ALREADY IN $(basename "$BASELINE"): $old of these $label were in the fetched config. Yours:"
         printf '%s\n' "$mine" | head -5 | sed 's/^/     /'
       fi
-      rm -f "$BANS"
-    fi
-    rm -f "$bare" ;;
+      if [ $kind = schema ] && [ -n "$mine" ]; then
+        fail=1
+        if [ "${old:-0}" -eq 0 ]; then
+          echo "   the schema findings are this edit's: fix each value you chose before the write. Yours:"
+          printf '%s\n' "$mine" | head -10 | sed 's/^/     /'
+        fi
+      fi
+    done
+    rm -f "$bare" "$BANS" ;;
   esac
   rm -f "$ANS"
   rm -f "$VERR"

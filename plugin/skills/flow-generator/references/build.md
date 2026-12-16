@@ -21,8 +21,8 @@ A source flow in another app of the account goes over with `flows duplicate --to
 ([history.md → Copy a flow to another app](history.md#copy-a-flow-to-another-app)).
 
 **New flow with no source** — `flows create`, then author `draft.json` from scratch. Its first
-`config update` is `--config-file draft.json --remote-configs '[]'`, with no
-`--expected-updated-at`.
+write is the same one command as any other, the gates first ([SKILL.md, phase 5](../SKILL.md#5-get-approval-then-deliver--a-write-or-a-file)),
+with `--remote-configs '[]'` and no `--expected-updated-at`.
 
 **A new flow is the safe default for anything the user calls new**, because `config update`
 replaces everything and generating over a flow with content discards that content. **Run

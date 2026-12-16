@@ -17,6 +17,7 @@ its `validate` call across every gates.sh run on the machine, and retries a gate
     STDERR  -- a warning the CLI prints on stderr (a non-default API URL) leaves the verdict intact
     IDS     -- a product the app lacks, or an offer not of its product, stops the gate
     ERRORS  -- a refusal whose issues open with warnings names its errors, and counts the warnings
+    SCHEMA  -- this edit's schema findings stop the gate; the fetched flow's own do not
 
 Usage: python3 tests/test-gates.py     # 0 all pass, 1 a case regressed
 """
@@ -42,6 +43,7 @@ if [ "$n" -le "${FAKE_502:-0}" ]; then
   printf '{"error": {"code": "http_502", "message": "Bad Gateway", "status": 502}}\n'
   exit 4
 fi
+case "$*" in *adapty-baseline*) [ -n "${FAKE_BASE_BODY:-}" ] && { printf '%s\n' "$FAKE_BASE_BODY"; exit 0; } ;; esac
 if [ -n "${FAKE_BODY:-}" ]; then printf '%s\n' "$FAKE_BODY"; exit 0; fi
 printf '{"valid": true, "issues": []}\n'
 '''
@@ -61,14 +63,13 @@ def env_for(tmp, **extra):
         os.makedirs(os.path.join(tmp, 'state'), exist_ok=True)
     e = {'PATH': '/usr/bin:/bin', 'HOME': tmp, 'TMPDIR': tmp + '/',
          'PYTHON': sys.executable, 'PYTHONDONTWRITEBYTECODE': '1',
-         'ADAPTY': fake, 'FAKE_STATE': os.path.join(tmp, 'state'),
-         'AJV_DIR': os.path.join(tmp, 'ajv')}
+         'ADAPTY': fake, 'FAKE_STATE': os.path.join(tmp, 'state')}
     e.update(extra)
     return e
 
 
-def gates(env, *args):
-    return subprocess.Popen(['/bin/bash', GATES, FIXTURE, *args], env=env,
+def gates(env, *args, cfg=FIXTURE):
+    return subprocess.Popen(['/bin/bash', GATES, cfg, *args], env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
@@ -148,6 +149,90 @@ with tempfile.TemporaryDirectory() as tmp:
     out = gates(env_for(tmp, FAKE_BODY=body), APP, FLOW).communicate(timeout=120)[0]
     check('ERRORS: a pass with a warning stays a pass and shows the warning',
           'valid: true' in out and '1 warning(s)' in out and 'ALL GATES PASS' in out, out)
+
+# `validate` lists the schema findings (`schema_*`) as warnings. The ones this edit wrote stop the
+# gate, so the agent fixes its own value before the write; the ones the fetched flow already had
+# do not, and are listed apart.
+_S = {'severity': 'warning', 'code': 'schema_value_not_allowed',
+      'path': '/screens/0/elements/map/el_i/props/objectFit',
+      'message': '"objectFit" is "contain"; the allowed values are "fit", "cover"'}
+_S2 = dict(_S, path='/screens/0/elements/map/el_j/props/objectFit')
+_NC = {'severity': 'warning', 'code': 'schema_not_checked', 'path': '', 'message': 'not checked'}
+def _ok(*w): return json.dumps({'valid': True, 'issues': [], 'warnings': list(w)})
+base = os.path.join(tempfile.gettempdir(), 'gates-baseline-envelope.json')
+json.dump({'config': json.load(open(FIXTURE))}, open(base, 'w'))
+with tempfile.TemporaryDirectory() as tmp:
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_S)), APP, FLOW).communicate(timeout=120)[0]
+    check('SCHEMA: a finding with no baseline is this edit\'s and stops the gate',
+          'schema: 1 finding(s)' in out and 'objectFit' in out and "this edit's" in out
+          and 'NOT CLEAR' in out, out)
+with tempfile.TemporaryDirectory() as tmp:
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_S), BASELINE=base), APP, FLOW).communicate(timeout=120)[0]
+    check('SCHEMA: a finding the fetched flow already had is ALREADY IN and does not stop the gate',
+          'ALREADY IN' in out and 'schema findings' in out and 'ALL GATES PASS' in out, out)
+with tempfile.TemporaryDirectory() as tmp:
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_S, _S2), FAKE_BASE_BODY=_ok(_S), BASELINE=base),
+                APP, FLOW).communicate(timeout=120)[0]
+    check('SCHEMA: with one old and one new finding, the new one is listed as yours and stops the gate',
+          '1 of these schema findings' in out and 'el_j' in out.split('Yours:')[-1]
+          and 'NOT CLEAR' in out, out)
+with tempfile.TemporaryDirectory() as tmp:
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_NC)), APP, FLOW).communicate(timeout=120)[0]
+    check('SCHEMA: a check the server did not run says so and does not stop the gate',
+          'schema: NOT CHECKED' in out and 'ALL GATES PASS' in out, out)
+
+kept = os.path.join(tempfile.gettempdir(), 'gates-kept.txt')
+with tempfile.TemporaryDirectory() as tmp:
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_S, _S2), FAKE_BASE_BODY=_ok(), BASELINE=base),
+                APP, FLOW).communicate(timeout=120)[0]
+    yours = [l.strip() for l in out.split('Yours:')[-1].splitlines() if ' @ /screens[' in l]
+    check('KEEP: each finding of this edit is printed as a line to copy into the KEEP file',
+          len(yours) == 2 and 'NOT CLEAR' in out, out)
+    open(kept, 'w').write(next(l for l in yours if 'el_i' in l) + '\n')
+with tempfile.TemporaryDirectory() as tmp:
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_S, _S2), FAKE_BASE_BODY=_ok(), BASELINE=base, KEEP=kept),
+                APP, FLOW).communicate(timeout=120)[0]
+    check('KEEP: a kept value is listed as decided, and the one not kept still stops the gate',
+          'KEPT on the user' in out and '1 schema finding' in out
+          and 'el_j' in out.split('Yours:')[-1] and 'el_i' not in out.split('Yours:')[-1]
+          and 'NOT CLEAR' in out, out)
+with tempfile.TemporaryDirectory() as tmp:
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_S), FAKE_BASE_BODY=_ok(), BASELINE=base, KEEP=kept),
+                APP, FLOW).communicate(timeout=120)[0]
+    check('KEEP: with every finding kept, the gate passes',
+          'KEPT on the user' in out and 'ALL GATES PASS' in out, out)
+with tempfile.TemporaryDirectory() as tmp:
+    _S3 = dict(_S, path='/screens/0/elements/map/el_k/props/objectFit')
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_S3, _S), FAKE_BASE_BODY=_ok(_S3), BASELINE=base, KEEP=kept),
+                APP, FLOW).communicate(timeout=120)[0]
+    check('KEEP: beside a finding the flow already had, a kept value is not listed as yours',
+          'KEPT on the user' in out and 'Yours:' not in out and 'ALL GATES PASS' in out, out)
+with tempfile.TemporaryDirectory() as tmp:
+    changed = dict(_S, message='"objectFit" is "stretch"; the allowed values are "fit", "cover"')
+    out = gates(env_for(tmp, FAKE_BODY=_ok(changed), FAKE_BASE_BODY=_ok(), BASELINE=base, KEEP=kept),
+                APP, FLOW).communicate(timeout=120)[0]
+    check('KEEP: a different value on the kept property is new, and stops the gate',
+          'KEPT on the user' not in out and 'NOT CLEAR' in out, out)
+
+# A schema path names a screen by its index. A screen inserted ahead of an existing one moves that
+# screen's old findings to a new index; matched by index they would read as this edit's.
+_moved = json.load(open(FIXTURE))
+_new_screen = json.loads(json.dumps(_moved['screens'][0]).replace('"el_', '"elN_'))
+_new_screen['id'] = 'scr_inserted'
+_moved['screens'].insert(0, _new_screen)
+moved_cfg = os.path.join(tempfile.gettempdir(), 'gates-moved-screen.json')
+json.dump(_moved, open(moved_cfg, 'w'))
+_at = lambda n: dict(_S, path=f'/screens/{n}/elements/map/el_i/props/objectFit')
+with tempfile.TemporaryDirectory() as tmp:
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_at(1)), FAKE_BASE_BODY=_ok(_at(0)), BASELINE=base),
+                APP, FLOW, cfg=moved_cfg).communicate(timeout=120)[0]
+    check('SCHEMA: an old finding on a screen moved from index 0 to 1 is still ALREADY IN',
+          'ALREADY IN' in out and 'ALL GATES PASS' in out, out)
+with tempfile.TemporaryDirectory() as tmp:
+    out = gates(env_for(tmp, FAKE_BODY=_ok(_at(0), _at(1)), FAKE_BASE_BODY=_ok(_at(0)), BASELINE=base),
+                APP, FLOW, cfg=moved_cfg).communicate(timeout=120)[0]
+    check('SCHEMA: ...and a finding on the inserted screen is this edit\'s',
+          'scr_inserted' in out.split('Yours:')[-1] and 'NOT CLEAR' in out, out)
 
 # The ids step. `validate` passes an unknown product, a store code as offerId and an offer of
 # another product, so the script reads them: one `products list`, one `product-offers list` per

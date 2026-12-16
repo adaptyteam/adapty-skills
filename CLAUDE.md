@@ -228,7 +228,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 
 ### `ads-manager`
 
-- **Verify against `src/commands/asa/<topic>/<command>.ts`,** pin the commit, and detect drift by diffing flag sets and descriptions per command, not the file list.
+- **Verify against `src/commands/asa/<topic>/<command>.ts`, or the `src/cli/commands/asa/...` file it re-exports,** pin the commit, and detect drift by diffing flag sets and descriptions per command, not the file list.
 - **A rationalization-table row needs a byte-exact quote from a real run.**
 - **Keep the slots unguessable:** `--idempotency-key <key>` and `--<filter-from-that-list-s-matrix-row>` stay as they are.
 - **`SKILL.md` links into `asa-management.md` and `asa-metrics.md` by exact heading;** don't rename those headings.
@@ -295,7 +295,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **Their `references/patterns.md` files came from the growth team and are edited here like any reference.** Never name a company.
 - **Onboarding owns the sequence and the seam; paywall owns the screen.** Don't duplicate rows.
 - **No interview inside a build:** called from `flow-generator`, answer from the brief, config and catalog, and batch the rest.
-- **Choose skeletons and archetypes by observable prerequisites,** disclose the choice, and never fake a missing prerequisite (an offer, an asset, a personalized result). A flow cannot request a permission.
+- **Choose skeletons and archetypes by observable prerequisites,** disclose the choice, and never fake a missing prerequisite (an offer, an asset, a personalized result). A flow asks for a permission with the Request permission action; the app still answers it.
 - **Design mode is entered only when no design reference was given;** a given reference outranks the library; findings on your own draft are fixed, not reported.
 - **Looks follow `look.md`:** the app's design first; with a brand invent only the layout; with none, invent from a random starting point and roll by command. Never put a test fixture's own nouns in shipped examples.
 

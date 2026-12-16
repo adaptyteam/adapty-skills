@@ -65,7 +65,7 @@ app and country has no client target.
   taps cost more than the cap. A `working` or `provisional` keyword may be bid above the cap.
 - Read the mode of the keyword's app first (`apps` in `asa keyword-autopilot status`). In Preview an
   enroll moves no real bid and a pause is only logged; in Live it can. The mode is per app and
-  separate from the budget one: `update --mode dry_run|live` takes `--adam-id` (one app) or
+  separate from the budget one: `update --mode dry_run|live|off` takes `--adam-id` (one app) or
   `--all-apps` (only when the user asked for all; over MCP the tool takes no app, so one app is the CLI or the dashboard).
   `--enable` / `--disable` turn the company part on or off, keep every app's mode and cannot be
   combined with `--mode`. One write, its own yes, read `apps` back. `--mode dry_run` stops further

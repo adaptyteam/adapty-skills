@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify the referential invariants of an Adapty flow config.
 
-SCOPE: this SHIPS. It sits in `references/` alongside `validate-with-schema.mjs`, so it is
+SCOPE: this SHIPS. It sits in `references/`, so it is
 available to a runtime agent on any machine, not just inside the skills repo. Run it on the
 config you are about to write, on a config you fetched, and on a fixture after re-sanitising
 it. Every check is local and read-only: it opens one or more JSON files and prints findings.
@@ -10,8 +10,8 @@ it. Every check is local and read-only: it opens one or more JSON files and prin
     python3 skills/flow-generator/references/verify-config.py tests/fixtures/*.json
 
 It answers a third question the other two gates do not. `flows config validate` answers *is
-this publishable* and skips most prop shapes; a schema check answers *are these props
-well-formed* and knows nothing about publishability; this answers *do the document's internal
+this publishable* and skips most prop shapes; its schema check answers *are these props
+well-formed*; this answers *do the document's internal
 references agree* — and it owns outright the rows neither of the others looks at, notably
 anything to do with an image and a top-level `status`/`id`.
 
@@ -2455,6 +2455,50 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                         f"{w.get('type')!r} — only `auto` stretches between the anchors; this width "
                         f"starts at `left`, ignores `right` and can run past the right edge")
 
+    # A right-to-left language mirrors the flow, but a text aligned `left` stays on the left in it.
+    # A text with no `align`, on the element and on its preset, starts where the language starts.
+    RTL = {'ar', 'he', 'fa', 'ur', 'ps', 'yi', 'sd', 'ku', 'prs', 'dv', 'ckb', 'ug'}
+    _locs = ((d.get('localization') or {}).get('locales') or d.get('locales') or [])
+    _codes = [(l.get('code') if isinstance(l, dict) else l) for l in _locs]
+    rtl = sorted({c for c in _codes if isinstance(c, str)
+                  and c.replace('_', '-').split('-')[0].lower() in RTL})
+    if rtl:
+        lefts = [f"{s['id']}/{e['id']}" for s, e in els()
+                 if e.get('type') == 'text' and (e.get('props') or {}).get('align') == 'left']
+        lefts += [f"preset {t.get('id')}" for t in ((d.get('theme') or {}).get('typography') or [])
+                  if isinstance(t, dict) and (t.get('settings') or {}).get('align') == 'left']
+        if lefts:
+            warn.append(f"{len(lefts)} text(s) or preset(s) aligned 'left' in a flow with "
+                        f"{', '.join(rtl)}: they stay on the left in that language. Remove `align` to "
+                        f"start where the language starts: {', '.join(lefts[:6])}"
+                        + (' …' if len(lefts) > 6 else ''))
+
+    # A side margin on an element stretched between left and right: the anchors' width lands on
+    # the margin's box, and iOS draws the margin outside it, so a phone shifts the element
+    # sideways instead of narrowing it, while the preview narrows it.
+    for s, e in els():
+        p = (e.get('props') or {})
+        pos, mg = p.get('position'), p.get('margin')
+        if not (isinstance(pos, dict) and pos.get('type') in ('absolute', 'fixed')
+                and pos.get('left') is not None and pos.get('right') is not None):
+            continue
+        sides = mg if isinstance(mg, dict) else {'left': mg, 'right': mg}
+        if any(isinstance(sides.get(k), (int, float)) and sides.get(k) for k in ('left', 'right')):
+            warn.append(f"{s['id']}/{e['id']}: {pos.get('type')}, anchored left+right, with a side "
+                        f"margin — a phone shifts it sideways by the margin instead of narrowing it, "
+                        f"while the preview narrows it. Add the margin to `left` and `right` and drop it")
+
+    # A screen with a footer keeps its content at the top: `center` or `end` pins the content
+    # against an estimated footer height, so a taller real footer covers it on a device.
+    for s in d.get('screens', []):
+        lay = (s.get('props') or {}).get('layout')
+        if not (isinstance(lay, dict) and lay.get('alignV') in ('center', 'end')):
+            continue
+        if any(e.get('type') == 'footer' for e in s['elements']['map'].values()):
+            warn.append(f"screen {s['id']}: has a footer and layout.alignV {lay.get('alignV')!r} — on "
+                        f"a device a taller footer covers the content (the preview does not show it). "
+                        f"Set alignV to 'start'")
+
     # A negative zIndex sends an element behind the fill of every ancestor that has one, so a
     # timeline rail at `zIndex: -10` inside a filled card draws nothing at all. The fix is paint
     # order: declare the element before the sibling it must sit under and drop the zIndex. On a
@@ -2968,9 +3012,10 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
     # `{type: color-style, colorId}`, nothing else. Publishing drops any other shape, so the device
     # and the Flow Builder draw nothing there, and the author's colour silently disappears. Every
     # other gate passes it: `config update` stores it and `flows config validate` returns
-    # `valid: true`. Only the advisory schema check sees it. The two shapes an author actually
-    # writes are named, because each is a different mix-up: a theme colour ENTRY (`{id}`) where
-    # a reference belongs, and a fill LAYER (`{type: color, color}`) where a plain colour belongs.
+    # `valid: true`. Only validate's schema check sees it, as a warning. The two shapes an author
+    # actually writes are named, because each is a different mix-up: a theme colour ENTRY (`{id}`)
+    # where a reference belongs, and a fill LAYER (`{type: color, color}`) where a plain colour
+    # belongs.
     # The one exception is a `text` element's own `color`, which may also be a linear gradient
     # (`text_gradient_problem`).
     bad_colors, undrawn, faded, extra = [], [], [], []

@@ -95,7 +95,7 @@ the render.
   title or a name is a string, an `is_*` flag a boolean, a number wheel's value a number. A value
   of another type, and a key no variable has (a product the flow does not declare, an input that
   is gone, a typo), is ignored without a word: the render keeps its own value or the token.
-  `validate-with-schema.mjs` refuses only a value that is none of the three.
+  The schema check in `flows config validate` names only a value that is none of the three.
 - **Each field is its own key.** A sample `prod_price` leaves `prod_price_per_week` at what the
   preview works out, so give every field the screen shows its own sample.
 - **One map for every language.** A saved value is not localized: it shows in each language the
@@ -507,7 +507,11 @@ an offer**, so a line built around one silently loses its number for everyone el
 3 weeks in the docs' own example), so they are not interchangeable. And the period's words come
 from the device, not the render: iOS prints whole weeks of days as weeks and 12 months as a year
 (a 7-day trial reads "1 week"), while Android prints the period as Google Play stores it (P7D
-reads "7 days"). Write copy that reads right with either, never a number beside the field.
+reads "7 days"). The words are in the app's language, never the flow's: iOS uses only languages
+the app itself is localized into, else English, and Android drops languages its build filters out.
+Where that does not hold, write the length as translated copy in a switch on
+`<groupId>.selectedProduct` ([Conditional text](#conditional-text-one-switch-on-the-property-one-catalog-entry-per-branch)).
+Write copy that reads right with either, never a number beside the field.
 
 A boolean is for visibility, never for text: the transform service refuses one inside rich text
 (`boolean_product_var_in_text`).
@@ -853,7 +857,7 @@ the shape, it is the vocabulary:
 | `alignH` / `alignV` | `start`, `center`, `end` |
 | `direction` | `vertical`, `horizontal`, **`free`** |
 | `clipContent` | boolean, optional |
-| `rtl` | ignored: the publish warns `unsupported_layout_setting` and drops it. Right-to-left is per language: the publish marks the `ar`, `he`, `fa`, `ur`, `ps`, `yi`, `sd`, `ku`, `prs`, `dv`, `ckb` and `ug` locales right-to-left, and the device mirrors the whole flow in that language. The direction is set at publish: a published flow keeps it until it is published again |
+| `rtl` | ignored: the publish warns `unsupported_layout_setting` and drops it. Right-to-left is per language: the publish marks the `ar`, `he`, `fa`, `ur`, `ps`, `yi`, `sd`, `ku`, `prs`, `dv`, `ckb` and `ug` locales right-to-left, and the device mirrors the whole flow in that language. A text with no `align`, on the element and on its preset, starts where the language starts, wrapped lines included; `left` and `right` stay on that side in every language, so a text that should start with the language carries no `align` (`verify-config.py` warns on `left` in a flow with a right-to-left locale). The direction is set at publish: a published flow keeps it until it is published again |
 
 **A spread distribution with a plain `fill` child** (no `min`/`max`, always visible) hands that
 child all the free space, as the builder canvas does: publishing drops the spacers. A fill child
@@ -1375,10 +1379,9 @@ const  var  ==  !=  >  <  has  notHas  in  notIn  empty  notEmpty  size  &&  || 
 ```
 
 **Seventeen of them have a case in the condition walker. `assign` does not**, so it falls
-through to `default` and the flow is refused. It is schema-legal, and it is genuinely legal
-inside a `setVariable` payload — it is illegal only *as a condition*. Same class as an empty
-theme-colour hex: a rule the consumer enforces and the schema does not state, so
-neither the schema check nor `config preview` objects. 0 of 8 real exports use it anywhere.
+through to `default` and the flow is refused. It is genuinely legal
+inside a `setVariable` payload — it is illegal only *as a condition*, and the schema check refuses
+it there too; `config preview` does not object. 0 of 8 real exports use it anywhere.
 
 Shape rules, all enforced by that walker:
 
@@ -1787,8 +1790,8 @@ unrequested edit.
 
 ### 19. A theme colour must be exactly `#RRGGBB` — and only a theme colour
 
-The published schema gives every colour `hex` the pattern `^(?:#[0-9A-Fa-f]{6})?$`, so
-`validate-with-schema.mjs` names the path of a `#fff`, `#FFFFFFD9`, `#FFFFFFF` or `FFFFFF`. The
+The published schema gives every colour `hex` the pattern `^(?:#[0-9A-Fa-f]{6})?$`, so the schema
+check in `flows config validate` names the path of a `#fff`, `#FFFFFFD9`, `#FFFFFFF` or `FFFFFF`. The
 transform service reads `#RGB`, `#RRGGBBAA` and an unprefixed hex in any position, a theme colour
 included. What it cannot read, an empty or a 7-digit theme hex, it refuses or drops depending on
 the service build — and the schema pattern allows the empty string, and `config preview` **draws
@@ -1796,8 +1799,8 @@ light mode only**, so a broken `dark` value renders perfectly.
 
 Two rules follow. **Write `#RRGGBB` in every position you author**, with alpha in `opacity`. And
 **carry an existing 3- or 8-digit element value through untouched**: real exports carry **8**
-eight-digit and **16** empty values in element positions and validate clean, `--baseline` keeps
-them out of the schema check's report, and rewriting one is an unrequested edit.
+eight-digit and **16** empty values in element positions and validate clean, `gates.sh` lists the
+flow's own under `ALREADY IN`, and rewriting one is an unrequested edit.
 
 `flowkit.config()` raises on a theme hex that is not `#RRGGBB`, and leaves element colours alone;
 `verify-config.py` errors on a theme hex the service cannot read and warns on one the schema does
@@ -1922,48 +1925,25 @@ will see it. What is known, type by type, comes from real exports and device che
 `verify-config.py` warns on `old-price`, the one type where the corpus and a device
 agree. When you reach for a type no real export uses, treat the device check as load-bearing.
 
-## The schema, the catalog, and the two different validators
+## The schema, the catalog, and the schema check
 
 | File | What it is | How to use it |
 | :--- | :--- | :--- |
 | **the JSON Schema** — *not bundled* | draft-2020-12, generated by the Flow Builder from its own types, so it is the builder's current shape rather than a hand-maintained copy. The root is the flow object itself, with ~112 `$defs`. Describes the newest `schemaVersion` only. | `curl -sSfL -o "$SCHEMA" https://app.adapty.io/flow-schema/latest.json` once per session, then `grep -n '"purchase"' "$SCHEMA"` or `jq '.["$defs"].FillLayer' "$SCHEMA"`. A version-pinned copy lives beside it (`/flow-schema/v13.json`); `v12.json` is the pre-catalog format. **Never read it whole** — ~200KB. |
 | `component-catalog.json` | 70 ready-made component templates with named slots | `jq -r '.components[].id' component-catalog.json`, then `jq '.components[]\|select(.id=="footer")'` |
-| `validate-with-schema.mjs` | schema-validates a config — the gap `flows config validate` leaves | see below |
 | `preview-with-playwright.mjs` | screenshots through the render page's file input; `shoot.sh` runs it | `npm i --prefix ~/.cache/adapty-flow-playwright playwright-core` once (`shoot.sh` does it); drives the installed Chromium-based browser |
 
 **Do not bundle a schema snapshot here.** It buys nothing over the published one and silently
 goes stale.
 
-### Shape and publishability are two different checks — run both
+### `flows config validate` runs the schema check
 
-They do not overlap: what each one answers is
-[SKILL.md phase 3](../SKILL.md#3-check-the-shape-then-clear-the-publish-gate). Run the schema
-check first (it needs no network round trip against your flow), then `validate`, then look at a
-render. Full coverage both ways — and why `validate` needs a loop rather than a single call — in
-[validate.md](validate.md).
-
-```bash
-npm i --prefix ~/.cache/adapty-flow-schema ajv@8          # once, not per call
-(cd ~/.cache/adapty-flow-schema && node <skill>/references/validate-with-schema.mjs \
-  --config "$PWD/flow.working.json" --baseline "$PWD/flow.backup.json")
-```
-
-`gates.sh` runs exactly this, so you rarely call it by hand.
-
-**Always pass `--baseline`**, for the reason
-[SKILL.md phase 3](../SKILL.md#3-check-the-shape-then-clear-the-publish-gate) gives.
-
-It caches the schema at `$TMPDIR/adapty-flow-schema.latest.json` for a day — the same file you grep.
-`--refresh` re-downloads; `--schema <path|url>` points elsewhere. Two things the script adjusts
-before validating, so neither reaches you as noise: `status` is not required (the CLI keeps it in
-the envelope, beside `config`), and every element, action, fill layer and colour is checked only
-against the branch its own `type` names, so one bad prop is one finding rather than thirty. Exit 0
-clean, 1 with a JSON path per problem:
-
-```
-  /screens/0/elements/map/el_em3n23qPxZ/props/width/type
-      must be equal to one of the allowed values (fixed, fill, hug, auto)
-```
+`validate` checks the config as you send it against the Builder's schema of its own
+`schemaVersion`: 13 against the current schema, 12 against the published `v12.json`, an older flow
+as a migrated copy, and a version above the newest gets one `schema_not_checked`. Its findings are
+warnings with a JSON Pointer and never refuse the flow; the write itself answers the same check.
+How to read them: [validate.md → Schema findings](validate.md#schema-findings). Read the published
+file above while you author (which keys, which values); take the verdict from `validate`.
 
 ### Trust order: the live validator, then the config you fetched, then the schema
 
@@ -1972,8 +1952,8 @@ documented by its own publishers:
 
 - **It describes the builder's newest version only.** Check `config.schemaVersion` first. A
   `config update` never migrates a flow, so a flow stays at its own version across any number of
-  CLI writes, and on an older flow the schema reports version drift alongside real defects — which
-  is what `--baseline` separates. On a flow at the schema's own version it is exact: it models
+  CLI writes, so the published file can describe a shape the flow is not at; `validate` checks
+  each flow against its own version. On a flow at the file's own version it is exact: it models
   structured product refs, the `screens[].products` registry and every screen key, and a screen
   carrying a key it does not know is a finding.
 
@@ -2438,9 +2418,10 @@ locally. A `states[].condition` is **not** evaluated; see
 The filled state, and with it whether a variable reference resolves, is checked locally only
 through a sample value ([Preview values](#preview-values-previewvalues)), per the failure modes above.
 
-**The schema cannot check a condition at all.** Every condition, and a `conditional` action's
-payload, is typed as an unconstrained value, so a well-formed expression and a broken one both
-pass. Never reshape a condition to satisfy the schema; it has no opinion here.
+**The schema checks only a condition's shape.** A condition that is not an expression object (a
+string such as `"flag == true"`), an expression `type` it does not know, or `assign` used as a
+condition fails it. Every shape the transform service accepts passes, so a well-formed expression
+that means the wrong thing passes too. Never reshape a valid condition to satisfy the schema.
 
 `flows config validate` reaches the transform service and does check the
 *references* inside a condition — a `const` compared against an undeclared product, a `groupId`
@@ -2775,7 +2756,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a background or card that changes with dark mode — a gradient in one, an image or a scrimmed photo in the other | A **layered color style** (trap 26): the layers go in `theme.colors[].light` / `.dark`, and the fill holds one `color-style` reference to it. `flowkit.config(colors=...)` takes the stack. Keep the text on it bound to a single-colour style — text on a style with no solid layer draws transparent. |
 | an image or a video that changes with dark mode — a logo, an illustration, a hero | The element's own dark file: `imageDark` beside `image`, `videoDark` beside `video`, both catalog refs keyed by locale. `flowkit.image(url, dark=...)` emits it; upload both files. See [`media.md`](media.md). |
 | a video, a looping banner | A `video` element (`loop`, `objectFit`). Given a clip file, upload it with `flows media upload-video` and bind it: `flowkit.video(fixed_h=…, source=<record>)` ([`media.md`](media.md#uploading-a-video)). With no file, or a CLI with no `upload-video`, leave `customMediaID`/`video` unset: it renders a styled **"Upload Video"** placeholder and publishes clean; tell the user in words to upload it in the builder. Either way give it a **fixed** height (a `hug` one draws an arbitrary 256pt unset) plus the radius and margins of the design around it. `flowkit.video()`, or the catalog's `video-hero` / `video-card`. **Never** fake it with a `stack` + Play icon — trap 5. |
-| a carousel, reviews/testimonials, a slider, swipeable cards, cards with dots | A `carousel` element, one child `stack` per slide. It is swipeable and **renders its own indicator dots** from `props.dots` (`{size, color, activeColor, gap}`) — you never build the dots by hand; `fk.carousel(..., dots=False)` leaves them out, and an active dot wider than the rest (a pill) is not available yet. Fixed geometry only (`slideWidth`/`slideHeight`/`height`; `hug` is dropped on device). Optional `startSlide` (string: the id of one direct child) opens the carousel on that slide. With a start slide configured, returning to the screen in the same flow session keeps the last slide seen. Supported from iOS SDK 4.2.0, and Android, Flutter, React Native and Capacitor SDK 4.3.0; set it with `flowkit.carousel(..., start_slide=N)`, where N is the 1-based "Slide N". **Never** fake it with a static card plus decorative dot `stack`s — that ships one frozen slide and dots that do nothing, the same lookalike mistake as the fake footer/spinner/video (trap 5). If the seed flow has one, copy it; otherwise take `component-catalog.json`'s filled **`reviews-carousel`** template, never the single-card `ue-review` — [`patterns.md`](patterns.md). |
+| a carousel, reviews/testimonials, a slider, swipeable cards, cards with dots | A `carousel` element, one child `stack` per slide. It is swipeable and **renders its own indicator dots** from `props.dots` (`{size, color, activeColor, gap}`) — you never build the dots by hand; `fk.carousel(..., dots=False)` leaves them out, and an active dot wider than the rest (a pill) is not available yet. Fixed geometry only (`slideWidth`/`slideHeight`/`height`; `hug` is dropped on device). Optional `startSlide` (string: the id of one direct child) opens the carousel on that slide. With a start slide configured, returning to the screen in the same flow session keeps the last slide seen. Supported from iOS SDK 4.2.0, and Android, Flutter, React Native and Capacitor SDK 4.3.0; set it with `flowkit.carousel(..., start_slide=N)`, where N is the 1-based "Slide N". Autoplay is `scrollAnimation`: `flowkit.carousel(..., autoplay=3000)`. **Never** fake it with a static card plus decorative dot `stack`s — that ships one frozen slide and dots that do nothing, the same lookalike mistake as the fake footer/spinner/video (trap 5). If the seed flow has one, copy it; otherwise take `component-catalog.json`'s filled **`reviews-carousel`** template, never the single-card `ue-review` — [`patterns.md`](patterns.md). |
 
 Two rules that follow from the whole table: **the user's noun is rarely the element `type`**,
 so resolve the request through this map before searching the file — and when a request maps to

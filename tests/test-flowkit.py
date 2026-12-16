@@ -3,7 +3,7 @@
 
 A shape helper that has drifted from the format is worse than no helper, because it is
 confidently wrong at scale. So this asserts the invariants flowkit exists to guarantee, and
-then puts its output through the same schema gate a real config goes through.
+then puts its output through `flows config validate`'s schema check, when a CLI and a flow are given.
 
     python3 tests/test-flowkit.py
 
@@ -11,6 +11,8 @@ Exit codes follow the repo convention: 0 clean, 1 failures, 2 infrastructure pro
 """
 import json
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -787,44 +789,48 @@ def main():
           == {'days': 1, 'hours': 2, 'minutes': 3, 'seconds': 4})
     check('a timer carries states, like every other element', fk.timer()['states'] == [])
 
-    # and finally: does the published schema accept it? Through the validator the skill ships,
-    # run from the ajv cache dir the way gates.sh runs it. While the published schema still
-    # describes the pre-catalog flow it cannot pass a v13 document -- skip, and say so, rather
-    # than pinning a red row on a file this repo does not own.
-    def _schema_lacks_catalog():
-        cache = os.path.join(tempfile.gettempdir(), 'adapty-flow-schema.latest.json')
-        try:
-            with open(cache) as fh:
-                sch = json.load(fh)
-        except (OSError, ValueError):
-            return False
-        return 'localization' not in (sch.get('properties') or {})
-
-    # and finally: does the published schema accept it? Through the validator the skill ships,
-    # run from the ajv cache dir the way gates.sh runs it.
-    validator = os.path.join(HERE, '..', 'plugin', 'skills', 'flow-generator', 'references',
-                             'validate-with-schema.mjs')
-    ajv_dir = os.path.expanduser(os.environ.get('AJV_DIR', '~/.cache/adapty-flow-schema'))
-    if not os.path.isdir(os.path.join(ajv_dir, 'node_modules', 'ajv')):
-        print(f'  SKIP  schema gate (no ajv in {ajv_dir} — `npm i --prefix {ajv_dir} ajv@8`)')
-    else:
+    # and finally: does the Builder's schema accept it? `flows config validate` checks a config
+    # against the schema of its own version and lists each finding as a `schema_*` warning. It
+    # needs a signed-in CLI and an existing flow as the target (it saves nothing):
+    # FLOWKIT_APP=<app uuid> FLOWKIT_FLOW=<flow id>, and ADAPTY or `adapty` on PATH. Without them
+    # the step is skipped. A server that does not check answers no findings, exactly as a clean
+    # config does, so a canary goes first: a config with an unknown key must come back with
+    # `schema_unknown_key`, or the step is skipped as not checked.
+    def schema_findings(doc, canary=True):
+        app, flow = os.environ.get('FLOWKIT_APP'), os.environ.get('FLOWKIT_FLOW')
+        cli = shlex.split(os.environ.get('ADAPTY') or (shutil.which('adapty') or ''))
+        if not (app and flow and cli):
+            return 'no FLOWKIT_APP, FLOWKIT_FLOW or CLI', None
         with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as fh:
-            json.dump(cfg, fh)
+            json.dump(doc, fh)
             path = fh.name
         try:
-            res = subprocess.run(['node', os.path.abspath(validator), '--config', path],
-                                 cwd=ajv_dir, capture_output=True, text=True, timeout=180)
-            out = (res.stdout + res.stderr).strip()
-            if res.returncode == 2:
-                print(f'  SKIP  schema gate unavailable: {out.splitlines()[0] if out else ""}')
-            elif res.returncode != 0 and _schema_lacks_catalog():
-                print('  SKIP  schema gate: the published schema has no `localization` yet')
-            else:
-                check('flowkit output passes the schema gate', res.returncode == 0, out[:1500])
-        except (subprocess.TimeoutExpired, OSError) as exc:
-            print(f'  SKIP  schema gate could not run: {exc}')
+            res = subprocess.run(cli + ['flows', 'config', 'validate', '--app', app, flow,
+                                        '--config-file', path, '--json'],
+                                 capture_output=True, text=True, timeout=180)
+            answer = json.loads(res.stdout)
+        except (subprocess.TimeoutExpired, OSError, ValueError) as exc:
+            return f'validate could not run: {exc}', None
         finally:
             os.unlink(path)
+        entries = (answer.get('issues') or []) + (answer.get('warnings') or [])
+        codes = {str(e.get('code')) for e in entries}
+        if 'schema_not_checked' in codes:
+            return 'the server did not run the schema check', None
+        if canary:
+            bad = json.loads(json.dumps(doc))
+            bad['screens'][0]['elements']['map'][next(iter(bad['screens'][0]['elements']['map']))]['props']['zzCanary'] = 1
+            why, got = schema_findings(bad, canary=False)
+            if why or not any(e.get('code') == 'schema_unknown_key' for e in got):
+                return why or 'the server did not find an unknown key: it does not check yet', None
+        return None, [e for e in entries if str(e.get('code') or '').startswith('schema_')
+                      and e.get('code') != 'schema_findings_not_listed']
+
+    skip, found = schema_findings(cfg)
+    if skip:
+        print(f'  SKIP  schema check ({skip})')
+    else:
+        check('flowkit output has no schema findings', not found, json.dumps(found)[:1500])
 
     # The timer token vocabulary is not in the published schema (a token node's `attrs.token` is
     # a bare string), so TIMER_UNITS and verify-config.py are the only check on it.
@@ -955,7 +961,7 @@ def main():
     check('a comparison auto-wraps a bare value as a const, which is what the walker wants',
           fk.eq(fk.ref('g.selectedOptionId'), 'gold')['right']
           == {'type': 'const', 'value': 'gold'})
-    check('`assign` is refused as a condition (schema-legal, no case in the walker)',
+    check('`assign` is refused as a condition (no case in the walker)',
           raises(lambda: fk.when({'type': 'assign', 'left': fk.ref('a'),
                                   'right': fk.lit(1)})))
     check('...but `assign` is exactly what set_variable emits, where it IS legal',
@@ -1283,6 +1289,17 @@ def main():
             check(why, 'startSlide' not in _make()['props'])
         else:
             check(why, _make()['props'].get('startSlide') == _slides[arg - 1]['id'])
+
+    # autoplay: the builder's `scrollAnimation`, all three keys or the schema refuses it.
+    _two = lambda **k: fk.carousel([fk.stack([]), fk.stack([])], slide_w=300, slide_h=100, **k)
+    check('autoplay=3000 writes scrollAnimation with delay, duration and easing',
+          _two(autoplay=3000)['props'].get('scrollAnimation')
+          == {'delay': 3000, 'duration': 300, 'easing': 'ease-in-out'})
+    check('no autoplay writes no scrollAnimation key', 'scrollAnimation' not in _two()['props'])
+    check('autoplay=0 refuses', raises(lambda: _two(autoplay=0)))
+    check('autoplay as seconds (2.5) refuses', raises(lambda: _two(autoplay=2.5)))
+    check('an unknown autoplay_easing refuses',
+          raises(lambda: _two(autoplay=3000, autoplay_easing='spring')))
 
     _COLORS_MIN = [('bg', 'Background', '#FFFFFF', '#101014'),
                    ('ink', 'Ink', '#111114', '#F5F5F7')]
@@ -2107,24 +2124,11 @@ def main():
     _spread['props']['layout']['adaptive'] = fk.adaptive_rule('vertical')
     check('config() refuses adaptive on a spread stack',
           'gap distribution' in _message(lambda: _ad_cfg(_spread)))
-    if os.path.isdir(os.path.join(ajv_dir, 'node_modules', 'ajv')):
-        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as fh:
-            json.dump(_ad_cfg(fk.stack(_two(), gap=12, adaptive=True)), fh)
-            path = fh.name
-        try:
-            # --refresh: a schema cached before `layout.adaptive` shipped does not know it
-            res = subprocess.run(['node', os.path.abspath(validator), '--config', path,
-                                  '--refresh'],
-                                 cwd=ajv_dir, capture_output=True, text=True, timeout=180)
-            out = (res.stdout + res.stderr).strip()
-            if res.returncode == 2:
-                print(f'  SKIP  adaptive schema gate unavailable: {out[:200]}')
-            else:
-                check('an adaptive stack passes the schema gate', res.returncode == 0, out[:1500])
-        except (subprocess.TimeoutExpired, OSError) as exc:
-            print(f'  SKIP  adaptive schema gate could not run: {exc}')
-        finally:
-            os.unlink(path)
+    skip, found = schema_findings(_ad_cfg(fk.stack(_two(), gap=12, adaptive=True)))
+    if skip:
+        print(f'  SKIP  adaptive schema check ({skip})')
+    else:
+        check('an adaptive stack has no schema findings', not found, json.dumps(found)[:1500])
 
     print()
     if FAILURES:

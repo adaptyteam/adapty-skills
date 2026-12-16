@@ -481,16 +481,17 @@ def visible():
 # is a missing capability, and the hand-written version is what the service rejects.
 
 # Every expression `type` the transform service's condition walker knows. The published schema
-# types a condition as an unconstrained value, so this list is the only check on it.
+# checks only that a condition is an expression object of a type it knows; this list is what the
+# condition walker itself takes.
 EXPR_TYPES = ('const', 'switch', '&&', '||', '==', '!=', 'has', 'notHas', 'empty',
               'notEmpty', 'in', 'notIn', '>', '<', 'size', 'var', 'assign', 'concat',
               'productRef', 'elementState')
 
 # ...and the one member the condition walker has NO case for, so it falls through to
-# `default: return `${path}.type`` and the flow is refused. `assign` is schema-legal and is
+# `default: return `${path}.type`` and the flow is refused. `assign` is
 # genuinely legal inside a `setVariable` payload — it is illegal only as a CONDITION, which
-# is why this set is applied here and never to expressions generally. Neither the schema check
-# (conditions are untyped there) nor `config preview` objects. 0 of 7 tracked fixtures
+# is why this set is applied here and never to expressions generally. The schema check refuses it
+# too; `config preview` does not object. 0 of 7 tracked fixtures
 # use it anywhere.
 COND_ILLEGAL_TYPES = ('assign',)
 
@@ -556,7 +557,7 @@ def _bad_expr_path(v, path):
         return path
     t = v['type']
     if t in COND_ILLEGAL_TYPES:
-        return f'{path}.type ({t!r} is schema-legal but has no case in the condition walker)'
+        return f'{path}.type ({t!r} has no case in the condition walker)'
     if t == 'const':
         return None
     if t == 'var':
@@ -1256,7 +1257,26 @@ def _node(kind, props, *, children=None, caption=None, states=None,
                                  'actions': actions}]
     if children:                       # a leaf carries no `_children`, so it goes into a map as is
         node['_children'] = list(children)
+    _check_stretched_margin(kind, props)
     return node
+
+
+def _check_stretched_margin(kind, props):
+    """A side margin on an element stretched between `left` and `right`. The width the anchors
+    give it lands on the margin's own box, and iOS draws a margin outside that box, so a phone
+    shifts the element sideways by the margin instead of narrowing it; the preview narrows it.
+    The inset is the anchors' own."""
+    pos, margin = props.get('position') or {}, props.get('margin')
+    if not (pos.get('type') in ('absolute', 'fixed')
+            and pos.get('left') is not None and pos.get('right') is not None):
+        return
+    sides = margin if isinstance(margin, dict) else {'left': margin, 'right': margin}
+    if any(sides.get(k) for k in ('left', 'right')):
+        left, right = (pos['left'] + (sides.get('left') or 0), pos['right'] + (sides.get('right') or 0))
+        raise ValueError(
+            f"{kind}(margin=...) on an element anchored left AND right: a phone shifts it sideways "
+            f"by the margin instead of narrowing it, while the preview narrows it. Inset it with "
+            f"the anchors and drop the side margin: left={left}, right={right}")
 
 
 def _check_stretch(props):
@@ -1522,7 +1542,8 @@ def _dot_color(value, default):
 def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
              dots=True, dot_size=6, dot_gap=6, dot_color=None, dot_active_color=None,
              fill_=None, padding=None, margin=None, corner=None, position=None,
-             visibility=None, start_slide=None, node_id=None, **kw):
+             visibility=None, start_slide=None, autoplay=None, autoplay_duration=300,
+             autoplay_easing='ease-in-out', node_id=None, **kw):
     """A swipeable `carousel`. Reviews, testimonials, sliders, swipeable cards, cards with dots.
 
     Reach for this whenever the design shows more than one card the user is meant to move
@@ -1551,6 +1572,12 @@ def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
     "Slide N". It is written as `props.startSlide`, the id of that slide. Omit it to open on the
     first slide. With a start slide configured, returning to the screen in the same flow
     session keeps the last slide the user saw.
+
+    **`autoplay` turns the slides by themselves:** the ms each slide stays, written as
+    `props.scrollAnimation: {delay, duration, easing}` with all three keys, which the schema
+    requires. The carousel waits `autoplay` ms, slides over `autoplay_duration` ms, goes from the
+    last slide back to the first, and starts again `autoplay` ms after the user swipes. Omit it
+    for a carousel that moves only on a swipe. The preview does not play it; a device does.
     """
     slides = list(slides)
     if len(slides) < 2:
@@ -1593,9 +1620,19 @@ def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
                 f'from 1 to {len(slides)} (1..{len(slides)}), the same "Slide N" as the builder. '
                 'Omit it to open on the first slide.')
         props['startSlide'] = slides[start_slide - 1]['id']
+    if autoplay is not None:
+        for name, ms in (('autoplay', autoplay), ('autoplay_duration', autoplay_duration)):
+            if type(ms) is not int or not 0 < ms <= ELEMENT_ANIMATION_MAX_MS:
+                raise ValueError(f'carousel({name}={ms!r}): whole ms, 1-{ELEMENT_ANIMATION_MAX_MS}. '
+                                 'Omit autoplay for a carousel that moves only on a swipe.')
+        if autoplay_easing not in ELEMENT_EASINGS:
+            raise ValueError(f'carousel(autoplay_easing={autoplay_easing!r}): use one of '
+                             f'{ELEMENT_EASINGS}')
+        props['scrollAnimation'] = {'delay': autoplay, 'duration': autoplay_duration,
+                                    'easing': autoplay_easing}
     return _node('carousel', props, children=slides, node_id=node_id, **kw)
 
-def text(content, *, preset='body', color_id=None, gradient=None, align='left', width=None,
+def text(content, *, preset='body', color_id=None, gradient=None, align=None, width=None,
          margin=None, position=None, visibility=None, max_lines=None, auto_shrink=False, **kw):
     """A text element. `preset` names a `typography` entry the document must declare.
 
@@ -1605,6 +1642,10 @@ def text(content, *, preset='body', color_id=None, gradient=None, align='left', 
     `visibility` is the same argument `stack()` takes: `hidden()`, `visible()` or
     `when(condition)`, and hiding collapses the space (trap 14). `width` defaults to `fill`, or
     to `auto` when `position` anchors the text left and right (see `absolute()`).
+
+    `align` left out starts the text where the language starts: on the left, and on the right in
+    a right-to-left language. `'left'` and `'right'` stay on that side in every language; `'center'`
+    centres it.
 
     `max_lines` caps the lines; longer text ends in "…". `auto_shrink=True` instead shrinks the
     whole text to fit those lines, down to 10% of its size, in every locale. It needs
@@ -1624,10 +1665,15 @@ def text(content, *, preset='body', color_id=None, gradient=None, align='left', 
             "content[id].values[<localeId>] once localization.py catalog has run. A string that is "
             'the same in every language is written once: a locale with no value falls back to the '
             'default one.')
-    props = {'font': {'preset': preset}, 'align': align,
+    if align not in (None, 'left', 'center', 'right'):
+        raise ValueError(f"text(align={align!r}): use 'center', 'left' or 'right', or leave it out "
+                         "to start where the language starts")
+    props = {'font': {'preset': preset},
              'width': _width(width, None, position), 'height': size('hug'),
              'layout': 'auto-height',
              'content': content, 'position': position or relative(), 'decoration': 'none'}
+    if align is not None:
+        props['align'] = align
     if max_lines is not None:
         props['maxLines'] = max_lines
     if auto_shrink:
