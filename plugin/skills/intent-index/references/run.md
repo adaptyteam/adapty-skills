@@ -188,7 +188,10 @@ For each segment with `copy: true`, and each of its products with `copy: true` (
    `products push <COPY_ID> --store app_store --store-product-id <ID> --group-id <GROUP>
    --screenshot review.jpg --yes`, and `--store play_store --store-product-id <the original's
    subscription> --android-base-plan-id <BASE_PLAN> --yes` (the new weekly plan: the subscription
-   of the product in its `from`). **The App Store review screenshot** is
+   of the product in its `from`). **A segment whose `conditions` limit `platform`** to Apple
+   platforms (`iOS`, `iPadOS`, `macOS`, `visionOS`) pushes its copies to the App Store only, and to
+   `Android` to Google Play only: no user on the other store sees that copy. The plan card and the ID
+   card say so. **The App Store review screenshot** is
    a JPEG of the screen with the purchase button, taken once and used for every copy: for a flow,
    ask `flow-generator` for an App Store review screenshot; for a paywall, ask the user for a
    screenshot of it from the app.
