@@ -346,9 +346,8 @@ already have a mode); without one, or together with `--enable` / `--disable`, ex
 company: 404. Same state as now: "Nothing to change" (exit 0), nothing sent. `--mode dry_run` is always sent:
 while the part is off every app reads `dry_run` in `status`, also one with Live stored. Live while
 `live_available` is false: error, exit 1, nothing sent. Live: a stderr warning that Live changes keyword
-bids and can pause keywords and never resumes one; then the usual confirmation. `--mode off`: the autopilot
-leaves the app alone and changes no bids there; its targets and settings stay, and `--mode dry_run` or
-`--mode live` turns it back on. There is no "not connected" state for keywords.
+bids and can pause keywords and never resumes one; then the usual confirmation. There is no "not connected"
+state for keywords.
 
 **Unenroll** makes no Apple call: bid and status stay (a paused keyword stays paused), history stays,
 the row stays with `enabled: false`; repeating is harmless. Enrolling again starts the test over
@@ -426,8 +425,7 @@ Same state: "Nothing to change" (exit 0). `--mode dry_run` is always sent. Live 
 false: the CLI refuses (the API answers 409). Live: first lists on stderr the campaigns that go live (of that
 app or of all, up to 20, then "and N more") with a warning, then the confirmation. On a company that is off,
 `--mode live` only stores the app's mode (no campaign list); `status` still reads `dry_run` for every app
-until the part is on. `--mode off`: the autopilot leaves the app alone, its campaigns neither give nor receive
-budget; its targets and settings stay, and `--mode dry_run` or `--mode live` turns it back on.
+until the part is on.
 
 **Exclude and include.** `exclude`: the budget stays, applied changes are not reverted, open unsent
 changes are cancelled, the spend guard skips it; a campaign neither managed nor excluded answers 404.
