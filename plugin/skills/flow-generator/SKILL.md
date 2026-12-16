@@ -196,7 +196,7 @@ Executable, all under `references/`: `flowkit.py` (authoring), `icons.py` (glyph
 any phase), `localization.py` (phase 2, the catalog), `formulas.py` (the formula and date
 variable checks `flowkit` and `verify-config.py` run), `sdk_version.py` (the
 `sdk.version` condition rule they share), `verify-config.py` (phase 3),
-`validate-with-schema.mjs` (phase 3), `diff-config.py` (phases 2, 4 and 5), `montage.py`,
+`diff-config.py` (phases 2, 4 and 5), `montage.py`,
 `render-measure.py` and `canvas.py` (phase 4, and whenever someone asks how screens connect), `preview-with-playwright.mjs` (phase 4, through `shoot.sh`),
 `mobile-preview.mjs` (phase 5, the device-preview QR), `weigh-config.py` (phase 2 before an
 upload, phase 5 before a write or a publish, and `live` after one).
@@ -618,32 +618,30 @@ says what to do: act on it, never paste it through.
 ### 3. Check the shape, then clear the publish gate
 
 Walk [Verify](#verify) first — it is local and free and it finds every defect at once, which the
-commands below do not. Then **all four gates in one call**:
+commands below do not. Then **all three gates in one call**:
 
 ```bash
-BASELINE=flow.backup.json references/gates.sh draft.json <APP_UUID> <FLOW_ID>
+BASELINE=flow.backup.json KEEP=kept.txt references/gates.sh draft.json <APP_UUID> <FLOW_ID>
 ```
 
 After a restore, use `flow.backup.after-restore.json` as the baseline.
 
-It runs the structural walk, the schema shape check, a read of every bound product and offer
-against the app (`validate` passes ids the app does not have) and the publish gate over the *same
+It runs the structural walk, a read of every bound product and offer against the app (`validate`
+passes ids the app does not have) and the publish gate with its schema check over the *same
 bytes*, prints one verdict, and exits non-zero only when something blocking was found. **One call,
-not four** — the gates cost well under a second each while an extra round trip costs tens of
+not three** — the gates cost well under a second each while an extra round trip costs tens of
 seconds, so the turns are the expensive part. The three underlying commands, if you need to run one
 alone, are in [validate.md](references/validate.md).
 
-**Pass `BASELINE=` whenever you fetched a config** — the pristine copy from step 2; diffing
-against it leaves only what your edit caused. The schema describes the newest `schemaVersion` while
-most live flows are older, so an unbaselined run on a v9 or v10 flow reports pre-existing
-mismatches (a v9 `fill` is one object and the schema wants an array), none of them yours, and that
-noise trains you to ignore a real finding. A brand-new flow has no config to fetch (`config get`
-answers with an error), so it runs without one and has nothing older to report. Details in
-[flow-schema.md → the two different validators](references/flow-schema.md#the-schema-the-catalog-and-the-two-different-validators).
+**Pass `BASELINE=` whenever you fetched a config** — the pristine copy from step 2; comparing
+against it leaves only what your edit caused. Many live flows already have schema findings of
+their own; with the baseline they print under `ALREADY IN` and do not block, and without it every
+one reads as yours. A brand-new flow has no config to fetch (`config get` answers with an error),
+so it runs without one and has nothing older to report.
 
 `validate` runs the **same transform service that gates publishing**, so it is the only pre-write
-check here that speaks for the publish gate. It saves nothing, needs no confirmation and needs no
-baseline — a v9 config validates clean. The flow must already exist, so on new work it runs after
+check here that speaks for the publish gate, and it checks the config against the Builder's schema
+of the flow's own `schemaVersion`. It saves nothing and needs no confirmation. The flow must already exist, so on new work it runs after
 `flows create` or `flows duplicate`.
 
 **`gates.sh` unwraps an envelope and prints a failed call as `API ERROR`, apart from the verdict**
@@ -674,12 +672,16 @@ products, and unsettled products hide the actions. That is what makes the local 
 fast path rather than the thorough one: it names those defects anyway, at no round trip.
 [validate.md](references/validate.md#stages-each-lists-all-of-its-problems-and-hides-the-ones-after-it).
 
-**Neither check is a proof, and they do not overlap.** `validate` catches the stranded references
-the schema cannot see — an undeclared product, a `groupId` or a `navigate` pointing at something
-that is gone, and it warns about each property the device will drop. It passes `fill: "banana"`,
-and `schemaVersion: 999`. The schema check answers the
-opposite question and knows nothing about publishability. Coverage both ways, and how to read each
-message family: [validate.md](references/validate.md).
+**A schema finding never refuses the flow, and `gates.sh` stops on the ones your edit wrote.** A
+value outside the schema (`objectFit: "contain"` where the image knows `fit` and `cover`) comes with
+its path and the allowed values. When you chose the value, change it to an allowed one and run the
+gates again; never write it and offer to fix it later. When the user gave it, in their file or in
+words, name it and the allowed value before the write, and write it only on their word. When they
+keep it, append its line from `Yours:` to `kept.txt`, beside `flow.working.json`: `gates.sh` then
+prints it as `KEPT` and lets it through, and it is decided, so never suggest changing it again in
+this run. After the write it is the flow's own and prints under `ALREADY IN`. What the
+schema cannot see — a product the app lacks, a price that disagrees with its period — is
+[Verify](#verify)'s. How to read each finding: [validate.md](references/validate.md).
 
 ### 4. Preview, and iterate until it looks right
 
@@ -926,11 +928,13 @@ $ADAPTY flows config update $FLOW --app $APP --config-file restore.json \
 Verified byte-identical on a real flow — so the recovery is real, but only if phase 2 actually
 took the backup, which is why that step is not optional.
 
-Only then:
+Only then, and always as this one command: it checks the same file first and writes only on a
+clear verdict, so no write goes out unchecked.
 
 ```bash
 # the lock is the version draft.json was patched from; the mv stores the next one on success
-$ADAPTY flows config update $FLOW --app $APP --config-file draft.json \
+ADAPTY="$ADAPTY" BASELINE=flow.backup.json KEEP=kept.txt references/gates.sh draft.json $APP $FLOW \
+&& $ADAPTY flows config update $FLOW --app $APP --config-file draft.json \
   --expected-updated-at "$(jq -r .updated_at flow.working.json)" \
   --remote-configs "$(jq -c '.remote_configs // []' flow.working.json)" --json > write.json \
   && mv write.json flow.working.json
@@ -950,8 +954,14 @@ the thing is right, instead of one per iteration. If you have already written an
 problem, that is fine: the `mv` already put your write's `updated_at` in `flow.working.json`,
 so the next write locks on it with no extra read.
 
+**The write checks what it stored.** Its answer starts with `validation` (`valid`, `issues`,
+`warnings`, as `validate` gives them for the bytes you wrote); over MCP, `flows_config_update` and
+`flows_config_edit` return it too. It never refuses the write: on `valid: false` the config is saved
+and cannot be published, and its warnings are read as the gate's are. `checked: false` means the
+check did not run, so run `gates.sh` over the bytes you wrote.
+
 **That `--json` redirect *is* the read-back — no extra call.** The write returns the **same
-envelope as `get`**, so your working file is already in sync for the next round, and you can diff
+envelope as `get`**, plus `validation`, so your working file is already in sync for the next round, and you can diff
 it against what you sent. A faithful round trip is the norm, so any difference is a real finding —
 a top-level key that vanished, a `status` you should not have emitted. The one expected
 difference: the server echoes the legacy top-level `locales` and `defaultLocale` back, which

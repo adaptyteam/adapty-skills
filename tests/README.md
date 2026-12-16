@@ -95,7 +95,6 @@ python3 tests/test-store-review.py                                       # the a
 python3 tests/test-store-check.py                                        # paywall-compliance alone, and the seam flow-audit calls it through
 python3 tests/test-unmapped-elements.py                                  # old-price: the guarded set vs the corpus
 python3 tests/test-schema-baseline.py                                    # schema --baseline matches by screen id, not position
-python3 tests/test-schema-refresh.py                                     # a schema cached before a release is fetched again, not reported
 python3 tests/test-fill-rules.py                                        # conditional screen background: flowkit helpers, option IDs, verify-config
 python3 tests/test-legibility.py                                         # text-vs-background, both appearance variants
 python3 tests/test-text-fit.py                                           # autoShrink outside a bounded box, a long translation in one
@@ -271,8 +270,10 @@ because it is confidently wrong at scale — so it does not ship without this.
   wrong node type silently and still published. So the test asserts `Var` becomes a variable node,
   `Span` becomes a text node, and a **bare tuple raises**.
 
-Then it puts the whole document through the shipped `validate-with-schema.mjs`, from the ajv
-cache dir `gates.sh` uses, and skips rather than fails if ajv is not installed there. Beyond this test, flowkit's output has been rendered through
+Then it puts the whole document through `flows config validate` and fails on any `schema_*`
+finding. That needs `FLOWKIT_APP=<app uuid> FLOWKIT_FLOW=<an existing flow id>` and a signed-in CLI
+(`ADAPTY` or `adapty` on PATH); without them it skips. A config with an unknown key goes first: if
+the server finds nothing in it, it is not checking yet, and the step skips and says so. Beyond this test, flowkit's output has been rendered through
 `flows config preview` and looked at — a schema pass is not proof that anything draws.
 
 ## `test-icon-assets.py` — the bundle against real builder output
