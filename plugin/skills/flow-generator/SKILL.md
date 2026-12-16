@@ -285,9 +285,7 @@ diff before any retry.
 
 **Over MCP, check a whole config's size before you send it.** Configs above roughly 30 KB have
 failed to reach the tool. Above that, offer the CLI once; never seed a stub and push the rest
-through the edit tool in compressed pieces. To render a saved config over MCP, have
-`flows_config_query` return it without image `previewValue`s and other languages, write that to a
-file and render the file, or give the user `flows_versions_preview`'s test-on-device link.
+through the edit tool in compressed pieces.
 
 ## Resolve the CLI
 
