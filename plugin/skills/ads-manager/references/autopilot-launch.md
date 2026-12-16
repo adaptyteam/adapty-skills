@@ -46,8 +46,7 @@ explicit yes. **Preview (`dry_run`) is the default; never switch to Live without
 
 Moving to Live is per app and its own write: pick the app(s) with the user, then
 `asa keyword-autopilot update --mode live --adam-id <id>` for each; `--all-apps` only when the user
-asked for every app. Over MCP the update tool takes no app: one app goes Live only through the CLI or
-the Adapty dashboard, and `mode` is sent there only when the user asked for every app. It has its own confirmation, only
+asked for every app (over MCP `adam_id` is the one app; `mode` without it is every app). It has its own confirmation, only
 after the user has read Preview decisions for that app's keywords. Read `apps` back: the app reads
 `live`. State what Live
 does: bids change from the next run (every keyword in `ramp` is raised step by step toward the cap,
