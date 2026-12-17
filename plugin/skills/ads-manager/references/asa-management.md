@@ -416,9 +416,11 @@ guard pauses campaigns that spend without trials or payments.
 | `asa budget-autopilot reset-target` | `--adam-id`, `--country` | Drops the client's target: keyword bids go back to each keyword's enrolled target from its next check, budgets to the estimated target from the next weekly review. |
 
 **Not connected.** `enrolled: false` comes with `enabled: false`, `mode: dry_run`,
-`live_available: false`. `update` then stops with an error (exit 1, nothing sent) and `set-target`
-answers 404 `budget_autopilot_not_enrolled_error`: run `enroll` first. `enroll` always connects in
-Preview and asks for confirmation; campaigns are picked at the next weekly run.
+`live_available: false`. `update` then stops with an error (exit 1, nothing sent): run `enroll`
+first. `set-target` and `reset-target` work without it while the company has a keyword enrolled in
+the keyword autopilot, and do not connect the budget part; with neither they answer 404
+`budget_autopilot_not_enrolled_error`. `enroll` always connects in Preview and asks for
+confirmation; campaigns are picked at the next weekly run.
 
 **Targets.** `target_cpp` is Adapty's estimate: what a paying user brings in over 180 days, used when
 the client set none. `client_target_cpp` is the client's own; `null` when none, or when it was set in

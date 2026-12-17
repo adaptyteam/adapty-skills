@@ -275,8 +275,8 @@ Say them in these words, not as field names:
    `skipped_invalid_state`, `skipped_budget_changed`. The decision text gives the reason.
 4. The target is the client's: `set-target` stores their own for one app and country,
    `reset-target` returns it to the estimate; keywords of that app and country move toward it from
-   their next check, budgets from the next weekly review; neither write moves a budget by itself, take `--currency` as `candidates` shows it, and need a connected company (else
-   404). They are writes of `references/autopilot-launch.md` and `references/autopilot-tuning.md`;
+   their next check, budgets from the next weekly review; neither write moves a budget by itself, take `--currency` as `candidates` shows it, and work without the budget part while the company has
+   a keyword enrolled in the keyword autopilot (with neither, 404). They are writes of `references/autopilot-launch.md` and `references/autopilot-tuning.md`;
    here you only get the number agreed.
 
 ## Choosing the target

@@ -242,8 +242,10 @@ only as an option, with `cpp` next to it.
 
 ### Not connected
 
-`enrolled: false`: `update` and `set-target` are refused. Connect with `asa budget-autopilot enroll`
-after the checks above and a yes: one write, always Preview, on. Already connected: it changes
+`enrolled: false`: `update` is refused. `set-target` and `reset-target` work without the budget part
+while the company has a keyword enrolled in the keyword autopilot, and connect nothing; with neither
+they answer 404. Connect with `asa budget-autopilot enroll` after the checks above and a yes: one
+write, always Preview, on. Already connected: it changes
 nothing and says so. Read `status` back; campaigns are picked at the next weekly run. Going Live
 stays separate.
 
