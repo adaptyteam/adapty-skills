@@ -357,6 +357,7 @@ def radius(value=None, *, tl=0, tr=0, bl=0, br=0):
 
 
 SPREAD_MODES = ('space-between', 'space-around', 'space-evenly')
+ALIGNS = ('start', 'center', 'end')
 
 
 def layout(direction='vertical', gap=0, align_h='start', align_v='start',
@@ -376,6 +377,10 @@ def layout(direction='vertical', gap=0, align_h='start', align_v='start',
     A spread leaves the surplus as empty space at its seam. On a screen with a hero, give the
     surplus to the hero instead: `screen()` explains.
     """
+    for name, value in (('align_h', align_h), ('align_v', align_v)):
+        if value not in ALIGNS:
+            raise ValueError(f'{name} must be one of {ALIGNS}, not {value!r}: the transform '
+                             'service ignores any other value')
     if distribution is not None and distribution not in SPREAD_MODES:
         raise ValueError(
             f'distribution must be one of {SPREAD_MODES} or None for the gap form, '
