@@ -14,7 +14,9 @@ back; a one-off bid change on a keyword that is not enrolled is workflow 5.
   converted). The budget target follows the options of `references/autopilot-readiness.md`,
   `## Choosing the target` (`candidates`, once); the user's own number is always accepted; a named
   ROAS is converted and warned about as there. A keyword cap is only the user's number. Propose no
-  margin, bid or budget.
+  margin, bid or budget. A keyword whose `economics_source` is `app_average` or `client` started
+  from numbers that are not the country's own, and its stored cap does not correct itself; a
+  cap-only change is a row below.
 - The user's explicit decision for any intervention that restarts the test.
 
 ## Decision table
@@ -24,7 +26,7 @@ Read the current state first (`keyword-autopilot list` or `get`, `budget-autopil
 
 | Situation | Smallest correct intervention | Side effects | Way back |
 |---|---|---|---|
-| Wrong target for the keywords or budgets of an app and country | `set-target` with the user's number and `--currency` as `candidates` shows: one target for both parts. Needs the budget part connected (`enrolled` in `budget-autopilot status`; else 404) | Keywords: from their next check, at most 15 % per check, the cap scales with it, no test restart, works in Preview. Budgets: from the next weekly review; moves no budget itself. 15 % or more makes that pair skip one review | `set-target` again, or `reset-target` |
+| Wrong target for the keywords or budgets of an app and country | `set-target` with the user's number and `--currency` as `candidates` shows: one target for both parts. Works without the budget part while a keyword is enrolled in the keyword autopilot (with neither, 404) | Keywords: from their next check, at most 15 % per check, the cap scales with it, no test restart, works in Preview. Budgets: from the next weekly review; moves no budget itself. 15 % or more makes that pair skip one review | `set-target` again, or `reset-target` |
 | Different target for one keyword only, or a cap-only change | Unenroll, then enroll again with the user's numbers | Restarts the test: evidence and counters reset; a keyword that had proved itself loses that. The bid stays. Counts only when the app and country has no client target | Enroll again; restarts again |
 | Return to the estimated target | `reset-target` | Keywords walk back to the target each was enrolled with, from their next check; budgets go to the estimate at the next weekly review (the same 15 % rule if the two are that far apart) | `set-target` again |
 | Keyword the autopilot paused, user wants it back | Three steps, each its own yes, in order: unenroll; resume in Apple Ads (`keywords update --status ACTIVE`); enroll again | Restarts the test; spend runs again from the Apple bid. Resuming while enrolled leaves it paused in the autopilot and unmanaged; enrolling while still paused in Apple leaves it waiting, unmanaged, until the keyword is on | Pause by hand; unenroll if enrolled |
@@ -50,10 +52,10 @@ app and country has no client target.
 
 ## What each write does and when
 
-- A keyword write acts on one keyword per call (`enroll`, `unenroll`), or on an ad group or campaign
-  with `bulk-enroll` (read with `bulk-status`; no cancel). The keyword part acts at its next scheduled
-  run (several times a day plus one daily run). Enrolling makes no Apple call and sets no starting
-  bid; it continues from the Apple bid at that moment.
+- A keyword write acts on one keyword per call (`enroll`, `unenroll`), or on an ad group, a campaign
+  or a list of keywords with `bulk-enroll` (read with `bulk-status`; no cancel). The keyword part
+  acts at its next scheduled run (several times a day plus one daily run). Enrolling makes no Apple
+  call and sets no starting bid; it continues from the Apple bid at that moment.
 - Company limit: 50000 connected keywords by default. State the limit and free places before
   `bulk-enroll`: when not everything fits, the places go to the keywords with the highest 28-day
   spend, and a keyword taken off still takes a place when enrolled again. Raising the limit is done
