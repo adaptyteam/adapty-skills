@@ -15,9 +15,8 @@ back; a one-off bid change on a keyword that is not enrolled is workflow 5.
   `## Choosing the target` (`candidates`, once); the user's own number is always accepted; a named
   ROAS is converted and warned about as there. A keyword cap is only the user's number. Propose no
   margin, bid or budget. A keyword whose `economics_source` is `app_average` or `client` started
-  from numbers that are not the country's own, and its stored cap does not correct itself: when
-  the user wants it changed, the cap is theirs to name and goes through the row below; never offer
-  one of yours.
+  from numbers that are not the country's own, and its stored cap does not correct itself; a
+  cap-only change is a row below.
 - The user's explicit decision for any intervention that restarts the test.
 
 ## Decision table

@@ -26,11 +26,9 @@ Cheapest first.
    `disabled_reason`, the cap, the currency, the Apple bid as last synced, `apple_status`. Filter by
    `status` or `paused_code`, do not page everything.
 2. `asa keyword-autopilot get` for a keyword that needs a closer look.
-   Read `economics_source` in `list` or `get`: `app_average` or `client` means the starting numbers
-   are not the country's own and the stored cap does not correct itself; `null` means enrolled
-   before the field existed. Say so next to such a keyword, and when `no_auction` or `no_volume`
-   points at the cap, offer the user a cap of their own (`references/autopilot-tuning.md`, cap-only
-   change); name no cap yourself.
+   `economics_source` in `list` or `get`: `app_average` or `client` means the starting numbers are
+   not the country's own and the stored cap does not correct itself; `null` means enrolled before
+   the field existed.
 3. `asa keyword-autopilot decisions` for what changed. Fix `--date-to` on the first call and reuse it
    for every page; the default end moves with every call.
 4. `asa keyword-autopilot report` only for daily rows or outcome numbers: heavy, one in flight per
