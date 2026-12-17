@@ -12,7 +12,8 @@ Builder writes, and the publish refuses a missing, bad or repeated name in a ver
      the builder's normalized name and the rule it breaks.
   2. A version 14 flow is catalogued, not refused; a version 15 flow is still refused.
   3. The `catalog` command does not count a renamed screen as a dropped value.
-  4. `verify-config.py` refuses a bad or repeated name and the reserved action id in a version 14
+  4. A copy of a screen gets the next free number ('Plans' gives 'Plans 2'), never 'copy'.
+  5. `verify-config.py` refuses a bad or repeated name and the reserved action id in a version 14
      flow, and only warns below 14, where the builder renames on load.
 """
 import copy, glob, importlib.util, json, os, subprocess, sys, tempfile
@@ -72,6 +73,15 @@ for skill, path in COPIES.items():
             got = False if accepted else 'newer than 14' in str(exc)
         check(f'a version {version} flow is {"catalogued" if accepted else "refused as newer"}',
               got)
+    # A copy of a screen gets the next free number, as the builder gives it; no 'copy'.
+    for name, taken, want in (('Plans', ['Plans'], 'Plans 2'),
+                              ('Plans', ['Plans', 'Plans 2'], 'Plans 3'),
+                              ('Plans 2', ['Plans', 'Plans 2'], 'Plans 3'),
+                              ('Plans', ['Plans', 'Plans 3'], 'Plans 2'),
+                              (' Plans ', ['Plans'], 'Plans 2')):
+        got = L.next_free_screen_name(name, taken)
+        check(f'a copy of {name!r} with {taken} taken is {want!r}',
+              got == want and 'copy' not in got.lower(), got)
     print()
 
 print('localization.py catalog: a renamed screen is not a dropped value')

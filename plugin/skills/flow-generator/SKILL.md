@@ -598,6 +598,9 @@ or the same one (a header onto other screens, a second copy of a screen) — its
 resolution has a hard-422 class (`flow-schema.md` invariant 8), so it runs through
 `references/snippet.py`, never by hand ([snippets.md](references/snippets.md)). A request
 outside those is named as out of scope, not improvised.
+A copy of a screen gets a numbered name, as the Flow Builder gives it: `Plans` gives `Plans 2`,
+or `Plans 3` when `Plans 2` is taken; never `Plans copy` or `Plans Copy`. A new screen that the
+user did not name gets the first free `Screen <n>`.
 
 If the request is *"save this for reuse"* or *"add the thing I saved"*, run
 `references/snippet.py plan` before any `graft` — read [snippets.md](references/snippets.md) first.
