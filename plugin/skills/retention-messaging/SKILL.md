@@ -185,7 +185,8 @@ it `npx` waits for a confirmation nobody gives. In `zsh`, run `setopt shwordspli
 multi-word `$ADAPTY`. Write a literal `adapty` in a command you show the user.
 
 Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. Read with
-`--json`; take the other flags from the command's `--help`. Over MCP, `--type` is `message_type`.
+`--json`; take the other flags from the command's `--help`. Over MCP, `--type` is `message_type`
+and `--active`/`--inactive` is `enabled` `true`/`false`.
 
 | CLI `retention-messaging …` | MCP tool `retention_messaging_…` | Does | Yes |
 |---|---|---|---|
@@ -198,11 +199,11 @@ Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. 
 | `messages create --mode <m> --file <json> [--image <png>]` | `messages_create` | a new message, sent to Apple's review | yes card, both environments |
 | `messages update <id> [--file <json>] [flags]` | `messages_update` | changes only what is named | yes card |
 | `messages set-status <id> --action activate\|deactivate` | `messages_set_status` | starts or stops a message | yes card, both environments |
-| `messages list --mode <m> --status needs_action` | — | the messages with a failed send or a rejection, in any language or image | no |
-| `messages retry <id>` | — | sends again what failed to send, unchanged | yes card, both environments |
-| `messages resubmit <id>` | — | sends again what Apple rejected, unchanged | yes card, both environments |
-| `messages discard-locale <id> <locale>` | — | drops a language's edit; its live text comes back | yes card, both environments |
-| `messages discard-images <id>` | — | drops the image edits; the live images come back | yes card, both environments |
+| `messages list --mode <m> --status needs_action` | `messages_list` with `status` | the messages with a failed send or a rejection, in any language or image | no |
+| `messages retry <id>` | `messages_retry` | sends again what failed to send, unchanged | yes card, both environments |
+| `messages resubmit <id>` | `messages_resubmit` | sends again what Apple rejected, unchanged | yes card, both environments |
+| `messages discard-locale <id> <locale>` | `messages_discard_locale` | drops a language's edit; its live text comes back | yes card, both environments |
+| `messages discard-images <id>` | `messages_discard_images` | drops the image edits; the live images come back | yes card, both environments |
 | `products suggest --mode <m> --type <t>` | `products_suggest` | products a message can take | no |
 | `promo-offers suggest <product_id>` | `promo_offers_suggest` | a product's promotional offers | no |
 | `plan-switches suggest <product_id>` | `plan_switches_suggest` | plans a product can switch to | no |
@@ -254,8 +255,7 @@ about the plan. "No", silence or a change of plan: send nothing.
   above the Fallback,** so it answers for everyone on its products whom no audience above catches.
 - **Fix a message: retry, resubmit or a discard.** One card per action and message, in both
   environments. Retry and resubmit send the same content again, so Apple can reject it again; a
-  discard brings back the live version and **cannot be undone**. Only the CLI runs these four;
-  over MCP, give the user the command or the dashboard instead.
+  discard brings back the live version and **cannot be undone**.
 
 Example of a card's shape, not words to copy:
 
@@ -342,7 +342,8 @@ and **without** `--yes`.
    images). A language that waits for a rejected image: fix the image, not the text. Read the
    message again after each action, before the next one; an action with nothing to fix changes
    nothing and is no error, so compare the statuses before you report a result. When
-   `messages list --help` shows no `--status`, send the user to the dashboard.
+   `messages list --help` shows no `--status`, or the tools have no `messages_retry`, send the
+   user to the dashboard.
 
 ## A lost answer
 
