@@ -17,6 +17,15 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFG="${1:?usage: gates.sh <config.json> [APP_UUID FLOW_ID]}"
 APP="${2:-}"; FLOW="${3:-}"
 [ -f "$CFG" ] || { echo "gates: no such file: $CFG" >&2; exit 2; }
+# The CLI refuses any id that is not a whole UUID ("Invalid flow ID format."), a short one included.
+UUID_RE='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+for pair in "APP_UUID:$APP:apps list --json" "FLOW_ID:$FLOW:flows list --app <APP_UUID> --json"; do
+  name="${pair%%:*}"; rest="${pair#*:}"; val="${rest%%:*}"; where="${rest#*:}"
+  if [ -n "$val" ] && ! [[ "$val" =~ $UUID_RE ]]; then
+    echo "gates: $name '$val' is not a whole UUID; the CLI takes only the full id, as \`$where\` prints it" >&2
+    exit 2
+  fi
+done
 # Python 3 by RUNNING each candidate, never by name: on Windows `python3` is usually the Microsoft
 # Store stub, which is on PATH, prints an install hint and fails — so the structural step failed
 # while the gate itself looked broken. `-X utf8` because Windows otherwise reads and prints the
@@ -58,6 +67,14 @@ fail=0
 md5="$($PY -c 'import hashlib, sys; print(hashlib.md5(open(sys.argv[1], "rb").read()).hexdigest())' "$CFG")"
 echo "== gates over $CFG  (md5 ${md5:0:12})"
 
+# A flow with more layouts than `config get` shows: `config update` writes the default layout only.
+if [ -n "${BASELINE:-}" ] && [ -f "$BASELINE" ]; then
+  $PY -c 'import json,sys
+d=json.load(open(sys.argv[1])); n=d.get("layouts_count") if isinstance(d,dict) else None
+if isinstance(n,int) and n>1:
+    print(f"!! LAYOUTS: this flow has {n} layouts and this file is the default one. An edit to an element or a screen")
+    print("   reaches only that layout through config update: read references/layouts.md before the write.")' "$BASELINE" 2>/dev/null
+fi
 echo "-- 1/3 structure (verify-config.py)"
 # BASELINE does double duty: verify-config.py uses it to tell a price THIS draft invented from one
 # the flow already had, and the publish gate to tell this edit's errors and schema findings from

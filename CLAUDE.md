@@ -25,6 +25,7 @@ Gemini CLI), all shipped in one plugin, `adapty-skills`:
 | `flow-generator` | Reads, transforms, builds and writes Flow Builder configs; attaches a published flow to a placement |
 | `growth-advisor` | Reads the app's subscription numbers through the read-only `analytics` topic and its prices through `product-prices`, and returns hypotheses to A/B test |
 | `health-check` | How the last days went against the app's own normal level, also as a check that runs on a schedule |
+| `intent-index` | Gives each Intent Index segment its own prices: a copy of the flow or paywall the user picks per segment, with copied products, live on its audience or A/B tested first |
 | `migrate-placements` | Moves an app from paywall placements to flow placements, by creating new ones; deletes an old one only when the user explicitly asks |
 | `onboarding-teardown` | Growth hypotheses for an onboarding sequence; touches nothing |
 | `paywall-compliance` | Read-only: would the App Store or Google Play reject this paywall or onboarding, or a regulator object, from a flow, screenshots or the app's code; `flow-audit` runs its checker |

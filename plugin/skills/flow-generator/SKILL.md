@@ -182,6 +182,7 @@ Each file **owns** its facts; link rather than restate, or the copies drift.
 | [media.md](references/media.md) | The screen has an image: the upload's limits, element-versus-`fill` shapes, geometry, and when to rasterize |
 | [custom-elements.md](references/custom-elements.md) | The user wants something the builder has no element for that the app could draw — a Lottie or Rive animation, a map, a chart, a camera, a live coin balance or a spend button, a view from the app — or flow values passed to such a view and a value it sends back, and the templates in [custom-elements/](references/custom-elements/) |
 | [products.md](references/products.md) | Before touching a `product` element — `products create` writes to a live dashboard |
+| [layouts.md](references/layouts.md) | `config get` shows a `layouts_count` over 1, or the user names an iPad, a tablet, a small or large phone, or one platform: what each layout holds, an edit that reaches every layout, previewing one layout, adding one |
 | [history.md](references/history.md) | The user asks about an earlier version: the list, a look at one, a restore into the draft, a rollback of a publish, a duplicate to a new flow; a copy of a flow to another app (`flows duplicate --to-app`); an archived flow to bring back (`flows restore`) |
 | [merge.md](references/merge.md) | The flow has been edited by a human since it was generated, or you are tempted to re-run a build script over an existing flow |
 | [transforms.md](references/transforms.md) | You hit a point where two answers are defensible and silence is the only wrong one |
@@ -357,6 +358,12 @@ $ADAPTY flows config preview  <CONFIG_FILE> [--screen <id>] [--device <id>] [--o
 $ADAPTY flows config update   <FLOW_ID> --app <APP_UUID> \
     (--config-file <file|-> | --config <json-string>) --remote-configs <json> \
     [--expected-updated-at <int>]   # --remote-configs is required: a write replaces the stored list
+$ADAPTY flows draft get       <FLOW_ID> --app <APP_UUID> --json     # the whole draft: shared_config, every layout, remote_configs
+$ADAPTY flows draft update    <FLOW_ID> --app <APP_UUID> --file <draft.json|-> [--yes]  # asks first; --yes only on the user's yes
+$ADAPTY flows layouts list    <FLOW_ID> --app <APP_UUID>
+$ADAPTY flows layouts add     <FLOW_ID> --app <APP_UUID> --device phone|tablet|custom [--platform universal|ios|android] \
+    [--size small|large] [--min-width N] [--name <name>] [--copy-of <LAYOUT_ID>]   # the screens of the default layout or of --copy-of
+$ADAPTY flows layouts delete  <FLOW_ID> <LAYOUT_ID> --app <APP_UUID> [--yes]   # a delete: only on the user's yes
 $ADAPTY flows media upload    <IMAGE_FILE> --app <APP_UUID> --json  # PNG/JPEG/WEBP, ≤ 20 MiB; no SVG, GIF or HEIC
 $ADAPTY flows media upload-video <VIDEO_FILE> --app <APP_UUID> --json  # mp4/webm, ≤ 30 s, ≥ 640 px each side
 $ADAPTY flows update  --app <APP_UUID> <FLOW_ID> --name <name>      # --name required; a `Method "PUT" not allowed`: rename in the builder
@@ -384,6 +391,9 @@ binds and the geometry: [media.md](references/media.md). Over MCP, the upload li
 first. The upload, the face and name checks, the config reference and the publish:
 [media.md → Uploading a font](references/media.md#uploading-a-font).
 
+**`flows draft` and `flows layouts`** read and write every layout of a flow (Phone, Tablet, custom
+widths): [layouts.md](references/layouts.md).
+
 **Never write a command name the CLI does not have** (there is no `flows delete`: [Safety](#safety)), and never invent a flag —
 `config validate` takes only `--app`, `--config`/`--config-file` and `--json`.
 
@@ -391,7 +401,11 @@ Four facts about the config commands that are not guessable:
 
 - **`config get` returns an envelope, not the config**: `{config, remote_configs, status,
   updated_at}`, plus `publication_status`, `transform_error` and `publication_error` when the last
-  publish failed; `status` can be missing, so read it with a default. The document you transform is the `config` field, and both `update` and
+  publish failed; `status` can be missing, so read it with a default. `config` is the shared
+  content with the default layout; a `layouts_count` over 1 means more layouts, which `config get`
+  does not show; `config update` writes the shared content and the default layout only and keeps the
+  others, except that a screen it adds, renames or deletes is added, renamed or deleted in each of them
+  too (say so in the approval ask), so an edit to such a flow goes through [layouts.md](references/layouts.md). The document you transform is the `config` field, and both `update` and
   `validate` take that field alone. Handing `validate` the envelope returns
   `Invalid flow input` — which reads exactly like a broken config and is not one. (`preview`
   is the odd one out: it accepts either.)
@@ -399,16 +413,22 @@ Four facts about the config commands that are not guessable:
   it inside `config`. Do not emit it in a config you send to `update`, and do not treat its
   absence as a defect. (A *browser export* does carry `status` and `id` at the top level — that
   is a different document shape, and phase 5 covers what to do when the user wants a file.)
-- **The lock token comes from `flows config get` and from nothing else.** Two fields share the
+- **The lock token comes from `flows config get`, `flows draft get` or the current row of
+  `flows versions list`, and from nothing else.** The three give one value, and `config update`,
+  `draft update` and `versions restore` each take it (`draft update --file` sends the one in its
+  file). Your own `draft update`, `layouts add` or `layouts delete` changes it too: after one,
+  `config get` into `flow.working.json` again and patch from that read, as on a 409. Your own
+  `config update` makes a draft file you hold stale the same way: read the draft again. Two fields share the
   name `updated_at` and mean different things. The `config get` envelope carries it as epoch
-  milliseconds (`1787210847609`), and it marks the last change to the **content**. That value
+  milliseconds (`1787210847609`), and it marks the last change to the **content**, any layout
+  included, also one that `config get` does not show. That value
   is the optimistic lock. `flows get`, `flows list` and `flows create` carry an **ISO string**
   (`2026-09-24T12:14:40Z`), and it marks the last change to the flow **row** (name, status). You
   already hold that one after a publish poll, and it is the wrong one.
 - **The token is the one your draft is based on, so it lives in `flow.working.json`.** Phase 2's
   `config get` writes it there, and every successful `config update --json` you move into that file replaces it
   with the new one (the echoed value equals the next `get`'s). Read it from that file, never from a
-  fresh `config get` just before the write: a fresh read is whoever saved last, which makes the
+  fresh `config get`, `draft get` or `versions list` just before the write: a fresh read is whoever saved last, which makes the
   lock pass over the very edit it exists to catch.
 
   ```bash
@@ -518,6 +538,7 @@ the only way back to that draft, so keep it in a folder that survives a reboot, 
 $ADAPTY flows config get --app $APP $FLOW --json > flow.working.json
 cp flow.working.json flow.backup.json
 jq .config flow.working.json > draft.json
+jq -r 'select((.layouts_count // 1) > 1) | "LAYOUTS: \(.layouts_count): read references/layouts.md before the edit"' flow.working.json
 ```
 
 **If `config get` or `config update` dies with `Maximum call stack size exceeded`, the flow is
@@ -974,6 +995,8 @@ into `flow.working.json`, re-apply your change **to their config**, tell the use
 saved in between by the person the message names (often the user themselves, in the builder),
 and write again. The builder can auto-save a cleanup of `states` that bumps
 the version and that `diff-config.py` does not show: diff the raw JSON when the summary is empty.
+When both are empty, the change was in a layout that `config get` does not show (`layouts_count`
+over 1): say so, not that their version differs; re-get and re-apply as usual.
 Never force
 past it and never re-send your local copy — that is the content that would erase their work. If
 their version differs in ways you did not author, ask rather than restore.

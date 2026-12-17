@@ -1262,8 +1262,9 @@ depending on the service build, and an unreadable stop vanishes from the gradien
 layer wants its `previewValue` exactly as an image fill does ([media.md](media.md)); the Flow
 Builder rewrites it into a catalog ref when the flow is opened.
 
-**Video layers** are the user's to add in the Flow Builder: a clip this skill uploads goes into a
-`video` element, never into a style. On a fetched config, keep the ones it carries and their two rules:
+**Video layers in a style** are the user's to add in the Flow Builder: a clip this skill uploads
+goes into a `video` element, or into a screen's or stack's own `fill` as its background
+(`flowkit.video_fill()`), never into a style. On a fetched config, keep the ones it carries and their two rules:
 if one side has a video the other must have the same number of videos, and every video in the
 style shares one `loop`. Breaking either is refused (`unsupported_appearance_fill_topology`).
 
@@ -2635,11 +2636,19 @@ height or age. iOS draws its system wheel, Android five 40 pt rows (SDK 4.0.0+).
 `flowkit.number_picker()`.
 
 - **Props.** `customId` (the publish refuses a wheel without one: `missing_input_custom_id`),
-  `min`, `max`, `step`, `defaultValue`, `unit`, `font`, `color`, and the box props `width`
-  (default `fill`), `height` (default `hug`), `padding`, `fill`, `border`, `borderRadius`.
+  `min`, `max`, `step`, `defaultValue`, `unit`, `font`, `color`, `display`, and the box props
+  `width` (default `fill`), `height` (default `hug`), `padding`, `fill`, `border`, `borderRadius`.
   `unit` is a localizable plain string, stored like a placeholder: "70 kg" gets a space,
   "45%" and "20°C" sit flush. `font` and `color` style every row: there is no selected-row style.
-- **Size.** The wheel itself is always 200 pt, five rows. `height` sizes the box around it: `hug`
+- **Stepper.** `display: "stepper"` (`number_picker(display='stepper')`) shows the same picker
+  as the number between a − and a + button: a tap moves it by `step`, and the button at `min` or
+  `max` fades and does nothing. Range, answer and analytics are the wheel's; every 5.0 SDK draws
+  it. `buttonSize` (diameter, default 48), `buttonColor` (default `#F6F6F6`) and `iconColor`
+  (the signs, default `#070707`) are stepper only. It has no 200 pt wheel: with `fill` or a fixed
+  width the buttons sit at the edges and the number between them, with `hug` they sit 12 pt
+  from the number. The number takes the flow language's thousands separator; the user cannot
+  type it, and holding a button does not repeat. Absent `display` is the wheel.
+- **Size.** The wheel itself (not a stepper) is always 200 pt, five rows. `height` sizes the box around it: `hug`
   fits it, a taller box centres it, and a fixed height under 200 or a `fill` cuts the outer rows
   evenly, with the selected row kept in the middle. A `fill` wheel in a parent shorter than 200
   keeps 200 on iOS and shrinks on Android.
@@ -2651,9 +2660,9 @@ height or age. iOS draws its system wheel, Android five 40 pt rows (SDK 4.0.0+).
   (`{{weight.value}}`): [conditions cannot compare numbers](#conditions-cannot-compare-numbers--enumerate-equality-instead).
   Its Change trigger does not run yet (`deferred_input_interaction_trigger`), so turning it does
   nothing by itself.
-- **Analytics.** `flow_user_input` with `element_type: wheel_range_picker`, the default included,
-  once per value: when the screen is left, or before a Close, purchase or custom action on its
-  screen. A wheel hidden at that moment, by its own or a parent's `visibility`, sends nothing.
+- **Analytics.** `flow_user_input` with `element_type: wheel_range_picker` and the current number
+  (the default, or one a Set variable action or the app wrote), once per value: when the screen
+  is left, or before a Close, purchase or custom action on its screen. A wheel hidden at that moment, by its own or a parent's `visibility`, sends nothing.
 
 ## Vocabulary
 
@@ -2726,6 +2735,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a divider, a rule | A `divider` element exists. Both real exports instead use a `stack` with `height: {type: "fixed", value: 1}` and a `fill` — either is valid; prefer whichever the input already uses. |
 | a calculated number or date — a BMI, a score, a price per day, "8 weeks from today", the trial's end, an age threshold | A `formula` variable shown through a rich-text `variable` node, and compared in conditions with `<` / `>`: trap 27. `flowkit.formula()` |
 | a weight, height or age question, a number wheel, "pick a number" | A `wheel-range-picker` (`flowkit.number_picker()`): [A number wheel](#a-number-wheel-wheel-range-picker). |
+| a stepper, a counter, − and + buttons around a number | The same `wheel-range-picker` with `display: "stepper"` (`flowkit.number_picker(display='stepper')`): [A number wheel](#a-number-wheel-wheel-range-picker), "Stepper". Never two buttons with Set variable actions: a number variable sends no answer to the app. |
 | a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. A date or time picker has no default: the wheel opens on today (within its min and max), but the answer stays empty and nothing is reported until the user moves it, so a formula or condition on it needs the empty case. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |
 | a headline, a word or a price in a gradient, gradient text, letters filled with a gradient | The `text`'s own `color` as a linear gradient, `flowkit.text(..., gradient=flowkit.text_gradient(...))`, never an image of the words. It paints the whole element, so an accent word is its own `text`: [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient). |
@@ -2752,6 +2762,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a hero image the content slides up over, an overlay hero, a panel over a background | A **`sliding-sheet`** at the screen root holding the content, with the hero as the screen `fill` or as a root sibling of the sheet (the cover band). **Not a `bottom-sheet`**: that one is a hidden modal an action opens. See [`patterns.md`](patterns.md). |
 | a photo or hero that runs to the top edge, behind the clock; a full-bleed top image | The screen keeps `safeArea: true`, and the hero, as the screen's first in-flow element, takes `position: {"type": "relative", "ignoreSafeArea": true}` (`flowkit.relative(bleed=True)`). **Never turn the screen's `safeArea` off for it**: see [patterns.md](patterns.md#a-hero-that-runs-to-the-top-edge-ignoresafearea-on-the-first-element). |
 | an image, a background | An `image` element for content; `props.fill` with `{"type": "image"}` for a screen or element background. **Different shapes** — see trap 1. |
+| a video background, a clip playing behind the whole screen | A `video` layer in the screen's `props.fill`: `flowkit.video_fill(<record>)` from `flows media upload-video --json` ([`media.md`](media.md#uploading-a-video)). Not a `video` element positioned `absolute` or `fixed`, which takes the taps (trap 9), nor an in-flow one, which scrolls with the content. |
 | a background that changes with the selected tab, plan, quiz answer or a variable, "a different photo when Yearly is selected", with a fade | Screen `props.fillRules` (ordered `{when, fill}`, first true wins) and `props.fillTransition`, with `fill` kept as the Otherwise: [trap 30](#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label). A tab compares its option ID (`flowkit.option_ids()`), never its label. Not a stack of full-screen images under conditional visibility. |
 | a background or card that changes with dark mode — a gradient in one, an image or a scrimmed photo in the other | A **layered color style** (trap 26): the layers go in `theme.colors[].light` / `.dark`, and the fill holds one `color-style` reference to it. `flowkit.config(colors=...)` takes the stack. Keep the text on it bound to a single-colour style — text on a style with no solid layer draws transparent. |
 | an image or a video that changes with dark mode — a logo, an illustration, a hero | The element's own dark file: `imageDark` beside `image`, `videoDark` beside `video`, both catalog refs keyed by locale. `flowkit.image(url, dark=...)` emits it; upload both files. See [`media.md`](media.md). |

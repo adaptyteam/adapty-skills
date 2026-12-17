@@ -436,6 +436,11 @@ def main():
               False, 'typo was accepted')
     except ValueError:
         check('an unknown distribution raises rather than emitting junk', True)
+    check('start, center and end are accepted on both axes',
+          all(fk.layout(align_h=a, align_v=a)['alignV'] == a for a in fk.ALIGNS))
+    check('an alignment the transform ignores raises',
+          raises(lambda: fk.layout(align_v='top'))
+          and raises(lambda: fk.stack([], align_h='left')))
     # image() — an uploaded asset was unreachable from this module before 0.8.0's media upload
     HERO = 'https://public-media.adapty.io/public/1e/5b/1e5bbbb4/hero.png'
     img = fk.image(HERO, media_id=516395, preview=fk.NO_PREVIEW, fixed_w=242,
@@ -613,6 +618,24 @@ def main():
                   lambda: fk.video(fixed_h=220, source=os.path.join(_tmp, 'nope.json'))))
     check('video(source=config value) takes the camel-case value as read, previewValue too',
           fk.video(fixed_h=220, source=dict(WANT))['props']['video']['values']['en'] == WANT)
+
+    # video_fill() is the background slot: a flat `video` layer of a screen's `fill`, as a
+    # background image is a flat `image` layer. It has no placeholder form.
+    vf = fk.video_fill(REC)
+    check('video_fill emits one flat video layer that loops', vf == [
+        {'type': 'video', 'loop': True, 'video': WANT}], vf)
+    check('video_fill(loop=False) plays once', fk.video_fill(REC, loop=False)[0]['loop'] is False)
+    check('video_fill refuses a non-bool loop', raises(lambda: fk.video_fill(REC, loop='yes'),
+                                                        TypeError))
+    check('video_fill with no record raises and names the command',
+          names_upload_video(lambda: fk.video_fill(None)))
+    check('video_fill names itself in a bad record, and says to keep the current fill',
+          'video_fill(source=' in _message(lambda: fk.video_fill({'video_url': REC['video_url']}),
+                                            TypeError)
+          and 'keep the current fill' in _message(
+              lambda: fk.video_fill({'video_url': REC['video_url']}), TypeError))
+    check('a screen takes video_fill as its fill',
+          fk.screen('scr_v', [fk.text('Hi')], fill_=vf)['props']['fill'] == vf)
     check('video(source=...) without width and height binds the two URLs only',
           fk.video(fixed_h=220, source={'video_url': REC['video_url'],
                                         'preview_url': REC['preview_url']}

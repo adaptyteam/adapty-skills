@@ -357,6 +357,7 @@ def radius(value=None, *, tl=0, tr=0, bl=0, br=0):
 
 
 SPREAD_MODES = ('space-between', 'space-around', 'space-evenly')
+ALIGNS = ('start', 'center', 'end')
 
 
 def layout(direction='vertical', gap=0, align_h='start', align_v='start',
@@ -376,6 +377,10 @@ def layout(direction='vertical', gap=0, align_h='start', align_v='start',
     A spread leaves the surplus as empty space at its seam. On a screen with a hero, give the
     surplus to the hero instead: `screen()` explains.
     """
+    for name, value in (('align_h', align_h), ('align_v', align_v)):
+        if value not in ALIGNS:
+            raise ValueError(f'{name} must be one of {ALIGNS}, not {value!r}: the transform '
+                             'service ignores any other value')
     if distribution is not None and distribution not in SPREAD_MODES:
         raise ValueError(
             f'distribution must be one of {SPREAD_MODES} or None for the gap form, '
@@ -1995,6 +2000,31 @@ def image_fill(url, *, preview=_PREVIEW_UNSET, media_id=None):
     return [{'type': 'image', 'image': _image_value(url, media_id, preview)}]
 
 
+def video_fill(source, *, loop=True):
+    """A background video: the `video` layer of a screen's or a stack's `props.fill`, the clip
+    playing behind everything in that box. `source` is the record of one
+    `flows media upload-video --json` call (its path or its dict), as for `video()`.
+
+    The slot is the same as `image_fill()`'s, and so is the reason: a screen-sized `video`
+    element positioned `absolute` or `fixed` takes the taps of everything beside it (trap 9), and
+    an in-flow one scrolls with the content instead of staying behind it.
+
+    `loop` defaults to true, which is also what an omitted `loop` means on the device. A fill has
+    no empty form, so there is no placeholder: with no record, keep the current fill and tell the
+    user to upload the clip in the builder.
+    """
+    if not isinstance(loop, bool):
+        raise TypeError(f'video_fill(loop=...) wants True or False, not {loop!r}')
+    if source is None:
+        raise TypeError('video_fill(source=None): a fill has no placeholder. With no '
+                        '`flows media upload-video --json` record, keep the current fill and tell '
+                        'the user to upload the clip in the builder')
+    return [{'type': 'video', 'loop': loop,
+             'video': _video_value(source, fn='video_fill',
+                                   none_hint='keep the current fill and tell the user to upload '
+                                             'the clip in the builder')}]
+
+
 def image(url, *, preview=_PREVIEW_UNSET, media_id=None, fit='cover', width=None, height='hug',
           fixed_w=None, fixed_h=None, corner=None, margin=None, position=None,
           locale='en', dark=None, dark_preview=_PREVIEW_UNSET, dark_media_id=None,
@@ -2065,7 +2095,9 @@ _VIDEO_SOURCE_ARGS = ('url', 'video', 'src', 'media_id', 'customMediaID',
                       'custom_media_id', 'video_url', 'videoUrl', 'preview_url', 'previewUrl')
 
 
-def _video_value(source, what='source'):
+def _video_value(source, what='source', fn='video',
+                 none_hint='emit the element with no source and tell the user to upload the '
+                           'clip in the builder'):
     """`{videoUrl, previewUrl, previewValue?, width?, height?}` -- the flow config video value --
     from the record of one `flows media upload-video --json` call: its path, its parsed dict
     (snake case), or a video value read out of a config (camel case).
@@ -2084,32 +2116,31 @@ def _video_value(source, what='source'):
             with open(source) as fh:
                 rec = json.load(fh)
         except (OSError, ValueError) as e:
-            raise TypeError(f'video({what}={source!r}) wants the file that '
+            raise TypeError(f'{fn}({what}={source!r}) wants the file that '
                             f'`flows media upload-video --json` wrote; it does not read: {e}')
     if not isinstance(rec, dict):
-        raise TypeError(f'video({what}=...) wants the record of a `flows media upload-video '
+        raise TypeError(f'{fn}({what}=...) wants the record of a `flows media upload-video '
                         f'--json` call (its path or its dict), not {rec!r}')
     url = rec.get('videoUrl', rec.get('video_url'))
     prev = rec.get('previewUrl', rec.get('preview_url'))
     for name, val in (('video_url', url), ('preview_url', prev)):
         if not (isinstance(val, str) and val.startswith('https://')):
             raise TypeError(
-                f'video({what}=...) has no {name}: pass the record that '
+                f'{fn}({what}=...) has no {name}: pass the record that '
                 '`flows media upload-video --json` wrote, unchanged. Both URLs are required: a '
-                'video value with no preview is refused by the builder. With no record, emit '
-                'the element with no source and tell the user to upload the clip in the builder')
+                f'video value with no preview is refused by the builder. With no record, {none_hint}')
     out = {'videoUrl': url, 'previewUrl': prev}
     inline = rec.get('previewValue', rec.get('preview_base64'))
     if isinstance(inline, str) and inline.strip():
         out['previewValue'] = inline
     w, h = rec.get('width'), rec.get('height')
     if (w is None) != (h is None):
-        raise ValueError(f'video({what}=...) has only one of width and height: they give the '
+        raise ValueError(f'{fn}({what}=...) has only one of width and height: they give the '
                          'aspect ratio and come together, so pass both or neither')
     if w is not None:
         for name, val in (('width', w), ('height', h)):
             if isinstance(val, bool) or not isinstance(val, int) or val <= 0:
-                raise TypeError(f'video({what}=...) {name} wants pixels as a positive int, '
+                raise TypeError(f'{fn}({what}=...) {name} wants pixels as a positive int, '
                                 f'not {val!r}')
         out['width'], out['height'] = w, h
     return out
@@ -2734,20 +2765,40 @@ def date_time_picker(custom_id, *, date_format='yyyy-mm-dd', time_format='24h',
 
 
 def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, locale='en',
+                  display='wheel', button_size=None, button_color_id=None, icon_color_id=None,
                   preset=None, width=None, height=None, padding=None, fill_=None, border=None,
                   border_width=1, corner=None, margin=None, position=None, visibility=None,
                   node_id=None, **kw):
     """The Number Picker (`wheel-range-picker`): a wheel of rows `min`, `min + step`, … `max`,
     for weight, height or age. Exposes `<custom_id>.value`, a number that starts at `default`.
 
+    `display='stepper'` shows the same picker as the number between a − and a + button that move
+    it by `step` and stop at `min` and `max`: same range, answer and `flow_user_input`.
+    `button_size` (diameter, default 48), `button_color_id` and `icon_color_id` (theme colour ids
+    for the buttons and their signs; default light grey and near-black) are stepper only.
+
     `unit` is a plain string shown after every row ("kg"; "%" and "°" sit flush). `color_id` is
     the rows' text colour, required: the wheel has no selected-row style, so it is the only one.
     Without `preset` the rows use the Flow Builder's 22 pt semibold. `height` is the box around
-    the 200 pt wheel: `None` hugs it, a fixed height under 200 cuts the outer rows.
+    the 200 pt wheel: `None` hugs it, a fixed height under 200 cuts the outer rows; a stepper has
+    no 200 pt wheel and hugs its buttons.
 
     Raises on a range the device would show differently (the rule behind
     `wheel_range_adjusted`), naming the numbers to write instead.
     """
+    if display not in ('wheel', 'stepper'):
+        raise ValueError(f"number_picker display is 'wheel' or 'stepper', not {display!r}")
+    stepper_args = {'button_size': button_size, 'button_color_id': button_color_id,
+                    'icon_color_id': icon_color_id}
+    if display == 'wheel' and any(v is not None for v in stepper_args.values()):
+        raise ValueError(
+            f'number_picker {", ".join(k for k, v in stepper_args.items() if v is not None)} '
+            f"draw(s) the − and + buttons, which only display='stepper' has; the wheel ignores it.")
+    if button_size is not None and (isinstance(button_size, bool)
+                                    or not isinstance(button_size, (int, float))
+                                    or button_size <= 0):
+        raise ValueError(f'number_picker button_size is a diameter in pt above 0, got '
+                         f'{button_size!r}')
     if not (isinstance(custom_id, str) and _IDENT.fullmatch(custom_id)):
         raise ValueError(
             f'number_picker needs a custom_id of letters, digits and underscores, got '
@@ -2765,8 +2816,9 @@ def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, lo
             + f'. Write min={shown["min"]}, max={shown["max"]}, step={shown["step"]}, '
               f'default={shown["defaultValue"]}.')
     if 'actions' in kw:
-        raise TypeError('number_picker takes no actions: the wheel has no tap, and its Change '
-                        'trigger does not run yet (deferred_input_interaction_trigger). Read '
+        raise TypeError('number_picker takes no actions: the − and + buttons of a stepper only '
+                        'move the number, the wheel has no tap, and the Change trigger does not '
+                        'run yet (deferred_input_interaction_trigger). Read '
                         f'"{custom_id}.value" in a condition or formula instead.')
     props = {
         'customId': custom_id,
@@ -2783,6 +2835,11 @@ def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, lo
             raise TypeError(f'number_picker unit must be a plain string like "kg", got '
                             f'{type(unit).__name__}: it is a localizable string, not rich text.')
         props['unit'] = localized(unit, locale=locale)
+    if display == 'stepper':
+        props['display'] = 'stepper'
+        if button_size is not None:     props['buttonSize'] = button_size
+        if button_color_id is not None: props['buttonColor'] = color(button_color_id)
+        if icon_color_id is not None:   props['iconColor'] = color(icon_color_id)
     if padding is not None:    props['padding'] = padding
     if fill_ is not None:      props['fill'] = _check_fill(fill_, 'wheel-range-picker')
     if border is not None:

@@ -11,7 +11,8 @@ field stores only a reference to it:
       "content": {"lc_0": {"kind": "rich-text", "values": {"en": [...], "fr": [...]}}}
     }
 
-The localizable fields, and nothing else (names, ids, fills and geometry are never catalogued):
+The localizable fields, and nothing else (names, ids, fills and geometry are never catalogued,
+though the builder may store a fill's image or video as a ref, which `resolve()` reads):
 text `content`, every input and picker `placeholder`, the Number Picker's `unit`, image `image`,
 video `video`, alert `title` / `message`, and the Open URL action's `url` (a `rich-string` entry,
 so each locale can open its own page) -- including actions nested in conditional actions, and
@@ -646,12 +647,28 @@ def resolve(flow):
                 for a in (it.get('actions') or []) if _rec(it) else []:
                     walk_action(a)
 
+    def walk_stray(node):
+        # A media layer of a fill holds a ref too: a screen's background, an element's fill, a
+        # theme colour. The transform service resolves those like any other; a ref naming no
+        # entry stays as stored, for the checks that report it.
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if is_ref(v) and _rec((content.get(v['_lid']) or {}).get('values')):
+                    node[k] = inline(v)
+                else:
+                    walk_stray(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk_stray(v)
+
     for scr in view.get('screens') or []:
         if _rec(scr) and _rec(scr.get('elements')):
             walk_map(scr['elements'].get('map'))
     for comp in (view.get('components') or {}).values() if _rec(view.get('components')) else ():
         if _rec(comp):
             walk_map(comp.get('map'))
+    for key in ('screens', 'components', 'theme'):
+        walk_stray(view.get(key))
     return view
 
 

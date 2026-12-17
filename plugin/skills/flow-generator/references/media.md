@@ -385,6 +385,10 @@ opaque version or a device check of that area. A screen-sized background
 belongs here, not in an `image` element positioned `absolute` or `fixed`: that one takes the
 taps of everything beside it ([flow-schema.md](flow-schema.md), trap 9).
 
+**A background video goes in the same slot.** `flowkit.video_fill(<record>)` makes the fill's
+`video` layer from the `flows media upload-video --json` record, flat like an image layer. The clip
+plays on a loop behind everything on the screen, and the buttons over it take taps.
+
 **An image fill covers its whole box and crops what does not fit.** It never leaves a gap, but
 the edges it cuts change with the screen's shape, and where the crop falls differs between iOS and
 Android (Android keeps the top of the file). So keep the subject clear of the edges, and never

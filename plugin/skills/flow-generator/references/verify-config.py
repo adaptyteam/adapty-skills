@@ -689,12 +689,13 @@ def walk(o, fn):
 # ---- colour shape. Every property the schema types as `Color`, by name. ------------------
 # Read off the published schema's `$ref: Color` sites: text/icon/loader/old-price `color`,
 # `border.color`, a fill layer's and a gradient stop's `color`, rich-text `attrs.color`,
-# shadow/animation colours, dots, the sheet overlay and the input buttons. A key-name walk
+# shadow/animation colours, dots, the sheet overlay, the input buttons and the stepper's
+# buttons and signs. A key-name walk
 # over an element reaches `propsByState` and rich-text spans too, which a props-path walk
 # would miss.
 ICOLOR_KEYS = frozenset({'color', 'activeColor', 'shadowColor', 'overlayColor',
                          'clearButtonColor', 'passwordIconColor', 'waveColor', 'glowColor',
-                         'shiftColor', 'flashColor', 'shimmerColor'})
+                         'shiftColor', 'flashColor', 'shimmerColor', 'buttonColor', 'iconColor'})
 
 
 def iter_elements(d):
@@ -5090,10 +5091,16 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                           < next(i for i, k in enumerate(kids) if k is c))
                 return behind
 
-            def legible(node, bg, src, delay=False):
+            def legible(node, bg, src, delay=False, sel=False, moved=False):
+                # `sel`: the selected look, where each element's `propsByState.selected` fill and
+                # text colour replace its own. Reported only where one of them differs on the way
+                # down (`moved`), so the unselected look is never reported twice.
                 e = emap.get(node.get('id'))
                 if e:
-                    fill = (e.get('props') or {}).get('fill')
+                    pr = e.get('props') or {}
+                    over = _obj(_obj(e.get('propsByState')).get('selected')) if sel else {}
+                    fill = over['fill'] if 'fill' in over else pr.get('fill')
+                    moved = moved or ('fill' in over and over['fill'] != pr.get('fill'))
                     below = fill_below(fill, pal_bg, bg)
                     if below is not bg:
                         bg, src = below, node['id']   # this element sets what is under its children
@@ -5109,7 +5116,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                             and _digits_only((e.get('props') or {}).get('content'))):
                         bg = None
                     if e.get('type') == 'text' and bg is not None:
-                        fc = (e.get('props') or {}).get('color')
+                        fc = over['color'] if 'color' in over else pr.get('color')
+                        shown = moved or ('color' in over and over['color'] != pr.get('color'))
                         # A text gradient is drawn opaque, so each stop is one opaque ink.
                         if (isinstance(fc, dict) and fc.get('type') == 'gradient'
                                 and not text_gradient_problem(fc)):
@@ -5129,11 +5137,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                                 ((contrast(composite(f[0], f[1], b) if f[1] < 1.0 else f[0], b),
                                   b, composite(f[0], f[1], b) if f[1] < 1.0 else f[0])
                                  for f in inks if f for b in bg), key=lambda t: t[0])
-                            if ratio < MIN_LEGIBLE_CONTRAST:
+                            if ratio < MIN_LEGIBLE_CONTRAST and (shown or not sel):
                                 say(
                                     f'{s["id"]}/{node["id"]}: text is {ratio:.2f}:1 against '
                                     + (f'the fill of {src}' if src else 'the screen fill')
-                                    + f' in {variant} mode (#{"%02X%02X%02X" % ink} on '
+                                    + f' in {variant} mode'
+                                    + (', in its selected look' if sel else '')
+                                    + f' (#{"%02X%02X%02X" % ink} on '
                                     f'#{"%02X%02X%02X" % bg_at}'
                                     + (f', the worst of {len(bg)} gradient stops' if len(bg) > 1 else '')
                                     + (', the worst stop of the text\'s own gradient'
@@ -5151,13 +5161,15 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                             or (_place(emap.get(c.get('id')) or {}) in ('absolute', 'fixed')
                                 and any(_paints(o) for o in others))):
                         cbg = None           # an overlay: what is under this branch is unknown
-                    legible(c, cbg, src, delay)
+                    legible(c, cbg, src, delay, sel, moved)
 
             def say(msg):
                 if msg not in warn:   # a text in its own card fails the same way on every branch
                     warn.append(msg)
 
             legible(s['elements']['hierarchy'], root_bg, None)
+            if any(_obj(_obj(e).get('propsByState')).get('selected') for e in emap.values()):
+                legible(s['elements']['hierarchy'], root_bg, None, sel=True)
             # A conditional background (trap 30): what sits on the screen's own fill sits on each
             # usable rule fill too, so the text has to read over every one of them.
             for i, r in usable_fill_rules(s):

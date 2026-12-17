@@ -343,7 +343,8 @@ keep working, and the save is authoritative — no unlucky timing and no concurr
 Two consequences, and neither is optional:
 
 - **The phase-3 gates stand between the file and this**, so a file that has not been through
-  `verify-config.py`, the schema check and `flows config validate` is not a deliverable. A clean
+  `references/gates.sh` (`verify-config.py`, then `flows config validate` with its schema check)
+  is not a deliverable. A clean
   `validate` does not promise the builder can open it — a different renderer, and two configs
   broke the editor while rendering fine ([preview.md](preview.md#four-surfaces-and-they-do-not-agree))
   — but a config that fails the gates is one you already know is unsafe to import.
