@@ -30,7 +30,7 @@ Run `tests/test-flowkit.py` after touching it.
     ], gap=8, padding=fk.pad(16, 16, 16, 16))
 
     cfg = fk.config(
-        screens=[fk.screen("scr_main", [body], fill_=fk.fill("bg"), padding=fk.pad(0, 0, 0, 120))],
+        screens=[fk.screen("scr_main", [body], caption="Main", fill_=fk.fill("bg"), padding=fk.pad(0, 0, 0, 120))],
         colors=[("bg", "Background", "#FFFFFF", "#101014"),
                 ("ink", "Ink", "#111114", "#F5F5F7")],
         typography=[("h1", "H1", 28, "bold"), ("body", "Body", 16, "regular")],
@@ -74,11 +74,12 @@ finally:
     sys.dont_write_bytecode = _bytecode
 
 #: The version whose shapes this module emits, which is the builder's own latest: array fills
-#: (010), structured product refs (011), the screen product registry (012) and the localization
-#: catalog (013). The number declares which migrations a document has already been through, so
+#: (010), structured product refs (011), the screen product registry (012), the localization
+#: catalog (013) and required unique screen names (014). The number declares which migrations a document has already been through, so
 #: it may only be raised in step with what the module actually writes -- stamping a version
 #: whose shapes are absent makes the builder SKIP the migration that would have produced them.
-#: `config()` builds the v12 shapes itself and gets 013 from `localization.catalog()`.
+#: `config()` builds the v12 shapes and the 014 names itself (`screen(caption=)`) and gets 013
+#: from `localization.catalog()`.
 SCHEMA_VERSION = localization.SCHEMA_VERSION
 
 # --- ids ---------------------------------------------------------------------------------
@@ -131,7 +132,7 @@ def ids_after(config, *, prefix='el'):
 
         fetched = json.load(open('flow.backup.json'))
         fk.ids_after(fetched)          # once, before building anything
-        scr = fk.screen('scr_offer', [...])
+        scr = fk.screen('scr_offer', [...], caption='Offer')
 
     Call it when the screens you build go INTO a config you fetched -- one screen regenerated
     and patched in, or a new screen added. Ids count from 1 per run, so without this the
@@ -4016,6 +4017,9 @@ def custom_action(custom_id, action_id='act_custom', *, arguments=None):
     if not (isinstance(custom_id, str) and custom_id):
         raise ValueError(f'custom_action() needs a non-empty payload id, got {custom_id!r} '
                          f'(invalid_action_payload at .payload.id)')
+    if custom_id == localization.RESERVED_CUSTOM_ACTION_ID:
+        raise ValueError(f'custom_action() id {custom_id!r} is reserved: the flow sends it '
+                         f'itself on each screen show, with the screen name. Choose another id')
     payload = {'id': custom_id}
     if arguments is not None:
         pairs = list(arguments.items()) if isinstance(arguments, dict) else list(arguments)
@@ -4632,7 +4636,7 @@ def screen_products(node_map):
     Pass a screen's `elements.map`. `screen()` calls this for you; it is public so an author
     can hand the same pairs to `predeclare()` instead of listing them twice:
 
-        scr = fk.screen('scr_x', nodes, selectable_groups=[...])
+        scr = fk.screen('scr_x', nodes, caption='Plans', selectable_groups=[...])
         meta = fk.predeclare('scr_x', scr['products'])
     """
     entries, seen = [], set()
@@ -4886,13 +4890,18 @@ def option_ids(where, group_id):
             for elem, explicit, oid in members]
 
 
-def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
+def screen(screen_id, nodes, *, caption, fill_=None, padding=None,
            direction='vertical', gap=0, align_h='start', align_v='start',
            distribution=None, scrollable=True, status_bar=False,
            status_bar_theme='light', safe_area=False, selectable_groups=(),
            progress_bar=False, on_appear=None, on_app_value=(), fill_rules=(),
            fill_transition_=None, read_products=()):
-    """`read_products` takes the ids of products this screen reads but no element binds -- a
+    """`caption` is the screen name, which the author sees in the Screens panel and the app uses
+    to open the flow on this screen (and reads in `adapty_screen_shown`). It is required: 1 to 100
+    characters after a trim, no emoji, no invisible or control character, and unique in the flow
+    (case-sensitive; `config()` checks that). Name the screen for what it does ("Plans").
+
+    `read_products` takes the ids of products this screen reads but no element binds -- a
     crossed-out price of a second product, a price in a caption -- and puts each in the screen's
     registry after the bound ones, so `<id>.prod_*` resolves there and `predeclare()` of
     `scr['products']` declares it. Without it that price draws as its raw token.
@@ -4920,6 +4929,7 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
       spread opens a hole between the plans and the button instead.
     - A photo shrinks first on a short phone. If it draws under about 160pt on iphone-se-3, give
       it a fixed height and put the bar in a footer, so the small phone scrolls."""
+    caption = screen_name(caption, screen_id)
     node_map, hierarchy = flatten(list(nodes))
     feet = [k for k, v in node_map.items() if v.get('type') == 'footer']
     # Where a sheet and a footer may sit. A sheet is a root singleton: the transform service reads
@@ -5093,9 +5103,32 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
     # as a registry it was told is empty, which is not the same claim as no registry.
     if entries:
         out['products'] = entries
-    if caption:
-        out['caption'] = caption
+    out['caption'] = caption
     return out
+
+
+_NAME_PROBLEMS = {
+    'empty': 'is empty',
+    'too_long': f'is longer than {localization.SCREEN_NAME_MAX_LENGTH} characters',
+    'emoji': 'has an emoji',
+    'invisible': 'has an invisible, control or line-break character',
+}
+
+
+def screen_name(name, screen_id='?'):
+    """The stored form of a screen name (NFC, trimmed), or ValueError naming the rule it
+    breaks. The app opens a flow on a screen by this exact name, so a refused name is not
+    repaired here: choose another one."""
+    if not isinstance(name, str):
+        raise ValueError(f'screen {screen_id!r}: caption= is the screen name and is required, '
+                         f'got {name!r}')
+    normalized = localization.normalize_screen_name(name)
+    problem = localization.screen_name_problem(normalized)
+    if problem:
+        raise ValueError(f'screen {screen_id!r}: the name {name!r} {_NAME_PROBLEMS[problem]}. A '
+                         f'screen name has 1 to {localization.SCREEN_NAME_MAX_LENGTH} characters '
+                         f'and no emoji, invisible or control character')
+    return normalized
 
 
 # `FontWeight` in the published schema, all nine names.
@@ -5478,6 +5511,15 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
         for g in s.get('selectableGroups') or []:
             group_ids.add(g['id'])
     custom_vars = {v['id'] for v in variables if isinstance(v, dict) and v.get('id')}
+
+    # Screen names identify screens for the app, so a repeat (or a hand-built screen with no
+    # name) is refused here, as the publish refuses it.
+    for issue in localization.screen_name_issues(screens):
+        if issue['problem'] == 'duplicate':
+            raise ValueError(f'screen {issue["screenId"]!r}: the name {issue["name"]!r} is also '
+                             f'the name of screen {issue["duplicateOf"] + 1}. Screen names are '
+                             f'unique in a flow (case-sensitive): give it another name')
+        screen_name(screens[issue['index']].get('caption'), issue['screenId'])
 
     # Two inputs answering to one customId make `<id>.value` ambiguous: the codegen emits one
     # variable name for both, so whichever is declared second silently wins and a gate reads a

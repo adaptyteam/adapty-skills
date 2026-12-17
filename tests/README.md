@@ -16,8 +16,11 @@ synthetic document write it in the readable inline form and pass it through `v13
 before handing it to a shipped script; suites that mutate a fixture's text either edit its
 `localization.content` entries or work on `localization.resolve()`'s read view, which is what the
 checkers read. `localization-oracle/` holds one shared input document (`base-input.json`),
-each case's locale fields, and the output the builder's TypeScript migration 013 produced for
-it; `test-localization.py` holds the Python port to them byte for byte. The oracle files are
+each case's locale fields, and the output the builder's TypeScript migrations 013 and 014 produced
+for it; `test-localization.py` holds the Python port to them byte for byte. `screen-names-oracle/`
+holds the input, output and warnings of the builder's migration 014 (screen names) for each case,
+and the builder's verdict on single names (`name-problems.json`); `test-screen-names.py` holds the
+three shipped `localization.py` copies to them. The oracle files are
 stored minified, one document per line; pretty-print a copy with `jq .` to read one.
 
 
@@ -86,6 +89,7 @@ python3 plugin/skills/flow-generator/references/render-measure.py shot.png --col
 python3 plugin/skills/flow-generator/references/render-measure.py shot.png --row 343                       # how wide is it, really?
 python3 plugin/skills/flow-generator/references/crop.py ref.png out.png --box 872,543,918,579 --key       # cut a graphic out of a reference
 python3 tests/test-localization.py                                       # the catalog port vs the builder migration, the read view, the catalog checks
+python3 tests/test-screen-names.py                                       # screen names: the migration 014 port vs the builder, version 14, verify-config's refusals
 python3 tests/test-flowkit.py                                            # the authoring helpers
 python3 tests/test-diff-config.py                                        # the diff's two directions
 python3 tests/test-snippet.py                                            # extract/plan/graft

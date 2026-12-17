@@ -1258,7 +1258,7 @@ def catalog_findings(raw):
         # returns valid and it publishes -- the stored `onboarding-custom-actions.json` (v10) is
         # one. Only its EDITING needs the conversion first. A document that claims 13, or no
         # number, and still carries inline values is the defect.
-        if isinstance(v, int) and not isinstance(v, bool) and v < _loc.SCHEMA_VERSION:
+        if isinstance(v, int) and not isinstance(v, bool) and v < _loc.CATALOG_VERSION:
             warn.append(f'pre-catalog document (schemaVersion {v}, {where}, inline localizable '
                         f'values): valid as it is, but convert it before you edit it — {route}')
             return bad, warn
@@ -1269,7 +1269,9 @@ def catalog_findings(raw):
                    f'it: {route}')
         return bad, warn
 
-    if raw.get('schemaVersion') != _loc.SCHEMA_VERSION:
+    # 13 is a stored flow that the builder has not saved with the screen name rules yet: it
+    # repairs the names on load, as `localization.py catalog` does.
+    if raw.get('schemaVersion') not in (_loc.CATALOG_VERSION, _loc.SCHEMA_VERSION):
         bad.append(f'schemaVersion is {raw.get("schemaVersion")!r} on a catalogued document — '
                    f'it must be the number {_loc.SCHEMA_VERSION}. A lower number makes the builder '
                    f're-run migrations over shapes it has already produced')
@@ -1728,6 +1730,44 @@ def unnamed_labels(screens, reserved=frozenset()):
     return out
 
 
+def screen_name_findings(raw, bad, warn):
+    """The screen name rules of schemaVersion 14: the app opens a flow on a screen by its name, and
+    the flow sends the custom action `adapty_screen_shown` on each screen show. In a version 14
+    document a refused name or that id is an error, because the publish refuses it; below 14 the
+    builder renames the screen on load and the publish keeps the author's action, so a warning."""
+    screens = raw.get('screens') if isinstance(raw.get('screens'), list) else []
+    v14 = raw.get('schemaVersion') == _loc.SCHEMA_VERSION
+    why = {'empty': 'it has no name', 'too_long': f'it is longer than '
+           f'{_loc.SCREEN_NAME_MAX_LENGTH} characters', 'emoji': 'it has an emoji',
+           'invisible': 'it has an invisible, control or line-break character'}
+    names, _ = _loc.repair_screen_names([s for s in screens if isinstance(s, dict)])
+    for issue in _loc.screen_name_issues([s for s in screens if isinstance(s, dict)]):
+        what = (f'the name {issue["name"]!r} is also screen {issue["duplicateOf"] + 1}\'s'
+                if issue['problem'] == 'duplicate' else why[issue['problem']])
+        if v14:
+            bad.append(f'screen {issue["index"] + 1} ({issue["screenId"]}): {what}. Each screen '
+                       f'needs a unique name of 1 to {_loc.SCREEN_NAME_MAX_LENGTH} characters with '
+                       f'no emoji or invisible character; the publish refuses it '
+                       f'({"duplicate" if issue["problem"] == "duplicate" else "invalid"}'
+                       f'_screen_name)')
+        else:
+            warn.append(f'screen {issue["index"] + 1} ({issue["screenId"]}): {what}. The Flow '
+                        f'Builder renames it to {names[issue["index"]]!r} when it opens the flow; '
+                        f'name it yourself, because an app opens a flow on a screen by its name')
+    reserved = []
+
+    def take(o):
+        if (o.get('type') == 'custom' and isinstance(o.get('payload'), dict)
+                and o['payload'].get('id') == _loc.RESERVED_CUSTOM_ACTION_ID):
+            reserved.append(o)
+    walk([raw.get('screens'), raw.get('components')], take)
+    for a in reserved:
+        msg = (f'custom action {a.get("id")!r} uses the id {_loc.RESERVED_CUSTOM_ACTION_ID!r}: '
+               f'the flow sends that id itself on each screen show, so the app cannot tell a tap '
+               f'from a screen show. Give the action another id')
+        (bad if v14 else warn).append(msg + (' (reserved_custom_action_id)' if v14 else ''))
+
+
 def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), baseline_spans=None):
     raw = unwrap(json.load(open(path, encoding='utf-8')))
     bad, warn = catalog_findings(raw)
@@ -1768,6 +1808,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
         if isinstance(s.setdefault('elements', {}), dict):
             s['elements'].setdefault('map', {})
             s['elements'].setdefault('hierarchy', {'id': 'root', 'children': []})
+
+    screen_name_findings(raw, bad, warn)
 
     for s in d.get('screens', []):
         for k, e in s['elements']['map'].items():
