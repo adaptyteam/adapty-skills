@@ -17,6 +17,15 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFG="${1:?usage: gates.sh <config.json> [APP_UUID FLOW_ID]}"
 APP="${2:-}"; FLOW="${3:-}"
 [ -f "$CFG" ] || { echo "gates: no such file: $CFG" >&2; exit 2; }
+# The CLI refuses any id that is not a whole UUID ("Invalid flow ID format."), a short one included.
+UUID_RE='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+for pair in "APP_UUID:$APP:apps list --json" "FLOW_ID:$FLOW:flows list --app <APP_UUID> --json"; do
+  name="${pair%%:*}"; rest="${pair#*:}"; val="${rest%%:*}"; where="${rest#*:}"
+  if [ -n "$val" ] && ! [[ "$val" =~ $UUID_RE ]]; then
+    echo "gates: $name '$val' is not a whole UUID; the CLI takes only the full id, as \`$where\` prints it" >&2
+    exit 2
+  fi
+done
 # Python 3 by RUNNING each candidate, never by name: on Windows `python3` is usually the Microsoft
 # Store stub, which is on PATH, prints an install hint and fails — so the structural step failed
 # while the gate itself looked broken. `-X utf8` because Windows otherwise reads and prints the
