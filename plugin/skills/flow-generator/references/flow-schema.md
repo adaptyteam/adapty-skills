@@ -1262,8 +1262,9 @@ depending on the service build, and an unreadable stop vanishes from the gradien
 layer wants its `previewValue` exactly as an image fill does ([media.md](media.md)); the Flow
 Builder rewrites it into a catalog ref when the flow is opened.
 
-**Video layers** are the user's to add in the Flow Builder: a clip this skill uploads goes into a
-`video` element, never into a style. On a fetched config, keep the ones it carries and their two rules:
+**Video layers in a style** are the user's to add in the Flow Builder: a clip this skill uploads
+goes into a `video` element, or into a screen's or stack's own `fill` as its background
+(`flowkit.video_fill()`), never into a style. On a fetched config, keep the ones it carries and their two rules:
 if one side has a video the other must have the same number of videos, and every video in the
 style shares one `loop`. Breaking either is refused (`unsupported_appearance_fill_topology`).
 
@@ -2752,6 +2753,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a hero image the content slides up over, an overlay hero, a panel over a background | A **`sliding-sheet`** at the screen root holding the content, with the hero as the screen `fill` or as a root sibling of the sheet (the cover band). **Not a `bottom-sheet`**: that one is a hidden modal an action opens. See [`patterns.md`](patterns.md). |
 | a photo or hero that runs to the top edge, behind the clock; a full-bleed top image | The screen keeps `safeArea: true`, and the hero, as the screen's first in-flow element, takes `position: {"type": "relative", "ignoreSafeArea": true}` (`flowkit.relative(bleed=True)`). **Never turn the screen's `safeArea` off for it**: see [patterns.md](patterns.md#a-hero-that-runs-to-the-top-edge-ignoresafearea-on-the-first-element). |
 | an image, a background | An `image` element for content; `props.fill` with `{"type": "image"}` for a screen or element background. **Different shapes** — see trap 1. |
+| a video background, a clip playing behind the whole screen | A `video` layer in the screen's `props.fill`: `flowkit.video_fill(<record>)` from `flows media upload-video --json` ([`media.md`](media.md#uploading-a-video)). Not a `video` element positioned `absolute` or `fixed`, which takes the taps (trap 9), nor an in-flow one, which scrolls with the content. |
 | a background that changes with the selected tab, plan, quiz answer or a variable, "a different photo when Yearly is selected", with a fade | Screen `props.fillRules` (ordered `{when, fill}`, first true wins) and `props.fillTransition`, with `fill` kept as the Otherwise: [trap 30](#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label). A tab compares its option ID (`flowkit.option_ids()`), never its label. Not a stack of full-screen images under conditional visibility. |
 | a background or card that changes with dark mode — a gradient in one, an image or a scrimmed photo in the other | A **layered color style** (trap 26): the layers go in `theme.colors[].light` / `.dark`, and the fill holds one `color-style` reference to it. `flowkit.config(colors=...)` takes the stack. Keep the text on it bound to a single-colour style — text on a style with no solid layer draws transparent. |
 | an image or a video that changes with dark mode — a logo, an illustration, a hero | The element's own dark file: `imageDark` beside `image`, `videoDark` beside `video`, both catalog refs keyed by locale. `flowkit.image(url, dark=...)` emits it; upload both files. See [`media.md`](media.md). |

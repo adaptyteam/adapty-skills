@@ -2000,6 +2000,31 @@ def image_fill(url, *, preview=_PREVIEW_UNSET, media_id=None):
     return [{'type': 'image', 'image': _image_value(url, media_id, preview)}]
 
 
+def video_fill(source, *, loop=True):
+    """A background video: the `video` layer of a screen's or a stack's `props.fill`, the clip
+    playing behind everything in that box. `source` is the record of one
+    `flows media upload-video --json` call (its path or its dict), as for `video()`.
+
+    The slot is the same as `image_fill()`'s, and so is the reason: a screen-sized `video`
+    element positioned `absolute` or `fixed` takes the taps of everything beside it (trap 9), and
+    an in-flow one scrolls with the content instead of staying behind it.
+
+    `loop` defaults to true, which is also what an omitted `loop` means on the device. A fill has
+    no empty form, so there is no placeholder: with no record, keep the current fill and tell the
+    user to upload the clip in the builder.
+    """
+    if not isinstance(loop, bool):
+        raise TypeError(f'video_fill(loop=...) wants True or False, not {loop!r}')
+    if source is None:
+        raise TypeError('video_fill(source=None): a fill has no placeholder. With no '
+                        '`flows media upload-video --json` record, keep the current fill and tell '
+                        'the user to upload the clip in the builder')
+    return [{'type': 'video', 'loop': loop,
+             'video': _video_value(source, fn='video_fill',
+                                   none_hint='keep the current fill and tell the user to upload '
+                                             'the clip in the builder')}]
+
+
 def image(url, *, preview=_PREVIEW_UNSET, media_id=None, fit='cover', width=None, height='hug',
           fixed_w=None, fixed_h=None, corner=None, margin=None, position=None,
           locale='en', dark=None, dark_preview=_PREVIEW_UNSET, dark_media_id=None,
@@ -2070,7 +2095,9 @@ _VIDEO_SOURCE_ARGS = ('url', 'video', 'src', 'media_id', 'customMediaID',
                       'custom_media_id', 'video_url', 'videoUrl', 'preview_url', 'previewUrl')
 
 
-def _video_value(source, what='source'):
+def _video_value(source, what='source', fn='video',
+                 none_hint='emit the element with no source and tell the user to upload the '
+                           'clip in the builder'):
     """`{videoUrl, previewUrl, previewValue?, width?, height?}` -- the flow config video value --
     from the record of one `flows media upload-video --json` call: its path, its parsed dict
     (snake case), or a video value read out of a config (camel case).
@@ -2089,32 +2116,31 @@ def _video_value(source, what='source'):
             with open(source) as fh:
                 rec = json.load(fh)
         except (OSError, ValueError) as e:
-            raise TypeError(f'video({what}={source!r}) wants the file that '
+            raise TypeError(f'{fn}({what}={source!r}) wants the file that '
                             f'`flows media upload-video --json` wrote; it does not read: {e}')
     if not isinstance(rec, dict):
-        raise TypeError(f'video({what}=...) wants the record of a `flows media upload-video '
+        raise TypeError(f'{fn}({what}=...) wants the record of a `flows media upload-video '
                         f'--json` call (its path or its dict), not {rec!r}')
     url = rec.get('videoUrl', rec.get('video_url'))
     prev = rec.get('previewUrl', rec.get('preview_url'))
     for name, val in (('video_url', url), ('preview_url', prev)):
         if not (isinstance(val, str) and val.startswith('https://')):
             raise TypeError(
-                f'video({what}=...) has no {name}: pass the record that '
+                f'{fn}({what}=...) has no {name}: pass the record that '
                 '`flows media upload-video --json` wrote, unchanged. Both URLs are required: a '
-                'video value with no preview is refused by the builder. With no record, emit '
-                'the element with no source and tell the user to upload the clip in the builder')
+                f'video value with no preview is refused by the builder. With no record, {none_hint}')
     out = {'videoUrl': url, 'previewUrl': prev}
     inline = rec.get('previewValue', rec.get('preview_base64'))
     if isinstance(inline, str) and inline.strip():
         out['previewValue'] = inline
     w, h = rec.get('width'), rec.get('height')
     if (w is None) != (h is None):
-        raise ValueError(f'video({what}=...) has only one of width and height: they give the '
+        raise ValueError(f'{fn}({what}=...) has only one of width and height: they give the '
                          'aspect ratio and come together, so pass both or neither')
     if w is not None:
         for name, val in (('width', w), ('height', h)):
             if isinstance(val, bool) or not isinstance(val, int) or val <= 0:
-                raise TypeError(f'video({what}=...) {name} wants pixels as a positive int, '
+                raise TypeError(f'{fn}({what}=...) {name} wants pixels as a positive int, '
                                 f'not {val!r}')
         out['width'], out['height'] = w, h
     return out
