@@ -331,7 +331,7 @@ Adapty.getFlow(AppConstants.PLACEMENT_ID) { result ->
 
 **Renamed callbacks:** the event listener is now `AdaptyFlowEventListener` (was `AdaptyUiEventListener`) — extend `AdaptyFlowDefaultEventListener` for no-op defaults. Its lifecycle callbacks `onPaywallShown` / `onPaywallClosed` are now `onFlowShown` / `onFlowClosed`, and `onRenderingError` is now `onError`. The other callbacks are unchanged, and products are still `AdaptyPaywallProduct`.
 
-**The flow sends the custom action `adapty_screen_shown` by itself:** each time a screen shows, also after Back, with the screen's name from the Flow Builder as the `screen_name` argument. Nobody tapped anything, so never handle it as a button tap (no purchase, no close, no navigation). Match its id before your other custom action ids, then ignore it or record the screen the user reached. An SDK too old for custom action arguments does not get it.
+**A flow with "Send screen shown events" on (in the Flow Builder's Flow settings, off by default) sends the custom action `adapty_screen_shown` by itself:** each time a screen shows, also after Back, with the screen's name from the Flow Builder as the `screen_name` argument. Nobody tapped anything, so never handle it as a button tap (no purchase, no close, no navigation). Match its id before your other custom action ids, then ignore it or record the screen the user reached. An SDK too old for custom action arguments does not get it.
 
 **Checkpoint:** Flow appears on screen with configured products. Tapping a product triggers the Google Play sandbox purchase dialog.
 

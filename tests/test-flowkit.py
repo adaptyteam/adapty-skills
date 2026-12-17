@@ -183,6 +183,25 @@ def main():
             check(f'config() refuses {label}', 'unique in a flow' in _message(lambda: two(a, b)))
         else:
             check(f'config() accepts {label}', [x['caption'] for x in two(a, b)['screens']] == [a, b])
+    # Admission: external behavior. "Send screen shown events" is off by default; only `true`
+    # makes the flow send `adapty_screen_shown`, and the publish refuses a value that is not a
+    # boolean.
+    one = lambda **kw: fk.config(screens=[fk.screen('scr_a', [], caption='Intro')], **kw)
+    for label, kw, want in (('no screen_shown_action', {}, None),
+                            ('screen_shown_action=False', {'screen_shown_action': False}, None),
+                            ('screen_shown_action=True', {'screen_shown_action': True}, True),
+                            ("screen_shown_action='true'", {'screen_shown_action': 'true'}, 'refused'),
+                            ('screen_shown_action=1', {'screen_shown_action': 1}, 'refused'),
+                            ('screen_shown_action=None', {'screen_shown_action': None}, 'refused')):
+        if want == 'refused':
+            check(f'config() refuses {label}',
+                  'screenShownAction' in _message(lambda: one(**kw)))
+        elif want is None:
+            check(f'config() with {label} leaves screenShownAction out',
+                  'screenShownAction' not in one(**kw))
+        else:
+            check(f'config() with {label} writes screenShownAction: true',
+                  one(**kw).get('screenShownAction') is True)
     check('custom_action() refuses the reserved id adapty_screen_shown',
           'reserved' in _message(lambda: fk.custom_action('adapty_screen_shown')))
     check('custom_action() takes a longer id that starts the same',

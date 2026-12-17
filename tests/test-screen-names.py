@@ -14,7 +14,9 @@ Builder writes, and the publish refuses a missing, bad or repeated name in a ver
   3. The `catalog` command does not count a renamed screen as a dropped value.
   4. A copy of a screen gets the next free number ('Plans' gives 'Plans 2'), never 'copy'.
   5. `verify-config.py` refuses a bad or repeated name and the reserved action id in a version 14
-     flow, and only warns below 14, where the builder renames on load.
+     flow, and only warns below 14, where the builder renames on load. A caption that is not a
+     string is no name. It refuses a `screenShownAction` that is not a boolean ("Send screen
+     shown events"; `flows config validate` refuses it).
 """
 import copy, glob, importlib.util, json, os, subprocess, sys, tempfile
 
@@ -121,6 +123,7 @@ def doc(version, *screens):
 
 
 RESERVED = {'id': 'act_c', 'type': 'custom', 'payload': {'id': 'adapty_screen_shown'}}
+ON = lambda cfg, value: dict(cfg, screenShownAction=value)
 with tempfile.TemporaryDirectory() as tmp:
     for label, cfg, kind, needle in (
             ('v14 valid unique names', doc(14, screen('a', 'Intro'), screen('b', 'Plans')),
@@ -133,6 +136,24 @@ with tempfile.TemporaryDirectory() as tmp:
             ('v14 an emoji name', doc(14, screen('a', 'Hi \U0001F389')), 'ERROR', 'has an emoji'),
             ('v14 the reserved action id', doc(14, screen('a', 'Intro', [RESERVED])), 'ERROR',
              'reserved_custom_action_id'),
+            ('v14 the reserved action id, screen shown events off', ON(doc(
+                14, screen('a', 'Intro', [RESERVED])), False), 'ERROR', 'reserved_custom_action_id'),
+            ('v14 the reserved action id names the setting', doc(
+                14, screen('a', 'Intro', [RESERVED])), 'ERROR', 'when "Send screen shown events" is on'),
+            ('v14 a caption that is a number', doc(14, screen('a', 5)), 'ERROR',
+             'invalid_screen_name'),
+            ('v14 a caption that is an object', doc(14, screen('a', {'en': 'Intro'})), 'ERROR',
+             'invalid_screen_name'),
+            ('v13 a caption that is a number', doc(13, screen('a', 5)), 'warning',
+             "to 'Screen 1'"),
+            ('v14 screenShownAction true', ON(doc(14, screen('a', 'Intro')), True), None, ''),
+            ('v14 screenShownAction false', ON(doc(14, screen('a', 'Intro')), False), None, ''),
+            ('v14 screenShownAction "true" (text)', ON(doc(14, screen('a', 'Intro')), 'true'),
+             'ERROR', 'screenShownAction is'),
+            ('v14 screenShownAction 1', ON(doc(14, screen('a', 'Intro')), 1), 'ERROR',
+             'screenShownAction is'),
+            ('v14 screenShownAction null', ON(doc(14, screen('a', 'Intro')), None), 'ERROR',
+             'screenShownAction is'),
             ('v13 a screen with no name', doc(13, screen('a')), 'warning', "to 'Screen 1'"),
             ('v13 the reserved action id', doc(13, screen('a', 'Intro', [RESERVED])), 'warning',
              'adapty_screen_shown')):
@@ -141,7 +162,8 @@ with tempfile.TemporaryDirectory() as tmp:
             json.dump(cfg, f)
         r = subprocess.run([sys.executable, '-B', VERIFY, path], capture_output=True, text=True)
         lines = [l.strip() for l in r.stdout.splitlines()
-                 if '_screen_name)' in l or 'renames it to' in l or 'adapty_screen_shown' in l]
+                 if '_screen_name)' in l or 'renames it to' in l or 'adapty_screen_shown' in l
+                 or 'screenShownAction' in l]
         if kind is None:
             check(f'{label}: no name finding', not lines, '\n'.join(lines))
         else:

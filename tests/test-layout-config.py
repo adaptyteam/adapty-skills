@@ -88,6 +88,15 @@ check('no null shared key and no builder breakpoints in the config',
       cfg and not [k for k, v in cfg.items() if v is None] and 'breakpoints' not in cfg,
       json.dumps(cfg)[:300])
 
+# "Send screen shown events" is a flow root key: a layout config without it previews and validates a
+# flow that sends no adapty_screen_shown.
+for flag in (True, False):
+    draft = json.loads(json.dumps(DRAFT))
+    draft['shared_config']['screenShownAction'] = flag
+    code, cfg, _, err = run(draft, 'Tablet')
+    check(f'screenShownAction {flag} comes along', cfg and cfg.get('screenShownAction') is flag,
+          err or json.dumps(cfg)[:300])
+
 envelope = {'config': {'screens': []}, 'remote_configs': [], 'updated_at': 1, 'layouts_count': 2}
 code, cfg, _, err = run(envelope)
 check('a config get envelope is refused with the reason', code == 1 and cfg is None and 'shared_config' in err, err)
