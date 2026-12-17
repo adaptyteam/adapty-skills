@@ -31,9 +31,9 @@ call, a list of keywords in one call, or a single keyword.
 - For a keyword not active in an enabled campaign: the user's acceptance that it waits as
   `awaiting_activation`, or its activation first.
 
-Never enroll without a target the user gave or confirmed. Never pass an `--aggressiveness` or a cap
-the user did not give. Never enroll a keyword that a rule automation changes or the user edits by
-hand until that is settled.
+Never enroll without a target the user gave or confirmed. Never pass an `--aggressiveness`, a cap or
+a conversion share the user did not give. Never enroll a keyword that a rule automation changes or
+the user edits by hand until that is settled.
 
 ### The mode gate
 
@@ -74,14 +74,17 @@ Adapty side only. Unenrolled keywords do not count, but enrolling one again take
 
 - Read the cap first: `asa keyword-autopilot eligibility` with the target returns `default_cap` per
   keyword; show it. A different cap is only the user's number.
-- `economics_source` in the same answer says where each keyword's numbers come from
-  (`references/asa-management.md`, **Economics source**). `country` takes the computed cap. A
-  keyword on `app_average` is enrolled only with a cap (`--cap`; in a list, the item's `cap`), and
-  `default_cap` is then the recommended one.
-- A pair of conversion shares for the country (install-to-trial and trial-to-paid) plus a cap
-  enrolls a keyword on those numbers, also one that `eligibility` answers `economics_unavailable`:
-  single `enroll` with `--cr2-prior`, `--cr3-country` and `--cap` (MCP `cr2_prior`, `cr3_country`,
-  `cap`), or one list with the pair for every keyword of it and a cap per keyword.
+- Read where each keyword's numbers come from: `economics_source` in the same answer. `country` is
+  the country's own data and takes the computed cap. On `app_average` the country has too little
+  data of its own: the numbers are the app's all-country average reduced by a safety factor, and
+  the stored cap does not correct itself later, so the cap is the user's decision. Show the keyword
+  and say why, show `default_cap` as the recommended cap, get the user's number, and enroll with it
+  (`--cap`; in a list, the item's `cap`). Never choose it for them.
+- The user's own conversions: when the user knows the install-to-trial and trial-to-paid shares for
+  that country from another source, or `eligibility` answers `economics_unavailable`, the pair
+  plus a cap enrolls the keyword: single `enroll` with `--cr2-prior`, `--cr3-country` and `--cap`
+  (MCP `cr2_prior`, `cr3_country`, `cap`), or one list with the pair for every keyword of it and a
+  cap per keyword. Ask for both shares (decimals above 0 up to 1) and the cap; never estimate them.
 - A new keyword's `suggested_start_bid` is 55 % of `default_cap`: a hint; enrolling writes no bid.
   If the user wants it, it is a separate bid change with its own yes (`asa keywords update`).
 - A bid above the cap: read `avg_cpt` (`asa metrics --entity keyword`) and say which case applies,
@@ -117,13 +120,15 @@ chosen from `eligibility`: give the count, let the user choose all or a part.
 2. **Prefer bulk enroll by ad group** (`asa keyword-autopilot bulk-enroll --ad-group <uuid>
    --target-cpp <n>`, or `--campaign`), never keyword by keyword; one keyword goes through
    `enroll`. MCP: `asa_keyword_autopilot_bulk_enroll` with `ad_group_id`, `campaign_id` or
-   `keywords` (exactly one) and `wait_seconds`. A list carries a cap or a target per keyword:
-   `--keywords-file <file>` (`-` reads stdin) with `--target-cpp <n>`, a JSON array of 1 to 200
-   items `{"targeting_keyword_internal_id": "<uuid>", "cap": "<amount>", "target_cpp": "<amount>"}`
-   (`cap` and `target_cpp` optional, no keyword twice); MCP `keywords` with the same fields.
-   `country` and `aggressiveness` apply to the whole list. An ad group or campaign skips keywords
-   of countries without own data as `cap_required`; a list takes them with a cap each. The writes
-   share one request budget; if it runs out, wait, do not loop.
+   `keywords` (exactly one) and `wait_seconds`. When the user wants their own cap or target for
+   particular keywords, use a list instead: `--keywords-file <file>` (`-` reads stdin) with
+   `--target-cpp <n>`, a JSON array of 1 to 200 items `{"targeting_keyword_internal_id": "<uuid>",
+   "cap": "<amount>", "target_cpp": "<amount>"}` (`cap` and `target_cpp` optional, no keyword twice);
+   MCP `keywords` with the same fields. Take the cap and target of each item by the rules above and
+   in `references/autopilot-readiness.md`, `## Choosing the target`. `country` and `aggressiveness`
+   apply to the whole list. Keywords of countries without own data go only this way, with a cap
+   each; an ad group or campaign skips them as `cap_required`. Without such a need the ad group
+   stays the way. The writes share one request budget; if it runs out, wait, do not loop.
 3. The call starts a background operation and normally waits. If it stops waiting the operation keeps
    running: read it with `asa keyword-autopilot bulk-status`. An operation unfinished 90 minutes after
    creation reads as `failed`, so read `failed` again before calling it a failure. The same key and
