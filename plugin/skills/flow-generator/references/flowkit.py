@@ -2739,20 +2739,40 @@ def date_time_picker(custom_id, *, date_format='yyyy-mm-dd', time_format='24h',
 
 
 def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, locale='en',
+                  display='wheel', button_size=None, button_color_id=None, icon_color_id=None,
                   preset=None, width=None, height=None, padding=None, fill_=None, border=None,
                   border_width=1, corner=None, margin=None, position=None, visibility=None,
                   node_id=None, **kw):
     """The Number Picker (`wheel-range-picker`): a wheel of rows `min`, `min + step`, … `max`,
     for weight, height or age. Exposes `<custom_id>.value`, a number that starts at `default`.
 
+    `display='stepper'` shows the same picker as the number between a − and a + button that move
+    it by `step` and stop at `min` and `max`: same range, answer and `flow_user_input`.
+    `button_size` (diameter, default 48), `button_color_id` and `icon_color_id` (theme colour ids
+    for the buttons and their signs; default light grey and near-black) are stepper only.
+
     `unit` is a plain string shown after every row ("kg"; "%" and "°" sit flush). `color_id` is
     the rows' text colour, required: the wheel has no selected-row style, so it is the only one.
     Without `preset` the rows use the Flow Builder's 22 pt semibold. `height` is the box around
-    the 200 pt wheel: `None` hugs it, a fixed height under 200 cuts the outer rows.
+    the 200 pt wheel: `None` hugs it, a fixed height under 200 cuts the outer rows; a stepper has
+    no 200 pt wheel and hugs its buttons.
 
     Raises on a range the device would show differently (the rule behind
     `wheel_range_adjusted`), naming the numbers to write instead.
     """
+    if display not in ('wheel', 'stepper'):
+        raise ValueError(f"number_picker display is 'wheel' or 'stepper', not {display!r}")
+    stepper_args = {'button_size': button_size, 'button_color_id': button_color_id,
+                    'icon_color_id': icon_color_id}
+    if display == 'wheel' and any(v is not None for v in stepper_args.values()):
+        raise ValueError(
+            f'number_picker {", ".join(k for k, v in stepper_args.items() if v is not None)} '
+            f"draw(s) the − and + buttons, which only display='stepper' has; the wheel ignores it.")
+    if button_size is not None and (isinstance(button_size, bool)
+                                    or not isinstance(button_size, (int, float))
+                                    or button_size <= 0):
+        raise ValueError(f'number_picker button_size is a diameter in pt above 0, got '
+                         f'{button_size!r}')
     if not (isinstance(custom_id, str) and _IDENT.fullmatch(custom_id)):
         raise ValueError(
             f'number_picker needs a custom_id of letters, digits and underscores, got '
@@ -2770,8 +2790,9 @@ def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, lo
             + f'. Write min={shown["min"]}, max={shown["max"]}, step={shown["step"]}, '
               f'default={shown["defaultValue"]}.')
     if 'actions' in kw:
-        raise TypeError('number_picker takes no actions: the wheel has no tap, and its Change '
-                        'trigger does not run yet (deferred_input_interaction_trigger). Read '
+        raise TypeError('number_picker takes no actions: the − and + buttons of a stepper only '
+                        'move the number, the wheel has no tap, and the Change trigger does not '
+                        'run yet (deferred_input_interaction_trigger). Read '
                         f'"{custom_id}.value" in a condition or formula instead.')
     props = {
         'customId': custom_id,
@@ -2788,6 +2809,11 @@ def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, lo
             raise TypeError(f'number_picker unit must be a plain string like "kg", got '
                             f'{type(unit).__name__}: it is a localizable string, not rich text.')
         props['unit'] = localized(unit, locale=locale)
+    if display == 'stepper':
+        props['display'] = 'stepper'
+        if button_size is not None:     props['buttonSize'] = button_size
+        if button_color_id is not None: props['buttonColor'] = color(button_color_id)
+        if icon_color_id is not None:   props['iconColor'] = color(icon_color_id)
     if padding is not None:    props['padding'] = padding
     if fill_ is not None:      props['fill'] = _check_fill(fill_, 'wheel-range-picker')
     if border is not None:

@@ -689,12 +689,13 @@ def walk(o, fn):
 # ---- colour shape. Every property the schema types as `Color`, by name. ------------------
 # Read off the published schema's `$ref: Color` sites: text/icon/loader/old-price `color`,
 # `border.color`, a fill layer's and a gradient stop's `color`, rich-text `attrs.color`,
-# shadow/animation colours, dots, the sheet overlay and the input buttons. A key-name walk
+# shadow/animation colours, dots, the sheet overlay, the input buttons and the stepper's
+# buttons and signs. A key-name walk
 # over an element reaches `propsByState` and rich-text spans too, which a props-path walk
 # would miss.
 ICOLOR_KEYS = frozenset({'color', 'activeColor', 'shadowColor', 'overlayColor',
                          'clearButtonColor', 'passwordIconColor', 'waveColor', 'glowColor',
-                         'shiftColor', 'flashColor', 'shimmerColor'})
+                         'shiftColor', 'flashColor', 'shimmerColor', 'buttonColor', 'iconColor'})
 
 
 def iter_elements(d):
