@@ -39,6 +39,12 @@ def run(*args):
     return r.returncode, r.stdout, r.stderr
 
 
+# A project of its own, with a `.git` folder, at its real path: `where` resolves symlinks (a
+# `/tmp` path is `/private/tmp` on macOS) and this suite may run from an export with no `.git`.
+PROJECT = os.path.realpath(tempfile.mkdtemp(prefix='snippet-project-'))
+os.makedirs(os.path.join(PROJECT, '.git'))
+
+
 def run_where(home_dir, cwd=None):
     """Like `run(\'where\')`, but with a CONTROLLED $HOME (and cwd) -- `where`\'s
     result depends on what the machine running this suite happens to have in the
@@ -48,7 +54,7 @@ def run_where(home_dir, cwd=None):
     env = dict(os.environ)
     env['HOME'] = home_dir
     r = subprocess.run([sys.executable, SNIP, 'where'], capture_output=True, text=True,
-                       env=env, cwd=cwd or ROOT)
+                       env=env, cwd=cwd or PROJECT)
     return r.returncode, r.stdout, r.stderr
 
 
@@ -197,20 +203,18 @@ case('list: finds the four files just written',
      run('list', '--dir', TMP)[1].count('.flow-snippet.json'), 4)
 
 # `where` resolves the storage folder so the agent never invents one. HERMETIC:
-# driven with a CONTROLLED $HOME, because the real result depends on what the
-# machine running this suite happens to have in the real home directory -- this
-# repo's own repo root has no `adapty-flow-snippets/`, but a real $HOME can (and
-# on the machine this was authored on, does: an earlier session in the same
-# workspace created one, and the ORIGINAL version of this test read the real
-# $HOME and went red for a reason invisible to the next reader). Both cases the
-# documented precedence rule describes are exercised explicitly instead.
+# driven with a CONTROLLED $HOME and a project of its own (`PROJECT`), because the
+# real result depends on the machine: a real $HOME can hold an
+# `adapty-flow-snippets/`, and this suite can run from a copy with no `.git` or from
+# a symlinked path. Both cases the documented precedence rule describes are
+# exercised explicitly instead.
 _home_empty = tempfile.mkdtemp(prefix='snippet-home-empty-')
 rc, out, _e = run_where(_home_empty)
 case('where: exits 0', rc, 0)
 _where_lines = out.splitlines()
 case('where: proposes a path under the repo root when neither the repo root '
      'nor $HOME has one yet',
-     _where_lines[0], os.path.join(ROOT, 'adapty-flow-snippets'))
+     _where_lines[0], os.path.join(PROJECT, 'adapty-flow-snippets'))
 case('where: an absent folder is reported as proposed, not existing',
      _where_lines[1], 'proposed — ask before writing')
 
@@ -241,15 +245,12 @@ case('where: an existing $HOME folder is reported as existing',
 # actually exercises ordering (the two cases above each have only ONE of the
 # two folders, so a plain repo-vs-home reorder cannot change their result --
 # confirmed below by reverting the order and finding those two stay green).
-# When BOTH exist, the documented rule says repo root wins. A temp folder is
-# created directly under ROOT for this one case and removed in `finally` --
-# never left behind, and never the real $HOME directory.
+# When BOTH exist, the documented rule says repo root wins. The folder is
+# created under PROJECT for this one case and removed in `finally`.
 _home_also_existing = tempfile.mkdtemp(prefix='snippet-home-also-existing-')
 os.makedirs(os.path.join(_home_also_existing, 'adapty-flow-snippets'))
-_repo_snippet_dir = os.path.join(ROOT, 'adapty-flow-snippets')
-_repo_dir_preexisted = os.path.isdir(_repo_snippet_dir)
-if not _repo_dir_preexisted:
-    os.makedirs(_repo_snippet_dir)
+_repo_snippet_dir = os.path.join(PROJECT, 'adapty-flow-snippets')
+os.makedirs(_repo_snippet_dir)
 try:
     rc3, out3, _e3 = run_where(_home_also_existing)
     _where_lines3 = out3.splitlines()
@@ -259,8 +260,7 @@ try:
     case('where: the repo-root winner is reported as existing',
          _where_lines3[1], 'existing')
 finally:
-    if not _repo_dir_preexisted:
-        os.rmdir(_repo_snippet_dir)
+    os.rmdir(_repo_snippet_dir)
 
 # --- Task 4: theme resolution --------------------------------------------------
 def plan_json(config_path, snippet_path, screen, extra=()):
