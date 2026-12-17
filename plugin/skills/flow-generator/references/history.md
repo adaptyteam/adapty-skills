@@ -76,7 +76,8 @@ $ADAPTY flows versions list <FLOW_ID> --app <APP_UUID> --search "friday" --json
 
 Each row has `flow_version_id`, `version`, `name` (null when not named), `title` (the name, or
 "Version N"), `state` (`draft`, `live` or `previous`), `is_current`, `publication_status`,
-`published_at`, `created_at`, `updated_at` (an integer in ms: the restore token) and
+`published_at`, `created_at`, `updated_at` (an integer in ms; on the `is_current` row, the lock
+token that `config get` and `draft get` give too) and
 `last_edited_by`. `--search` keeps the rows whose title has the text, in any case.
 
 **Show the date by state:** `published_at`, else `created_at`, for `live` and `previous` (a
@@ -102,8 +103,10 @@ user can open it on a phone without a restore; give it to them as
 [preview.md → Offering the device-preview QR](preview.md#offering-the-device-preview-qr) says.
 `mobile-preview.mjs` shows only the saved draft.
 
-**Never send a version's content with `config update`.** That write takes one layout and would
-drop the rest: bring a version back with a restore.
+**Never send a version's content with `config update`.** That write takes the shared content and
+the default layout only: the version's other layouts never reach the draft, and a screen that the
+version adds or lacks is added to or deleted from every other layout of the draft too. Bring a
+version back with a restore.
 
 ## Restore a version
 

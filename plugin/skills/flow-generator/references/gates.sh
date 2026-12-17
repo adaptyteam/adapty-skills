@@ -67,6 +67,14 @@ fail=0
 md5="$($PY -c 'import hashlib, sys; print(hashlib.md5(open(sys.argv[1], "rb").read()).hexdigest())' "$CFG")"
 echo "== gates over $CFG  (md5 ${md5:0:12})"
 
+# A flow with more layouts than `config get` shows: `config update` writes the default layout only.
+if [ -n "${BASELINE:-}" ] && [ -f "$BASELINE" ]; then
+  $PY -c 'import json,sys
+d=json.load(open(sys.argv[1])); n=d.get("layouts_count") if isinstance(d,dict) else None
+if isinstance(n,int) and n>1:
+    print(f"!! LAYOUTS: this flow has {n} layouts and this file is the default one. An edit to an element or a screen")
+    print("   reaches only that layout through config update: read references/layouts.md before the write.")' "$BASELINE" 2>/dev/null
+fi
 echo "-- 1/3 structure (verify-config.py)"
 # BASELINE does double duty: verify-config.py uses it to tell a price THIS draft invented from one
 # the flow already had, and the publish gate to tell this edit's errors and schema findings from
