@@ -1522,6 +1522,13 @@ def apply_plan(config, snippet, plan):
     decl = plan.get('declares')
     if kind == 'screen':
         scr = payload['screen']
+        # Screen names are unique in a flow, as a paste in the Flow Builder keeps them: a taken
+        # name gets the next free counter ("Plans" -> "Plans 2").
+        taken = {_loc.normalize_screen_name(x['caption']) for x in cfg['screens']
+                 if isinstance(x, dict) and isinstance(x.get('caption'), str)}
+        if isinstance(scr.get('caption'), str) and \
+                _loc.normalize_screen_name(scr['caption']) in taken:
+            scr['caption'] = _loc.next_free_screen_name(scr['caption'], taken)
         at = plan['placement'].get('index')
         cfg['screens'].insert(len(cfg['screens']) if at is None else at, scr)
         if decl:

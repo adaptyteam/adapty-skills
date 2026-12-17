@@ -109,7 +109,7 @@ def element(v, *, fixed=None, rows=None, type_='map', id_='gyms'):
 
 
 def build(nodes, v, components=None, *, locales=LOCALES, default_locale='en'):
-    return fk.config(screens=[fk.screen('scr_main', nodes)], locales=locales,
+    return fk.config(screens=[fk.screen('scr_main', nodes, caption='scr_main')], locales=locales,
                      default_locale=default_locale,
                      variables=list(v.values()), components=components,
                      colors=[('ink', 'Ink', '#111114', '#F5F5F7')],
@@ -239,7 +239,7 @@ for name, fn, needle in [
     ('one Type and ID twice on a screen when one has a message row',
      lambda: build([element(v), element(v, fixed=[], rows=[])], v), 'share Type'),
     ('a message row in a reusable component',
-     lambda: fk.config(screens=[fk.screen('scr_main', [fk.text('x')])], variables=list(v.values()),
+     lambda: fk.config(screens=[fk.screen('scr_main', [fk.text('x')], caption='scr_main')], variables=list(v.values()),
                        components={'cmp_map': {'map': {'ce': {
                            'id': 'ce', 'type': 'custom-element', 'props': {
                                'customType': 'map', 'customElementId': 'gyms',
