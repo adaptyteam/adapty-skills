@@ -83,6 +83,14 @@ with tempfile.TemporaryDirectory() as tmp:
           bool(m) and len(m.group(1)) == 12 and 'command not found' not in out, out)
 
 with tempfile.TemporaryDirectory() as tmp:
+    p = gates(env_for(tmp), APP, FLOW[:8])
+    out = p.communicate(timeout=60)[0]
+    calls = os.path.join(tmp, 'state', 'calls')
+    check('IDS: a short flow id stops before any check, naming where the full id comes from',
+          p.returncode == 2 and 'not a whole UUID' in out and 'flows list' in out
+          and not os.path.exists(calls), out)
+
+with tempfile.TemporaryDirectory() as tmp:
     env = env_for(tmp)
     t0 = time.time()
     runs = [gates(env, APP, FLOW) for _ in range(3)]
