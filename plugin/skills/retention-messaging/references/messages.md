@@ -17,7 +17,7 @@ the yes rules are in `SKILL.md`.
 
 A message goes live only after Apple approves every language, English too; until then it stays
 `in_review`, and a language Apple has not approved falls back to English. `rejected`: Apple
-turned down at least one language; offer a changed version.
+turned down at least one language or image; the choices are in `SKILL.md`, Workflow step 7.
 
 ## Limits
 
