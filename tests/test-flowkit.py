@@ -436,6 +436,11 @@ def main():
               False, 'typo was accepted')
     except ValueError:
         check('an unknown distribution raises rather than emitting junk', True)
+    check('start, center and end are accepted on both axes',
+          all(fk.layout(align_h=a, align_v=a)['alignV'] == a for a in fk.ALIGNS))
+    check('an alignment the transform ignores raises',
+          raises(lambda: fk.layout(align_v='top'))
+          and raises(lambda: fk.stack([], align_h='left')))
     # image() — an uploaded asset was unreachable from this module before 0.8.0's media upload
     HERO = 'https://public-media.adapty.io/public/1e/5b/1e5bbbb4/hero.png'
     img = fk.image(HERO, media_id=516395, preview=fk.NO_PREVIEW, fixed_w=242,
