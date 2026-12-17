@@ -2764,9 +2764,34 @@ def date_time_picker(custom_id, *, date_format='yyyy-mm-dd', time_format='24h',
     return _input('date-time-picker', custom_id, extra=extra, **kw)
 
 
+QUESTION_TITLE_MAX = 120
+
+
+def question_analytics(*, track=True, title=None):
+    """A question's answer-collection settings, for a `selectableGroups[]` entry's `analytics` or
+    `number_picker(analytics=...)`. They matter only while the flow collects answers
+    (`config(collect_answers=True)`). `track=False` leaves the question out; `title` names it in
+    the answers report (1-120 characters, no leading or trailing space). Defaults give `{}`,
+    which the callers leave unwritten, as the Flow Builder stores an untouched question."""
+    if not isinstance(track, bool):
+        raise TypeError(f'question_analytics track is True or False, got {track!r}')
+    out = {} if track else {'track': False}
+    if title is not None:
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError(f'question_analytics title is a non-empty string, got {title!r}')
+        if title != title.strip():
+            raise ValueError(f'question_analytics title has a leading or trailing space: '
+                             f'{title!r}; the schema check flags it')
+        if len(title.encode('utf-16-le')) // 2 > QUESTION_TITLE_MAX:
+            raise ValueError(f'question_analytics title is over {QUESTION_TITLE_MAX} characters '
+                             '(an emoji counts as 2); the Flow Builder cuts it')
+        out['title'] = title
+    return out
+
+
 def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, locale='en',
                   display='wheel', button_size=None, button_color_id=None, icon_color_id=None,
-                  preset=None, width=None, height=None, padding=None, fill_=None, border=None,
+                  analytics=None, preset=None, width=None, height=None, padding=None, fill_=None, border=None,
                   border_width=1, corner=None, margin=None, position=None, visibility=None,
                   node_id=None, **kw):
     """The Number Picker (`wheel-range-picker`): a wheel of rows `min`, `min + step`, … `max`,
@@ -2851,6 +2876,11 @@ def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, lo
     if margin is not None:     props['margin'] = margin
     if visibility is not None:
         props['visibility'] = _check_visibility(visibility, 'wheel-range-picker')
+    if analytics:
+        if not (isinstance(analytics, dict) and set(analytics) <= {'track', 'title'}):
+            raise ValueError(f'number_picker analytics takes question_analytics(...), got '
+                             f'{analytics!r}')
+        props['analytics'] = question_analytics(**analytics)
     return _node('wheel-range-picker', props, node_id=node_id, **kw)
 
 
@@ -5216,8 +5246,13 @@ def _check_layered_styles(theme_colors, typography, screens, components):
 
 
 def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'English'),),
-           default_locale='en', variables=(), components=None, meta_screens=None):
+           default_locale='en', variables=(), components=None, meta_screens=None,
+           collect_answers=False):
     """The document.
+
+    `collect_answers=True` writes the root `analytics: {collectAnswers: true}`: Adapty stores the
+    quiz answers with each profile. Pass it only when the user asked for it in this conversation,
+    and tell them to check their privacy disclosures; the default writes no `analytics` key.
 
     `colors` is `(id, name, light, dark)` tuples. `light`/`dark` is a `#RRGGBB` string or a layer
     stack — `gradient(...)`, `image_fill(...)`, `fill(hexval=...)`, concatenated — so a fill bound
@@ -5596,6 +5631,11 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                   'screens': _merge_meta_screens(meta_screens)},
         'screens': list(screens),
     }
+    if collect_answers is not False:
+        if collect_answers is not True:
+            raise TypeError(f'config collect_answers is True or False, got {collect_answers!r}: '
+                            'any other value reads as off on the device')
+        doc['analytics'] = {'collectAnswers': True}
     _declare_formula_products(doc)
     found = formulas.issues(doc)
     if found:

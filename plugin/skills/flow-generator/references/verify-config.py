@@ -2058,6 +2058,32 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
     declared = [l.get('id') for l in d.get('locales', []) if isinstance(l, dict) and l.get('id')]
     codes = [l.get('code') for l in d.get('locales', []) if isinstance(l, dict) and l.get('code')]
 
+    # Answer collection reads on only from exactly {"collectAnswers": true}; the transform service
+    # reads any other shape as off without a word, so a near miss collects nothing.
+    an = d.get('analytics')
+    if 'analytics' in d and not (isinstance(an, dict) and set(an) <= {'collectAnswers'}
+                                 and isinstance(an.get('collectAnswers', False), bool)):
+        warn.append(f'root analytics {json.dumps(an)} is read as OFF: answer collection takes '
+                    f'exactly {{"collectAnswers": true}} (a boolean, no other key)')
+    for where, owner in ([(f'screen {s.get("id")} group {g.get("id")}', g)
+                          for s in d.get('screens') or [] if isinstance(s, dict)
+                          for g in s.get('selectableGroups') or [] if isinstance(g, dict)]
+                         + [(f'{w}/{k}', e.get('props') or {}) for w, k, e in iter_elements(d)
+                            if e.get('type') == 'wheel-range-picker']):
+        qa = owner.get('analytics')
+        if qa is None:
+            continue
+        title = qa.get('title') if isinstance(qa, dict) else None
+        if (not isinstance(qa, dict) or set(qa) - {'track', 'title'}
+                or not isinstance(qa.get('track', True), bool)
+                or (title is not None and not isinstance(title, str))):
+            warn.append(f'{where}: analytics {json.dumps(qa)} is read as the defaults (collected, '
+                        f'no title): it takes {{"track": <boolean>, "title": "<text>"}}')
+        elif title is not None and (not title.strip() or title != title.strip()):
+            warn.append(f'{where}: analytics title {json.dumps(title)} is empty or has a leading '
+                        f'or trailing space: the schema check flags it and the answers report '
+                        f'shows it trimmed (an empty one as the question id)')
+
     # A browser export carries top-level `status` and `id`; a stored fixture keeping them is
     # fine, but a FILE DELIVERABLE that ships status:"published" imports as live-looking content.
     # Prose alone does not stop it; agents run THIS check and quote its output faithfully, so the

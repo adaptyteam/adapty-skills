@@ -20,7 +20,8 @@ Usage:
   audit-flow.py <config.json> [--catalog <catalog.json>] [--stores ios,android]
                 [--json | --report] [--name <name>] [--flow-id <id>] [--status <status>]
                 [--placements <placements.json>] [--ab-tests <ab-tests.json>]
-                [--custom-actions id=kind,...] [--offers <offers.json>]
+                [--custom-actions id=kind,...] [--answers-disclosed yes|no]
+                [--offers <offers.json>]
                 [--fonts <fonts.json>] [--countries <countries.json>]
                 [--sdk ios=<version>,android=<version>] [--versions <versions.json>]
   audit-flow.py <config.json> --list-offer-products
@@ -1957,6 +1958,73 @@ def _site_phrase(config, cid, sites):
     return f'"{cid}" on {where}{on}'
 
 
+# --- ANSWER COLLECTION. A flow whose root says `analytics: {collectAnswers: true}` sends its
+# quiz answers to Adapty, which stores them with each user's profile: personal data the app's
+# privacy policy and its App Store and Google Play privacy forms must cover. Only the user knows
+# whether they do, so it is a question until answered with `--answers-disclosed`. Any other shape
+# of `analytics` is off on the device, so it asks nothing.
+QUESTION_GROUP_TYPES = ('single_choice', 'multi_choice', 'toggle')
+
+
+def collects_answers(config):
+    an = config.get('analytics')
+    return isinstance(an, dict) and an.get('collectAnswers') is True
+
+
+def collected_questions(config):
+    """How the user knows each question a collecting flow sends: choice and toggle groups and
+    Number Pickers on screens, minus those with `analytics.track: false`. Its analytics title
+    when it has one, else the screen it is on; never a group or element id."""
+    def tracked(qa):
+        return not (isinstance(qa, dict) and qa.get('track') is False)
+
+    def label(qa, sid, count):
+        title = qa.get('title') if isinstance(qa, dict) else None
+        if isinstance(title, str) and title.strip():
+            return '"' + title.strip() + '"'
+        where = '"' + screen_name(config, sid) + '"'
+        return (f'the questions on the {where} screen' if count > 1
+                else f'the question on the {where} screen')
+
+    out = []
+    for s in config.get('screens') or []:
+        if not isinstance(s, dict):
+            continue
+        qs = [g.get('analytics') for g in s.get('selectableGroups') or []
+              if isinstance(g, dict) and g.get('type') in QUESTION_GROUP_TYPES
+              and tracked(g.get('analytics'))]
+        qs += [(e.get('props') or {}).get('analytics')
+               for e in ((s.get('elements') or {}).get('map') or {}).values()
+               if isinstance(e, dict) and e.get('type') == 'wheel-range-picker'
+               and tracked((e.get('props') or {}).get('analytics'))]
+        untitled = sum(1 for qa in qs if label(qa, s.get('id'), 1).startswith('the '))
+        out += [label(qa, s.get('id'), untitled) for qa in qs]
+    return list(dict.fromkeys(out))
+
+
+def check_answer_collection(config, disclosed=None):
+    if not collects_answers(config):
+        return []
+    questions = collected_questions(config)
+    which = (f'the answers to {_join_and(questions)}' if questions
+             else 'the answers to its questions')
+    if disclosed == 'yes':
+        return []
+    if disclosed == 'no':
+        return [finding(
+            'risk', 'compliance', 'answer-collection-undisclosed',
+            f'This flow sends {which} to Adapty, which keeps them with each user\'s profile, '
+            f'and you said your privacy policy and store privacy forms do not cover them yet.',
+            'Update your privacy policy, your App Store privacy details and your Google Play '
+            'data safety form before you publish, or I can turn answer collection off.')]
+    return [finding(
+        'question', 'compliance', 'answer-collection-disclosure',
+        f'This flow collects quiz answers: it sends {which} to Adapty, which keeps them with '
+        f'each user\'s profile. Your privacy policy, your App Store privacy details and your '
+        f'Google Play data safety form should say you collect them.',
+        'Tell me whether they already cover these answers.')]
+
+
 def check_custom_actions(config, answers=None):
     answers = answers or {}
     sites = custom_sites(config)
@@ -2821,7 +2889,7 @@ def run_store_check(config_path, catalog_path=None, stores=None, custom_actions=
 
 
 def audit(config, catalog=None, stores=None, answers=None, offers=None, store=None,
-          app_fonts=None):
+          app_fonts=None, disclosed=None):
     store = store or []
     mechanisms = [f for f in store if f['check'] in STORE_MECHANISMS]
     onboarding = [f for f in store if f['check'] in STORE_ONBOARDING]
@@ -2841,6 +2909,7 @@ def audit(config, catalog=None, stores=None, answers=None, offers=None, store=No
     findings += check_variables(config)
     findings += check_navigation(config)
     findings += check_custom_actions(config, answers)
+    findings += check_answer_collection(config, disclosed)
     findings += check_dead_ends(config)
     findings += check_purchase_outcomes(config)
     findings += onboarding
@@ -2969,6 +3038,7 @@ CHECK_LABELS = {
     'flow-untitled': 'flow untitled',
     'publication-failed': 'flow failed to publish',
     'custom-action-unhandled': "action your app doesn't handle",
+    'answer-collection-undisclosed': 'answers collected but not disclosed',
     'dead-end-screen': 'screen with no way forward',
     'leaves-before-purchase-result': 'moves on before the purchase result',
     'store-operation-in-outcome': 'second purchase started by a result',
@@ -3398,6 +3468,10 @@ CHECK_TO_GROUP = {
     # The app's code is the only place an unhandled custom action can be fixed short of
     # rewiring the button, and neither the flow nor the dashboard reaches it.
     'custom-action-unhandled': GROUP_APP,
+    # Only the user knows what their privacy policy and store forms say.
+    'answer-collection-disclosure': GROUP_ANSWER,
+    # The disclosures are the user's; turning collection off is the flow edit offered.
+    'answer-collection-undisclosed': GROUP_FLOW,
     # `_meta.fonts` is a copy of the app's font record that the next Builder save or
     # `flows publish` overwrites, so a flow edit cannot fix a font name: only the font can.
     'android-font-name': GROUP_DASHBOARD,
@@ -3466,6 +3540,9 @@ def _answer_prompt(f, n):
     if check == 'custom-action-unconfirmed':
         return (f'What does each custom action in finding {n} do in your app? One your '
                 f'app does not handle is a button that does nothing.')
+    if check == 'answer-collection-disclosure':
+        return (f'Finding {n}: do your privacy policy and your App Store and Google Play '
+                'privacy forms already say you collect these answers?')
     if check == 'branch-differs-by-locale':
         return (f'Finding {n}: which version is right? I can make the other languages '
                 'match it.')
@@ -3859,7 +3936,8 @@ def _voice(line):
 
 VALUE_FLAGS = ('--catalog', '--stores', '--name', '--flow-id', '--status',
                '--placements', '--ab-tests', '--sibling-locales', '--custom-actions',
-               '--offers', '--fonts', '--countries', '--sdk', '--versions')
+               '--offers', '--fonts', '--countries', '--sdk', '--versions',
+               '--answers-disclosed')
 
 # What the user said each custom action ID does. A flow cannot show the rating sheet or
 # sign anyone in, and older flows ask for a permission the same way: each is a `custom` action whose
@@ -3974,13 +4052,16 @@ def main(argv):
         answers = (parse_custom_actions(flags['--custom-actions'])
                    if isinstance(flags.get('--custom-actions'), str) else None)
         sdk = parse_sdk(flags['--sdk']) if isinstance(flags.get('--sdk'), str) else None
+        disclosed = flags.get('--answers-disclosed')
+        if disclosed is not None and disclosed not in ('yes', 'no'):
+            raise ValueError(f'--answers-disclosed is yes or no, not {disclosed!r}')
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
 
     store = run_store_check(args[0], flags.get('--catalog'), flags.get('--stores'),
                             flags.get('--custom-actions'))
-    findings = audit(config, catalog, stores, answers, offers, store, app_fonts)
+    findings = audit(config, catalog, stores, answers, offers, store, app_fonts, disclosed)
     findings += check_adaptive_sdk(config, sdk, stores)
     meta = {'sdk': sdk,
             'name': flags.get('--name') if isinstance(flags.get('--name'), str) else None,

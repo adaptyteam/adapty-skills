@@ -419,6 +419,14 @@ Never guess a kind for the user. Report the second run's verdict, not the first;
 becomes a blocker, and the answers decide which store-review checks apply to which screen.
 Before the answers, those checks speak in "if" form from the action ID alone.
 
+If an `answer-collection-disclosure` question fires (the flow sends its quiz answers to Adapty
+analytics), **ask the user whether their privacy policy and their App Store privacy details and
+Google Play data safety form already say they collect these answers**, naming the questions as
+the finding does. Never answer it for them. Re-run with `--answers-disclosed yes` or
+`--answers-disclosed no` and report the second run's verdict; `no` becomes a risk whose fix is
+theirs (update the policy and both forms) or a flow edit (turn collection off, through
+`flow-generator`).
+
 ## Phase 5 — report
 
 `audit-flow.py --report` prints the report. **It is the content and the order of your
