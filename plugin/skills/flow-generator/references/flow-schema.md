@@ -2037,6 +2037,18 @@ A `hug` text with `maxLines: 1` inside a fixed-size plan card is the case it exi
 length draws at about half the size, and nothing warns about small type. The minimum is not
 settable.
 
+### Lettering wider than the screen
+
+A word wider than its text box never draws on one line on a device: it breaks between letters or
+is cut with "…". Lettering that should run past both screen edges needs a text box
+wider than the word (a box too wide costs nothing) that does not widen the column: an absolute text
+anchored left and right past the screen edges with `width: auto`, in a fixed-height block, or a
+fixed-width text alone in a frame no wider than 320 with `alignH: center` and clip content off: a
+child wider than its frame follows the frame's `alignH`, so it needs no margin. A frame with a fixed
+height is at least as tall as the font's line on a device, which is about 1.5 × `size` for some
+display faces: Android draws a taller line from the frame's top, lower than the render shows.
+`verify-config.py` warns on the negative margins a phone does not follow.
+
 ### Before authoring a shape you have not seen produced: grep for it
 
 **The schema tells you what is permitted; a real export tells you what is produced; only the
