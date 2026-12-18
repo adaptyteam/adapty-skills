@@ -2582,8 +2582,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
 
     # A screen-sized image or video taken out of flow (absolute or fixed) is a background made the
     # wrong way. On a device, even listed first on its screen, it sits over its siblings and
-    # takes the taps of every option, and a box wider than the screen widens the screen. Preview
-    # and validate were clean. The screen `fill` is the background slot, so nothing to tap sits
+    # takes the taps of every option. Preview and validate were clean. A box only wider than the
+    # screen is clipped at the screen's edge and leaves the layout as it is: no finding. The screen `fill` is the background slot, so nothing to tap sits
     # under it. A hero-sized absolute image (242pt wide in a real export) stays silent.
     def _big(sz, floor):
         sz = sz if isinstance(sz, dict) else {}
@@ -2597,13 +2597,10 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
         pos = p.get('position') if isinstance(p.get('position'), dict) else {}
         if pos.get('type') not in ('absolute', 'fixed'):
             continue
-        w = p.get('width') if isinstance(p.get('width'), dict) else {}
-        wide = w.get('type') == 'fixed' and isinstance(w.get('value'), (int, float)) and w['value'] > 430
-        if wide or (_big(w, 320) and _big(p.get('height'), 400)):
+        if _big(p.get('width'), 320) and _big(p.get('height'), 400):
             warn.append(f"{where}/{k}: a screen-sized {e['type']} positioned {pos['type']} — on a "
                         f"device it sits over the elements beside it and takes their taps, "
                         f"whatever its order"
-                        + (", and its width wider than the screen widens the screen" if wide else "")
                         + (". For a background, put the image in the screen's `fill` instead "
                            "(an opaque image: transparent areas have shown black on a device)"
                            if e['type'] == 'image' else
