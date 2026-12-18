@@ -95,9 +95,11 @@ if [ -z "$APP" ]; then
   echo "   SKIPPED — pass APP_UUID to read them"
 else
   if $PY - "$CFG" "$APP" "$ADAPTY_BIN" <<'PYEOF'
-import json, re, shlex, shutil, subprocess, sys
-cfg, app, cli = json.load(open(sys.argv[1], encoding='utf-8')), sys.argv[2], shlex.split(sys.argv[3])
-cli[0] = shutil.which(cli[0]) or cli[0]  # Windows: `adapty` and `npx` are .cmd shims
+import json, os, re, shlex, shutil, subprocess, sys
+cfg, app = json.load(open(sys.argv[1], encoding='utf-8')), sys.argv[2]
+# Windows: a POSIX split drops the backslashes of C:\...\adapty.cmd, and `adapty` and `npx` are .cmd shims
+cli = [a.strip('"') for a in shlex.split(sys.argv[3], posix=os.name != 'nt')]
+cli[0] = shutil.which(cli[0]) or cli[0]
 pairs, where = set(), {}
 def bind(pid, oid, at):
     if isinstance(pid, str) and pid:
@@ -129,7 +131,8 @@ walk(cfg.get('components') or {}, 'a component')
 if not pairs:
     print('   no products bound'); sys.exit(0)
 def read(args):
-    r = subprocess.run(cli + args + ['--app', app, '--json'], capture_output=True, text=True)
+    try: r = subprocess.run(cli + args + ['--app', app, '--json'], capture_output=True, text=True)
+    except OSError as e: raise RuntimeError(f'cannot start {cli[0]}: {e}; pass the full path of the CLI as ADAPTY')
     try: d = json.loads(r.stdout)
     except Exception: d = None
     if not isinstance(d, dict) or 'data' not in d:

@@ -315,6 +315,11 @@ wired to `props.progressBar`, so it silently ships a dead indicator — the same
 footer. If step dots are what the design shows, that is still this component, not a row of dot
 stacks — but only the linear shape below has been verified on a device. `verify-config.py` warns on the dot-row shape.
 
+**It sits above the screen.** A device draws the bar above the screen's content at full width,
+wherever the screen's reference to it is; only the preview draws a reference nested in a row or a
+card in place. Keep the reference where `screen(..., progress_bar=...)` puts it, at the top of the
+screen; `verify-config.py` warns on a nested one.
+
 **One bar per flow.** `components` holds a single progress bar, and every screen that shows it
 points at the same segment. It advances on its own as the user moves through the screens that
 have it switched on; nothing per screen says how far along they are. Build it with

@@ -1147,6 +1147,8 @@ def main():
     check('a tab group declared single_choice is accepted',
           fk.screen('s1', [_tabs(group_id='g')],
                     selectable_groups=[{'id': 'g', 'type': 'single_choice'}])['id'] == 's1')
+    check('a group passed as a bare string is refused with the dict shape it needs',
+          raises(lambda: fk.screen('s1', [_tabs(group_id='g')], selectable_groups=['g']), TypeError))
     check('a member whose group is not declared is refused',
           raises(lambda: fk.screen('s1', [fk.selectable([], group_id='nope')])))
     check('a group declared with no members is refused',
