@@ -5251,6 +5251,22 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                         f'have none of their own. The device-verified bar is one `single-segment` '
                         f'bar with oneSegmentPerScreen false (patterns.md, progress bar)')
 
+    # The device draws the bar above the screen's content, at full width, wherever the screen's
+    # reference to it sits; only the preview draws it in place, inside a row or a card.
+    pb_ids = {cid for cid, comp in (d.get('components') or {}).items()
+              if any(e.get('type') == 'progress-bar' for e in ((comp or {}).get('map') or {}).values())}
+    for s in d.get('screens', []):
+        h = (s.get('elements') or {}).get('hierarchy') or {}
+        nested = set()
+        for c in h.get('children') or []:
+            for g in c.get('children') or []:
+                _globals(g, nested)
+        for cid in sorted(nested & pb_ids):
+            warn.append(f'screen {s.get("id")}: the progress bar {cid} sits inside another element. '
+                        f'A device draws it above the screen\'s content at full width wherever its '
+                        f'reference is, so the preview misleads; keep the reference at the top of '
+                        f'the screen, as `screen(..., progress_bar=...)` puts it')
+
     # A rich-text variable node keeps `variableId` INSIDE `attrs`:
     # {"type": "variable", "attrs": {"variableId": ...}}. Beside `attrs` the schema refuses the
     # node, and validate says only that the shape is invalid, without naming why.

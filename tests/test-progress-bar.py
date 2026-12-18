@@ -130,6 +130,17 @@ check('progress_bar refuses a missing track',
 check('screen(progress_bar=True) is refused: it would switch on a bar that draws nothing',
       _raises(lambda: fk.screen('scr_x', [fk.text('x', node_id='el_x')], progress_bar=True)))
 
+_nested = doc({'pb_a': bar('a')})
+_nested['screens'][0]['elements']['hierarchy']['children'] = [
+    {'id': 'el_row', 'children': [{'id': 'pb_a', 'type': 'global'}]}]
+_nested['screens'][0]['elements']['map'] = {'el_row': {'id': 'el_row', 'type': 'stack',
+                                             'props': {'type': 'horizontal'}}}
+_out = run(_nested)
+check('FIRES: the bar nested in a row, which a device draws above the content anyway',
+      'sits inside another element' in _out, _out[:400])
+check('SILENT on nesting: the reference at the top of the screen',
+      'sits inside another element' not in run(doc({'pb_a': bar('a')})))
+
 for f in sorted(glob.glob(os.path.join(ROOT, 'tests', 'fixtures*', '*.json'))):
     out = run(json.load(open(f)))
     check(f'SILENT on real export {os.path.relpath(f, ROOT)}', PB not in out, out[:200])
