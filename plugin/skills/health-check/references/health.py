@@ -71,7 +71,7 @@ def argv(adapty):
     cache and pay its start-up on every call. A form that does not resolve stays as given."""
     if adapty in _ARGV:
         return _ARGV[adapty]
-    words = shlex.split(adapty)
+    words = [w.strip('"') for w in shlex.split(adapty, posix=os.name != 'nt')]  # posix=False keeps a Windows path's backslashes
     spec = next((w for w in words[1:] if not w.startswith('-')), None)
     npx = bool(words) and os.path.basename(words[0]) in ('npx', 'npx.cmd')
     if words:
