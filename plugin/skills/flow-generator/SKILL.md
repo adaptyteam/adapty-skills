@@ -359,7 +359,7 @@ $ADAPTY flows config update   <FLOW_ID> --app <APP_UUID> \
     (--config-file <file|-> | --config <json-string>) --remote-configs <json> \
     [--expected-updated-at <int>]   # --remote-configs is required: a write replaces the stored list
 $ADAPTY flows draft get       <FLOW_ID> --app <APP_UUID> --json     # the whole draft: shared_config, every layout, remote_configs
-$ADAPTY flows draft update    <FLOW_ID> --app <APP_UUID> --file <draft.json|-> [--yes]  # asks first; --yes only on the user's yes
+$ADAPTY flows draft update    <FLOW_ID> --app <APP_UUID> --file <flow.draft.json|-> [--yes]  # asks first; --yes only on the user's yes
 $ADAPTY flows layouts list    <FLOW_ID> --app <APP_UUID>
 $ADAPTY flows layouts add     <FLOW_ID> --app <APP_UUID> --device phone|tablet|custom [--platform universal|ios|android] \
     [--size small|large] [--min-width N] [--name <name>] [--copy-of <LAYOUT_ID>]   # the screens of the default layout or of --copy-of

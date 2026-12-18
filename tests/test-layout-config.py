@@ -11,7 +11,8 @@ layout's screens (a wrong pick, or the phone `_meta.screens` with the tablet scr
 finished tablet design. The draft read gives each shared key, `null` when unset, and leaves
 `breakpoint` out of a layout's `config`; the config this script writes keeps neither the nulls nor
 the builder's `breakpoints`. An envelope of `flows config get` holds the default layout only, so it
-is refused, not drawn.
+is refused, not drawn. `gates.sh` refuses a whole draft (its structural walk would call it a legacy
+document), and a layout cut from a real config passes the structural step as that config does.
 
 Usage: python3 tests/test-layout-config.py     # 0 all pass, 1 a case regressed
 """
@@ -98,6 +99,55 @@ check('an unknown layout is refused and the layouts are named',
 
 code, _, out, err = run(DRAFT, '--list')
 check('--list names each layout and the default one', code == 0 and 'Tablet' in out and 'default' in out, out + err)
+
+print('gates.sh on a layout')
+
+GATES = os.path.join(ROOT, 'plugin', 'skills', 'flow-generator', 'references', 'gates.sh')
+FIXTURE = os.path.join(ROOT, 'tests', 'fixtures', 'reviews-carousel.json')
+
+
+def gate(path, baseline=None):
+    env = {k: v for k, v in os.environ.items() if k not in ('ADAPTY', 'BASELINE', 'KEEP')}
+    if baseline:
+        env['BASELINE'] = baseline
+    r = subprocess.run(['bash', GATES, path], capture_output=True, text=True, env=env)
+    # The structural step's own lines, file name dropped: the local run skips the publish gate,
+    # so the overall verdict is NOT CLEAR for any file and compares nothing.
+    section = r.stdout.split('-- 1/3', 1)[-1].split('-- 2/3', 1)[0].splitlines()[1:]
+    structure = [line.split(None, 1)[-1] if i == 0 else line for i, line in enumerate(section)]
+    return r.returncode, r.stdout, r.stderr, structure
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    # A real config split the way the draft read splits it: one shared part, two layouts with the
+    # same screens. Each layout cut from it must pass the structural gate exactly as the config does.
+    real = json.load(open(FIXTURE))
+    shared = {k: v for k, v in real.items() if k != 'screens'}
+    shared['_meta'] = {k: v for k, v in (real.get('_meta') or {}).items() if k != 'screens'}
+    layout_meta = {'screens': (real.get('_meta') or {}).get('screens', {})}
+    draft = {'updated_at': 1, 'shared_config': shared, 'remote_configs': [], 'layouts': [
+        {'flow_version_layout_id': PHONE, 'is_default': True, 'breakpoint': {'name': 'Phone'},
+         'config': {'screens': real['screens'], '_meta': layout_meta}},
+        {'flow_version_layout_id': TABLET, 'is_default': False, 'breakpoint': {'name': 'Tablet'},
+         'config': {'screens': real['screens'], '_meta': layout_meta}}]}
+    src = os.path.join(tmp, 'flow.draft.json')
+    json.dump(draft, open(src, 'w'))
+
+    code, out, err, _ = gate(src)
+    check('gates.sh refuses a whole flow draft and names layout-config.py',
+          code == 2 and 'layout-config.py' in err and 'verify-config' not in out, out + err)
+
+    code, out, err, _ = gate(FIXTURE, baseline=src)
+    check('gates.sh refuses a whole flow draft as BASELINE too', code == 2 and 'layout-config.py' in err, out + err)
+
+    r = subprocess.run([sys.executable, '-I', TOOL, src, 'Tablet'], capture_output=True, text=True)
+    cut = r.stdout.strip()
+    check('the cut is named after the draft and the layout',
+          os.path.basename(cut) == 'flow.draft.tablet.config.json', cut + r.stderr)
+    want = gate(FIXTURE)
+    got = gate(cut)
+    check('a cut layout passes the structural step as the config it came from does',
+          want[3] == ['OK'] and got[3] == want[3], f'config: {want[3]}; cut: {got[3]}\n{got[1]}')
 
 if fails:
     print(f'\n{len(fails)} failure(s):')
