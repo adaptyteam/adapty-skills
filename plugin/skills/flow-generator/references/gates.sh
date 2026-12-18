@@ -41,6 +41,16 @@ fi
 CFG="$(cd "$(dirname "$CFG")" && pwd)/$(basename "$CFG")"
 [ -n "${BASELINE:-}" ] && [ -f "$BASELINE" ] && \
   BASELINE="$(cd "$(dirname "$BASELINE")" && pwd)/$(basename "$BASELINE")"
+# A whole `flows draft get` document holds every layout and no config of its own: the structural
+# walk would read it as a legacy document and send the user to re-save a sound flow.
+for f in "$CFG" "${BASELINE:-}"; do
+  [ -n "$f" ] && [ -f "$f" ] || continue
+  if $PY -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if isinstance(d,dict) and "shared_config" in d and "layouts" in d else 1)' "$f" 2>/dev/null; then
+    echo "gates: $f is a whole flow draft (flows draft get), not one config. Cut each layout you changed with" >&2
+    echo "       python3 references/layout-config.py <draft> <layout>, and run gates.sh over each file it prints." >&2
+    exit 2
+  fi
+done
 # The publish gate takes the BARE config and answers an envelope with "Invalid flow input", which
 # reads exactly like a broken document. `config get`/`config update` return the envelope, so unwrap
 # one here instead of letting the gate fail on the file's shape.

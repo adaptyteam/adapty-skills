@@ -22,16 +22,29 @@ element that `config update` writes goes to the default layout only.
 
 ## An edit on a flow with more than one layout
 
-1. Read the draft: `flows draft get <FLOW_ID> --app <APP_UUID> --json > draft.json`.
+1. Read the draft into its own file, never `draft.json` (phase 2's config of the default layout):
+   `flows draft get <FLOW_ID> --app <APP_UUID> --json > flow.draft.json`, then
+   `cp flow.draft.json flow.draft.backup.json` (the read before your edit).
 2. Make the change in **each** layout's `config.screens`. A layout made with `layouts add` keeps the
    default layout's element IDs, so the same edit applies by ID; a layout built by hand may not, so
    find the element there by what it is (its text, its role), and say so if you cannot.
    A change that must look the same everywhere and touches only colours or texts can go to the shared
    part instead, unless the token is used by elements that must not change: then add a new theme colour
    and point the element at it in each layout.
-3. Preview each layout on its devices ([Previewing one layout](#previewing-one-layout)).
-4. The approval ask names the layouts that change, and any layout left as it was and why.
-5. Write with `flows draft update <FLOW_ID> --app <APP_UUID> --file draft.json --yes` after the user's
+3. Run phase 3's gates on **each** layout you changed, over its own config:
+
+   ```bash
+   python3 references/layout-config.py flow.draft.json Tablet          # prints flow.draft.tablet.config.json
+   python3 references/layout-config.py flow.draft.backup.json Tablet   # prints its baseline
+   BASELINE=flow.draft.backup.tablet.config.json KEEP=kept.txt \
+     bash references/gates.sh flow.draft.tablet.config.json <APP_UUID> <FLOW_ID>
+   ```
+
+   `gates.sh` refuses the whole draft file. Fix a layout that fails in `flow.draft.json`, then cut
+   and run the gates again.
+4. Preview each layout on its devices ([Previewing one layout](#previewing-one-layout)).
+5. The approval ask names the layouts that change, and any layout left as it was and why.
+6. Write with `flows draft update <FLOW_ID> --app <APP_UUID> --file flow.draft.json --yes` after the user's
    yes. It writes the draft whole: each stored layout stays in `layouts` or goes into
    `deleted_layout_ids` (in neither: refused with `flow_draft_layouts_missing`), and its
    `remote_configs` replace the stored list. The file's `updated_at` is the lock: a `409`
@@ -42,7 +55,7 @@ element that `config update` writes goes to the default layout only.
    to a published flow, the new IDs are in `layout_id_map`).
    Never use `config update` here: it would write the default layout only.
 
-Over MCP, steps 1 and 5 are `flows_draft_query` and `flows_draft_edit`, which take a short Python
+Over MCP, steps 1 and 6 are `flows_draft_query` and `flows_draft_edit`, which take a short Python
 program (their descriptions give its variables); call `flows_draft_edit` only after the same yes as
 `draft update` and `layouts delete`. On a `flow_config_conflict` it writes nothing and does not run
 the program again: it answers `written: false` with the reason and the advice to follow before the
@@ -56,8 +69,8 @@ The render page draws one config, and `--device` only picks the frame: `flows co
 Tablet layout. To see a layout, make its config first:
 
 ```bash
-python3 references/layout-config.py draft.json --list        # the layouts and their IDs
-python3 references/layout-config.py draft.json Tablet        # prints the config file it wrote
+python3 references/layout-config.py flow.draft.json --list        # the layouts and their IDs
+python3 references/layout-config.py flow.draft.json Tablet        # prints the config file it wrote
 DEVICE=ipad-pro-13 bash references/shoot.sh <that file> <screen ids>
 ```
 
