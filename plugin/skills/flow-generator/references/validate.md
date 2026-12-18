@@ -123,9 +123,8 @@ Each entry carries its `code` and `path`; the path names the element, as in
   mistake ([SKILL.md → The CLI surface](../SKILL.md#the-cli-surface)). Pass `jq '.config'`.
 - **The flow must already exist.** The flow id is an existence and ownership check only: any
   config validates against any flow in the app, and an id that does not resolve returns
-  `Flow does not exist.` So a config with no flow of its own (a file deliverable, a flow not yet
-  created) validates against any flow `flows list` shows for the app; only an app with no flow
-  waits for `flows create`.
+  `Flow does not exist.` So a config authored for a brand-new flow can only be validated after
+  `flows create`.
 
 ## What it catches
 
