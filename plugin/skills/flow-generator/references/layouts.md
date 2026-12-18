@@ -22,26 +22,16 @@ element that `config update` writes goes to the default layout only.
 
 ## An edit on a flow with more than one layout
 
-1. Read the draft into its own file, never `draft.json` (phase 2's config of the default layout):
-   `flows draft get <FLOW_ID> --app <APP_UUID> --json > flow.draft.json`, then
-   `cp flow.draft.json flow.draft.backup.json` (the read before your edit).
+1. Read the draft: `flows draft get <FLOW_ID> --app <APP_UUID> --json > flow.draft.json`, and keep
+   a copy as `flow.draft.backup.json`.
 2. Make the change in **each** layout's `config.screens`. A layout made with `layouts add` keeps the
    default layout's element IDs, so the same edit applies by ID; a layout built by hand may not, so
    find the element there by what it is (its text, its role), and say so if you cannot.
    A change that must look the same everywhere and touches only colours or texts can go to the shared
    part instead, unless the token is used by elements that must not change: then add a new theme colour
    and point the element at it in each layout.
-3. Run phase 3's gates on **each** layout you changed, over its own config:
-
-   ```bash
-   python3 references/layout-config.py flow.draft.json Tablet          # prints flow.draft.tablet.config.json
-   python3 references/layout-config.py flow.draft.backup.json Tablet   # prints its baseline
-   BASELINE=flow.draft.backup.tablet.config.json KEEP=kept.txt \
-     bash references/gates.sh flow.draft.tablet.config.json <APP_UUID> <FLOW_ID>
-   ```
-
-   `gates.sh` refuses the whole draft file. Fix a layout that fails in `flow.draft.json`, then cut
-   and run the gates again.
+3. Gate each layout you changed: cut it from both files with `layout-config.py` and run `gates.sh`
+   on the cut, with the backup's cut as `BASELINE`.
 4. Preview each layout on its devices ([Previewing one layout](#previewing-one-layout)).
 5. The approval ask names the layouts that change, and any layout left as it was and why.
 6. Write with `flows draft update <FLOW_ID> --app <APP_UUID> --file flow.draft.json --yes` after the user's
