@@ -4864,6 +4864,10 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
     # Selectable groups, both directions. `verify-config.py` errors on each of these in a
     # finished document; raising here is the helper half — the screen that cannot be
     # built wrong beats the one whose defect is reported afterwards.
+    for g in selectable_groups:
+        if not isinstance(g, dict) or not isinstance(g.get('id'), str):
+            raise TypeError(f'screen {screen_id!r}: selectable_groups takes dicts like '
+                            f"{{'id': 'products', 'type': 'single_choice'}}, not {g!r}")
     groups = {g['id']: g for g in selectable_groups}
     for gid, g in groups.items():
         if g.get('type') not in GROUP_TYPES:

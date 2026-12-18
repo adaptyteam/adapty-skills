@@ -309,15 +309,14 @@ against `flow-audit`'s own checker on the same screen:
 
 | what you author | `flows config validate` | `flow-audit` |
 | :--- | :--- | :--- |
-| `openUrl` → `example.com/terms` (any reserved placeholder) | `valid: true` | **no findings, exit 0** |
+| `openUrl` → `example.com/terms` (any reserved placeholder) | `valid: true` | `legal-link-placeholder-host`, a question, exit 0 |
 | a styled row with no action | `valid: true` | **`dead-affordance`, BLOCKER, exit 1** |
 | a plain `text` reading "Terms", no action | `valid: true` | **`dead-affordance`, BLOCKER, exit 1** |
 
-So the placeholder URL is the shape that **passes every gate and still ships a wrong link to
-paying users**, while the inert row is the shape the auditor **stops**. That inverts the intuition
-the reserved-domain argument gives you — `example.com` and `.example` are reserved by RFC 2606 and
-can never resolve, so a placeholder cannot land on someone else's page, and it reads as obviously
-unfinished *to a human reading the config*. It does not read as unfinished to any check.
+So the placeholder URL **passes every gate and only raises a question**, which a run that reads the
+exit code alone ships with a wrong link, while the inert row is the shape the auditor **stops**.
+The question catches only reserved hosts (`example.com`, `.example`, `.test`, `localhost`); a
+made-up address such as `yourapp.com/terms` raises nothing.
 
 **So: default to the inert row and ask for the URLs.** This is the standing preference for the
 failure that is *visible* over the one that renders clean. A placeholder URL is still defensible when the
@@ -325,8 +324,8 @@ user is mid-build and wants the wiring in place, but only with the asymmetry dis
 otherwise a clean `flow-audit` run is exactly the evidence that convinces someone to ship it.
 
 **Your report states** which shape you chose; that the URLs are outstanding and store review
-requires functioning links; and — if you used a placeholder — **that `flow-audit` will not flag
-it**, so a clean audit is not evidence the links are done. Never present a placeholder domain as
+requires functioning links; and — if you used a placeholder — **that `flow-audit` raises it
+only as a question**, so an audit with no blockers is not evidence the links are done. Never present a placeholder domain as
 though it were the user's own.
 
 ## The file deliverable
