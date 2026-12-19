@@ -569,9 +569,10 @@ When `verify-config.py` reports a string as wrong in the source rather than miss
 once per locale: fix that string in each locale it names, and when more than one variant could be
 right, ask the user which.
 
-A fetched config below `schemaVersion` 13 is converted first, the same way; below 12 the user opens
+A fetched config below `schemaVersion` 14 is converted first, the same way; below 12 the user opens
 it in the Flow Builder, makes one real edit (an unchanged flow is not saved), saves, and you fetch
-again. The rules:
+again. A `RENAMED` line names a screen that had no valid unique name: tell the user its new name.
+The rules:
 [flow-schema.md → Localization: the catalog](references/flow-schema.md#localization-the-catalog).
 
 **Patch what you just fetched.** A build script or a `draft.json` from an earlier run predates
@@ -597,6 +598,9 @@ or the same one (a header onto other screens, a second copy of a screen) — its
 resolution has a hard-422 class (`flow-schema.md` invariant 8), so it runs through
 `references/snippet.py`, never by hand ([snippets.md](references/snippets.md)). A request
 outside those is named as out of scope, not improvised.
+A copy of a screen gets a numbered name, as the Flow Builder gives it: `Plans` gives `Plans 2`,
+or `Plans 3` when `Plans 2` is taken; never `Plans copy` or `Plans Copy`. A new screen that the
+user did not name gets the first free `Screen <n>`.
 
 If the request is *"save this for reuse"* or *"add the thing I saved"*, run
 `references/snippet.py plan` before any `graft` — read [snippets.md](references/snippets.md) first.
@@ -1069,6 +1073,10 @@ the rest stays.
 > until your app passes them. `<only with an On app value route:>` `<screen>` waits for
 > `<name>`; until your app sends it, users move on only with `<the button or timer>`.
 > Want me to update your app code to pass them now?
+>
+> `<only if the config has screenShownAction true:>`
+> "Send screen shown events" is on: on each screen it shows, the flow sends your app the custom
+> action `adapty_screen_shown` with the screen name. Your app must handle it, never as a tap.
 >
 > `<only if the flow has custom elements:>`
 > `<n>` boxes are drawn by your app — `<Type>`/`<ID>`, … — and everyone sees their fallback until

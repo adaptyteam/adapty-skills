@@ -1209,8 +1209,10 @@ case('graft: h3 landed in the destination theme',
 case('graft: adopted ids were NOT duplicated',
      len({t['id'] for t in gc['theme']['typography']}) == len(gc['theme']['typography']),
      True)
-case('graft: schemaVersion is unchanged',
-     gc['schemaVersion'], json.load(open(COMP))['schemaVersion'])
+# The graft runs the catalog over the destination, which takes a stored v13 flow to 14 (its
+# screen names are already valid, so only the number changes).
+case('graft: schemaVersion is the catalog version',
+     gc['schemaVersion'], 14)
 case('graft: no top-level status or id was introduced',
      'status' in gc, 'status' in json.load(open(COMP)))
 

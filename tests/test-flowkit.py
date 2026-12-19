@@ -148,7 +148,64 @@ def main():
     # The stamped version and the shapes that entitle the module to stamp it. These belong
     # together: the number is a claim about the document, so a test that pins it without
     # pinning the shapes would go green on a flow the builder then refuses to migrate.
-    check('schemaVersion is 13', cfg['schemaVersion'] == 13)
+    check('schemaVersion is 14', cfg['schemaVersion'] == 14)
+
+    # Screen names (schemaVersion 14). Admission: external behavior -- the app opens a flow on a
+    # screen by its name and the publish refuses a missing, bad or repeated name, so a config
+    # flowkit builds must carry valid unique names, and the action id the flow sends itself on
+    # each screen show must not be an author's.
+    for label, caption, refusal, stored in (
+            ('no caption', None, "argument: 'caption'", None),
+            ('an empty name', '', 'is empty', None),
+            ('a blank name', ' \u00a0\t', 'is empty', None),
+            ('101 characters', 'N' * 101, 'longer than 100', None),
+            ('an emoji', 'Plans \U0001F389', 'has an emoji', None),
+            ('a zero-width space', 'Pla\u200bns', 'invisible', None),
+            ('a line break', 'Two\nlines', 'invisible', None),
+            ('100 characters', 'N' * 100, None, 'N' * 100),
+            ('padding and a decomposed letter', ' Cafe\u0301 ', None, 'Caf\u00e9'),
+            ('Cyrillic', '\u0422\u0430\u0440\u0438\u0444', None,
+             '\u0422\u0430\u0440\u0438\u0444')):
+        kw = {} if caption is None else {'caption': caption}
+        if refusal:
+            check(f'screen() refuses {label}',
+                  refusal in _message(lambda: fk.screen('scr_n', [], **kw), (ValueError, TypeError)))
+        else:
+            check(f'screen() stores {label} as {stored!r}',
+                  fk.screen('scr_n', [], **kw)['caption'] == stored)
+    two = lambda a, b: fk.config(screens=[fk.screen('scr_a', [], caption=a),
+                                          fk.screen('scr_b', [], caption=b)])
+    for label, a, b, refused in (('two screens named Intro', 'Intro', 'Intro', True),
+                                 ('the same name after a trim', 'Intro', ' Intro ', True),
+                                 ('names that differ only in case', 'Plans', 'plans', False),
+                                 ('Intro and Plans', 'Intro', 'Plans', False)):
+        if refused:
+            check(f'config() refuses {label}', 'unique in a flow' in _message(lambda: two(a, b)))
+        else:
+            check(f'config() accepts {label}', [x['caption'] for x in two(a, b)['screens']] == [a, b])
+    # Admission: external behavior. "Send screen shown events" is off by default; only `true`
+    # makes the flow send `adapty_screen_shown`, and the publish refuses a value that is not a
+    # boolean.
+    one = lambda **kw: fk.config(screens=[fk.screen('scr_a', [], caption='Intro')], **kw)
+    for label, kw, want in (('no screen_shown_action', {}, None),
+                            ('screen_shown_action=False', {'screen_shown_action': False}, None),
+                            ('screen_shown_action=True', {'screen_shown_action': True}, True),
+                            ("screen_shown_action='true'", {'screen_shown_action': 'true'}, 'refused'),
+                            ('screen_shown_action=1', {'screen_shown_action': 1}, 'refused'),
+                            ('screen_shown_action=None', {'screen_shown_action': None}, 'refused')):
+        if want == 'refused':
+            check(f'config() refuses {label}',
+                  'screenShownAction' in _message(lambda: one(**kw)))
+        elif want is None:
+            check(f'config() with {label} leaves screenShownAction out',
+                  'screenShownAction' not in one(**kw))
+        else:
+            check(f'config() with {label} writes screenShownAction: true',
+                  one(**kw).get('screenShownAction') is True)
+    check('custom_action() refuses the reserved id adapty_screen_shown',
+          'reserved' in _message(lambda: fk.custom_action('adapty_screen_shown')))
+    check('custom_action() takes a longer id that starts the same',
+          fk.custom_action('adapty_screen_shown_2')['payload']['id'] == 'adapty_screen_shown_2')
     lz = cfg.get('localization') or {}
     check('locales and defaultLocale live under localization (013)',
           'locales' not in cfg and 'defaultLocale' not in cfg
@@ -230,7 +287,7 @@ def main():
     # reveal a Show with an animation delay; both ride one screen-appear interaction.
     hint = fk.stack([fk.text('X', preset='h2')], visibility=fk.hidden(), actions=[fk.close()],
                     node_id='el_hint')
-    appear_scr = fk.screen('scr_wait', [fk.text('Wait', preset='h2'), hint],
+    appear_scr = fk.screen('scr_wait', [fk.text('Wait', preset='h2'), hint], caption='scr_wait',
                            on_appear=fk.on_appear(fk.auto_advance('scr_next', 3000),
                                                   fk.show_elements(['el_hint'], animation='fade')))
     first = appear_scr['elements']['map'][appear_scr['elements']['hierarchy']['children'][0]['id']]
@@ -398,19 +455,19 @@ def main():
     # A fill is a list of layers. A colour id string passed as `fill_` used to be written
     # through and was caught only by the schema check.
     check('screen() refuses a colour id as fill_, and names fill()',
-          "fill('bg')" in _message(lambda: fk.screen('scr_f', [fk.text(fk.rich('a'))],
+          "fill('bg')" in _message(lambda: fk.screen('scr_f', [fk.text(fk.rich('a'))], caption='scr_f',
                                                      fill_='bg'), TypeError))
     check('screen() refuses a bare color() ref as fill_',
-          'list of layers' in _message(lambda: fk.screen('scr_f', [], fill_=fk.color('bg')),
+          'list of layers' in _message(lambda: fk.screen('scr_f', [], caption='scr_f', fill_=fk.color('bg')),
                                        TypeError))
     check('screen() refuses a single layer dict as fill_',
-          'list of layers' in _message(lambda: fk.screen('scr_f', [], fill_=fk.fill('bg')[0]),
+          'list of layers' in _message(lambda: fk.screen('scr_f', [], caption='scr_f', fill_=fk.fill('bg')[0]),
                                        TypeError))
     check('stack() refuses a colour id as fill_',
           'list of layers' in _message(lambda: fk.stack([], fill_='bg'), TypeError))
     check('screen() takes fill(), gradient() and image_fill() layers',
-          fk.screen('scr_f', [], fill_=fk.fill('bg'))['props']['fill'] == fk.fill('bg')
-          and fk.screen('scr_g', [], fill_=fk.gradient(180, ('#FFFFFF', 0), ('#EEEEEE', 1)))
+          fk.screen('scr_f', [], caption='scr_f', fill_=fk.fill('bg'))['props']['fill'] == fk.fill('bg')
+          and fk.screen('scr_g', [], caption='scr_g', fill_=fk.gradient(180, ('#FFFFFF', 0), ('#EEEEEE', 1)))
           ['props']['fill'][0]['type'] == 'gradient')
     # Actions go in as `actions=`; `interactions=` is the JSON key, not the parameter.
     check('stack(interactions=...) is refused and names actions=',
@@ -635,7 +692,7 @@ def main():
           and 'keep the current fill' in _message(
               lambda: fk.video_fill({'video_url': REC['video_url']}), TypeError))
     check('a screen takes video_fill as its fill',
-          fk.screen('scr_v', [fk.text('Hi')], fill_=vf)['props']['fill'] == vf)
+          fk.screen('scr_v', [fk.text('Hi')], caption='Video', fill_=vf)['props']['fill'] == vf)
     check('video(source=...) without width and height binds the two URLs only',
           fk.video(fixed_h=220, source={'video_url': REC['video_url'],
                                         'preview_url': REC['preview_url']}
@@ -707,7 +764,7 @@ def main():
           spread_stack['props']['layout']['distribution']
           == {'type': 'space-evenly'})
     check('screen passes distribution through',
-          fk.screen('scr_d', [], distribution='space-between',
+          fk.screen('scr_d', [], caption='scr_d', distribution='space-between',
                     scrollable=False)['props']['layout']['distribution']
           == {'type': 'space-between'})
 
@@ -741,7 +798,7 @@ def main():
           'opacity' not in fk.gradient(180, ('#FFF', 0), ('#000', 1))[0]['stops'][0]['color'])
 
     # Typography leading, verified present on 6 of 7 presets in a real export.
-    typo = fk.config(screens=[fk.screen('scr_t', [])],
+    typo = fk.config(screens=[fk.screen('scr_t', [], caption='scr_t')],
                      typography=[('a', 'A', 30, 'bold', 34, -0.5),
                                  ('b', 'B', 15, 'regular', 21),
                                  ('c', 'C', 13, 'regular')])['theme']['typography']
@@ -874,9 +931,9 @@ def main():
                                    position=fk.docked(bottom=24))))
     check('two footers on one screen raise (a second one draws zero pixels)',
           raises(lambda: fk.screen('scr_x', [fk.footer([], fill_=fk.fill('surface')),
-                                             fk.footer([], fill_=fk.fill('surface'))])))
+                                             fk.footer([], fill_=fk.fill('surface'))], caption='scr_x')))
     check('one footer per screen is fine',
-          fk.screen('scr_y', [fk.stack([]), fk.footer([], fill_=fk.fill('surface'))])
+          fk.screen('scr_y', [fk.stack([]), fk.footer([], fill_=fk.fill('surface'))], caption='scr_y')
             is not None)
 
     # sliding_sheet() — the "Overlay" hero's panel. Placement is its meaning (the transform
@@ -906,7 +963,7 @@ def main():
     # Guarded: a refusal here must fail THIS row, not end the run and hide every row after it.
     try:
         _ok = fk.screen('scr_sheet', [_hero, fk.sliding_sheet(
-            [fk.stack([]), fk.footer([], fill_=_surf)], fill_=_surf)])
+            [fk.stack([]), fk.footer([], fill_=_surf)], fill_=_surf)], caption='scr_sheet')
         _kinds = [_ok['elements']['map'][c['id']]['type']
                   for c in _ok['elements']['hierarchy']['children']]
     except ValueError as _exc:
@@ -915,17 +972,17 @@ def main():
           _kinds == ['stack', 'sliding-sheet'], _kinds)
     check('a sheet nested in a stack is refused',
           'not a direct child of the screen' in _message(lambda: fk.screen(
-              'scr_n', [fk.stack([fk.sliding_sheet([], fill_=_surf)])])))
+              'scr_n', [fk.stack([fk.sliding_sheet([], fill_=_surf)])], caption='scr_n')))
     check('two sheets on one screen are refused',
           'at most one' in _message(lambda: fk.screen(
-              'scr_2', [fk.sliding_sheet([], fill_=_surf), fk.sliding_sheet([], fill_=_surf)])))
+              'scr_2', [fk.sliding_sheet([], fill_=_surf), fk.sliding_sheet([], fill_=_surf)], caption='scr_2')))
     check('a footer nested in a stack inside the sheet is refused',
           'nested inside another element' in _message(lambda: fk.screen(
               'scr_f', [fk.sliding_sheet([fk.stack([fk.footer([], fill_=_surf)])],
-                                         fill_=_surf)])))
+                                         fill_=_surf)], caption='scr_f')))
     check('a footer nested in a stack on a plain screen is refused',
           'nested inside another element' in _message(lambda: fk.screen(
-              'scr_g', [fk.stack([fk.footer([], fill_=_surf)])])))
+              'scr_g', [fk.stack([fk.footer([], fill_=_surf)])], caption='scr_g')))
 
     # carousel() — the swipeable element. Same story as footer(): the module exposed no way to
     # build one, so an author reaching for a reviews slider found only stack(), and the result
@@ -1142,20 +1199,20 @@ def main():
               for e in fk.flatten([_tabs(group_id='g', content_height='fill')])[0].values()
               if e.get('type') in ('tab-content-wrapper', 'tab-content')))
     check('a tab group declared other than single_choice is refused by screen()',
-          raises(lambda: fk.screen('s1', [_tabs(group_id='g')],
+          raises(lambda: fk.screen('s1', [_tabs(group_id='g')], caption='s1',
                                    selectable_groups=[{'id': 'g', 'type': 'multi_choice'}])))
     check('a tab group declared single_choice is accepted',
-          fk.screen('s1', [_tabs(group_id='g')],
+          fk.screen('s1', [_tabs(group_id='g')], caption='s1',
                     selectable_groups=[{'id': 'g', 'type': 'single_choice'}])['id'] == 's1')
     check('a group passed as a bare string is refused with the dict shape it needs',
           raises(lambda: fk.screen('s1', [_tabs(group_id='g')], selectable_groups=['g']), TypeError))
     check('a member whose group is not declared is refused',
-          raises(lambda: fk.screen('s1', [fk.selectable([], group_id='nope')])))
+          raises(lambda: fk.screen('s1', [fk.selectable([], group_id='nope')], caption='s1')))
     check('a group declared with no members is refused',
-          raises(lambda: fk.screen('s1', [fk.text('hi')],
+          raises(lambda: fk.screen('s1', [fk.text('hi')], caption='s1',
                                    selectable_groups=[{'id': 'g', 'type': 'toggle'}])))
     check('a group type outside the four real ones is refused',
-          raises(lambda: fk.screen('s1', [fk.selectable([], group_id='g')],
+          raises(lambda: fk.screen('s1', [fk.selectable([], group_id='g')], caption='s1',
                                    selectable_groups=[{'id': 'g', 'type': 'tabs'}])))
 
     def _cfg(vid, with_input=True):
@@ -1166,7 +1223,7 @@ def main():
             inp['props']['customId'] = 'email'
             kids.append(inp)
         kids.append(fk.stack([fk.text('Go')], visibility=fk.when(fk.not_empty(fk.ref(vid)))))
-        return fk.config(screens=[fk.screen('scr_a', kids)])
+        return fk.config(screens=[fk.screen('scr_a', kids, caption='scr_a')])
 
     check('config() accepts a condition variable an input produces', _cfg('email.value')['screens'])
     check('config() refuses a condition variable nothing produces (the publish refuses it with unknown_variable_ref)',
@@ -1222,7 +1279,7 @@ def main():
           fk.email_input('e')['props']['validateEmailFormat'] is True)
 
     def _two_inputs(id_a, id_b):
-        return fk.config(screens=[fk.screen('s1', [fk.email_input(id_a), fk.text_input(id_b)])],
+        return fk.config(screens=[fk.screen('s1', [fk.email_input(id_a), fk.text_input(id_b)], caption='s1')],
                          typography=[('body', 'Body', 16, 'regular')])
 
     check('config() refuses two inputs sharing one customId', raises(lambda: _two_inputs('x', 'x')))
@@ -1231,7 +1288,7 @@ def main():
     def _gated(vid):
         return fk.config(screens=[fk.screen('s1', [
             fk.email_input('email'),
-            fk.stack([fk.text('Go')], visibility=fk.when(fk.not_empty(fk.ref(vid))))])],
+            fk.stack([fk.text('Go')], visibility=fk.when(fk.not_empty(fk.ref(vid))))], caption='s1')],
             typography=[('body', 'Body', 16, 'regular')])
 
     check('an input PRODUCES the variable a condition consumes', bool(_gated('email.value')))
@@ -1241,7 +1298,7 @@ def main():
     # transform service on 2026-08-28, and it is POSITION-SCOPED: element colours accept all
     # of these, theme colours accept only #RRGGBB.
     def _theme(h):
-        return fk.config(screens=[fk.screen('s1', [fk.text('hi')])],
+        return fk.config(screens=[fk.screen('s1', [fk.text('hi')], caption='s1')],
                          colors=[('bg', 'Bg', h, '#000000')],
                          typography=[('body', 'Body', 16, 'regular')])
 
@@ -1376,7 +1433,7 @@ def main():
         t['props']['content'] = content_prop
         member = fk.selectable([fk.text(fk.rich('A'), preset='body', color_id='ink')],
                                group_id='goal', custom_id='a', default=True)
-        s = fk.screen('scr_a', [member, t], fill_=fk.fill('bg'),
+        s = fk.screen('scr_a', [member, t], caption='scr_a', fill_=fk.fill('bg'),
                       selectable_groups=[{'id': 'goal', 'type': 'single_choice'}])
         return lambda: fk.config(screens=[s], colors=_COLORS_MIN, typography=_TYPO_MIN)
 
@@ -1394,7 +1451,7 @@ def main():
     # a formula shown in text and left out of variables=(...).
     def _span_doc(var_id, variables=()):
         t = fk.text(fk.rich('Save ', fk.Var(var_id)), preset='body', color_id='ink')
-        s = fk.screen('scr_a', [t], fill_=fk.fill('bg'))
+        s = fk.screen('scr_a', [t], caption='scr_a', fill_=fk.fill('bg'))
         return lambda: fk.config(screens=[s], colors=_COLORS_MIN, typography=_TYPO_MIN,
                                  variables=variables)
     save = fk.formula('save_pct', '40')
@@ -1465,7 +1522,7 @@ def main():
 
     def _scr(sid, eid, **kw):
         return fk.screen(sid, [fk.text(fk.rich('Hi'), node_id=eid, preset='body',
-                                       color_id='ink')], **kw)
+                                       color_id='ink')], caption=sid, **kw)
 
     check('config() accepts an element id with a hyphen — the script writes it as `_`',
           _doc([_scr('scr_1', 'el-hero')]) is not None)
@@ -1477,7 +1534,7 @@ def main():
           raises(lambda: _doc([_scr('scr_1', 'el_cta'), _scr('scr_2', 'el_cta')])))
     check('config() raises on an off-charset customId',
           raises(lambda: _doc([fk.screen('scr_1', [
-              fk.text_input('user-name', node_id='el_in')])])))
+              fk.text_input('user-name', node_id='el_in')], caption='scr_1')])))
 
     # The transformer's pattern: any casing, `-` or `_` (the publish writes one casing out);
     # `sr-Latn` is a real code in a real export, so the naive `^[a-z]{2}(-[A-Z]{2})?$` is wrong.
@@ -1499,7 +1556,7 @@ def main():
     print('\nicons:')
 
     def _iconed(*nodes, **kw):
-        return fk.config(screens=[fk.screen('scr_i', list(nodes))],
+        return fk.config(screens=[fk.screen('scr_i', list(nodes), caption='scr_i')],
                          colors=[('ink', 'Ink', '#111114', '#F5F5F7')], **kw)
 
     check('icon() raises on a name the bundle does not carry',
@@ -1571,7 +1628,7 @@ def main():
         fk.text(fk.rich('then ', fk.Var('p_year.prod_price'))),
         fk.text(fk.rich('now ', fk.Var('plans.selectedProduct.prod_price'))),
         fk.text(fk.rich('mine ', fk.Var('my_custom.value'))),
-    ], selectable_groups=_groups)
+    ], caption='scr_p', selectable_groups=_groups)
     _found = _refs(_bound)
     check('a bound product resolves, carrying its offer id',
           {'target': {'kind': 'product', 'id': 'p_year', 'offerId': '7d1a0e5c-1b2c-4d3e-8f40-000000000007'},
@@ -1594,7 +1651,7 @@ def main():
         fk.product([], product_id='p_a', group_id='plans', default=True, offer_id='7d1a0e5c-1b2c-4d3e-8f40-0000000000aa'),
         fk.stack([fk.text('Trial')],
                  visibility=fk.when(fk.eq(fk.ref('p_a.is_free_trial'), fk.lit(True)))),
-    ], selectable_groups=_groups)
+    ], caption='scr_v', selectable_groups=_groups)
     check('a DSL var operand becomes a productRef node, offer and all',
           {'target': {'kind': 'product', 'id': 'p_a', 'offerId': '7d1a0e5c-1b2c-4d3e-8f40-0000000000aa'},
            'field': 'is_free_trial'} in _refs(_dsl), _refs(_dsl))
@@ -1605,18 +1662,18 @@ def main():
         fk.product([], product_id='p', group_id='plans', default=True, offer_id='7d1a0e5c-1b2c-4d3e-8f40-0000000000b1'),
         fk.product([], product_id='p', group_id='plans', offer_id='7d1a0e5c-1b2c-4d3e-8f40-0000000000b2'),
         fk.text(fk.rich(fk.Var('p.prod_price'))),
-    ], selectable_groups=_groups)
+    ], caption='scr_a', selectable_groups=_groups)
     check('two offers of one product on a screen: no ref, the offer is unguessable',
           _refs(_ambiguous) == [], _refs(_ambiguous))
 
-    _unbound = fk.screen('scr_u', [fk.text(fk.rich(fk.Var('ghost.prod_price')))])
+    _unbound = fk.screen('scr_u', [fk.text(fk.rich(fk.Var('ghost.prod_price')))], caption='scr_u')
     check('a product bound nowhere on the screen: no ref',
           _refs(_unbound) == [] and 'ghost.prod_price' in json.dumps(_unbound))
 
     _foreign = fk.screen('scr_f', [
         fk.selectable([fk.text('a')], group_id='quiz'),
         fk.text(fk.rich(fk.Var('quiz.selectedProduct.prod_price'))),
-    ], selectable_groups=[{'id': 'quiz', 'type': 'single_choice'}])
+    ], caption='scr_f', selectable_groups=[{'id': 'quiz', 'type': 'single_choice'}])
     check('selectedProduct on a non-product group: no ref (transformer would refuse it)',
           _refs(_foreign) == [], _refs(_foreign))
 
@@ -1624,7 +1681,7 @@ def main():
     _purchase = fk.screen('scr_b', [
         fk.product([], product_id='p_a', group_id='plans', default=True),
         fk.stack([fk.text('Buy')], actions=[fk.purchase('plans')]),
-    ], selectable_groups=_groups)
+    ], caption='scr_b', selectable_groups=_groups)
     check('a purchase payload keeps its dynamicProduct var node',
           '"product": {"type": "var", "variableId": "plans.selectedProduct"}'
           in json.dumps(_purchase))
@@ -1633,7 +1690,7 @@ def main():
         fk.product([], product_id='p_a', group_id='plans', default=True),
         fk.stack([fk.text('go')],
                  actions=[fk.set_variable([('p_a.prod_price', fk.lit('x'))])]),
-    ], selectable_groups=_groups)
+    ], caption='scr_s', selectable_groups=_groups)
     check('assign.left stays a var node per the JSONAssign contract',
           '"left": {"type": "var", "variableId": "p_a.prod_price"}' in json.dumps(_assign))
 
@@ -1645,7 +1702,7 @@ def main():
         fk.stack([fk.text('Best value')],
                  visibility=fk.when(fk.eq(fk.ref('plans.selectedProduct'),
                                           fk.lit('p_year')))),
-    ], selectable_groups=_groups)
+    ], caption='scr_c', selectable_groups=_groups)
     check('an identity pair converts both operands, fieldless',
           _refs(_pair) == [{'target': {'kind': 'selected', 'groupId': 'plans'}},
                            {'target': {'kind': 'product', 'id': 'p_year'}}], _refs(_pair))
@@ -1655,7 +1712,7 @@ def main():
         fk.stack([fk.text('x')],
                  visibility=fk.when(fk.eq(fk.ref('plans.selectedProduct'),
                                           fk.lit('never_bound')))),
-    ], selectable_groups=_groups)
+    ], caption='scr_d', selectable_groups=_groups)
     check('an unresolvable operand leaves BOTH sides legacy, never a mixed pair',
           _refs(_half) == [] and 'never_bound' in json.dumps(_half), _refs(_half))
 
@@ -1665,7 +1722,7 @@ def main():
             {'id': 'a1', 'type': 'purchase',
              'payload': {'product': {'type': 'const',
                                      'value': {'id': 'p_const', 'offerId': '7d1a0e5c-1b2c-4d3e-8f40-0000000000aa'}}}}]),
-    ])
+    ], caption='scr_e')
     check('a const purchase product reaches the registry with no product element',
           _const['products'] == [{'id': 'p_const', 'offerId': '7d1a0e5c-1b2c-4d3e-8f40-0000000000aa'}], _const['products'])
 
@@ -1687,8 +1744,8 @@ def main():
           all(n['props']['groupId'] == 'plans' for n in _nodes[0]['_children']))
 
     check('a screen that binds no product carries no `products` key (never an empty list)',
-          'products' not in fk.screen('scr_none', [fk.text('Hello')]),
-          str(fk.screen('scr_none', [fk.text('Hello')]).get('products')))
+          'products' not in fk.screen('scr_none', [fk.text('Hello')], caption='scr_none'),
+          str(fk.screen('scr_none', [fk.text('Hello')], caption='scr_none').get('products')))
 
     # The catalog keeps pre-v12 shapes; flowkit stamps 12, so from_catalog() must not carry them.
     def _all(node):
@@ -1744,7 +1801,7 @@ def main():
     # It must land on a screen through screen()'s placement guards, beside a cover element.
     try:
         _sheet = fk.from_catalog(_by_id['sliding-sheet'], fills={'content': 'Choose a plan'})[0]
-        _sscr = fk.screen('scr_cat_sheet', [fk.stack([], fixed_h=200), _sheet])
+        _sscr = fk.screen('scr_cat_sheet', [fk.stack([], fixed_h=200), _sheet], caption='scr_cat_sheet')
         _sroot = [_sscr['elements']['map'][c['id']] for c in _sscr['elements']['hierarchy']['children']]
         _sres = ([e['type'] for e in _sroot], _sroot[1]['props'].get('startPosition'),
                  [_sscr['elements']['map'][c['id']]['props']['content']
@@ -1762,7 +1819,7 @@ def main():
         _card['props']['product'] = {'id': f'prod-{_i}'}
     try:
         _scr = fk.screen('scr_pay', _plans + fk.from_catalog(
-            json.loads(json.dumps(_by_id['footer']['template']))), scrollable=True,
+            json.loads(json.dumps(_by_id['footer']['template']))), caption='scr_pay', scrollable=True,
             selectable_groups=[{'id': 'plans', 'type': 'product'}])
     except Exception as _exc:                                   # noqa: BLE001
         _scr = {'products': [{'id': f'screen() refused: {_exc}'}]}
@@ -1858,7 +1915,7 @@ def main():
                                     fk.Var('p_year@monthly.prod_billing_period')))],
                    product_id='p_year', group_id='plans', billing_plan='monthly',
                    fallback_offer_id='7d1a0e5c-1b2c-4d3e-8f40-0000000000d0'),
-    ], selectable_groups=_groups)
+    ], caption='scr_m', selectable_groups=_groups)
     check('upfront and monthly of one product are two registry entries, the fallback on the monthly one',
           _plan['products'] == [{'id': 'p_year'},
                                 {'id': 'p_year', 'billingPlanId': 'monthly', 'fallbackOfferId': '7d1a0e5c-1b2c-4d3e-8f40-0000000000d0'}],
@@ -1899,7 +1956,7 @@ def main():
     check('a bare node is refused too', raises(lambda: fk.hide_elements(_sheet), TypeError))
     check('an empty list is refused', raises(lambda: fk.show_elements([])))
     _cta = fk.stack([fk.text(fk.rich('Open'))], actions=[fk.show_elements([_sheet])])
-    _sh_cfg = fk.config(screens=[fk.screen('scr_sh', [_cta, _sheet])],
+    _sh_cfg = fk.config(screens=[fk.screen('scr_sh', [_cta, _sheet], caption='scr_sh')],
                         typography=[('body', 'Body', 16, 'regular')])
     _acts = [a for e in _sh_cfg['screens'][0]['elements']['map'].values()
              for i in e.get('interactions') or [] for a in i['actions']]
@@ -1907,11 +1964,11 @@ def main():
           == {'elements': ['el_sheet']}, _acts)
     check('config() refuses a target the document does not contain, naming it',
           "'el_gone'" in _message(lambda: fk.config(screens=[fk.screen('scr_sh2', [
-              fk.stack([], actions=[fk.hide_elements(['el_gone'])])])])))
+              fk.stack([], actions=[fk.hide_elements(['el_gone'])])], caption='scr_sh2')])))
     check('...and a dangling select_product target, nested in a conditional',
           "'el_none'" in _message(lambda: fk.config(screens=[fk.screen('scr_sh3', [
               fk.stack([], actions=[fk.conditional_action(
-                  [(fk.eq(fk.lit(1), 1), [fk.select_product('el_none')])])])])])))
+                  [(fk.eq(fk.lit(1), 1), [fk.select_product('el_none')])])])], caption='scr_sh3')])))
 
     # --- visibility: text takes the argument stack takes, same name, same three shapes
     print('\nvisibility:')
@@ -1932,7 +1989,7 @@ def main():
     check('text() omits visibility when not given (the builder default)',
           'visibility' not in fk.text(fk.rich('x'))['props'])
     check('a hidden text reaches config() and the schema shape',
-          fk.config(screens=[fk.screen('scr_v', [fk.text(fk.rich('x'), visibility=fk.hidden())])],
+          fk.config(screens=[fk.screen('scr_v', [fk.text(fk.rich('x'), visibility=fk.hidden())], caption='scr_v')],
                     typography=[('body', 'Body', 16, 'regular')])['screens'][0]['elements']
           ['map'] is not None)
 
@@ -1964,7 +2021,7 @@ def main():
 
     # --- inputs: the preset defaults to body, so config() refuses a theme that lacks it
     print('\ninput presets:')
-    _in_scr = lambda: [fk.screen('scr_in', [fk.text_input('name', fill_=fk.fill('field'))])]
+    _in_scr = lambda: [fk.screen('scr_in', [fk.text_input('name', fill_=fk.fill('field'))], caption='scr_in')]
     _msg_in = _message(lambda: fk.config(screens=_in_scr(),
                                          colors=[('field', 'Field', '#FFFFFF', '#FFFFFF')],
                                          typography=[('h1', 'H1', 28, 'bold')]))
@@ -1974,7 +2031,7 @@ def main():
           bool(fk.config(screens=_in_scr(), colors=[('field', 'Field', '#FFFFFF', '#FFFFFF')],
                          typography=[('body', 'Body', 16, 'regular')])['screens']))
     check('an input given a declared preset passes',
-          bool(fk.config(screens=[fk.screen('scr_in', [fk.text_input('name', preset='h1')])],
+          bool(fk.config(screens=[fk.screen('scr_in', [fk.text_input('name', preset='h1')], caption='scr_in')],
                          typography=[('h1', 'H1', 28, 'bold')])['screens']))
     check('an empty preset is refused at the helper', raises(lambda: fk.text_input('n', preset='')))
 
@@ -2004,20 +2061,20 @@ def main():
     _old_ids = fk._ids
     try:
         fk._ids = fk.Ids()
-        _clash = fk.screen('scr_patch', [fk.stack([fk.text(fk.rich('x'))]) for _ in range(40)])
+        _clash = fk.screen('scr_patch', [fk.stack([fk.text(fk.rich('x'))]) for _ in range(40)], caption='scr_patch')
         _flowkit_style = {'screens': [{'id': 's', 'elements': {'map': {
             k: {} for k in _clash['elements']['map']}, 'hierarchy': {'id': 'root'}}}]}
         installed = fk.ids_after(_flowkit_style)
         check('ids_after() installs the counter every helper mints through',
               installed is fk._ids)
-        _fresh = fk.screen('scr_patch', [fk.stack([fk.text(fk.rich('x'))]) for _ in range(40)])
+        _fresh = fk.screen('scr_patch', [fk.stack([fk.text(fk.rich('x'))]) for _ in range(40)], caption='scr_patch')
         check('a rebuilt screen shares no id with the config it is patched into',
               not set(_fresh['elements']['map']) & set(_clash['elements']['map']))
         check('the counter starts past the highest number in the config',
               min(int(k[3:6]) for k in _fresh['elements']['map']) == 81,
               sorted(_fresh['elements']['map'])[:2])
         fk.ids_after(_live)
-        _real = fk.screen('scr_patch', [fk.stack([]) for _ in range(5)])
+        _real = fk.screen('scr_patch', [fk.stack([]) for _ in range(5)], caption='scr_patch')
         check('a builder export (random ids) is avoided too',
               not set(_real['elements']['map']) & _taken)
         fk.ids_after({'config': _live, 'status': 'draft'})
@@ -2039,11 +2096,11 @@ def main():
     _x = lambda: fk.stack([], position=fk.absolute(top=12, right=16))
     _hero = lambda: fk.stack([], height='fill', position=fk.relative(bleed=True))
     check('the first in-flow element may bleed, behind an absolute X listed first',
-          not raises(lambda: fk.screen('scr_b', [_x(), _hero(), fk.stack([])], safe_area=True)))
+          not raises(lambda: fk.screen('scr_b', [_x(), _hero(), fk.stack([])], caption='scr_b', safe_area=True)))
     check('a later in-flow element may not',
-          raises(lambda: fk.screen('scr_b', [fk.stack([]), _hero()], safe_area=True)))
+          raises(lambda: fk.screen('scr_b', [fk.stack([]), _hero()], caption='scr_b', safe_area=True)))
     check('a nested element may not',
-          raises(lambda: fk.screen('scr_b', [fk.stack([_hero()])], safe_area=True)))
+          raises(lambda: fk.screen('scr_b', [fk.stack([_hero()])], caption='scr_b', safe_area=True)))
 
     # --- text that fits its box: autoShrink inside a line limit ---
     _fit = fk.text('Plan', max_lines=1, auto_shrink=True)['props']
@@ -2086,7 +2143,7 @@ def main():
 
     def _with_start(target):
         first = fk.loader('linear', on_finished=[fk.start_loader([target])])
-        return fk.config(screens=[fk.screen('scr_a', [fk.stack([first, target])])],
+        return fk.config(screens=[fk.screen('scr_a', [fk.stack([first, target])], caption='scr_a')],
                          typography=[('body', 'Body', 16, 'regular')])
     check('start_loader() on a waiting loader of the same screen builds',
           not raises(lambda: _with_start(fk.loader('linear', autostart=False))))
@@ -2131,7 +2188,7 @@ def main():
               layout={**_ad_lay, 'adaptive': fk.adaptive_rule('vertical')})))
 
     def _ad_cfg(node):
-        return fk.config(screens=[fk.screen('scr_ad', [node])],
+        return fk.config(screens=[fk.screen('scr_ad', [node], caption='scr_ad')],
                          typography=[('body', 'Body', 16, 'regular')])
     check('config() builds an adaptive stack', not raises(lambda: _ad_cfg(
         fk.stack(_two(), gap=12, adaptive=True))))

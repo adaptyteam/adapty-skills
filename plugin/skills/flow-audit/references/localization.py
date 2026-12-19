@@ -22,8 +22,10 @@ read off the schema.
 Four jobs:
 
   catalog(flow)   Move every inline localizable value into the catalog and stamp schemaVersion
-                  13. A port of the builder's own migration 013, so a document it produces is the
-                  document the builder would have produced. It leaves existing refs alone, so it
+                  14. A port of the builder's own migrations 013 and 014, so a document it
+                  produces is the document the builder would have produced. Below version 14 it
+                  also gives each screen a valid unique name (`repair_screen_names`), the screen
+                  name rules of version 14. It leaves existing refs alone, so it
                   is safe -- and REQUIRED -- after any edit that wrote an inline value into a
                   catalogued flow: grafting a flowkit fragment, lifting a catalog template, or a
                   hand-written `{"_localizable": true, "values": ...}`. It refuses a document
@@ -67,15 +69,20 @@ back with the config: `flows config update` takes them as `--remote-configs`.
 
 `catalog` prints each migration warning to stderr and exits 1 when there were any: a warning means
 a value was DROPPED (a locale nobody declared, a conditional branch whose shape does not match the
-default locale's), and a dropped value is something to report, not to wave through.
+default locale's), and a dropped value is something to report, not to wave through. A RENAMED line
+(`screen-name-repaired`) is no loss and does not change the exit code: tell the user the new
+screen name, because an app that opens the flow on a screen uses that name.
 Exit 2: unreadable input, or a document below version 12.
 """
 import copy
 import json
 import re
 import sys
+import unicodedata
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
+#: The version that introduced the catalog (migration 013).
+CATALOG_VERSION = 13
 #: The lowest version this module migrates from. Below it, migrations 011 (structured product
 #: refs) and 012 (the screen product registry) have not run, and they are not ported here.
 MIN_SOURCE_VERSION = 12
@@ -230,6 +237,175 @@ def _canonical(v):
     return json.dumps(v, sort_keys=True, separators=(',', ':'))
 
 
+# --- screen names: the migration 014 port ---------------------------------------------------
+#
+# From version 14 the screen name (`caption`) identifies a screen: the app opens a flow on a
+# screen by its name, and a flow with `screenShownAction: true` sends the custom action
+# `adapty_screen_shown` with the name of each screen it shows. A name is compared after
+# `normalize_screen_name` (NFC, then a trim of white space of every Unicode kind; case-sensitive,
+# inner spaces kept), is required, has at most 100 code points, has no invisible, control or emoji
+# character, and is unique in the flow. These functions are a port of the builder's own name rules
+# and give the same names byte for byte (`tests/screen-names-oracle/`).
+
+#: The longest screen name, in code points after `normalize_screen_name`.
+SCREEN_NAME_MAX_LENGTH = 100
+#: The custom action id a flow with `screenShownAction: true` sends on each screen show; an author
+#: may not use it in any flow.
+RESERVED_CUSTOM_ACTION_ID = 'adapty_screen_shown'
+
+# Code point ranges, generated from the Unicode properties the builder matches (Node, Unicode
+# 17): control and format characters, line and paragraph separators and variation selectors;
+# then pictographs (also the copyright, registered and trade mark signs), emoji presentation,
+# skin tone modifiers and flag letters. Python's `re` has no `\p{...}`.
+_INVISIBLE_RANGES = (
+    '0000-001F 007F-009F 00AD 0600-0605 061C 06DD 070F 0890-0891 08E2 180B-180F 200B-200F '
+    '2028-202E 2060-2064 2066-206F FE00-FE0F FEFF FFF9-FFFB 110BD 110CD 13430-1343F 1BCA0-1BCA3 '
+    '1D173-1D17A E0001 E0020-E007F E0100-E01EF '
+)
+_EMOJI_RANGES = (
+    '00A9 00AE 203C 2049 2122 2139 2194-2199 21A9-21AA 231A-231B 2328 23CF 23E9-23F3 23F8-23FA '
+    '24C2 25AA-25AB 25B6 25C0 25FB-25FE 2600-2604 260E 2611 2614-2615 2618 261D 2620 2622-2623 '
+    '2626 262A 262E-262F 2638-263A 2640 2642 2648-2653 265F-2660 2663 2665-2666 2668 267B '
+    '267E-267F 2692-2697 2699 269B-269C 26A0-26A1 26A7 26AA-26AB 26B0-26B1 26BD-26BE 26C4-26C5 '
+    '26C8 26CE-26CF 26D1 26D3-26D4 26E9-26EA 26F0-26F5 26F7-26FA 26FD 2702 2705 2708-270D 270F '
+    '2712 2714 2716 271D 2721 2728 2733-2734 2744 2747 274C 274E 2753-2755 2757 2763-2764 '
+    '2795-2797 27A1 27B0 27BF 2934-2935 2B05-2B07 2B1B-2B1C 2B50 2B55 3030 303D 3297 3299 1F004 '
+    '1F02C-1F02F 1F094-1F09F 1F0AF-1F0B0 1F0C0 1F0CF-1F0D0 1F0F6-1F0FF 1F170-1F171 1F17E-1F17F '
+    '1F18E 1F191-1F19A 1F1AE-1F1FF 1F201-1F20F 1F21A 1F22F 1F232-1F23A 1F23C-1F23F 1F249-1F25F '
+    '1F266-1F321 1F324-1F393 1F396-1F397 1F399-1F39B 1F39E-1F3F0 1F3F3-1F3F5 1F3F7-1F4FD '
+    '1F4FF-1F53D 1F549-1F54E 1F550-1F567 1F56F-1F570 1F573-1F57A 1F587 1F58A-1F58D 1F590 '
+    '1F595-1F596 1F5A4-1F5A5 1F5A8 1F5B1-1F5B2 1F5BC 1F5C2-1F5C4 1F5D1-1F5D3 1F5DC-1F5DE 1F5E1 '
+    '1F5E3 1F5E8 1F5EF 1F5F3 1F5FA-1F64F 1F680-1F6C5 1F6CB-1F6D2 1F6D5-1F6E5 1F6E9 1F6EB-1F6F0 '
+    '1F6F3-1F6FF 1F7DA-1F7FF 1F80C-1F80F 1F848-1F84F 1F85A-1F85F 1F888-1F88F 1F8AE-1F8AF '
+    '1F8BC-1F8BF 1F8C2-1F8CF 1F8D9-1F8FF 1F90C-1F93A 1F93C-1F945 1F947-1F9FF 1FA58-1FA5F '
+    '1FA6E-1FAFF 1FC00-1FFFD '
+)
+
+def _char_class(ranges):
+    parts = []
+    for item in ''.join(ranges).split():
+        lo, _, hi = item.partition('-')
+        parts.append(re.escape(chr(int(lo, 16))) + ('-' + re.escape(chr(int(hi, 16))) if hi else ''))
+    return '[' + ''.join(parts) + ']'
+
+
+_INVISIBLE = re.compile(_char_class(_INVISIBLE_RANGES))
+_EMOJI = re.compile(_char_class(_EMOJI_RANGES))
+#: The white space JavaScript's `trim()` removes, which is not Python's `strip()` set.
+_JS_SPACE = ('\t\n\x0b\x0c\r \xa0          '
+             '      　﻿')
+#: A trailing counter: a space and a decimal number with no leading zero, at most 15 digits.
+_COUNTER = re.compile(r'(.*) ([1-9][0-9]{0,14})\Z', re.S)
+
+
+def normalize_screen_name(raw):
+    """The form of a name that is stored and compared: NFC, then a trim of every white space."""
+    return unicodedata.normalize('NFC', raw).strip(_JS_SPACE)
+
+
+def screen_name_problem(name):
+    """Why a normalized name is refused on its own -- 'empty', 'too_long', 'emoji' or
+    'invisible' -- or None. A repeat of another screen's name needs `screen_name_issues`."""
+    if name == '':
+        return 'empty'
+    if len(name) > SCREEN_NAME_MAX_LENGTH:
+        return 'too_long'
+    if _EMOJI.search(name):
+        return 'emoji'
+    if _INVISIBLE.search(name):
+        return 'invisible'
+    return None
+
+
+def _caption_of(scr):
+    return scr.get('caption') if _rec(scr) and isinstance(scr.get('caption'), str) else None
+
+
+def screen_name_issues(screens):
+    """Each refused name in list order, as `{screenId, index, name, problem}`: a problem of its
+    own, else 'duplicate' of an earlier screen's name (with `duplicateOf`, its index)."""
+    issues, first = [], {}
+    for index, scr in enumerate(screens):
+        sid = scr.get('id') if _rec(scr) and isinstance(scr.get('id'), str) else ''
+        name = normalize_screen_name(_caption_of(scr) or '')
+        problem = screen_name_problem(name)
+        if problem:
+            issues.append({'screenId': sid, 'index': index, 'name': name, 'problem': problem})
+        elif name in first:
+            issues.append({'screenId': sid, 'index': index, 'name': name,
+                           'problem': 'duplicate', 'duplicateOf': first[name]})
+        else:
+            first[name] = index
+    return issues
+
+
+def _with_counter(base, counter):
+    suffix = f' {counter}'
+    cut = base[:SCREEN_NAME_MAX_LENGTH - len(suffix)].rstrip(_JS_SPACE)
+    return normalize_screen_name(cut + suffix)
+
+
+def next_free_screen_name(name, taken):
+    """A free name for a copy of `name`: always '<base> <k>', never `name` and never the bare
+    base. A trailing ' <n>' is a counter, so k starts at n + 1 ('Plans 2' gives 'Plans 3');
+    else at 2 ('Plans' gives 'Plans 2'). The lowest free k wins; the result has at most 100
+    code points."""
+    used = {normalize_screen_name(t) for t in taken}
+    normalized = normalize_screen_name(name)
+    m = _COUNTER.match(normalized)
+    base, k = (m.group(1), int(m.group(2)) + 1) if m else (normalized, 2)
+    while _with_counter(base, k) in used:
+        k += 1
+    return _with_counter(base, k)
+
+
+def _clean_screen_name(raw):
+    stripped = _INVISIBLE.sub('', _EMOJI.sub('', unicodedata.normalize('NFC', raw)))
+    return stripped.strip(_JS_SPACE)[:SCREEN_NAME_MAX_LENGTH].strip(_JS_SPACE)
+
+
+def repair_screen_names(screens):
+    """Valid unique names for the screens of a flow saved before names were required, in list
+    order: NFC, emoji and invisible characters removed, trimmed, cut to 100 code points. An empty
+    result gets 'Screen <n>' (n = list position, 1-based; the next free 'Screen <m>' when an
+    earlier screen has it); a name of an earlier screen gets `next_free_screen_name`. Returns
+    `(names, changes)`, a change being `{screenId, index, from, to}` (`from` None: no name)."""
+    taken, names, changes = set(), [], []
+    for index, scr in enumerate(screens):
+        caption = _caption_of(scr)
+        cleaned = _clean_screen_name(caption or '')
+        name = cleaned or f'Screen {index + 1}'
+        if name in taken:
+            name = next_free_screen_name(name, taken)
+        taken.add(name)
+        names.append(name)
+        if name != caption:
+            sid = scr.get('id') if isinstance(scr.get('id'), str) else ''
+            changes.append({'screenId': sid, 'index': index, 'from': caption, 'to': name})
+    return names, changes
+
+
+def _migrate_screen_names(flow, warnings):
+    """Migration 014: give each screen a valid unique name, one lossless `screen-name-repaired`
+    warning per changed name. `flow` is a fresh copy; returns the new one."""
+    if not isinstance(flow.get('screens'), list):
+        return flow
+    records = [s for s in flow['screens'] if _rec(s)]
+    names, changes = repair_screen_names(records)
+    if not changes:
+        return flow
+    for c in changes:
+        n = c['index'] + 1
+        warnings.append({
+            'step': 14, 'code': 'screen-name-repaired', 'path': f'screens[{c["index"]}].caption',
+            'screenId': c['screenId'], 'locales': [],
+            'message': (f'Screen {n} had no name; it is now "{c["to"]}".' if c['from'] is None
+                        else f'Screen {n} name "{c["from"]}" is now "{c["to"]}".')})
+    named = iter(names)
+    flow['screens'] = [dict(s, caption=next(named)) if _rec(s) else s for s in flow['screens']]
+    return flow
+
+
 # --- catalog(): the migration 013 port ------------------------------------------------------
 
 class _Catalog:
@@ -271,7 +447,7 @@ class _Catalog:
                 return cid
 
     def warn(self, code, loc, locales_, message):
-        w = {'step': SCHEMA_VERSION, 'code': code, 'path': loc['path']}
+        w = {'step': CATALOG_VERSION, 'code': code, 'path': loc['path']}
         for k in ('screenId', 'componentId', 'elementId'):
             if loc.get(k) is not None:
                 w[k] = loc[k]
@@ -305,7 +481,7 @@ def _canonicalize_default(locs, default, path, warnings):
     if not isinstance(lid, str):
         return default, None
     warnings.append({
-        'step': SCHEMA_VERSION, 'code': 'default-locale-code-canonicalized', 'path': path,
+        'step': CATALOG_VERSION, 'code': 'default-locale-code-canonicalized', 'path': path,
         'locales': [default, lid],
         'message': (f'defaultLocale "{default}" is the code of locale "{lid}": the default '
                     f'locale and the values keyed by "{default}" now use "{lid}".')})
@@ -548,6 +724,8 @@ def catalog(flow):
         else:
             loc_out[k] = v
     out['localization'] = loc_out
+    if version < SCHEMA_VERSION:
+        out = _migrate_screen_names(out, warnings)
     out['schemaVersion'] = SCHEMA_VERSION
     return out, warnings
 
@@ -957,9 +1135,11 @@ def _main(argv):
         json.dump(dict(doc, config=out) if envelope else out, f, ensure_ascii=False, indent=2)
     n = len(out['localization']['content'])
     print(f'catalogued -> {out_path} ({n} entries, schemaVersion {SCHEMA_VERSION})')
+    dropped = [w for w in warnings if w['code'] != 'screen-name-repaired']
     for w in warnings:
-        print(f'DROPPED [{w["code"]}] {w["path"]}: {w["message"]}', file=sys.stderr)
-    return 1 if warnings else 0
+        label = 'DROPPED' if w in dropped else 'RENAMED'
+        print(f'{label} [{w["code"]}] {w["path"]}: {w["message"]}', file=sys.stderr)
+    return 1 if dropped else 0
 
 
 if __name__ == '__main__':
