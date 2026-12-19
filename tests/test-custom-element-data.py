@@ -18,8 +18,14 @@ variable, `{id, fieldName, variableId, direction}` with `toView`, `toVariable` o
                padded or repeated; a row field name read or written by two rows; a row with no
                declared variable, a variable that is not a String, Number or Boolean, or a
                message row on a variable that is not app-set; a message row in a reusable
-               component; one Type and ID twice on a screen when one box has a message row
-    SILENT  -- every real export; valid Data of every value type and direction; a switch-off
+               component; one Type and ID twice on a screen when one box has a message row; a
+               toView row on a value the flow does not have or a row cannot send (sdk.version,
+               loader progress, a multi choice list, a fixed product); a row the message writes
+               on an Element, Product or System variable; a selected-product row whose
+               product group is not on its screen, or (in a component) on one screen that
+               places it
+    SILENT  -- every real export; valid Data of every value type and direction; a toView row on
+               each bindable Element, Product and System variable; a switch-off
                Text that keeps a second language in the catalog; one Type and ID twice with no
                message row (the old warning stays)
 
@@ -397,6 +403,163 @@ for path in sorted(glob.glob(os.path.join(ROOT, 'tests', 'fixtures*', '*.json'))
     with open(path) as fh:
         code, lines = report(json.load(fh))
     check(f'silent on {os.path.relpath(path, ROOT)}', not lines, f'{lines}')
+
+# ---- a row on an Element, Product or System variable ----------------------------------------
+# external: the publish lets a `field = variable` row send a value the flow already has into the
+# view, typed as the view reads it, and stops a row the view's message writes on one of them.
+
+PLAN = '11111111-2222-3333-4444-555555555555'
+
+
+def label(words):
+    return fk.text(fk.rich(words), preset='body', color_id='ink')
+
+
+def reads_flow(rows, *, in_component=False):
+    nodes = [fk.text_input('name'), fk.date_picker('born'),
+             fk.number_picker('age', min=1, max=99, step=1, default=30, color_id='ink'),
+             fk.selectable([label('Rock')], group_id='quiz', custom_id='rock', default=True),
+             fk.selectable([label('Jazz')], group_id='quiz', custom_id='jazz'),
+             fk.selectable([label('Remind me')], group_id='reminders'),
+             fk.selectable([label('News')], group_id='topics', custom_id='news'),
+             fk.loader('linear', custom_id='load'),
+             fk.product([label('Plan')], product_id=PLAN, group_id='plans', default=True),
+             element(v, fixed=[], rows=rows)]
+    cfg = fk.config(screens=[fk.screen('scr_main', nodes, selectable_groups=[
+        {'id': 'quiz', 'type': 'single_choice'}, {'id': 'reminders', 'type': 'toggle'},
+        {'id': 'topics', 'type': 'multi_choice'}, {'id': 'plans', 'type': 'product'}])],
+        locales=LOCALES, default_locale='en', variables=list(v.values()),
+        colors=[('ink', 'Ink', '#111114', '#F5F5F7')],
+        typography=[('body', 'Body', 16, 'regular')])
+    if in_component:
+        content = cfg['screens'][0]['elements']
+        kids = content['hierarchy']['children']
+        at = next(i for i, c in enumerate(kids)
+                  if content['map'][c['id']]['type'] == 'custom-element')
+        ids = [kids[at]['id']] + [child['id'] for child in kids[at].get('children') or []]
+        cfg['components'] = {'pb_map': {
+            'map': {i: content['map'].pop(i) for i in ids},
+            'hierarchy': {'id': 'root', 'children': [kids[at]]}}}
+        kids[at] = {'type': 'global', 'id': 'pb_map'}
+    return cfg
+
+
+for vid, kind in [
+    ('name.value', 'text'), ('name.isValid', 'true or false'), ('age.value', 'a number'),
+    ('born.value', 'a number'), ('born.isValid', 'true or false'),
+    ('quiz.selectedOptionId', 'text'), ('quiz.selectedOptionTitle', 'text'),
+    ('reminders.isActive', 'true or false'), ('load.isFinished', 'true or false'),
+    ('plans.selectedProduct.prod_price', 'text'),
+    ('plans.selectedProduct.offer_price', 'text'),
+    ('plans.selectedProduct.intro_price', 'text'),
+    ('plans.selectedProduct.is_free_trial', 'true or false'),
+    ('plans.selectedProduct.has_intro_price', 'true or false'),
+    ('system.platform', 'text'), ('system.region', 'text'), ('system.language', 'text'),
+]:
+    row = fk.data_row('shown', vid, 'toView')
+    check(f'flowkit.data_row makes a toView row on {vid} by its dotted id',
+          (row['variableId'], row['direction']) == (vid, 'toView'))
+    cfg = reads_flow([row])
+    silent(f'a toView row on {vid}', cfg)
+    check(f'verify-config names the type the view reads for {vid} ({kind})',
+          equations(cfg) == [f'scr_main, `map`/`gyms`: `shown` = `{vid}` (your view reads '
+                             f'`shown` as {kind}, which holds the flow\'s `{vid}`)'],
+          repr(equations(cfg)))
+
+# external: custom_element_rows.py is the one list both entry points read.
+import custom_element_rows
+listed = custom_element_rows.bindable_reads(reads_flow([]), fk.PRODUCT_VAR_NAMES)
+check('custom_element_rows lists no value a row cannot send',
+      not {'sdk.version', 'load.progress', 'topics.selectedOptionIds', 'age.isValid',
+           'plans.selectedProduct', f'{PLAN}.prod_price'} & set(listed), repr(sorted(listed)))
+check('custom_element_rows lists each product field of the selected product once',
+      sum(k.startswith('plans.selectedProduct.') for k in listed) == len(fk.PRODUCT_VAR_NAMES))
+
+silent('a toView row on the selected product in a reusable component',
+       reads_flow([fk.data_row('price', 'plans.selectedProduct.prod_price', 'toView')],
+                  in_component=True))
+
+# external: a selected-product row reads the product group of its own screen, as a condition or a
+# text does. The publish stops it when the group is only on another screen, and in a reusable
+# component when one screen that places the component has no such group.
+
+
+def placed_twice():
+    """The element in component `pb_map`, placed on scr_main (group `plans`) and scr_other (no
+    group)."""
+    cfg = reads_flow([], in_component=True)
+    other = fk.config(screens=[fk.screen('scr_other', [label('Other')])], locales=LOCALES,
+                      default_locale='en', colors=[('ink', 'Ink', '#111114', '#F5F5F7')],
+                      typography=[('body', 'Body', 16, 'regular')])['screens'][0]
+    other['elements']['hierarchy']['children'].append({'type': 'global', 'id': 'pb_map'})
+    cfg['screens'].append(other)
+    return cfg
+
+
+def group_elsewhere():
+    """The group `plans` on scr_main, the element on scr_other."""
+    return fk.config(
+        screens=[fk.screen('scr_main', [fk.product([label('Plan')], product_id=PLAN,
+                                                   group_id='plans', default=True)],
+                           selectable_groups=[{'id': 'plans', 'type': 'product'}]),
+                 fk.screen('scr_other', [element(v, fixed=[], rows=[])])],
+        locales=LOCALES, default_locale='en', variables=list(v.values()),
+        colors=[('ink', 'Ink', '#111114', '#F5F5F7')],
+        typography=[('body', 'Body', 16, 'regular')])
+
+
+def with_row(cfg, vid):
+    for holder in ([s['elements'] for s in cfg['screens']]
+                   + list((cfg.get('components') or {}).values())):
+        for e in holder['map'].values():
+            if e['type'] == 'custom-element':
+                e['props']['variableRows'] = [fk.data_row('price', vid, 'toView')]
+    return cfg
+
+
+for name, make, vid, refused in [
+    ('the group on the same screen', lambda: reads_flow([]),
+     'plans.selectedProduct.prod_price', False),
+    ('the group only on another screen', group_elsewhere,
+     'plans.selectedProduct.prod_price', True),
+    ('a component on a screen with the group and a screen without it', placed_twice,
+     'plans.selectedProduct.is_free_trial', True),
+    ('a component on the screen with the group only', lambda: reads_flow([], in_component=True),
+     'plans.selectedProduct.prod_price', False),
+    ('a component with a system read on two screens', placed_twice, 'system.platform', False),
+]:
+    cfg = with_row(make(), vid)
+    if refused:
+        fires(f'checker refuses a {vid} row: {name}', cfg, 'not on screen scr_other')
+        raises(f'flowkit refuses a {vid} row: {name}',
+               lambda cfg=cfg: fk.catalog_data(copy.deepcopy(cfg)), 'not on screen scr_other')
+    else:
+        silent(f'a {vid} row: {name}', cfg)
+        try:
+            fk.catalog_data(copy.deepcopy(cfg))
+            check(f'flowkit takes a {vid} row: {name}', True)
+        except ValueError as exc:
+            check(f'flowkit takes a {vid} row: {name}', False, str(exc))
+
+for vid in ('sdk.version', 'load.progress', 'topics.selectedOptionIds', 'age.isValid',
+            'plans.selectedProduct', f'{PLAN}.prod_price', 'plans.selectedProduct.price',
+            'gone.value', 'system.timezone'):
+    cfg = reads_flow([])
+    the_element(cfg)['props']['variableRows'] = [fk.data_row('shown', vid, 'toView')]
+    fires(f'checker refuses a toView row on {vid}', cfg, 'a row can send into the view')
+    raises(f'flowkit refuses a toView row on {vid}',
+           lambda vid=vid: reads_flow([fk.data_row('shown', vid, 'toView')]),
+           'a row can send into the view')
+
+for vid, way in [('plans.selectedProduct.prod_price', 'toVariable'),
+                 ('system.platform', 'both'), ('name.value', 'both'),
+                 ('reminders.isActive', 'toVariable')]:
+    cfg = reads_flow([])
+    the_element(cfg)['props']['variableRows'] = [
+        {'id': 'R_w', 'fieldName': 'shown', 'variableId': vid, 'direction': way}]
+    fires(f'checker refuses a {way} row on {vid}', cfg, 'only sends a value into the view')
+    raises(f'flowkit.data_row refuses a {way} row on {vid}',
+           lambda vid=vid, way=way: fk.data_row('shown', vid, way), 'only sends a value')
 
 # ---- a fetched config: catalog_data() moves Data the localization catalog leaves inline ---
 

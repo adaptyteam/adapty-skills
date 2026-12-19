@@ -93,6 +93,7 @@ try:
     # opaque `{_lid}` and half the checks below would pass by seeing nothing.
     import localization as _loc
     import device_locale
+    import custom_element_rows
     from custom_element_identity import CUSTOM_TYPE, rendered_custom_element_pairs
 finally:
     sys.dont_write_bytecode = _bytecode
@@ -1502,9 +1503,16 @@ def _is_data_text(v):
     return isinstance(v, str) or (isinstance(v, list) and all(node(n) for n in v))
 
 
-def custom_element_data_findings(raw, where, eid, props, in_component, bad):
+def reads_of(raw):
+    """The Element, Product and System variables a `toView` row of `raw` can bind, with the
+    value type the view reads."""
+    return custom_element_rows.bindable_reads(raw, sorted(PRODUCT_FIELDS))
+
+
+def custom_element_data_findings(raw, where, eid, props, in_component, bad, screens=()):
     """The publish rules of one custom element's Data (`fixedValues`, `variableRows`); see
-    custom-elements.md. Returns True when the element has a row its message writes."""
+    custom-elements.md. `screens` are the screens the element shows on. Returns True when the
+    element has a row its message writes."""
     content = ((raw.get('localization') or {}).get('content')) or {}
     dflt = (raw.get('localization') or {}).get('defaultLocale')
     variables = {v.get('id'): v for v in raw.get('variables') or [] if isinstance(v, dict)}
@@ -1597,8 +1605,11 @@ def custom_element_data_findings(raw, where, eid, props, in_component, bad):
                            f'— the publish stops. Put the element on the screen')
         v = variables.get(vid) if isinstance(vid, str) else None
         if v is None:
-            bad.append(f'{at}: variable {vid!r} is not declared in `variables` — the row has no '
-                       f'variable and the publish stops')
+            issue = (custom_element_rows.row_issue(vid, way, reads_of(raw), screens)
+                     if isinstance(vid, str) else f'{vid!r} is no variable id')
+            if issue:
+                bad.append(f'{at}: {issue}. It is not declared in `variables`, and the publish '
+                           f'stops')
         elif v.get('valueType') not in ('string', 'number', 'boolean'):
             bad.append(f'{at}: variable {v.get("name")!r} is a {v.get("valueType")}; a row takes '
                        f'a String, Number or Boolean')
@@ -1623,6 +1634,7 @@ def data_equations(raw):
     the save reply prints these lines (SKILL.md, the save callout)."""
     names = {v.get('id'): v.get('name') or v.get('id')
              for v in raw.get('variables') or [] if isinstance(v, dict)}
+    reads = reads_of(raw)
     holders = [(s.get('caption') or s.get('id'), s.get('elements') or {})
                for s in raw.get('screens') or [] if isinstance(s, dict)]
     holders += [(f'component {cid}', c or {}) for cid, c in (raw.get('components') or {}).items()
@@ -1639,6 +1651,9 @@ def data_equations(raw):
                     continue
                 eq, words = DATA_EQUATIONS[r['direction']]
                 f, v = r.get('fieldName'), names.get(r.get('variableId'), r.get('variableId'))
+                kind = None if r.get('variableId') in names else reads.get(r.get('variableId'))
+                if kind and r['direction'] == 'toView':
+                    words = f'your view reads `{{f}}` as {kind}, which holds the flow\'s `{{v}}`'
                 out.append(f'{where}, `{pr.get("customType")}`/`{pr.get("customElementId")}`: '
                            f'{eq.format(f=f, v=v)} ({words.format(f=f, v=v)})')
     return out
@@ -4096,7 +4111,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
         vid = attrs.get('variableId') if isinstance(attrs, dict) else None
         if t == 'variable' and isinstance(vid, str) and vid in system_ids:
             bad.append(f'{vid} is in text (unsupported_system_variable_use): '
-                       f'a system variable works only in conditions')
+                       f'a system variable works only in conditions and in a custom '
+                       f'element\'s toView row')
         if t == 'setVariable' and isinstance(o.get('payload'), list):
             for asg in o['payload']:
                 left = asg.get('left') if isinstance(asg, dict) else None
@@ -4873,11 +4889,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
     # The rules come from the builder's publish check and the transformer's refusals; see
     # custom-elements.md. Screens and components alike, since a component can carry one.
     raw_components = raw.get('components') or {}
-    ce_holders = [(f'screen {s["id"]}', s['elements'], original.get('elements') or {}, False)
+    ce_holders = [(s['id'], s['elements'], original.get('elements') or {}, False)
                   for s, original in zip(d.get('screens', []), raw.get('screens', []))]
-    ce_holders += [(f'component {cid}', c, raw_components[cid], True)
+    ce_holders += [(cid, c, raw_components[cid], True)
                    for cid, c in (d.get('components') or {}).items()]
-    for where, content, original, in_component in ce_holders:
+    for hid, content, original, in_component in ce_holders:
+        where = f'{"component" if in_component else "screen"} {hid}'
+        shown_on = custom_element_rows.holder_screens(raw, hid, in_component)
         m, hroot = content.get('map', {}), content.get('hierarchy', {})
         original_map = original.get('map') or {}
         nodes, parent, senders = {}, {}, set()
@@ -4898,7 +4916,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                 bad.append(f'{where}: custom element {eid} has Type {ctype!r} — lowercase letters, '
                            f'digits and underscores only, never empty, or the flow does not publish')
             stored_props = (original_map.get(eid) or {}).get('props') or {}
-            if custom_element_data_findings(raw, where, eid, stored_props, in_component, bad):
+            if custom_element_data_findings(raw, where, eid, stored_props, in_component, bad,
+                                            shown_on):
                 senders.add(eid)
             for st, sp in (e.get('propsByState') or {}).items():
                 if isinstance(sp, dict) and {'customType', 'customElementId'} & set(sp):

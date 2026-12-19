@@ -93,7 +93,8 @@ def issues(screens, components, reserved):
             vid = attrs.get('variableId')
             if isinstance(vid, str) and vid in reserved:
                 yield ('unsupported_system_variable_use', path,
-                       f'{vid} is in text; a device locale works only in a condition')
+                       f'{vid} is in text; a device locale works only in a condition '
+                       f'and in a custom element\'s toView row')
 
         left = operand_id(node.get('left'), reserved)
         if left and assignment:
