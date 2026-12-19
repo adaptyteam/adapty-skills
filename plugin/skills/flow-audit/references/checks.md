@@ -58,6 +58,13 @@ in their own section. Their evidence and calibration live in that skill's
 it reports `store-check-missing`, a question that keeps the verdict from a bare
 "Ready to publish".
 
+## Answer collection
+
+| Check | Severity | Why | Calibration |
+| :--- | :--- | :--- | :--- |
+| `answer-collection-disclosure` — the config root is exactly `analytics: {collectAnswers: true}` and the user has not answered `--answers-disclosed`; names each collected question (choice and toggle groups and Number Pickers on screens without `analytics.track: false`, a `title` over the id) | question | Adapty then stores each answer with the user's profile (the Flow Builder's schema: turning it on means updating the App Store privacy details and Google Play data safety form). Only the user knows what their disclosures say. Routes to **Answer these first** | silent on all 9 tracked fixtures (none collects) and on a malformed `analytics` (`"true"` as a string), which the device reads as off; fires once on the quiz fixture with collection on |
+| `answer-collection-undisclosed` — collection on and the user answered `no` | risk | answers are collected that the app's disclosures do not cover | fires on `--answers-disclosed no`; silent on `yes`; routes to the flow edit (turn collection off) with the disclosure update as the user's alternative |
+
 ## Products
 
 Online-only family — every check here needs the live catalog (`products list`), because
