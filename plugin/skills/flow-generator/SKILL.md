@@ -349,7 +349,7 @@ $ADAPTY flows list   --app <APP_UUID> [--page N] [--page-size N]    # page-size 
 $ADAPTY flows create --app <APP_UUID> --name <name>            # row only; always `draft`; a flow with no source
 $ADAPTY flows duplicate <FLOW_ID> --app <APP_UUID> [--version <FLOW_VERSION_ID>] --json  # copy to "<name>_copy", one draft
 $ADAPTY flows duplicate <FLOW_ID> --app <APP_UUID> --to-app <TARGET_APP_UUID> --json  # same name, one draft in another app: history.md
-$ADAPTY flows get    <FLOW_ID> --app <APP_UUID>
+$ADAPTY flows get    <FLOW_ID> --app <APP_UUID>        # the row: name, status, live version; never the config
 $ADAPTY flows archive <FLOW_ID> --app <APP_UUID> --yes        # a delete: only on the user's yes (Safety)
 $ADAPTY flows restore <FLOW_ID> --app <APP_UUID> --json       # out of the archive, asks nothing: history.md
 $ADAPTY flows config get      <FLOW_ID> --app <APP_UUID> --json     # errors until first write
@@ -963,6 +963,8 @@ ADAPTY="$ADAPTY" BASELINE=flow.backup.json KEEP=kept.txt references/gates.sh dra
 
 **Send the remote configs back on every write, restore included:** a write without
 `--remote-configs` is refused (exit 2). `[]` deletes them all, so it is for a flow that has none.
+Each entry is `{"locale", "data"}`, and `data` is the JSON as a string: a new one is
+`[{"locale": "en", "data": "{\"flag\": true}"}]` (`jq -cn --arg d '<json>' '[{locale: "en", data: $d}]'`).
 An older CLI gets a 400 on `remote_configs` instead (`is required: a write replaces the stored list`, or
 `Field required`):
 **never answer it with `[]`** — update the CLI, re-resolve `$ADAPTY`, run `flows config get`, and

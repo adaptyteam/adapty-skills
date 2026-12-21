@@ -3874,6 +3874,24 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                 _empty_products(c)
         _empty_products(s['elements']['hierarchy'])
 
+    # A FILL WITH A MIN AND NO MAX. The publish writes a plain fill as `fill_max` and this one as
+    # `{min: N}`, which both SDKs size to the content, never under N: it takes none of the free
+    # space. `max` beside the `min` keeps it flexible on iOS, so only the min-only form is named.
+    for s in d.get('screens', []):
+        for eid, el in s['elements']['map'].items():
+            pr = _obj(_obj(el).get('props'))
+            for axis in ('width', 'height'):
+                sz = _obj(pr.get(axis))
+                lo = sz.get('min')
+                if (sz.get('type') == 'fill' and isinstance(lo, (int, float))
+                        and not isinstance(lo, bool) and sz.get('max') is None):
+                    warn.append(
+                        f'screen {s["id"]}: {eid} has a fill {axis} with min {lo}, which publishes '
+                        f'as a minimum {axis}: on the device it is its content\'s {axis}, at least '
+                        f'{lo}, and takes none of the free space. For an element that takes the '
+                        f'space, drop the min; for one that never goes under {lo}, use hug with '
+                        f'that min')
+
     # A SPREAD STACK WHOSE ONLY FILL CHILDREN ARE CAPPED OR CONDITIONAL. The transformer drops the
     # spacers of a space-between/-around/-evenly stack when at least one child is a plain fill on
     # the main axis (no `min`/`max`, not under a conditional visibility): that child takes all the
