@@ -395,22 +395,40 @@ def price_segment(move: int, products: list[tuple[str, str, list[dict]]], moved:
     return out
 
 
+def pair_ok(short: str, short_price: Decimal, long: str, long_price: Decimal) -> bool:
+    """`keeps_ladder` for two plans of different periods, the shorter first."""
+    return keeps_ladder({short: short_price, long: long_price})
+
+
+def _broken_pairs(ladder: dict[str, dict], periods: dict[str, str]) -> list[tuple[str, str]]:
+    """The (shorter, longer) product pairs whose ladder held at today's prices and breaks at the new ones. Products
+    are compared two by two, not one price per period: a flow may sell two weekly plans (Duo, Family) and an offer's
+    annual plan, and a pair that is already out of step today (a cheap offer next to a weekly plan) is left as it is."""
+    order = sorted(ladder, key=lambda p: PERIOD_ORDER.index(periods[p]))
+    out = []
+    for i, a in enumerate(order):
+        for b in order[i + 1:]:
+            pa, pb = periods[a], periods[b]
+            if pa == pb:
+                continue
+            ca, cb = ladder[a], ladder[b]
+            if pair_ok(pa, Decimal(ca['now']), pb, Decimal(cb['now'])) and not pair_ok(pa, ca['new'], pb, cb['new']):
+                out.append((a, b))
+    return out
+
+
 def _keep_ladder(by_pid: dict[str, dict], periods: dict[str, str], move: int) -> None:
     ladder = {pid: c for pid, c in by_pid.items() if periods[pid] in PERIOD_ORDER}
     if len({periods[p] for p in ladder}) < 2:
         return
-
-    def prices():
-        return {periods[p]: c['new'] for p, c in ladder.items()}
-
-    order = sorted(ladder, key=lambda p: PERIOD_ORDER.index(periods[p]))
-    for _ in range(50):
-        if keeps_ladder(prices()):
+    for _ in range(200):
+        broken = _broken_pairs(ladder, periods)
+        if not broken:
             return
+        short, long = broken[0]
+        # a raise gives back on the shorter plan of the pair first; a cut on the longer one first
         moved = False
-        # a raise gives back on the shorter plans first; a cut gives back on the longer plans first
-        candidates = order if move > 0 else list(reversed(order))
-        for pid in candidates:
+        for pid in ((short, long) if move > 0 else (long, short)):
             c = ladder[pid]
             now = Decimal(c['now'])
             if c['new'] == now:
@@ -419,12 +437,13 @@ def _keep_ladder(by_pid: dict[str, dict], periods: dict[str, str], move: int) ->
                           periods[pid], c['currency'], c['store'], up=move < 0, like=now)
             if (move > 0 and nudged <= now) or (move < 0 and nudged >= now):
                 nudged = now
-            c['new'], c['reason'] = nudged, 'smaller to keep the plan ladder'
+            c['new'] = nudged
+            c['reason'] = 'smaller to keep the plan ladder' if move > 0 else 'larger to keep the plan ladder'
             moved = True
             break
         if not moved:
             break
-    if not keeps_ladder(prices()):
+    if _broken_pairs(ladder, periods):
         for c in ladder.values():
             c['new'], c['reason'] = Decimal(c['now']), 'kept: the move breaks the plan ladder'
 
