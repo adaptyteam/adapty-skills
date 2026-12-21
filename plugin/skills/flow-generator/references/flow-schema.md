@@ -2175,12 +2175,13 @@ judges legibility by the worst stop.
 Any element's `border.color`, in `props` and in a state's override, takes the same gradient shape
 as a gradient text, and draws round the element with its corner radius, an input's border too.
 `flowkit.border(gradient(90, ('#FF5F6D', 0), ('#FFC371', 1)), 2)` writes a whole border (for
-`on_selected(node, border=...)`), and `stack()`, the inputs and `number_picker()` take the same
-`border=gradient(...)` with `border_width=`. `angle` and stops work as in a fill, a stop may be a
-one-solid-colour theme colour, and **a stop's alpha is drawn**. Every SDK version draws it; a
-gradient that should follow dark mode is a layered theme colour (trap 26). `verify-config.py`
-refuses one that publishing would not draw (publishing warns `border_gradient_not_drawn` and the
-element loses its border). Radial, dashed and one-side borders are out of reach.
+`on_selected(node, border=...)`), and `stack()`, the inputs, `number_picker()` and `video()` take
+the same `border=gradient(...)` with `border_width=`. `angle` and stops work as in a fill, a stop
+may be a one-solid-colour theme colour (it follows light and dark mode), and **a stop's alpha is
+drawn**. Every SDK that shows flows draws it, with no version branch; a gradient whose shape
+changes in dark mode is a layered theme colour (trap 26). `verify-config.py` refuses one that
+publishing would not draw (publishing warns `border_gradient_not_drawn` and the element loses its
+border). Radial, dashed and one-side borders are out of reach.
 
 ### A media fade: an image or a video melts into what is behind it
 

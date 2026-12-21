@@ -13,12 +13,15 @@ and a colour, and at least one stop colour can be read; otherwise it warns
     FIRES   -- a border gradient with no stops, no numeric angle, a stop with no numeric position
                or no colour, no stop colour publishing can read; the same in a selected state and
                on an input; a gradient in a colour position next to the border (a shadow)
+               (also: a stop opacity or hex publishing refuses, for text gradients too; a gradient
+               inside a stop; a gradient, list or colour written as the whole `border`)
     WARNS   -- a key the schema refuses on the gradient
     SILENT  -- a valid border gradient on a plan card, in its selected state and on an input,
                with a stop alpha (drawn, so no warning) and a theme colour stop; every real export
-    HELPER  -- border() and stack/_input/number_picker(border=gradient(...)) write the shape the
-               checker accepts; they raise on one stop, a non-number angle, a hex dict and a whole
-               border passed as border=; on_selected(border=...) takes a gradient border
+    HELPER  -- border() and stack/_input/number_picker/video(border=gradient(...)) write the shape
+               the checker accepts, a hex_color() too; they raise on one stop, a non-number angle or
+               width, a '#hex' string as an id and a whole border passed as border=;
+               on_selected(border=...) takes a gradient border and wraps a colour id
 
 Usage: python3 tests/test-border-gradient.py    # 0 all pass, 1 a case regressed
 """
@@ -36,6 +39,7 @@ SHAPE = re.compile(r'colour value\(s\) are not a valid colour')
 UNDRAWN = re.compile(r'gradient border colour\(s\) are not drawn')
 TEXT_UNDRAWN = re.compile(r'gradient text colour\(s\) are not drawn')
 ALPHA = re.compile(r'a text gradient is drawn opaque')
+NOT_BORDER = re.compile(r'border\(s\) are not a border')
 EXTRA = re.compile(r'holds only `type`')
 
 CARD = 'el_DtR1jkQi8C'    # a plan card with a border and a selected border, in the comparison
@@ -133,6 +137,33 @@ fires('the same on an input', with_border(QUIZ, INPUT, {**GOOD, 'stops': []}), U
       f'{INPUT} props.border.color has no stops')
 out, _ = run(with_border(COMPARISON, CARD, {**GOOD, 'stops': []}))
 check('a border is not reported as a text', not lines(out, TEXT_UNDRAWN), out[-600:])
+for name, op in (('a string', '50'), ('null', None)):
+    g = copy.deepcopy(GOOD)
+    g['stops'][0]['color']['opacity'] = op
+    fires(f'a stop opacity that is {name} (publishing drops the whole gradient)',
+          with_border(COMPARISON, CARD, g), UNDRAWN, 'an `opacity` that is not a number')
+g = copy.deepcopy(GOOD)
+g['stops'][0]['color'] = {'type': 'hex', 'hex': 5}
+fires('a stop hex that is not a string', with_border(COMPARISON, CARD, g), UNDRAWN,
+      'no string `hex`')
+g = copy.deepcopy(GOOD)
+g['stops'][0]['color'] = copy.deepcopy(GOOD)
+fires('a gradient inside a stop', with_border(COMPARISON, CARD, g), SHAPE,
+      'a gradient inside a gradient stop')
+g = grad(('#7F00FF', 0, None), ('#E100FF', 1, None))
+g['stops'][0]['color']['opacity'] = '50'
+fires('the same stop shape check on a text gradient',
+      (lambda d: (element(d, 'el_0TmKwWPBxP')[0]['props'].__setitem__('color', g), d)[1])(
+          copy.deepcopy(load(QUIZ))), TEXT_UNDRAWN, 'an `opacity` that is not a number')
+for name, value in (('a gradient', GOOD), ('a layer list', [GOOD]), ('a colour id', 'line'),
+                    ('a hex colour', {'type': 'hex', 'hex': '#000000'})):
+    d = copy.deepcopy(load(COMPARISON))
+    element(d, CARD)[0]['props']['border'] = copy.deepcopy(value)
+    fires(f'{name} written as the whole border', d, NOT_BORDER, f'{CARD} props.border')
+d = copy.deepcopy(load(COMPARISON))
+element(d, CARD)[0]['propsByState']['selected']['border'] = copy.deepcopy(GOOD)
+fires('a gradient as the whole border of a state', d, NOT_BORDER,
+      f'{CARD} propsByState.selected.border')
 
 d = copy.deepcopy(load(COMPARISON))
 e, _ = element(d, CARD)
@@ -161,10 +192,14 @@ style_stop = copy.deepcopy(GOOD)
 style_stop['stops'][0]['color'] = {'type': 'color-style',
                                    'colorId': load(COMPARISON)['theme']['colors'][0]['id']}
 silent_on('a theme colour stop', with_border(COMPARISON, CARD, style_stop), SHAPE, UNDRAWN)
+all_style = copy.deepcopy(style_stop)
+all_style['stops'][1]['color'] = dict(style_stop['stops'][0]['color'])
+silent_on('every stop a one-colour theme colour', with_border(COMPARISON, CARD, all_style),
+          SHAPE, UNDRAWN)
 for path in sorted(glob.glob(os.path.join(CORPUS, '*.json')) + glob.glob(os.path.join(RAW, '*.json'))):
     doc = load(path)
     if isinstance(doc, dict) and 'screens' in doc:
-        silent_on(os.path.basename(path), doc, UNDRAWN)
+        silent_on(os.path.basename(path), doc, UNDRAWN, NOT_BORDER)
 if not glob.glob(os.path.join(RAW, '*.json')):
     print('  (tests/fixtures-raw/ absent: the raw exports were not checked)')
 
@@ -210,8 +245,19 @@ try:
            'two stops')
     raises('a string angle raises',
            lambda: fk.border({**want, 'angle': '90'}), TypeError, 'number of degrees')
-    raises('a hex colour dict raises', lambda: fk.stack([], border={'type': 'hex', 'hex': '#000000'}),
-           TypeError, 'not a border colour')
+    hx = fk.hex_color('#FF0000')
+    check('a hex colour is a border colour too', fk.border(hx) == {'color': hx, 'width': 1})
+    v = fk.video(fixed_h=100, border=g, border_width=2)
+    check('video(border=gradient(...)) writes a whole border',
+          v['props']['border'] == {'color': want, 'width': 2}, v['props'].get('border'))
+    sel2 = fk.on_selected(fk.stack([], border='line'), border={'color': 'ink', 'width': 1})
+    check('on_selected(border={color: <id>}) wraps the id',
+          sel2['propsByState']['selected']['border']['color'] == fk.color('ink'))
+    raises('a hex string as a theme colour id raises', lambda: fk.border('#FF0000'), TypeError,
+           'hex_color(')
+    raises('a string width raises', lambda: fk.border(g, '2'), TypeError, 'number of points')
+    raises('a layer dict that is not a colour raises',
+           lambda: fk.stack([], border={'type': 'image'}), TypeError, 'not a border colour')
     raises('a whole border as border= raises', lambda: fk.stack([], border=fk.border(g)),
            TypeError, 'border_width=')
     raises('on_selected(border=<gradient>) without the width raises',

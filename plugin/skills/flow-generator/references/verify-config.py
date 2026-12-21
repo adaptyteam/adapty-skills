@@ -782,6 +782,9 @@ def paint_gradient_problem(v, styles=None):
         pos = st.get('position')
         if not isinstance(pos, (int, float)) or isinstance(pos, bool):
             return f'stop {i} needs a numeric `position`, not {json.dumps(pos)}'
+        problem = stop_color_shape_problem(st['color'])
+        if problem:
+            return f'stop {i} {problem}'
     if styles is None:
         return None
 
@@ -795,6 +798,23 @@ def paint_gradient_problem(v, styles=None):
         return ('has no stop colour publishing can read: a stop takes a #RRGGBB hex or a theme '
                 'colour that is one solid colour in each appearance')
     return None
+
+
+def stop_color_shape_problem(c):
+    """Why publishing refuses a gradient stop's colour as a shape, which drops the whole gradient,
+    else None: a hex needs a string `hex` and a numeric `opacity` or none; a theme colour a string
+    `colorId`; nothing else is a stop colour."""
+    t = c.get('type')
+    if t == 'hex':
+        if not isinstance(c.get('hex'), str):
+            return 'has a hex colour with no string `hex`'
+        op = c.get('opacity', 0)
+        if not isinstance(op, (int, float)) or isinstance(op, bool):
+            return f'has an `opacity` that is not a number: {json.dumps(c.get("opacity"))}'
+        return None
+    if t == 'color-style':
+        return None if isinstance(c.get('colorId'), str) else 'has a theme colour with no `colorId`'
+    return f'has a colour that is not a hex or a theme colour: {json.dumps(c)}'
 
 
 def paint_gradient_extras(v):
@@ -3069,7 +3089,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
     # The two exceptions are a `text` element's own `color` and any element's `border.color`,
     # which may also be a linear gradient (`paint_gradient_problem`). A border draws its stops'
     # alpha; a text draws them opaque.
-    bad_colors, undrawn, undrawn_border, faded, extra = [], [], [], [], []
+    bad_colors, undrawn, undrawn_border, faded, extra, bad_border = [], [], [], [], [], []
     styles = {c['id']: c for c in theme.get('colors') or [] if isinstance(c, dict) and 'id' in c}
     for where, eid_, e in iter_elements(d):
         for key, v in iter_color_values(e):
@@ -3086,8 +3106,23 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                 extra += [f'{where}/{eid_} {key}.{k}' for k in paint_gradient_extras(v)]
                 continue
             problem = icolor_problem(v)
+            if problem and '.stops[' in key and isinstance(v, dict) and v.get('type') == 'gradient':
+                problem = 'a gradient inside a gradient stop; a stop takes one colour'
             if problem:
                 bad_colors.append(f'{where}/{eid_} {key}: {problem}')
+        # A `border` is an object `{color, width}`. A gradient, a layer list or a colour id written
+        # as the whole border is a shape the schema refuses, and nothing above sees it.
+        places = [('props', e.get('props'))] + [(f'propsByState.{st}', p) for st, p in
+                                                (e.get('propsByState') or {}).items()]
+        for place, p in places:
+            b = p.get('border') if isinstance(p, dict) else None
+            if b is not None and not (isinstance(b, dict) and 'type' not in b):
+                bad_border.append(f'{where}/{eid_} {place}.border')
+    if bad_border:
+        bad.append(f'{len(bad_border)} border(s) are not a border: a `border` is '
+                   f'{{"color": <colour or gradient>, "width": <pt>}}, and the schema refuses '
+                   f'anything else: ' + ', '.join(bad_border[:6])
+                   + (f'; and {len(bad_border) - 6} more' if len(bad_border) > 6 else ''))
     if undrawn:
         bad.append(f'{len(undrawn)} gradient text colour(s) are not drawn: publishing warns '
                    f'text_gradient_not_drawn and the text has no colour of its own. A text '

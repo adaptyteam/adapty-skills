@@ -332,13 +332,13 @@ def border(paint, width=1):
     """A `border`: `border('line')` is a theme colour, `border(gradient(90, ('#FF5F6D', 0),
     ('#FFC371', 1)), 2)` a linear gradient round the element, corner radius included. For a
     selected look: `on_selected(card, border=border(gradient(...), 2), ...)`. `stack()`, the
-    inputs and `number_picker()` take the same `border=` value with `border_width=`.
+    inputs, `number_picker()` and `video()` take the same `border=` value with `border_width=`.
 
     A border gradient is linear, as in a fill: `angle` and stops work the same, a stop may be a
     one-solid-colour theme colour, and a stop's alpha IS drawn (unlike a text gradient). It is one
     paint, so an input takes it too.
     """
-    return {'color': _border_paint(paint, 'border()'), 'width': width}
+    return {'color': _border_paint(paint, 'border()'), 'width': _border_width(width, 'border()')}
 
 
 def _border_of(paint, width, where):
@@ -347,19 +347,32 @@ def _border_of(paint, width, where):
     if isinstance(paint, dict) and 'width' in paint:
         raise TypeError(f'{where}(border=...) takes the colour (a theme colour id or a '
                         f'gradient()), not a whole border; the width goes in border_width=')
-    return {'color': _border_paint(paint, f'{where}(border=...)'), 'width': width}
+    return {'color': _border_paint(paint, f'{where}(border=...)'),
+            'width': _border_width(width, f'{where}(border_width=...)')}
+
+
+def _border_width(width, where):
+    if isinstance(width, bool) or not isinstance(width, (int, float)) or width < 0:
+        raise TypeError(f'{where}: the border width {width!r} is a number of points')
+    return width
 
 
 def _border_paint(paint, where):
-    """A border's `color`: a theme colour id, or a linear gradient from `gradient()` (its one-layer
-    list or the layer itself)."""
+    """A border's `color`: a theme colour id, a `hex_color()` / `color()` value, or a linear
+    gradient from `gradient()` (its one-layer list or the layer itself)."""
     if isinstance(paint, str):
+        if paint.startswith('#'):
+            raise TypeError(f'{where}: {paint!r} is a hex, not a theme colour id; pass '
+                            f'hex_color({paint!r})')
         return color(paint)
+    if isinstance(paint, dict) and paint.get('type') in ('hex', 'color-style'):
+        return paint
     if isinstance(paint, list) and len(paint) == 1:
         paint = paint[0]
     if not (isinstance(paint, dict) and paint.get('type') == 'gradient'):
         raise TypeError(f'{where}: {paint!r} is not a border colour. Pass a THEME COLOUR ID like '
-                        f"'line', or gradient(angle, (hex, position), ...) for a gradient border")
+                        f"'line', hex_color('#RRGGBB'), or gradient(angle, (hex, position), ...) "
+                        f'for a gradient border')
     angle, stops = paint.get('angle'), paint.get('stops')
     if isinstance(angle, bool) or not isinstance(angle, (int, float)):
         raise TypeError(f'{where}: the gradient angle {angle!r} is not a number of degrees')
@@ -2292,8 +2305,8 @@ def _video_value(source, what='source', fn='video',
 
 
 def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fit='cover',
-          loop=True, corner=None, border=None, margin=None, opacity=None, position=None,
-          visibility=None, fade=None, **kw):
+          loop=True, corner=None, border=None, border_width=1, margin=None, opacity=None,
+          position=None, visibility=None, fade=None, **kw):
     """A `video` element, styled to the box the clip plays in.
 
     `source` is the clip: the record that `flows media upload-video --json` wrote -- its path
@@ -2366,7 +2379,7 @@ def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fi
                               '_localizable': True}
     if visibility is not None: props['visibility'] = _check_visibility(visibility, 'video')
     if corner is not None:   props['borderRadius'] = corner
-    if border is not None:   props['border'] = border
+    if border is not None:   props['border'] = _border_of(border, border_width, 'video')
     if margin is not None:   props['margin'] = margin
     if opacity is not None:  props['opacity'] = opacity
     if fade is not None:     props['fade'] = _check_fade(fade, 'video')
@@ -3198,9 +3211,7 @@ def on_selected(node, **props):
         if not (isinstance(bd, dict) and 'color' in bd):
             raise TypeError(f'on_selected(border={bd!r}) is not a whole border; pass '
                             f'border(<theme colour id or gradient(...)>, <width>)')
-        col = bd['color']
-        if isinstance(col, list) or (isinstance(col, dict) and col.get('type') == 'gradient'):
-            props['border'] = {**bd, 'color': _border_paint(col, 'on_selected(border=...)')}
+        props['border'] = {**bd, 'color': _border_paint(bd['color'], 'on_selected(border=...)')}
     lay = props.get('layout')
     if isinstance(lay, dict) and 'adaptive' in lay:
         raise ValueError('on_selected(layout=...) carries `adaptive`: it is read from the base '
