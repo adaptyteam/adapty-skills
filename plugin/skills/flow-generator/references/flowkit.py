@@ -68,6 +68,7 @@ try:
     import device_locale
     import wheel_range
     import preview_values
+    import custom_element_rows
     from custom_element_identity import CUSTOM_TYPE, rendered_custom_element_pairs
 finally:
     sys.dont_write_bytecode = _bytecode
@@ -2382,12 +2383,15 @@ def data_row(field_name, variable, direction, *, row_id=None):
         fk.data_row('zoom', zoom_var, 'toView')        # zoom = map_zoom: the view reads it live
         fk.data_row('age', age, 'toVariable')          # user_age = age: the view's message writes it
         fk.data_row('level', level, 'both')            # level <-> app_level
+        fk.data_row('price', 'plans.selectedProduct.prod_price', 'toView')  # the selected plan's price
 
     `variable` is the `variables[]` entry (or its id) of a String, Number or Boolean flow variable;
     the row never creates one. `toVariable` and `both` make `field_name` a key of the element's
     message, so their variable must be app-set (`app_value()`): the message writes it under its
-    name. A `toView` row reads any String, Number or Boolean variable. `field_name` is typed
-    exactly as the developer gave it, never empty and with no space at either end.
+    name. A `toView` row reads any String, Number or Boolean variable, or by its dotted id an
+    Element, Product or System variable (custom-elements.md, "Data"); `config()` checks
+    that the flow has it. `field_name` is typed exactly as the developer gave it, never empty and
+    with no space at either end.
     """
     if direction not in DATA_DIRECTIONS:
         raise ValueError(f'data_row() direction is one of {sorted(DATA_DIRECTIONS)} '
@@ -2402,6 +2406,12 @@ def data_row(field_name, variable, direction, *, row_id=None):
         raise ValueError(f'data_row() needs a variables[] entry or its id, not {variable!r}')
     if isinstance(variable, dict):
         _check_data_variable(variable, direction, f'data_row({field_name!r})')
+    elif '.' in vid and direction != 'toView':
+        # flowkit's own variable ids are identifiers, so a dotted id names a flow value.
+        raise ValueError(f'data_row({field_name!r}): {vid!r} is an Element, Product or System '
+                         f'variable, which only sends a value into the view (toView). The '
+                         f'{DATA_DIRECTIONS[direction]} row writes, so it takes a variables[] '
+                         f'entry built with app_value()')
     return {'id': row_id or eid('R'), 'fieldName': field_name, 'variableId': vid,
             'direction': direction}
 
@@ -2447,11 +2457,13 @@ def _check_data_lists(fields, rows, where):
 
 
 def _data_holders(doc):
-    """`(where, content, is_component)` for every screen and component of `doc`."""
+    """`(where, content, is_component, screens it shows on)` for every screen and component of
+    `doc`."""
     for s in doc.get('screens') or []:
-        yield f'screen {s.get("id")}', s.get('elements') or {}, False
+        yield f'screen {s.get("id")}', s.get('elements') or {}, False, [s]
     for cid, c in (doc.get('components') or {}).items():
-        yield f'component {cid}', c or {}, True
+        yield (f'component {cid}', c or {}, True,
+               custom_element_rows.holder_screens(doc, cid, True))
 
 
 def catalog_data(doc, *, issues=None):
@@ -2461,8 +2473,9 @@ def catalog_data(doc, *, issues=None):
     `localization.py catalog` does not move these values.
 
     It refuses what the publish stops: a row whose variable is missing, is not a String, Number or
-    Boolean, or (for a row the message writes) is not app-set; a message row in a reusable
-    component; two boxes with one Type and ID on a screen when one of them has a message row; a
+    Boolean, or (for a row the message writes) is not app-set; a row on an Element, Product or
+    System variable that the flow does not have, or that the message writes; a message row in a
+    reusable component; two boxes with one Type and ID on a screen when one of them has a message row; a
     new Text or Image with no default-language value; a language the flow does not declare. A
     switch-off field keeps the other languages it carries (a grafted copy), unshipped.
     Graft passes an issues list to disclose publish errors in its plan and still save the draft.
@@ -2474,11 +2487,12 @@ def catalog_data(doc, *, issues=None):
 
     cfg = doc['config'] if 'screens' not in doc and isinstance(doc.get('config'), dict) else doc
     variables = {v.get('id'): v for v in cfg.get('variables') or [] if isinstance(v, dict)}
+    reads = None
     lz = cfg.get('localization') or {}
     default = lz.get('defaultLocale')
     declared = {l.get('id') for l in lz.get('locales') or [] if isinstance(l, dict)}
     components = cfg.get('components') or {}
-    for holder, content, in_component in _data_holders(cfg):
+    for holder, content, in_component, shown_on in _data_holders(cfg):
         senders = set()
         for eid_, e in (content.get('map') or {}).items():
             if not (isinstance(e, dict) and e.get('type') == 'custom-element'):
@@ -2497,8 +2511,13 @@ def catalog_data(doc, *, issues=None):
             for r in rows:
                 v = variables.get(r['variableId'])
                 if v is None:
-                    report(f'{where}: row {r["fieldName"]!r} names variable '
-                           f'{r["variableId"]!r}, which the flow does not declare')
+                    if reads is None:
+                        reads = custom_element_rows.bindable_reads(cfg, PRODUCT_VAR_NAMES)
+                    issue = custom_element_rows.row_issue(r['variableId'], r['direction'], reads,
+                                                          shown_on)
+                    if issue:
+                        report(f'{where}: row {r["fieldName"]!r}: {issue}; the flow does not '
+                               f'declare it as a variable')
                     continue
                 try:
                     _check_data_variable(v, r['direction'], f'{where}: row {r["fieldName"]!r}')
@@ -3149,7 +3168,8 @@ GROUP_TYPES = ('single_choice', 'multi_choice', 'product', 'toggle')
 GROUP_MEMBER_TYPES = ('product', 'selectable', 'tab-item')
 
 
-def selectable(children=(), *, group_id, default=False, custom_id=None, **kw):
+def selectable(children=(), *, group_id, default=False, custom_id=None, custom_title=None,
+               **kw):
     """A member of a NON-product selectable group: `single_choice`, `multi_choice`, `toggle`.
 
     The element type matters and a stack will not do. `StackProps` has no `groupId` and
@@ -3159,12 +3179,20 @@ def selectable(children=(), *, group_id, default=False, custom_id=None, **kw):
     `tab-item` inside tabs. Nothing else.
 
     `custom_id` is the handle the choice is reported under (a real quiz uses "rock", "hiphop").
+    `custom_title` is the option's Title (`customTitle`), one text for every language: the value
+    of `<group_id>.selectedOptionTitle`, which is empty for an option with no Title.
     """
+    if custom_title is not None and not (isinstance(custom_title, str) and custom_title.strip()):
+        raise ValueError(f'selectable() custom_title is the option Title that '
+                         f'<group>.selectedOptionTitle reads: non-empty text, not '
+                         f'{custom_title!r}. Leave it out for an option with no Title')
     node = stack(children, **kw)
     node['type'] = 'selectable'
     node['props'].update({'groupId': group_id, 'default': default})
     if custom_id is not None:
         node['props']['customId'] = custom_id
+    if custom_title is not None:
+        node['props']['customTitle'] = custom_title
     if not node['states']:
         node['states'] = [{'id': 'selected', 'type': 'system'}]
     return node
@@ -5447,7 +5475,7 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
         if (t == 'variable' and isinstance(o.get('attrs'), dict)
                 and o['attrs'].get('variableId') in SYSTEM_VARIABLES):
             raise ValueError(f'{o["attrs"]["variableId"]} is in text; a system variable works '
-                             f'only in conditions.')
+                             f'only in conditions and in a custom element\'s toView row.')
         if t == 'setVariable' and isinstance(o.get('payload'), list):
             for asg in o['payload']:
                 left = asg.get('left') if isinstance(asg, dict) else None
