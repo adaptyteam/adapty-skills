@@ -1242,8 +1242,8 @@ In the Flow Builder this is a **color style** (the **Styles** panel, **Colors** 
 of two forms: the `{hex, opacity}` object, or an **array of fill layers**, bottom to top —
 `color`, `gradient`, `image`, `video`. Every fill that references the style with
 `{"type": "color-style", "colorId": …}` then follows the appearance, so one style can be a
-gradient in light mode and a photo under a scrim in dark (a gradient's `angle` works as in CSS:
-`180` runs stop position 0 at the top to 1 at the bottom, `0` the reverse, `90` left to right):
+gradient in light mode and a photo under a scrim in dark (a gradient's `angle`:
+[A fill is a layer stack](#a-fill-is-a-layer-stack-bottom-to-top)):
 
 ```json
 {"id": "hero_bg", "name": "Hero background",
@@ -2096,7 +2096,15 @@ The layer `type`s are the ones a color style holds (trap 26) — `color` (a soli
 fill may also hold a single `color-style` reference to a layered style, which is the form to use
 when the stack must change between light and dark. A gradient layer is linear, set by its
 `angle`: Flow Builder cannot draw a radial gradient yet, so a glow is a linear gradient or an image
-([media.md](media.md)). An image layer on a stack can draw blank in the preview and still draw on a
+([media.md](media.md)). `180` runs stop position 0 at the top to 1 at the bottom, `0` the reverse,
+`90` left to right, `270` right to left; these four draw as in CSS on every box. **Any other angle
+tilts with the box's proportions on the phones, unlike CSS:** they take the two points the angle
+meets on a square and stretch them over the element, so on a box that is not square the colour
+bands turn toward the long side (30 on a 6:1 bar draws at about 74°, 135 on a 343 × 56 button at
+about 99°), and the corners past the line's ends take the first and last colours as solid bands.
+`flows config preview` draws it the same way, so the render shows the slant the phones will.
+When a user asks for a diagonal on a wide button or bar, say the slant comes out steeper, and offer
+`90` or `180`, a near-square box, or an image ([media.md](media.md)) for an exact diagonal. An image layer on a stack can draw blank in the preview and still draw on a
 device ([preview.md](preview.md#what-a-render-cannot-show-you)).
 
 ### `effects` renders — a drop shadow is available
