@@ -865,6 +865,10 @@ that is **capped or conditionally visible** keeps the spacers, and on iOS it the
 share of the free space, so its text truncates; use `gap` there. `verify-config.py` warns. A flow
 published before this change keeps the old spacers until it is published again.
 
+**A `fill` with a `min` and no `max` does not fill on the device:** it publishes as a minimum
+length, its content's size and never under `min`, the same as a `hug` with that `min`.
+`verify-config.py` warns.
+
 **`space-between` on a screen root spreads a SHORT screen's content away from its bottom bar** —
 give the root two children and the free space lands between them. It does **not** pin anything: a
 bar that has to stay at the bottom while content scrolls past it is the `footer` element, whose

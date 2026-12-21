@@ -74,6 +74,7 @@ $ADAPTY flows versions list <FLOW_ID> --app <APP_UUID> --json            # newes
 $ADAPTY flows versions list <FLOW_ID> --app <APP_UUID> --search "friday" --json
 ```
 
+The answer is `{"data": [<rows>], "meta": {"pagination": …}}`: read the rows from `.data`.
 Each row has `flow_version_id`, `version`, `name` (null when not named), `title` (the name, or
 "Version N"), `state` (`draft`, `live` or `previous`), `is_current`, `publication_status`,
 `published_at`, `created_at`, `updated_at` (an integer in ms; on the `is_current` row, the lock
