@@ -299,10 +299,19 @@ check('bands default: the three presets, highest first',
 check('bands default: titles and descriptions', [b['title'] for b in d['segments']] == ['Intent: High', 'Intent: Medium', 'Intent: Low']
       and d['segments'][0]['description'] == 'Intent Index from 71 to 100')
 check('bands default: Medium makes no copy, no explicit yes', d['no_copy'] == ['Intent: Medium'] and d['needs_explicit_yes'] is False)
-check('bands 4: explicit yes past the three the purchases support', prices.bands(prices.even_ranges(4))['needs_explicit_yes'] is True)
+check('bands 4: explicit yes past three', prices.bands(prices.even_ranges(4))['needs_explicit_yes'] is True)
 check('bands 3 with too few purchases: explicit yes', prices.bands(prices.PRESETS, True)['needs_explicit_yes'] is True)
-check('volume: enough from 3000, three segments either way',
-      [prices.enough(n) for n in (0, 2999, 3000, 20000)] == [False, False, True, True] and prices.volume(100)['segments'] == 3)
+check('volume: enough from 1045',
+      [prices.enough(n) for n in (0, 1044, 1045, 20000)] == [False, False, True, True])
+check('volume: two segments under 3134, three from it',
+      [prices.volume(n)['segments'] for n in (100, 3133, 3134)] == [2, 2, 3])
+check('volume: the shortest test that reaches the buyers',
+      [prices.volume(n)['test_days'] for n in (1044, 1045, 1566, 1567, 3133, 3134)] == [None, 90, 90, 60, 60, 30])
+d2 = prices.bands(prices.TWO)
+check('bands two: High gets a copy, Medium & Low is the anchor',
+      [(b['title'], b['filters'][0], b['copy']) for b in d2['segments']]
+      == [('Intent: High', 'intent_index:BETWEEN:71,100', True), ('Intent: Medium & Low', 'intent_index:BETWEEN:1,70', False)]
+      and d2['needs_explicit_yes'] is False)
 d5 = prices.bands(prices.even_ranges(5))
 check('bands 5: explicit yes, 4 copies', d5['needs_explicit_yes'] is True and d5['copies'] == 4)
 r6 = prices.even_ranges(6)
@@ -312,12 +321,20 @@ check('bands 11: refused', prices.bands(prices.even_ranges(11))['errors'] != [])
 check('bands 1: refused', prices.bands([(1, 100)])['errors'] != [])
 check('bands overlap: refused', prices.bands(prices.parse_ranges('1-40,30-100'))['errors'] != [])
 check('bands outside 1-100: refused', prices.bands([(0, 50), (51, 100)])['errors'] != [])
-p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '2999'], capture_output=True, text=True)
-check('bands CLI under 3000: the presets, too_few and an explicit yes',
-      p.returncode == 0 and len(json.loads(p.stdout)['segments']) == 3 and json.loads(p.stdout)['too_few'] and json.loads(p.stdout)['needs_explicit_yes'], p.stdout)
+p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '1000'], capture_output=True, text=True)
+check('bands CLI under 1045: two, too_few and an explicit yes',
+      p.returncode == 0 and len(json.loads(p.stdout)['segments']) == 2 and json.loads(p.stdout)['too_few'] and json.loads(p.stdout)['needs_explicit_yes'], p.stdout)
+p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '2000'], capture_output=True, text=True)
+check('bands CLI 2000: two, 71-100 and 1-70, no explicit yes',
+      p.returncode == 0 and [b['filters'][0] for b in json.loads(p.stdout)['segments']]
+      == ['intent_index:BETWEEN:71,100', 'intent_index:BETWEEN:1,70'] and not json.loads(p.stdout)['needs_explicit_yes'], p.stdout)
+p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '2000', '--count', '3'], capture_output=True, text=True)
+check('bands CLI 2000 --count 3: the three presets', p.returncode == 0 and len(json.loads(p.stdout)['segments']) == 3, p.stdout)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '4000'], capture_output=True, text=True)
-check('bands CLI 4000: the presets, no explicit yes',
+check('bands CLI 4000: the three presets, no explicit yes',
       p.returncode == 0 and len(json.loads(p.stdout)['segments']) == 3 and not json.loads(p.stdout)['needs_explicit_yes'], p.stdout)
+p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000', '--count', '2'], capture_output=True, text=True)
+check('bands CLI 6000 --count 2: the two presets', p.returncode == 0 and json.loads(p.stdout)['segments'][1]['filters'] == ['intent_index:BETWEEN:1,70'], p.stdout)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000'], capture_output=True, text=True)
 check('bands CLI 6000: the presets by default', p.returncode == 0 and json.loads(p.stdout)['segments'][1]['filters'] == ['intent_index:BETWEEN:31,70'], p.stderr)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000', '--count', '3'], capture_output=True, text=True)
@@ -375,8 +392,8 @@ check('segments forty: a choice and an explicit yes', prices.review(many)['needs
 with tempfile.TemporaryDirectory() as t:
     f = pathlib.Path(t) / 's.json'
     f.write_text(json.dumps(DEFAULT_FIVE))
-    p = subprocess.run([sys.executable, '-I', str(SCRIPT), 'segments', '--segments', str(f), '--new-subscriptions', '2000'], capture_output=True, text=True)
-    check('segments CLI under 3000: too_few', p.returncode == 0 and json.loads(p.stdout)['too_few'], p.stdout)
+    p = subprocess.run([sys.executable, '-I', str(SCRIPT), 'segments', '--segments', str(f), '--new-subscriptions', '1000'], capture_output=True, text=True)
+    check('segments CLI under 1045: too_few', p.returncode == 0 and json.loads(p.stdout)['too_few'], p.stdout)
     p = subprocess.run([sys.executable, '-I', str(SCRIPT), 'segments', '--segments', str(f), '--new-subscriptions', '6000'], capture_output=True, text=True)
     check('segments CLI: exit 0, highest first', p.returncode == 0 and json.loads(p.stdout)['segments'][0]['range'] == [81, 100], p.stderr)
 

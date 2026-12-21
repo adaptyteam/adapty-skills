@@ -13,13 +13,16 @@ paywall views and purchases has no scores at all. Segments read it through the f
 (`intent_index:BETWEEN:71,100`).
 
 **The placement's purchases are read before any split:** its new subscriptions in the last 30 days
-(not its `purchases`, which count renewals), through `prices.py volume`. Under 3,000, a test in each
-segment may never get enough buyers: say so and split only on an explicit yes. More than three
-segments are not advised (about 10,000 for five) and take the cost block and an explicit yes.
+(not its `purchases`, which count renewals), through `prices.py volume`, which also says how many
+segments to start with and how long a test in them runs. Under 1,045, a test may never get enough
+buyers even in 90 days: say so and split only on an explicit yes. More than three segments are not
+advised (about 10,000 for five) and take the cost block and an explicit yes.
 
 The intent segments are the app's own, listed on the Intent Index tab of the dashboard's Segments
-page. **When the app has none, this skill creates them first:** three by default (**Intent: High**
-71–100, **Intent: Medium** 31–70, **Intent: Low** 1–30), or the count or ranges the user names. It
+page. **When the app has none, this skill creates them first:** two by default (**Intent: High**
+71–100, **Intent: Medium & Low** 1–70), and three (**Intent: High** 71–100, **Intent: Medium**
+31–70, **Intent: Low** 1–30) once the placement has 3,134 new subscriptions in 30 days, enough for a
+test in High and in Low to finish in a month; or the count or ranges the user names. It
 uses the ones the app already has; when they cannot be priced as they are (overlapping, only one,
 or more than three), the user chooses which to use or to make new ones. **A segment can also ask
 something besides its score** when the user says so ("High only on iOS"), or when the app's segment
@@ -216,8 +219,9 @@ filters), or only the ones the user chose in [Intent segments](references/run.md
 already has an introductory offer ([Read](references/run.md#read), step 5). It keeps the segments
 with an `intent_index` filter and gives each one:
 
-- **the move:** 0.6 × (the range's midpoint − 50)%, to the nearest 5%, at most ±30%. The three
-  default three come out at High +20%, Medium the anchor, Low −20%;
+- **the move:** 0.6 × (the range's midpoint − 50)%, to the nearest 5%, at most ±30%. The two
+  default ones come out at High +20% and Medium & Low the anchor; the three at High +20%, Medium the
+  anchor, Low −20%;
 - **each price,** in each country and store, from the price buyers pay now, landed on the store's
   price grid, with the plan ladder kept. **A raise applies only in Tier-1 countries** (the US,
   Canada, the UK, Western Europe and the Nordics, Australia, New Zealand, Japan, South Korea): the
@@ -308,7 +312,7 @@ A run that stops while the stores review the products picks up in a later run at
 - Never change the original flow or paywall, its products or their prices.
 - Never change, merge or delete the user's intent segments; when they do not fit, the user picks
   some of them or new ones are made next to them.
-- Never split a placement with fewer than 3,000 new subscriptions in 30 days without the user's explicit yes (`prices.py volume`).
+- Never split a placement with fewer than 1,045 new subscriptions in 30 days without the user's explicit yes (`prices.py volume`).
 - Never build anything when the app has no Intent Index (`segment_intent_index_unavailable`).
 - Never write the placement before every copy is `approved` in every store it was pushed to.
 - Never create a product, a copy or a segment a second time: find it by name first.

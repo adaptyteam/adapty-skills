@@ -45,21 +45,23 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    subscriptions only: the placement's `purchases` metric counts renewals too. Then
    `python3 references/prices.py volume --new-subscriptions <N>`; `bands` and `segments` take the
    same `--new-subscriptions <N>`.
-   - **`enough` true (3,000 or more):** go on.
-   - **`enough` false (under 3,000):** before any write, say how many new subscriptions it had and
-     why that is few: an A/B test needs about 470 buyers for each flow or paywall in each segment
-     to show a 20% change, and the lowest segment buys least, so its test may never show a result.
-     Ask for an explicit yes to split it anyway; an answer that is not a yes to that gets the
-     question again, and an unattended run stops here.
+   - **`enough` true (1,045 or more):** go on. `segments` is the split to start with (two under
+     3,134, three from 3,134), and `test_days` how long an A/B test of it runs (30, 60 or 90 days);
+     the placement card says it when the user weighs a test.
+   - **`enough` false (under 1,045):** before any write, say how many new subscriptions it had and
+     why that is few: an A/B test needs about 470 buyers for each flow or paywall in the tested
+     segment to show a 20% change, and Intent: High holds about 30% of them, so even a 90-day test
+     may never show a result. Ask for an explicit yes to split it anyway; an answer that is not a
+     yes to that gets the question again, and an unattended run stops here.
 
    Shape for few purchases (the form, not words to copy):
 
-   > `main_paywall` had 1,240 new subscriptions in the last 30 days. Dynamic pricing works best
-   > from about 3,000: an A/B test in each segment needs about 470 buyers per paywall to show a 20%
-   > change, and the segment with the lowest score fills up last.
+   > `main_paywall` had 840 new subscriptions in the last 30 days. Dynamic pricing needs about
+   > 1,050: an A/B test in the high-intent segment needs about 470 buyers per paywall to show a 20%
+   > change, and at 840 a month it would not get them even in 90 days.
    >
-   > **Split it into three segments anyway?** Or I wait, and you ask me again when it gets about
-   > 3,000 a month.
+   > **Split it into two segments anyway?** Or I wait, and you ask me again when it gets about
+   > 1,050 a month.
 7. **How well the app keeps subscribers,** read when `plan` gives `new_trials` true: `analytics
    conversion --conversion paid-2period --date-from <first day of the month 24 months ago>
    --date-to <last day of the month 13 months ago> --granularity month --group-by duration --json
@@ -87,7 +89,7 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
       explicit yes below;
    2. **some of them,** the ones the user names: copy their files to a new folder, run `segments`
       on it again, and use that folder from here on;
-   3. **new segments next to them,** three by default, made as in step 3; a title the app already
+   3. **new segments next to them,** the split `volume` recommends, made as in step 3; a title the app already
       has gets its range ("Intent: High 71–100"); the plan reads only the new ones.
 
    The user's segments are never changed or deleted. A range no segment covers (`gaps`) is said
@@ -105,12 +107,13 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    > Which should I use?
    > 1. **Some of them:** name them, for example Intent: High, Medium and Low (they cover 1–100 with
    >    no overlap).
-   > 2. **Three new segments** next to these: 71–100, 31–70, 1–30.
+   > 2. **Two new segments** next to these: 71–100 and 1–70.
    >
    > I change none of your segments.
 3. **None:** create them first, through `audiences` for the segments only (no placement write).
-   `python3 references/prices.py bands --new-subscriptions <N>` gives the default three; `--count N`
-   when the user names a number, `--ranges 1-30,31-70,71-100` when they name ranges, and
+   `python3 references/prices.py bands --new-subscriptions <N>` gives the default split (two,
+   71–100 and 1–70, under 3,134 new subscriptions; three, 71–100, 31–70 and 1–30, from 3,134);
+   `--count N` when the user names a number, `--ranges 1-30,31-70,71-100` when they name ranges, and
    `--where <lo-hi>=<field>:<OPERATOR>:<values>` for each condition the user puts on one segment
    ("High only on iOS": `--where 71-100=platform:IN:iOS`), field and values from the field table in
    `audiences`. `iOS` leaves out iPads: Adapty records them as `iPadOS`, as it does `macOS` and
