@@ -261,8 +261,9 @@ def _check_fill(value, where):
 
 def gradient(angle, *stops, theme=None):
     """`gradient(180, ('#E1D6EB', 0), ('#EDE9F0', 1))`, or with a per-stop alpha as a third
-    item: `gradient(180, ('#0E9F6E', 0, 100), ('#0E9F6E', 1, 22))`. `angle` works as in CSS:
-    180 runs position 0 at the top to 1 at the bottom, 0 the reverse, 90 left to right.
+    item: `gradient(180, ('#0E9F6E', 0, 100), ('#0E9F6E', 1, 22))`. 180 runs position 0 at the
+    top to 1 at the bottom, 0 the reverse, 90 left to right. Any other angle tilts with the box's
+    proportions on the phones, not as in CSS (flow-schema.md, "A fill is a layer stack").
 
     A stop may be a theme colour instead of a hex, `(color('brand'), 0)`: the gradient then
     follows light and dark mode. Only a colour that is one solid colour in each appearance works
