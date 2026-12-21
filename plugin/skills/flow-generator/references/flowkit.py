@@ -4788,8 +4788,13 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
            distribution=None, scrollable=True, status_bar=False,
            status_bar_theme='light', safe_area=False, selectable_groups=(),
            progress_bar=False, on_appear=None, on_app_value=(), fill_rules=(),
-           fill_transition_=None):
-    """`on_appear` takes an `on_appear()` result: its actions run when the screen appears, from
+           fill_transition_=None, read_products=()):
+    """`read_products` takes the ids of products this screen reads but no element binds -- a
+    crossed-out price of a second product, a price in a caption -- and puts each in the screen's
+    registry after the bound ones, so `<id>.prod_*` resolves there and `predeclare()` of
+    `scr['products']` declares it. Without it that price draws as its raw token.
+
+    `on_appear` takes an `on_appear()` result: its actions run when the screen appears, from
     an interaction on the screen's first root element. `on_app_value` takes a list of
     `on_app_value()` routes, kept in that order on the same element.
 
@@ -4937,6 +4942,14 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
     # Product refs and the registry, from the screen just built. Order matters only in that
     # both read the same bindings: the refs resolve against them and the registry IS them.
     entries = screen_products(node_map)
+    if isinstance(read_products, str) or not all(
+            isinstance(p, str) and p for p in read_products):
+        raise TypeError(f'screen {screen_id!r}: read_products takes a list of product ids, '
+                        f'not {read_products!r}')
+    for pid in read_products:
+        if not any(e['id'] == pid and not e.get('offerId') and not e.get('billingPlanId')
+                   for e in entries):
+            entries.append(_product_value(pid, None, None))
     for el in node_map.values():
         el.pop(_FALLBACK_KEY, None)
     pairs = _binding_keys(entries)
@@ -4978,17 +4991,21 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
     return out
 
 
-# `FontWeight` in the published schema, and every weight in every real export is one of these.
+# `FontWeight` in the published schema, all nine names.
 # A CSS NUMBER is the natural thing to write and it is not a weight here: the publish gate takes
 # `weight: 600` and returns `valid: true`, and the render page then throws
 # `Invalid font weight value: 600` and draws "Preview failed to render" — a blank screen whose
 # only explanation is in the browser console. The schema check names the enum, but it is the one
 # gate that is advisory, so the value is refused here where it is written.
-FONT_WEIGHTS = ('thin', 'light', 'regular', 'medium', 'semibold', 'bold')
+FONT_WEIGHTS = ('thin', 'extralight', 'light', 'regular', 'medium', 'semibold', 'bold',
+                'extrabold', 'black')
 
 
 def _typo(entry):
-    """`(id, name, size, weight)`, optionally extended with `lineHeight` and `letterSpacing`.
+    """`(id, name, size, weight)`, optionally extended with `lineHeight`, `letterSpacing` and
+    `family` (None skips a slot). `family` is a FontFamily object: `{"type": "user", "id": <the
+    family id from `fonts upload`>}` for an uploaded font, `{"type": "system", "family": "georgia"}`
+    for a system one ([media.md](media.md)).
 
     `weight` is a NAME from `FONT_WEIGHTS`, never a number.
 
@@ -5017,6 +5034,16 @@ def _typo(entry):
         settings['lineHeight'] = rest[0]
     if len(rest) > 1 and rest[1] is not None:
         settings['letterSpacing'] = rest[1]
+    if len(rest) > 2 and rest[2] is not None:
+        fam = rest[2]
+        if not (isinstance(fam, dict) and (
+                (fam.get('type') == 'user' and isinstance(fam.get('id'), str) and fam['id'])
+                or (fam.get('type') == 'system' and isinstance(fam.get('family'), str)))):
+            raise ValueError(
+                f'typography {i!r}: family {fam!r} is not a font family here -- pass '
+                '{"type": "user", "id": "<family id from fonts upload>"} or '
+                '{"type": "system", "family": "<system font>"}.')
+        settings['family'] = dict(fam)
     return {'id': i, 'name': n, 'settings': settings}
 
 
@@ -5151,8 +5178,12 @@ def _style_value(value, where):
 
 def _theme_color(entry):
     """`(id, name, light, dark)` -> a `theme.colors` entry. `light`/`dark` is a `#RRGGBB` string
-    or a layer stack (see `_style_value`); `dark=None` omits the key, so dark mode shows light."""
-    i, n, lt, dk = entry
+    or a layer stack (see `_style_value`); `dark=None`, or a 3-tuple with no dark, omits the key,
+    so dark mode shows light."""
+    i, n, lt, *rest = entry
+    if len(rest) > 1:
+        raise ValueError(f'colors: {entry!r} is (id, name, light, dark) -- {len(entry)} values')
+    dk = rest[0] if rest else None
     out = {'id': i, 'name': n, 'light': _style_value(lt, f'colors[{i!r}].light')}
     if dk is not None:
         out['dark'] = _style_value(dk, f'colors[{i!r}].dark')
@@ -5223,7 +5254,8 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
            default_locale='en', variables=(), components=None, meta_screens=None):
     """The document.
 
-    `colors` is `(id, name, light, dark)` tuples. `light`/`dark` is a `#RRGGBB` string or a layer
+    `colors` is `(id, name, light, dark)` tuples; leave `dark` off to show light in dark mode.
+    `light`/`dark` is a `#RRGGBB` string or a layer
     stack — `gradient(...)`, `image_fill(...)`, `fill(hexval=...)`, concatenated — so a fill bound
     to the style can be a gradient in light mode and a photo under a scrim in dark. Bind a layered
     style from fills and borders; text and other colour positions want a single-colour style.

@@ -1613,6 +1613,24 @@ def main():
     check('a product bound nowhere on the screen: no ref',
           _refs(_unbound) == [] and 'ghost.prod_price' in json.dumps(_unbound))
 
+    # A product the screen reads but no element binds: a crossed-out price of a second product.
+    _read = fk.screen('scr_r', [
+        fk.product([fk.text(fk.rich(fk.Var('p_week.prod_price')))], product_id='p_week',
+                   group_id='plans', default=True),
+        fk.text(fk.rich('was ', fk.Var('p_old.prod_price'))),
+    ], selectable_groups=_groups, read_products=['p_old'])
+    check('read_products puts a read-only product in the registry, after the bound ones',
+          _read.get('products') == [{'id': 'p_week'}, {'id': 'p_old'}], _read.get('products'))
+    check('a price of a read-only product resolves to a ref',
+          {'target': {'kind': 'product', 'id': 'p_old'}, 'field': 'prod_price'} in _refs(_read),
+          _refs(_read))
+    check('predeclare() of that registry declares the read-only product too',
+          [r['id'] for r in fk.predeclare('scr_r', _read['products'])['scr_r']['products']]
+          == ['p_week', 'p_old'])
+    check('read_products takes product ids, not a bare string',
+          'list of product ids' in _message(lambda: fk.screen('scr_r', [], read_products='p_old'),
+                                            TypeError))
+
     _foreign = fk.screen('scr_f', [
         fk.selectable([fk.text('a')], group_id='quiz'),
         fk.text(fk.rich(fk.Var('quiz.selectedProduct.prod_price'))),
@@ -1779,6 +1797,19 @@ def main():
           all(fk.config(screens=[], colors=[],
                         typography=[('b', 'B', 16, w)])['theme']['typography'][0]['settings']
               ['weight'] == w for w in fk.FONT_WEIGHTS))
+    check("FONT_WEIGHTS is the published schema's FontWeight, extrabold and black included",
+          fk.FONT_WEIGHTS == ('thin', 'extralight', 'light', 'regular', 'medium', 'semibold',
+                              'bold', 'extrabold', 'black'), fk.FONT_WEIGHTS)
+    _fam = {'type': 'user', 'id': 'fam-1'}
+    check('a text style can name an uploaded font family',
+          fk.config(screens=[], colors=[], typography=[('h', 'H', 30, 'bold', None, None, _fam)])
+          ['theme']['typography'][0]['settings'] == {'size': 30, 'weight': 'bold', 'family': _fam})
+    check('a family that is not a FontFamily object is refused',
+          'family' in _message(lambda: fk.config(
+              screens=[], colors=[], typography=[('h', 'H', 30, 'bold', None, None, 'Brand')])))
+    check('a colour given with no dark value shows light in dark mode',
+          fk.config(screens=[], colors=[('ink', 'Ink', '#111111')], typography=[])
+          ['theme']['colors'][0] == {'id': 'ink', 'name': 'Ink', 'light': {'hex': '#111111'}})
 
     # --- line height -------------------------------------------------------------------------
     # Points, not a multiplier: `1.15` is a 1.15pt line box and collapses the text.
