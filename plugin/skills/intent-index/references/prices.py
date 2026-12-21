@@ -7,6 +7,7 @@
   prices.py volume --new-subscriptions N
   prices.py bands --new-subscriptions N [--count N | --ranges 1-30,31-70,71-100]
   prices.py segments --segments <segments/ or segments.json> --new-subscriptions N
+  prices.py retention --conversion <paid-2period.json> --region <region> [--category <category>] --start direct|'after trial'
 
 `volume` says whether the placement's purchases are enough to split it: N is its new subscriptions in the last 30
 days (renewals are not purchases here). The default is three segments. Under 3,000 (`enough` false) a split takes the
@@ -38,6 +39,13 @@ introductory offer (a free trial or a paid one) in either store. Each product en
 `new_trials` is true when the plan adds a free trial anywhere: the user decides whether trials suit the app.
 `--no-trials` (their no): no new trial anywhere; each product that would get one is cut instead, and the new weekly
 plan comes without one.
+
+`retention` grades how well the app keeps subscribers: its annual plan's first renewal (`low` true when it is under
+the market's) from an `analytics conversion --conversion paid-2period --group-by duration --json` answer over the
+cohorts 13 to 24 months old, against `renewals.csv` (Adapty's State of In-App Subscriptions 2026, the same file as
+growth-advisor's): the row of the category (`All categories` when the report has none), the region and the start.
+Only finished cohorts count. `low` is null, with a `reason`, when there is no annual plan or fewer than 20 annual
+subscriptions behind the rate. Low retention means no new trial: `plan --no-trials`.
 
 `plan` exits 1 with `errors` when the ranges cannot be priced (overlap, outside 1-100, no intent segment); nothing
 should be created then. `file` writes a file for `product-prices set --file` that carries every country of that
@@ -557,6 +565,45 @@ def review(segments: list[dict], few: bool = False) -> dict:
 
 # -- commands
 
+RENEWALS = Path(__file__).with_name('renewals.csv')
+MIN_RENEWAL_BASE = 20   # annual subscriptions behind a first-renewal rate, below which the rate is noise
+STARTS = ('direct', 'after trial')
+
+
+def renewal_market() -> dict:
+    with RENEWALS.open(encoding='utf-8') as fh:
+        return {(r['category'], r['region'], r['start']): float(r['annual_first_renewal']) for r in csv.DictReader(fh)}
+
+
+def regions() -> list[str]:
+    return sorted({k[1] for k in renewal_market()})
+
+
+def retention(body: dict, category: str, region: str, start: str) -> dict:
+    """The app's annual first renewal over its finished cohorts against the market row; `low` None when unreadable."""
+    market = renewal_market()
+    if (category, region, start) not in market:
+        category = 'All categories'
+    row = [category, region, start]
+    out = {'rate': None, 'paid': 0, 'base': 0, 'market': market.get(tuple(row)), 'row': row, 'low': None, 'reason': ''}
+    segs = ((body or {}).get('data') or {}).get('segments') or []
+    annual = next((s for s in segs if not s.get('is_total') and str(s.get('title', '')).lower() == 'annual'), None)
+    if annual is None:
+        out['reason'] = 'no annual plan in the answer: nothing to compare with the market'
+        return out
+    done = [p for p in annual.get('values') or [] if p.get('value_from') and not p.get('value_from_unfinished')]
+    base = sum(p['value_from'] for p in done)
+    fin = [p.get('value_to_finished') for p in done]
+    paid = sum((f if f is not None else p.get('value_to')) or 0 for f, p in zip(fin, done))
+    out.update(paid=paid, base=base)
+    if base < MIN_RENEWAL_BASE:
+        out['reason'] = f'{base} annual subscriptions in finished cohorts, under {MIN_RENEWAL_BASE}: too few to grade'
+        return out
+    out['rate'] = round(100 * paid / base, 1)
+    out['low'] = out['rate'] < out['market']
+    return out
+
+
 def read_segments(path: str) -> list[dict]:
     """A JSON file (one `segments get` answer or an array of them), or a folder of such files."""
     p = Path(path)
@@ -636,6 +683,16 @@ def cmd_segments(args) -> int:
     return 0
 
 
+def cmd_retention(args) -> int:
+    if args.region not in regions():
+        print(f'--region {args.region} is not in renewals.csv; one of: {", ".join(regions())}', file=sys.stderr)
+        return 2
+    with open(args.conversion, encoding='utf-8') as fh:
+        body = json.load(fh)
+    print(json.dumps(retention(body, args.category, args.region, args.start), ensure_ascii=False, indent=2))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='cmd', required=True)
@@ -661,8 +718,14 @@ def main() -> int:
     r = sub.add_parser('segments')
     r.add_argument('--segments', required=True)
     r.add_argument('--new-subscriptions', type=int, required=True)
+    t = sub.add_parser('retention')
+    t.add_argument('--conversion', required=True)
+    t.add_argument('--region', required=True)
+    t.add_argument('--category', default='All categories')
+    t.add_argument('--start', choices=STARTS, required=True)
     args = parser.parse_args()
-    return {'plan': cmd_plan, 'file': cmd_file, 'volume': cmd_volume, 'bands': cmd_bands, 'segments': cmd_segments}[args.cmd](args)
+    return {'plan': cmd_plan, 'file': cmd_file, 'volume': cmd_volume, 'bands': cmd_bands, 'segments': cmd_segments,
+            'retention': cmd_retention}[args.cmd](args)
 
 
 if __name__ == '__main__':

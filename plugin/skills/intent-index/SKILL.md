@@ -228,9 +228,11 @@ with an `intent_index` filter and gives each one:
   flow or paywall has none (`add_weekly`: the monthly price ÷ 3, else the annual ÷ 7, with 3 days
   free; the other plans stay the original's); else, per product (`trial_or_cut`), **a free trial
   at the same price** on a plan with no introductory offer (3 days weekly, 7 days longer) and **the
-  price cut by the move** on one that already has an introductory offer. **Whether free trials
-  suit the app is always the user's call:** when the plan adds one (`new_trials`), the plan card
-  asks, and on a no `--no-trials` gives those products the lower price instead;
+  price cut by the move** on one that already has an introductory offer. **No new trial when the
+  app keeps subscribers worse than the market** (`prices.py retention`, `low` true: its annual
+  plan's first renewal under the market's): `--no-trials` gives those products the lower price
+  instead. Otherwise whether free trials suit the app is the user's call: when the plan adds one
+  (`new_trials`), the plan card asks, and on a no `--no-trials` does the same;
 - **`copy: false`** for the anchor and for a move under 5%: that segment keeps the original.
 
 It exits 1 with `errors` when the ranges overlap, leave 1–100, or the app has no intent segment:
@@ -245,7 +247,7 @@ yes to the block that names it:
 1. **The pick** (above) chooses what to price; it writes nothing.
 2. **The plan card:** every segment, its range and any condition, the move, the price now → new in the main market
    for each plan, the trial; then the products, copies and audiences it means; and, when the plan
-   adds a free trial, whether trials suit the app. One yes covers the
+   adds a free trial, whether trials suit the app (or, on low retention, why it adds none). One yes covers the
    product creates, the price saves and the copies.
 3. **The ID card:** what is permanent: the new store product IDs, the App Store group and each
    Google Play trial's offer ID. Its yes is the `--yes` of the push.

@@ -380,6 +380,47 @@ with tempfile.TemporaryDirectory() as t:
     p = subprocess.run([sys.executable, '-I', str(SCRIPT), 'segments', '--segments', str(f), '--new-subscriptions', '6000'], capture_output=True, text=True)
     check('segments CLI: exit 0, highest first', p.returncode == 0 and json.loads(p.stdout)['segments'][0]['range'] == [81, 100], p.stderr)
 
+# retention: the app's annual first renewal against the market's, from a `paid-2period` answer grouped by duration
+def renewal_answer(points, title='Annual'):
+    vals = [{'x': f'2025-{m:02d}-01T00:00:00.000000+0000', 'value': 100 * to / fr if fr else 0, 'value_from': fr,
+             'value_to': to, 'value_to_finished': to, 'value_from_unfinished': un, 'has_unfinished': bool(un)}
+            for m, (fr, to, un) in enumerate(points, 1)]
+    return {'data': {'segments': [{'title': 'Total', 'is_total': True, 'values': vals},
+                                  {'title': title, 'is_total': False, 'values': vals}]}}
+
+
+GA_RENEWALS = ROOT / 'plugin' / 'skills' / 'growth-advisor' / 'references' / 'renewals.csv'
+check('renewals.csv is the same file as growth-advisor\'s',
+      (SCRIPT.parent / 'renewals.csv').read_bytes() == GA_RENEWALS.read_bytes())
+market = {(r['category'], r['region'], r['start']): float(r['annual_first_renewal'])
+          for r in csv.DictReader(GA_RENEWALS.open(encoding='utf-8'))}
+na = market[('Utilities', 'North America', 'direct')]
+low = prices.retention(renewal_answer([(100, int(na * 0.5), 0)] * 3), 'Utilities', 'North America', 'direct')
+check('retention under the market: low, the market row named',
+      low['low'] is True and low['market'] == na and low['row'] == ['Utilities', 'North America', 'direct'], low)
+high = prices.retention(renewal_answer([(100, int(na) + 5, 0)] * 3), 'Utilities', 'North America', 'direct')
+check('retention at or above the market: not low', high['low'] is False, high)
+mixed = prices.retention(renewal_answer([(100, 0, 0), (100, 0, 50), (100, 90, 0)]), 'Utilities', 'North America', 'direct')
+check('retention counts finished cohorts only', mixed['base'] == 200 and mixed['paid'] == 90, mixed)
+few = prices.retention(renewal_answer([(19, 0, 0)]), 'Utilities', 'North America', 'direct')
+check('retention under 20 annual subscriptions: no verdict', few['low'] is None and few['reason'], few)
+none = prices.retention(renewal_answer([(100, 10, 0)], title='Weekly'), 'Utilities', 'North America', 'direct')
+check('retention with no annual plan: no verdict', none['low'] is None and none['reason'], none)
+other = prices.retention(renewal_answer([(100, 1, 0)] * 2), 'Weather', 'North America', 'after trial')
+check('retention, a category outside the report: All categories',
+      other['row'] == ['All categories', 'North America', 'after trial'] and other['low'] is True, other)
+with tempfile.TemporaryDirectory() as t:
+    f = pathlib.Path(t) / 'renewal.json'
+    f.write_text(json.dumps(renewal_answer([(100, 1, 0)] * 2)))
+    p = subprocess.run([sys.executable, '-I', str(SCRIPT), 'retention', '--conversion', str(f), '--region', 'Europe',
+                        '--start', 'direct'], capture_output=True, text=True)
+    out = json.loads(p.stdout) if p.returncode == 0 else {}
+    check('retention CLI: exit 0, All categories without --category', out.get('row') == ['All categories', 'Europe', 'direct'],
+          p.stdout + p.stderr)
+    p = subprocess.run([sys.executable, '-I', str(SCRIPT), 'retention', '--conversion', str(f), '--region', 'Mars',
+                        '--start', 'direct'], capture_output=True, text=True)
+    check('retention CLI: an unknown region is refused', p.returncode == 2 and 'Mars' in p.stderr, p.stderr)
+
 if failures:
     print(f'\n{len(failures)} failed')
     sys.exit(1)
