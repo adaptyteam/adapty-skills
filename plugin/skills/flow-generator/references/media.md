@@ -791,7 +791,8 @@ fonts yet and the user uploads them in the builder, with the link above.
 4. **Name the family in the config, never a face.** On an element:
    `"props": {"font": {"family": {"type": "user", "id": "<family id>"}, "weight": "bold"}}`. On a
    `theme.typography` preset the same two keys sit in `settings`, not in a `font` object:
-   `"settings": {"family": {"type": "user", "id": "<family id>"}, "weight": "bold", "size": 30}`.
+   `"settings": {"family": {"type": "user", "id": "<family id>"}, "weight": "bold", "size": 30}`,
+   which `fk.config(typography=[('h1', 'H1', 30, 'bold', None, None, <family>)])` writes.
    Italic only on a rich-text span. Publishing draws the exact weight and style, else the nearest
    weight in the same style, then in any style, the lighter on a tie ([flow-schema.md](flow-schema.md) trap 8).
    Never write `_meta.fonts` by hand. Then `flows config validate`: it resolves the family

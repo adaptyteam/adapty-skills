@@ -288,7 +288,9 @@ Three rules follow, and the last is the one that costs work:
   ```
 
   A registry assembled by hand from memory is how a binding goes missing, and nothing downstream
-  reports it: the screen renders, and the product it forgot is simply not declared.
+  reports it: the screen renders, and the product it forgot is simply not declared. A product the
+  screen only reads (a crossed-out price of a second product) has no binding to walk: name it in
+  `fk.screen(..., read_products=['<id>'])`, or its price draws as the raw token.
 - **Never write `"products": []`.** An existing array is authoritative — *"Existing arrays are
   authoritative: sanitize invalid entries and deduplicate exact pairs, but never rebuild them from
   references"* — and migration 012 skips any screen that already has the key, *"including an
