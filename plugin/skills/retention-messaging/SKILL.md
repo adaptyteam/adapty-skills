@@ -64,9 +64,9 @@ It does not own:
   Both also list templates, such as In free trial: name one that fits, since the user can pick it
   instead of a new segment.
 - **A/B tests of messages:** dashboard only; the CLI and the tools have no test commands. The user
-  creates one from New A/B test on Retention Messaging's A/B tests page or on an audience's page,
-  stops it there with Stop A/B test, and reads each variant's numbers and P2BB on the audience's
-  A/B test results tab. While a test is Live, its audience's segments and message cannot change
+  creates one from New A/B test on Retention Messaging's A/B tests page, edits, starts or stops it
+  from the test's row menu there (Edit, Start A/B test, Stop A/B test), and reads each variant's
+  numbers and P2BB on the audience's A/B test results tab. While a test is Live, its audience's segments and message cannot change
   and the audience cannot be deleted.
 
 ## How you sound
