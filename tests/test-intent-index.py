@@ -1,4 +1,4 @@
-"""intent-index's `prices.py`, driven offline: moves, the anchor, the grid, the ladder, the Tier-1 guard, price files.
+"""intent-index's `prices.py`, driven offline: moves, the anchor, the grid, the ladder, raises in every country, price files.
 
 Segments are `segments get --json` answers over `intent_index`; prices are `product-prices list --csv` files. Numbers are made up.
 """
@@ -108,7 +108,6 @@ check('weekly down to X.99 below', prices.snap(Decimal('5.24'), 'weekly', 'USD',
 check('JPY on Play is a whole number', prices.snap(Decimal('1234'), 'weekly', 'JPY', 'play_store', up=True) % 1 == 0)
 check('ladder holds', prices.keeps_ladder({'weekly': Decimal('9.99'), 'annual': Decimal('39.99')}) is True)
 check('ladder broken', prices.keeps_ladder({'weekly': Decimal('12.99'), 'annual': Decimal('44.99')}) is False)
-check('Tier-1 has DE, not BR', 'DE' in prices.TIER1 and 'BR' not in prices.TIER1)
 
 with tempfile.TemporaryDirectory() as d:
     tmp = pathlib.Path(d)
@@ -192,8 +191,11 @@ with tempfile.TemporaryDirectory() as d:
     vh = rows('s5', 'a')
     check('Very high raises US annual', Decimal(vh['US']['new']) > Decimal(vh['US']['now']), vh.get('US'))
     check('Very high raises DE annual', Decimal(vh['DE']['new']) > Decimal(vh['DE']['now']))
-    check('Very high keeps BR (outside Tier-1)', vh['BR']['new'] == vh['BR']['now'] and 'Tier-1' in vh['BR']['reason'])
-    check('Very high keeps IN (outside Tier-1)', vh['IN']['new'] == vh['IN']['now'])
+    check('Very high raises BR annual', Decimal(vh['BR']['new']) > Decimal(vh['BR']['now']), vh.get('BR'))
+    check('Very high BR keeps ,90', vh['BR']['new'].endswith('.90'), vh.get('BR'))
+    check('Very high raises IN annual', Decimal(vh['IN']['new']) > Decimal(vh['IN']['now']), vh.get('IN'))
+    check('Very high stays within +30% everywhere',
+          all(Decimal(r['new']) <= Decimal(r['now']) * Decimal('1.3') for r in vh.values()), vh)
     vl = rows('s1', 'a')
     check('Very low cuts every country', all(Decimal(r['new']) < Decimal(r['now']) for r in vl.values()), vl)
     check('Very low US annual 39.99 → 29.99', vl['US']['new'] == '29.99', vl['US'])
@@ -273,7 +275,7 @@ with tempfile.TemporaryDirectory() as d:
     check('file: same header', out.exists() and out.read_text().splitlines()[0].split(',') == HEADER)
     row = {r['region_code']: r for r in got}
     check('file: US requested is the new price', row.get('US', {}).get('app_store_requested_price') == vh['US']['new'])
-    check('file: BR requested is the old price', row.get('BR', {}).get('app_store_requested_price') == '149.90')
+    check('file: BR requested is the new price', row.get('BR', {}).get('app_store_requested_price') == vh['BR']['new'])
     check('file: Play cells empty', all(not r['play_store_currency'] and not r['play_store_requested_price'] for r in got))
 
     # -- review fixes: unknown operators, extra filters, copies with no new price

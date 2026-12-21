@@ -223,9 +223,9 @@ with an `intent_index` filter and gives each one:
   default ones come out at High +20% and Medium & Low the anchor; the three at High +20%, Medium the
   anchor, Low −20%;
 - **each price,** in each country and store, from the price buyers pay now, landed on the store's
-  price grid, with the plan ladder kept. **A raise applies only in Tier-1 countries** (the US,
-  Canada, the UK, Western Europe and the Nordics, Australia, New Zealand, Japan, South Korea): the
-  same raise loses elsewhere, so those countries keep their price in a raising segment;
+  price grid, with the plan ladder kept. **A move applies in every country,** from that country's
+  own price: the Intent Index already counts the user's country, so a raising segment holds the
+  users most likely to buy wherever they live;
 - **above the anchor, a raise** (`lever` `raise`) on a copy of every product, with no trial and
   the annual plan selected first from +20%, the original's trial below that;
 - **below the anchor, a cheaper way in,** the first that applies: **a new weekly plan** when the
@@ -266,8 +266,7 @@ An unattended run (a scheduled task, no user to answer) reads, shows the pick, a
 Shape of the plan card (the form, not words to copy):
 
 > I'll set up dynamic pricing for **Main paywall** on `main_paywall`, from your three intent
-> segments. Prices in the US; other countries move by the same percent, except that raises stay in
-> Tier-1 countries.
+> segments. Prices in the US; other countries move by the same percent from their own price.
 >
 > | Segment | Intent Index | Weekly | Annual | Trial |
 > |---|---|---|---|---|
