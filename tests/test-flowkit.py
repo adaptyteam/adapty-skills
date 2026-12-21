@@ -2186,6 +2186,60 @@ def main():
     else:
         check('an adaptive stack has no schema findings', not found, json.dumps(found)[:1500])
 
+    # stack(max_w=N) -- a capped column: `width: {type: fill, max: N}`, the full width on a phone
+    # and N on a wider screen. Android reaches N only through a fill-width child, and only a
+    # centring parent puts it in the middle, so both are refused when missing.
+    def _body():
+        return [fk.text(fk.rich('Title'), preset='body'), fk.text(fk.rich('Body'), preset='body')]
+    _col = fk.stack(_body(), gap=12, max_w=560)
+    check('stack(max_w=) writes a fill width with that max',
+          _col['props']['width'] == {'type': 'fill', 'max': 560})
+    check('a plain stack keeps a plain fill width',
+          fk.stack(_body())['props']['width'] == {'type': 'fill'})
+    check('max_w with no fill-width child is refused, naming Android',
+          'Android' in _message(lambda: fk.stack(
+              [fk.text(fk.rich('Go'), width='hug')], max_w=560)))
+    check('max_w whose only fill child is capped too is refused',
+          'fills the width' in _message(lambda: fk.stack(
+              [fk.stack([fk.text(fk.rich('x'))], max_w=400)], max_w=560)))
+    check('max_w with a fixed_w is refused',
+          'fixed_w' in _message(lambda: fk.stack(_body(), max_w=560, fixed_w=300)))
+    check('max_w with a hug width is refused',
+          raises(lambda: fk.stack(_body(), max_w=560, width='hug')))
+    check('max_w of 0 or a bool is refused',
+          raises(lambda: fk.stack(_body(), max_w=0)) and raises(lambda: fk.stack(_body(), max_w=True)))
+    check('max_w on an absolute element is refused',
+          raises(lambda: fk.stack(_body(), max_w=560, position=fk.absolute(top=0))))
+    check('a capped column on a start-aligned screen is refused, naming the fix',
+          "align_h='center'" in _message(lambda: fk.screen(
+              'scr_a', [fk.stack(_body(), max_w=560)])))
+    check('a capped column on a centred screen builds',
+          not raises(lambda: fk.screen('scr_a', [fk.stack(_body(), max_w=560)], align_h='center')))
+    check('a capped column inside a start-aligned stack is refused, naming that stack',
+          'inside el_' in _message(lambda: fk.screen('scr_a', [
+              fk.stack([fk.stack(_body(), max_w=560)])], align_h='center')))
+    check('a capped column inside a centring stack builds',
+          not raises(lambda: fk.screen('scr_a', [
+              fk.stack([fk.stack(_body(), max_w=560)], align_h='center')])))
+    check('a capped button whose label fills it builds in a footer',
+          not raises(lambda: fk.screen('scr_a', [fk.footer(
+              [fk.stack([fk.text(fk.rich('Go'), align='center')], fixed_h=52, max_w=560,
+                        align_v='center')], fill_=fk.fill('bg'))])))
+    _raw = fk.stack(_body())
+    _raw['props']['width'] = {'type': 'fill', 'max': 560}
+    _raw['_children'] = [fk.text(fk.rich('Go'), width='hug')]
+    check('screen() refuses a capped column written by hand with no fill child',
+          'Android' in _message(lambda: fk.screen('scr_a', [_raw], align_h='center')))
+    _cap_cfg = fk.config(screens=[fk.screen('scr_a', [fk.stack(_body(), max_w=560)],
+                                            align_h='center')],
+                         colors=[('bg', 'Background', '#FFFFFF', '#000000')],
+                         typography=[('body', 'Body', 16, 'regular')])
+    skip, found = schema_findings(_cap_cfg)
+    if skip:
+        print(f'  SKIP  capped column schema check ({skip})')
+    else:
+        check('a capped column has no schema findings', not found, json.dumps(found)[:1500])
+
     print()
     if FAILURES:
         print(f'{len(FAILURES)} failure(s): ' + ', '.join(FAILURES))

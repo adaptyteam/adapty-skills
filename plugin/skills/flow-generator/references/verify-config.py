@@ -3918,6 +3918,46 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                         f'space, drop the min; for one that never goes under {lo}, use hug with '
                         f'that min')
 
+    # A CAPPED COLUMN THAT IS NOT A CENTRED COLUMN OF ITS CAP. A fill width with a `max` publishes
+    # as `{min: 0, max: N}`. iOS gives the box the offered width up to N whatever its children
+    # (device-checked); Android (`widthIn(0, N)`, read from source) sizes it to its content in that
+    # range, so it reaches N only through a child whose width is an uncapped fill. And only a
+    # parent with `alignH: center` puts it in the middle of a wider screen.
+    def _num(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+    for s in d.get('screens', []):
+        m = s['elements']['map']
+
+        def _w(nid):
+            return _obj(_obj(_obj(m.get(nid)).get('props')).get('width'))
+
+        def _capped(n, parent_layout, parent_id):
+            w = _w(n.get('id'))
+            if w.get('type') == 'fill' and _num(w.get('max')):
+                cap, kids = w['max'], n.get('children') or []
+                box = isinstance(_obj(_obj(m.get(n.get('id'))).get('props')).get('layout'), dict)
+                if box and not any(_w(k.get('id')).get('type') == 'fill'
+                                   and _w(k.get('id')).get('max') is None for k in kids):
+                    warn.append(
+                        f'screen {s["id"]}: {n["id"]} has a fill width with max {cap} and no child '
+                        f'whose width is fill: on Android it is its content\'s width, up to {cap}; '
+                        f'iOS and the preview draw it {cap} wide. Give one child width fill (a '
+                        f'label: width fill and align center)')
+                align = _obj(parent_layout).get('alignH', 'start')
+                if align != 'center':
+                    where = 'the screen' if parent_id == 'root' else parent_id
+                    warn.append(
+                        f'screen {s["id"]}: {n["id"]} has a fill width with max {cap} inside '
+                        f'{where}, whose layout.alignH is {align!r}: on a screen wider than {cap} '
+                        f'it sits at that side, not in the middle. Set {where}\'s layout.alignH to center')
+            lay = _obj(_obj(m.get(n.get('id'))).get('props')).get('layout')
+            for k in n.get('children') or []:
+                _capped(k, lay, n.get('id'))
+
+        for k in s['elements']['hierarchy'].get('children') or []:
+            _capped(k, _obj(s.get('props')).get('layout'), 'root')
+
     # A SPREAD STACK WHOSE ONLY FILL CHILDREN ARE CAPPED OR CONDITIONAL. The transformer drops the
     # spacers of a space-between/-around/-evenly stack when at least one child is a plain fill on
     # the main axis (no `min`/`max`, not under a conditional visibility): that child takes all the

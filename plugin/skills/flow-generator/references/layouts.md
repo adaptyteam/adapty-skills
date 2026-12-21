@@ -86,12 +86,14 @@ Render each layout at the edges of the devices it serves:
 
    | What has to differ | Fix | What it costs |
    | :--- | :--- | :--- |
+   | only that the content does not stretch across the wide screen: a readable column in the middle | **A capped column**: `width: {type: "fill", max: N}`, `flowkit.stack(..., max_w=N)`, [patterns.md → A readable column on a tablet](patterns.md#a-readable-column-on-a-tablet-a-capped-fill-width) | nothing later: still one layout, and a phone narrower than N keeps its full width. Sizes stay the phone's |
    | only that some blocks stand side by side (cards in a row, a card beside its list), on a screen whose content already fills the iPad's height at a size that reads well there | **Adaptive direction** on the stack that holds them: `layout.adaptive`, `flowkit.stack(..., adaptive=True)`, [flow-schema.md → trap 29](flow-schema.md#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk) | nothing later: still one layout, every later edit is made once. Sizes stay the phone's and the screen stays as wide as the device; it also turns on a turned phone or an opened foldable (from 600 pt), and on an older SDK the stack keeps the phone direction (trap 29 says which, and the one line to tell the user) |
-   | the iPad render shows phone-sized text with a large empty band, or the width, margins, sizes, what is shown or its order must differ | a **layout of its own**, adapted as in [A tablet layout](#a-tablet-layout) | every later edit to an element or a screen is made in each layout ([An edit on a flow with more than one layout](#an-edit-on-a-flow-with-more-than-one-layout)): say so in the ask |
+   | the iPad render shows phone-sized text with a large empty band, or the margins, sizes, what is shown or its order must differ | a **layout of its own**, adapted as in [A tablet layout](#a-tablet-layout) | every later edit to an element or a screen is made in each layout ([An edit on a flow with more than one layout](#an-edit-on-a-flow-with-more-than-one-layout)): say so in the ask |
    | both | a layout of its own; the adaptive stack goes inside it | the same |
 
    The user's words choose when they name the thing: "a layout for the tablet" or "an iPad version"
-   is a layout; "put the cards in a row on the iPad" is adaptive direction. When only the looks were
+   is a layout; "put the cards in a row on the iPad" is adaptive direction; "it should not stretch,
+   keep a column in the middle" is a capped column. When only the looks were
    named ("looks weird on the iPad"), choose by the render: adaptive direction alone keeps the phone's
    sizes, so a phone screen drawn on an iPad with half of it empty needs the layout. When you offer
    adaptive direction, say in one line what it leaves as it was (sizes, full width), so the user can
@@ -106,8 +108,8 @@ Render each layout at the edges of the devices it serves:
 copies the default layout's screens. A copy, or a copy with only wider margins, is still a phone
 screen in the middle of an iPad. In the new layout's screens, change all four:
 
-1. **Content width:** the screen's top-level blocks get a fixed width of 600–720 and the screen
-   `layout.alignH` `center`.
+1. **Content width:** the screen's top-level blocks get a capped width of 600–720 and the screen
+   `layout.alignH` `center` ([patterns.md → A readable column on a tablet](patterns.md#a-readable-column-on-a-tablet-a-capped-fill-width)).
 2. **Vertical placement:** the screen `layout.alignV` `center`, and a block that is `fill` in height
    on the phone (tabs, tab contents) becomes `hug`, so the content sits as one group in the middle.
    A screen that scrolls on the phone may keep scrolling; then make it fill the height instead.

@@ -1395,21 +1395,86 @@ def adaptive_issues(element_id, element):
     return out
 
 
+def _uncapped_fill_width(node):
+    w = ((node or {}).get('props') or {}).get('width') if isinstance(node, dict) else None
+    return isinstance(w, dict) and w.get('type') == 'fill' and w.get('max') is None
+
+
+def _capped_fill_width(node):
+    w = ((node or {}).get('props') or {}).get('width') if isinstance(node, dict) else None
+    return (isinstance(w, dict) and w.get('type') == 'fill'
+            and isinstance(w.get('max'), (int, float)) and not isinstance(w.get('max'), bool))
+
+
+def capped_width_issues(node_map, hierarchy, root_layout):
+    """Why a capped column (`stack(max_w=)`, a `fill` width with a `max`) is not a centred column
+    of that width on a wide screen, as sentences. Shared by `stack()` and `screen()`.
+
+    The publish writes it as the size `{min: 0, max: N}`. iOS gives the box the width it is
+    offered, up to N, whatever its children; Android sizes it to its content within that range,
+    so it reaches N only through a child that fills the width. And the parent places it: only a
+    parent with `alignH: center` puts it in the middle."""
+    out = []
+
+    def walk(node, parent_layout, parent_id):
+        nid = node.get('id')
+        el = node_map.get(nid) or {}
+        if _capped_fill_width(el):
+            cap = el['props']['width']['max']
+            kids = [node_map.get(k.get('id')) for k in node.get('children') or []]
+            box = isinstance((el.get('props') or {}).get('layout'), dict)
+            if box and not any(_uncapped_fill_width(k) for k in kids):
+                out.append(f'{nid}: a capped width (max {cap}) with no child that fills the width. '
+                           f'Android sizes it to its content, so it reaches {cap} only through a '
+                           f'fill-width child; iOS and the preview draw it {cap} wide anyway. Give '
+                           f'one child width fill (a label: width fill, align center)')
+            align = (parent_layout or {}).get('alignH', 'start')
+            if align != 'center':
+                where, fix = (('the screen', "screen(..., align_h='center')")
+                              if parent_id == 'root' else
+                              (parent_id, f"align_h='center' on {parent_id}"))
+                out.append(f'{nid}: a capped width (max {cap}) inside {where}, whose alignH is '
+                           f'{align!r}: on a screen wider than {cap} it sits at that side, not in '
+                           f'the middle. Pass {fix}')
+        lay = (el.get('props') or {}).get('layout')
+        for k in node.get('children') or []:
+            walk(k, lay if isinstance(lay, dict) else {}, nid)
+
+    for k in hierarchy.get('children') or []:
+        walk(k, root_layout or {}, 'root')
+    return out
+
+
 def stack(children=(), *, width=None, height='hug', fixed_w=None, fixed_h=None,
           direction='vertical', gap=0, align_h='start', align_v='start',
           distribution=None, fill_=None, padding=None, margin=None, corner=None,
           border=None, border_width=1, effects=None, position=None,
-          visibility=None, adaptive=False, **kw):
+          visibility=None, adaptive=False, max_w=None, **kw):
     """A container. `width` defaults to `fill`, or to `auto` when `position` anchors it left and
     right (see `absolute()`).
+
+    `max_w=N` caps the fill width at N: `width: {type: fill, max: N}`, a column that is the
+    full width on a phone and N wide on a wider screen (patterns.md, "A readable column on a
+    tablet"). It needs a child that fills the width, and its parent, or the screen, needs
+    `align_h='center'`; `screen()` checks the parent.
 
     `adaptive=True` is the builder's "Adaptive direction": `direction` is the phone layout, and
     on a window 600 pt wide and up (an iPad, an opened foldable, a turned phone) the stack turns
     into the other direction (`adaptive_rule()`). Only on the block whose children should stand
     side by side on a wide window, with two or more children and the gap distribution. The SDK
     it needs is in the schema's `$defs.LayoutAdaptive` description."""
+    if max_w is not None:
+        if isinstance(max_w, bool) or not isinstance(max_w, (int, float)) or max_w <= 0:
+            raise ValueError(f'stack(max_w={max_w!r}): the cap is a width in points, over 0')
+        if fixed_w is not None or width not in (None, 'fill'):
+            raise ValueError(f'stack(max_w={max_w}) caps a fill width; it takes no fixed_w and no '
+                             f'width other than fill')
+        if (position or {}).get('type') in ('absolute', 'fixed'):
+            raise ValueError(f'stack(max_w={max_w}) on an absolute or fixed element: the cap is '
+                             f'for an in-flow column its parent centres')
     props = {
-        'width': _width(width, fixed_w, position),
+        'width': ({'type': 'fill', 'max': max_w} if max_w is not None
+                  else _width(width, fixed_w, position)),
         'height': size('fixed', fixed_h) if fixed_h is not None else size(height),
         'layout': layout(direction, gap, align_h, align_v, distribution),
         'position': position or relative(),
@@ -1435,7 +1500,16 @@ def stack(children=(), *, width=None, height='hug', fixed_w=None, fixed_h=None,
     if border is not None:    props['border'] = {'color': color(border), 'width': border_width}
     if effects is not None:   props['effects'] = effects
     if visibility is not None: props['visibility'] = _check_visibility(visibility, 'stack')
-    return _node('stack', props, children=list(children), **kw)
+    node = _node('stack', props, children=list(children), **kw)
+    if max_w is not None:
+        kids = [c for c in children if isinstance(c, dict)]
+        issues = capped_width_issues(
+            {node['id']: node, **{c.get('id'): c for c in kids}},
+            {'children': [{'id': node['id'], 'children': [{'id': c.get('id')} for c in kids]}]},
+            {'alignH': 'center'})
+        if issues:
+            raise ValueError(f'stack(max_w={max_w}): {issues[0]}')
+    return node
 
 
 def footer(children=(), *, fill_=None, padding=None, gap=16, direction='vertical',
@@ -4879,6 +4953,10 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
             'not there, so the footer covers the content under it until the user scrolls. The '
             'preview draws it correctly, so no local check can see this. Keep the fill hero and '
             'put the bar in flow as the last root child, or keep the footer and drop the fill.')
+    capped = capped_width_issues(node_map, hierarchy,
+                                 layout(direction, gap, align_h, align_v, distribution))
+    if capped:
+        raise ValueError(f'screen {screen_id!r}: {capped[0]}')
     in_flow = [c['id'] for c in hierarchy['children']
                if (node_map[c['id']].get('props', {}).get('position') or {}).get('type', 'relative')
                == 'relative' and node_map[c['id']].get('type') not in ('footer', 'sliding-sheet')]
