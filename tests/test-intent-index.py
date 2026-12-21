@@ -245,6 +245,22 @@ with tempfile.TemporaryDirectory() as d:
     check('ladder: weekly gave back, still raised', Decimal('14.99') < new['w'] < Decimal('18.99'), new)
     check('ladder: reason says so', any('ladder' in r['reason'] for p in by['t']['products'] for r in p['rows']))
 
+    # -- ladder per pair: two weekly plans, two annual ones and a cheap offer's annual plan, as one flow sells them
+    us = lambda price: price_csv([('United States', 'US', 'USD', price)], play=False)
+    code, plan = run(tmp, [segment('t', 'Top', 'BETWEEN', [71, 100]), segment('r', 'Rest', 'BETWEEN', [1, 70])],
+                     [('dw', 'weekly', us('9.99')), ('fw', 'weekly', us('13.99')), ('dy', 'annual', us('69.99')),
+                      ('fy', 'annual', us('99.99')), ('oy', 'annual', us('49.99'))])
+    by = {s['id']: s for s in plan.get('segments', [])}
+    new = {p['product_id']: p['rows'][0]['new'] for p in by['t']['products']}
+    check('ladder per pair: each plan gets its raise', new == {'dw': '11.99', 'fw': '16.99', 'dy': '84.99', 'fy': '119.99',
+                                                               'oy': '59.99'}, new)
+    code, plan = run(tmp, [segment('t', 'Top', 'BETWEEN', [71, 100]), segment('r', 'Rest', 'BETWEEN', [1, 70])],
+                     [('dw', 'weekly', us('9.99')), ('fw', 'weekly', us('14.99')), ('fy', 'annual', us('59.99'))])
+    by = {s['id']: s for s in plan.get('segments', [])}
+    new = {p['product_id']: Decimal(p['rows'][0]['new']) for p in by['t']['products']}
+    check('ladder per pair: the weekly plan that breaks it gives back, the other keeps its raise',
+          new['dw'] == Decimal('11.99') and Decimal('14.99') < new['fw'] <= new['fy'] / 4, new)
+
     # -- file
     code, plan = run(tmp, DEFAULT_FIVE, [('w', 'weekly', price_csv(WEEKLY)), ('a', 'annual', price_csv(ANNUAL))])
     pf = tmp / 'plan.json'
