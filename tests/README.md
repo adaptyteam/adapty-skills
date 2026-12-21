@@ -20,7 +20,11 @@ each case's locale fields, and the output the builder's TypeScript migrations 01
 for it; `test-localization.py` holds the Python port to them byte for byte. `screen-names-oracle/`
 holds the input, output and warnings of the builder's migration 014 (screen names) for each case,
 and the builder's verdict on single names (`name-problems.json`); `test-screen-names.py` holds the
-three shipped `localization.py` copies to them. The oracle files are
+three shipped `localization.py` copies to them. Each `screen-names-oracle/` file comes from the
+builder's real code, not from the Python port: run the builder's `migrateFlowWithReport(input, 14)`
+on the case's `input` and write its flow as `expected` and its warnings as `warnings`; for
+`name-problems.json`, its `normalizeScreenName` and `getScreenNameProblem` on each `raw`. When the
+builder's name rules change, make all files again that way. The oracle files are
 stored minified, one document per line; pretty-print a copy with `jq .` to read one.
 
 

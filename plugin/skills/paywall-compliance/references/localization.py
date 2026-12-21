@@ -359,29 +359,86 @@ def next_free_screen_name(name, taken):
     return _with_counter(base, k)
 
 
+#: A line break of any kind: a repair turns it into a space, so the words on both sides stay apart.
+_LINE_BREAK = re.compile('[\n\x0b\x0c\r\x85\u2028\u2029]')
+#: The Unicode White_Space characters (the builder's `\p{White_Space}`): not Python's `isspace()`
+#: set and not `_JS_SPACE` (U+0085 is White_Space; U+FEFF is not).
+_WHITE_SPACE = '\t\n\x0b\x0c\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000'
+_WHITE_SPACE_RUN = re.compile(f'[{_WHITE_SPACE}]+')
+_WHITE_SPACE_ONE = re.compile(f'[{_WHITE_SPACE}]')
+
+
+def _word_boundary(char):
+    """Where a long name may be cut: before white space or a punctuation character."""
+    return bool(_WHITE_SPACE_ONE.match(char)) or unicodedata.category(char).startswith('P')
+
+
+def _cut_screen_name(name):
+    """A name of at most 100 code points: a longer name is cut at its last word boundary at or
+    before 100 code points (before white space or punctuation) and trimmed at the end. Only a
+    name with no boundary there is cut at 100."""
+    if len(name) <= SCREEN_NAME_MAX_LENGTH:
+        return name
+    for end in range(SCREEN_NAME_MAX_LENGTH, 0, -1):
+        cut = name[:end].rstrip(_JS_SPACE) if _word_boundary(name[end]) else ''
+        if cut:
+            return cut
+    return name[:SCREEN_NAME_MAX_LENGTH].rstrip(_JS_SPACE)
+
+
 def _clean_screen_name(raw):
-    stripped = _INVISIBLE.sub('', _EMOJI.sub('', unicodedata.normalize('NFC', raw)))
-    return stripped.strip(_JS_SPACE)[:SCREEN_NAME_MAX_LENGTH].strip(_JS_SPACE)
+    """The repaired form of one stored name, '' when nothing is left. A name that the rules
+    accept stays as it is (after `normalize_screen_name`). A name with an emoji or an invisible
+    character: a line break becomes a space, the emoji and the invisible characters are removed,
+    and each run of white space becomes one space. A name over 100 code points is cut at a word
+    boundary (`_cut_screen_name`). The clean comes before the cut, so a long name with a bad
+    character never keeps it."""
+    normalized = normalize_screen_name(raw)
+    if not _EMOJI.search(normalized) and not _INVISIBLE.search(normalized):
+        return _cut_screen_name(normalized)
+    stripped = _LINE_BREAK.sub(' ', normalized)
+    stripped = _INVISIBLE.sub('', _EMOJI.sub('', stripped))
+    stripped = _WHITE_SPACE_RUN.sub(' ', stripped)
+    return _cut_screen_name(normalize_screen_name(stripped))
 
 
 def repair_screen_names(screens):
-    """Valid unique names for the screens of a flow saved before names were required, in list
-    order: NFC, emoji and invisible characters removed, trimmed, cut to 100 code points. An empty
-    result gets 'Screen <n>' (n = list position, 1-based; the next free 'Screen <m>' when an
-    earlier screen has it); a name of an earlier screen gets `next_free_screen_name`. Returns
-    `(names, changes)`, a change being `{screenId, index, from, to}` (`from` None: no name)."""
-    taken, names, changes = set(), [], []
+    """Valid unique names for the screens of a flow saved before names were required, as the
+    builder's migration 014 gives them. A unique valid name never changes: the first screen in
+    list order with a valid name keeps it. Each other name is repaired on its own
+    (`_clean_screen_name`) and, in list order, kept when no screen has it yet. Only an empty name
+    and a repeat get a new name: 'Screen <n>' for an empty name (n = list position, 1-based),
+    `next_free_screen_name` for a repeat. A new name never takes the name of another screen of
+    the flow, also of a screen further down the list: the next free number is used then.
+    Returns `(names, changes)`, a change being `{screenId, index, from, to}` (`from` None: no
+    name)."""
+    captions = [_caption_of(scr) for scr in screens]
+    stored = [normalize_screen_name(c if c is not None else '') for c in captions]
+    given, keeps = set(), []
+    for name in stored:
+        keep = screen_name_problem(name) is None and name not in given
+        if keep:
+            given.add(name)
+        keeps.append(keep)
+    repaired = [name if keep else _clean_screen_name(name) for name, keep in zip(stored, keeps)]
+    # Each repaired name of the flow is taken from the start, so a new name never takes the
+    # name of a later screen.
+    taken = {name for name in repaired if name}
+    names, changes = [], []
     for index, scr in enumerate(screens):
-        caption = _caption_of(scr)
-        cleaned = _clean_screen_name(caption or '')
-        name = cleaned or f'Screen {index + 1}'
-        if name in taken:
-            name = next_free_screen_name(name, taken)
-        taken.add(name)
+        name = repaired[index]
+        if not keeps[index]:
+            if name == '' or name in given:
+                base = f'Screen {index + 1}' if name == '' else name
+                name = base if name == '' and base not in taken else next_free_screen_name(
+                    base, taken)
+                taken.add(name)
+            given.add(name)
         names.append(name)
-        if name != caption:
+        if name != captions[index]:
             sid = scr.get('id') if isinstance(scr.get('id'), str) else ''
-            changes.append({'screenId': sid, 'index': index, 'from': caption, 'to': name})
+            changes.append({'screenId': sid, 'index': index, 'from': captions[index],
+                            'to': name})
     return names, changes
 
 
