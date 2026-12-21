@@ -410,7 +410,7 @@ diagnosis and a guess. Four layers can own a defect: the **config data** you are
 | What you observe | The layer to suspect first |
 | :--- | :--- |
 | wrong in the preview **and** on the device | the **config data** — and that is the good case, because it is the only layer you can fix |
-| right in the preview, wrong on the device | the **transformer or the SDK**. Check the known one-way blindnesses on this page before concluding it is a bug: an unsupported element type, a font, an id, an emoji |
+| right in the preview, wrong on the device | the **transformer or the SDK**. Check the known one-way blindnesses on this page before concluding it is a bug: an unsupported element type, a font, an id, an emoji. Then look for a shape both draw the same (an emoji gets a fixed box) and check it with a [native render](#native-renders-the-preview-against-a-device) |
 | right on the device, wrong in the preview | the **preview page**. Do not restyle a config to make a screenshot look right — see the section above; that has broken working configs |
 | the transform is green and the device is wrong | not a validation problem at all: the defect is in one of the two layers downstream of the document. Changing the config will not help, but publishing again will when the published build predates a transformer fix — a screen fill stack that draws only one of its layers on the device is that case |
 | the flow will not open in the **builder** | the config data again, but a shape the *authoring tool* rejects rather than one the SDK does — a different renderer with its own failures, and a config that breaks it can render fine here |
@@ -419,10 +419,41 @@ Two rules that keep this honest:
 
 - **A suspicious-looking shape in the JSON is not evidence of a bug, and a clean-looking one is
   not evidence of a fix.** The burden is on the claim, and the only thing that discharges it for
-  the last two rows is a device.
+  the last two rows is a device or a [native render](#native-renders-the-preview-against-a-device).
 - **Say which layer you are claiming, and say what would show it.** "The preview draws it and the
   device does not, and the schema flags that element type as having no mapper" is a diagnosis.
   "The layout looks broken" is a screenshot.
+
+## Native renders: the preview against a device
+
+`native-check.sh` orders one screen from the real iOS and Android SDKs and joins it with the web
+preview of the same file: web preview, iOS, Android, left to right. When to run it is phase 4's
+rule in SKILL.md; this is how to read what comes back.
+
+**Compare the three as one look, element by element:** what is cut off, wraps to another line,
+sits elsewhere, has another size or gap, or is missing. The phone sizes need not be the same, so
+judge proportions and what fits, not pixels; a line that wraps on one phone only is a finding when
+it leaves the layout uneven. Three things always differ and are never a finding:
+
+- **products and prices**, which are placeholders on a native render;
+- **the status bar and the home indicator**, which only a device draws;
+- **what moves**: a transition, a timer, an animation, a branch. A render is one still frame;
+  those stay a check in the Adapty app on a phone ([the device-preview QR](#offering-the-device-preview-qr)).
+
+**The target is the screen looking right, and the preview is where you got it right.** So a
+device that differs is fixed in the config, by a shape that both draw the same, while the preview
+keeps its look; [Which layer owns the defect](#which-layer-owns-the-defect) says where to look
+first, and [What a render cannot show you](#what-a-render-cannot-show-you) lists the known
+blindnesses. When the preview is the one that is wrong (a reference the device now matches, or a
+plain preview bug), keep the device's look and leave the preview as it is. A difference is what a
+device panel shows and the preview panel does not: look at the preview panel again before you
+name one. A flaw all three show is your own preview miss, fixed like any other and no difference
+for the note; every real difference goes into the feedback note by its shape and platform, fixed or not.
+
+**Each call orders once, and the script never orders again on its own.** The account has a limit
+(ten orders a minute), and a lost answer may still be an order. A render still running after the
+wait prints a `RESUME=<id>` line: run that, never a new order. An image that did not download is
+collected the same way.
 
 ## The mobile-app link, and why it is not the render URL
 
