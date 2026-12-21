@@ -34,7 +34,8 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    one with a `play_store` entry in `store_offers` (Google Play has no introductory type: its trials
    are offers too). Each such product goes to `prices.py plan` as `--intro <PRODUCT_ID>`. Adapty
    lists only the offers it created: a trial set up in App Store Connect or Play Console is not
-   there. So before the plan card, ask about each of the original's products the plan gives a new
+   there. So before the plan card, and after step 7 (low retention gives no new trial, so nothing to
+   ask), ask about each of the original's products the plan gives a new
    trial (`trial` `3d` or `7d`; never the new weekly plan) whether it has one in a store console,
    and how long and in which store. A yes makes it
    `--intro` too; then `plan` runs again and the trials question below is asked of the new plan.
