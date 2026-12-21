@@ -602,7 +602,9 @@ A copy of a screen gets a numbered name, as the Flow Builder gives it: `Plans` g
 or `Plans 3` when `Plans 2` is taken; never `Plans copy` or `Plans Copy`. A new screen that the
 user did not name gets `Screen <max+1>` (max: the largest n of the names `Screen <n>` in the
 flow; `Screen 1` in a flow with none); a gap is never filled, so `Screen 2`, `Screen 3` and
-`Screen 5` give `Screen 6`, then `Screen 7`.
+`Screen 5` give `Screen 6`, then `Screen 7`. The flow keeps no record of deleted names: after the
+screen with the largest number is deleted, a new screen or a copy can get its name again. When the
+app opens the flow by a deleted name, give the new screen another name and say why.
 
 If the request is *"save this for reuse"* or *"add the thing I saved"*, run
 `references/snippet.py plan` before any `graft` — read [snippets.md](references/snippets.md) first.
