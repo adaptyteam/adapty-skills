@@ -4018,8 +4018,9 @@ def custom_action(custom_id, action_id='act_custom', *, arguments=None):
         raise ValueError(f'custom_action() needs a non-empty payload id, got {custom_id!r} '
                          f'(invalid_action_payload at .payload.id)')
     if custom_id == localization.RESERVED_CUSTOM_ACTION_ID:
-        raise ValueError(f'custom_action() id {custom_id!r} is reserved: the flow sends it '
-                         f'itself on each screen show, with the screen name. Choose another id')
+        raise ValueError(f'custom_action() id {custom_id!r} is reserved: a flow with "Send screen '
+                         f'shown events" on sends it on each screen show, with the screen name. '
+                         f'Choose another id')
     payload = {'id': custom_id}
     if arguments is not None:
         pairs = list(arguments.items()) if isinstance(arguments, dict) else list(arguments)
@@ -4897,7 +4898,8 @@ def screen(screen_id, nodes, *, caption, fill_=None, padding=None,
            progress_bar=False, on_appear=None, on_app_value=(), fill_rules=(),
            fill_transition_=None, read_products=()):
     """`caption` is the screen name, which the author sees in the Screens panel and the app uses
-    to open the flow on this screen (and reads in `adapty_screen_shown`). It is required: 1 to 100
+    to open the flow on this screen (and reads in `adapty_screen_shown`, when
+    `config(screen_shown_action=True)`). It is required: 1 to 100
     characters after a trim, no emoji, no invisible or control character, and unique in the flow
     (case-sensitive; `config()` checks that). Name the screen for what it does ("Plans").
 
@@ -5391,8 +5393,13 @@ def _check_layered_styles(theme_colors, typography, screens, components):
 
 
 def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'English'),),
-           default_locale='en', variables=(), components=None, meta_screens=None):
+           default_locale='en', variables=(), components=None, meta_screens=None,
+           screen_shown_action=False):
     """The document.
+
+    `screen_shown_action=True` sets `screenShownAction: true` ("Send screen shown events"): the
+    flow then sends the custom action `adapty_screen_shown` with the screen name on each screen
+    show, and the app must handle it. Leave it off unless the user asks for it.
 
     `colors` is `(id, name, light, dark)` tuples; leave `dark` off to show light in dark mode.
     `light`/`dark` is a `#RRGGBB` string or a layer
@@ -5415,6 +5422,10 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
     Every input's `font.preset` must be declared in `typography` -- inputs default to `body` --
     because `flows config validate` refuses an undeclared one, so this raises.
     """
+    if not isinstance(screen_shown_action, bool):
+        raise ValueError(f'screen_shown_action must be True or False, got '
+                         f'{screen_shown_action!r}: the publish refuses a screenShownAction '
+                         f'that is not a boolean')
     declared = [c for c, _ in locales]
     written = set()
 
@@ -5781,6 +5792,8 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                   'screens': _merge_meta_screens(meta_screens)},
         'screens': list(screens),
     }
+    if screen_shown_action:
+        doc['screenShownAction'] = True
     _declare_formula_products(doc)
     found = formulas.issues(doc)
     if found:

@@ -240,16 +240,17 @@ def _canonical(v):
 # --- screen names: the migration 014 port ---------------------------------------------------
 #
 # From version 14 the screen name (`caption`) identifies a screen: the app opens a flow on a
-# screen by its name, and the flow sends the custom action `adapty_screen_shown` with the name of
-# each screen it shows. A name is compared after `normalize_screen_name` (NFC, then a trim of
-# white space of every Unicode kind; case-sensitive, inner spaces kept), is required, has at most
-# 100 code points, has no invisible, control or emoji character, and is unique in the flow. These
-# functions are a port of the builder's own name rules and give the same names byte for byte
-# (`tests/screen-names-oracle/`).
+# screen by its name, and a flow with `screenShownAction: true` sends the custom action
+# `adapty_screen_shown` with the name of each screen it shows. A name is compared after
+# `normalize_screen_name` (NFC, then a trim of white space of every Unicode kind; case-sensitive,
+# inner spaces kept), is required, has at most 100 code points, has no invisible, control or emoji
+# character, and is unique in the flow. These functions are a port of the builder's own name rules
+# and give the same names byte for byte (`tests/screen-names-oracle/`).
 
 #: The longest screen name, in code points after `normalize_screen_name`.
 SCREEN_NAME_MAX_LENGTH = 100
-#: The custom action id the flow sends on each screen show; an author may not use it.
+#: The custom action id a flow with `screenShownAction: true` sends on each screen show; an author
+#: may not use it in any flow.
 RESERVED_CUSTOM_ACTION_ID = 'adapty_screen_shown'
 
 # Code point ranges, generated from the Unicode properties the builder matches (Node, Unicode

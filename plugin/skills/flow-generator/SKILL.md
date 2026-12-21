@@ -1078,6 +1078,10 @@ the rest stays.
 > `<name>`; until your app sends it, users move on only with `<the button or timer>`.
 > Want me to update your app code to pass them now?
 >
+> `<only if the config has screenShownAction true:>`
+> "Send screen shown events" is on: on each screen it shows, the flow sends your app the custom
+> action `adapty_screen_shown` with the screen name. Your app must handle it, never as a tap.
+>
 > `<only if the flow has custom elements:>`
 > `<n>` boxes are drawn by your app — `<Type>`/`<ID>`, … — and everyone sees their fallback until
 > an app release draws them. `<required when verify-config.py printed "Variables rows": each line

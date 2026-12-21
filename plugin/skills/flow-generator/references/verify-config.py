@@ -1732,9 +1732,15 @@ def unnamed_labels(screens, reserved=frozenset()):
 
 def screen_name_findings(raw, bad, warn):
     """The screen name rules of schemaVersion 14: the app opens a flow on a screen by its name, and
-    the flow sends the custom action `adapty_screen_shown` on each screen show. In a version 14
-    document a refused name or that id is an error, because the publish refuses it; below 14 the
-    builder renames the screen on load and the publish keeps the author's action, so a warning."""
+    a flow with `screenShownAction: true` sends the custom action `adapty_screen_shown` on each
+    screen show. In a version 14 document a refused name or that id is an error, because the
+    publish refuses it in any flow; below 14 the builder renames the screen on load and the publish
+    keeps the author's action, so a warning. A `screenShownAction` that is not a boolean is an
+    error: `flows config validate` refuses it."""
+    if 'screenShownAction' in raw and not isinstance(raw['screenShownAction'], bool):
+        bad.append(f'screenShownAction is {raw["screenShownAction"]!r}: it is true or false '
+                   f'("Send screen shown events"), or left out; `flows config validate` refuses '
+                   f'another value')
     screens = raw.get('screens') if isinstance(raw.get('screens'), list) else []
     v14 = raw.get('schemaVersion') == _loc.SCHEMA_VERSION
     why = {'empty': 'it has no name', 'too_long': f'it is longer than '
@@ -1763,8 +1769,8 @@ def screen_name_findings(raw, bad, warn):
     walk([raw.get('screens'), raw.get('components')], take)
     for a in reserved:
         msg = (f'custom action {a.get("id")!r} uses the id {_loc.RESERVED_CUSTOM_ACTION_ID!r}: '
-               f'the flow sends that id itself on each screen show, so the app cannot tell a tap '
-               f'from a screen show. Give the action another id')
+               f'the flow sends that id on each screen show when "Send screen shown events" is '
+               f'on, so the app cannot tell a tap from a screen show. Give the action another id')
         (bad if v14 else warn).append(msg + (' (reserved_custom_action_id)' if v14 else ''))
 
 
