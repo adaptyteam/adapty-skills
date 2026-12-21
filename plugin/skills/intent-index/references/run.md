@@ -59,6 +59,19 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    >
    > **Split it into three segments anyway?** Or I wait, and you ask me again when it gets about
    > 3,000 a month.
+7. **How well the app keeps subscribers,** read when `plan` gives `new_trials` true: `analytics
+   conversion --conversion paid-2period --date-from <first day of the month 24 months ago>
+   --date-to <last day of the month 13 months ago> --granularity month --group-by duration --json
+   > renewal.json` (on 2026-12-21: 2024-12-01 to 2025-11-30, every annual first year in it has
+   ended), then `python3 references/prices.py retention --conversion renewal.json --region
+   <region> [--category "<category>"] --start <start>`. The region is the main market's
+   (`North America` for the US; `--help` of a wrong one lists them); the category is the app's
+   App Store category when the user or the app's code names it; the start is `after trial` when
+   the original's annual plan has an introductory offer, else `direct`.
+   - **`low` true:** run `plan` again with `--no-trials`: no new trial, a lower price instead. The
+     plan card says why in one line, with both numbers and the report.
+   - **`low` false or null:** the plan card asks whether trials suit the app, as below; `null`
+     says its `reason` in that line.
 
 ## Intent segments
 
@@ -145,10 +158,14 @@ the most revenue; the US when you cannot tell). Also say:
   weekly plan (`add_weekly`, with its price and 3 days free), or per product a free trial at the
   same price (`trial`) or a lower price (`cut`, the product already has an introductory offer);
   and that this is a cheaper way in to test: more buyers is likely, more revenue only a test shows;
-- **`new_trials` true: ask whether free trials suit the app,** always, as its own question on the
-  card: a trial gives the first days away, and where each use costs money (an AI app, for one) a
-  trial user who never pays can cost more than the trial brings. A yes to the card does not answer
-  it. On no trials, run `plan` again with `--no-trials` (those products get the lower price
+- **Low retention** ([Read](#read), step 7, `low` true): no trial question. One line names the
+  app's annual first renewal, the market's from Adapty's [State of In-App Subscriptions
+  2026](https://adapty.io/state-of-in-app-subscriptions-report/) for that category, region and
+  start, and that a trial would mostly give days to users who leave, so Low gets a lower price;
+- **otherwise, `new_trials` true: ask whether free trials suit the app,** as its own question on
+  the card: a trial gives the first days away, and where each use costs money (an AI app, for one)
+  a trial user who never pays can cost more than the trial brings. A yes to the card does not
+  answer it. On no trials, run `plan` again with `--no-trials` (those products get the lower price
   instead, a new weekly plan comes without a trial) and show the new card;
 - each country where a raising segment keeps its price (outside Tier-1), in one line;
 - a row `prices.py` explains as "kept" (no grid point within the cap, or the plan ladder);
