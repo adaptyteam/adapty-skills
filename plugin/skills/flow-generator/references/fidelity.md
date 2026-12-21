@@ -65,8 +65,9 @@ A reference with a device frame needs its screen bounds located before any measu
   the phone scrolls past is the `footer` element, not something you position. A screen assembled
   from gaps plus reserved padding is the shape that reads as "broken everywhere": a dead void
   under the content on a tall device, or a bar sitting on top of it.
-- **Gradients and glows** — rebuild them as a `fill` with `stops`, and gradient lettering as the
-  `text`'s own gradient `color`; do not flatten either to a solid.
+- **Gradients and glows** — rebuild them as a `fill` with `stops`, gradient lettering as the
+  `text`'s own gradient `color`, and a gradient outline as the `border`'s own gradient `color`; do
+  not flatten any of them to a solid.
 - **Words baked into an illustration** — when a live `text` replaces them, any artwork that sat in
   front of the words goes back on top of the text, never under it. When the source frames have
   similar names, set the exported file beside the reference at its slot and compare before you

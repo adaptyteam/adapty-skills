@@ -328,6 +328,47 @@ def text_gradient(angle, *stops, theme=None):
     return gradient(angle, *stops, theme=theme)[0]
 
 
+def border(paint, width=1):
+    """A `border`: `border('line')` is a theme colour, `border(gradient(90, ('#FF5F6D', 0),
+    ('#FFC371', 1)), 2)` a linear gradient round the element, corner radius included. For a
+    selected look: `on_selected(card, border=border(gradient(...), 2), ...)`. `stack()`, the
+    inputs and `number_picker()` take the same `border=` value with `border_width=`.
+
+    A border gradient is linear, as in a fill: `angle` and stops work the same, a stop may be a
+    one-solid-colour theme colour, and a stop's alpha IS drawn (unlike a text gradient). It is one
+    paint, so an input takes it too.
+    """
+    return {'color': _border_paint(paint, 'border()'), 'width': width}
+
+
+def _border_of(paint, width, where):
+    """`border=` and `border_width=` of an element helper, as a `border` value. A whole border
+    (`border()`'s dict) is refused here: the width goes in `border_width=`."""
+    if isinstance(paint, dict) and 'width' in paint:
+        raise TypeError(f'{where}(border=...) takes the colour (a theme colour id or a '
+                        f'gradient()), not a whole border; the width goes in border_width=')
+    return {'color': _border_paint(paint, f'{where}(border=...)'), 'width': width}
+
+
+def _border_paint(paint, where):
+    """A border's `color`: a theme colour id, or a linear gradient from `gradient()` (its one-layer
+    list or the layer itself)."""
+    if isinstance(paint, str):
+        return color(paint)
+    if isinstance(paint, list) and len(paint) == 1:
+        paint = paint[0]
+    if not (isinstance(paint, dict) and paint.get('type') == 'gradient'):
+        raise TypeError(f'{where}: {paint!r} is not a border colour. Pass a THEME COLOUR ID like '
+                        f"'line', or gradient(angle, (hex, position), ...) for a gradient border")
+    angle, stops = paint.get('angle'), paint.get('stops')
+    if isinstance(angle, bool) or not isinstance(angle, (int, float)):
+        raise TypeError(f'{where}: the gradient angle {angle!r} is not a number of degrees')
+    if not isinstance(stops, list) or len(stops) < 2:
+        raise ValueError(f'{where}: a border gradient needs at least two stops; one colour is a '
+                         f'theme colour id')
+    return paint
+
+
 def _text_paint(value, where):
     """A text gradient from `text_gradient()`, or from `gradient()`'s one-layer list."""
     if isinstance(value, list) and len(value) == 1:
@@ -1497,7 +1538,7 @@ def stack(children=(), *, width=None, height='hug', fixed_w=None, fixed_h=None,
     if corner is not None:    props['borderRadius'] = corner
     # No `style`: v9/v10 exports carry `style: "solid"`, the v12 schema has no such key, and the
     # builder drops it on save — 85 of 85 borders in builder-saved v12 configs omit it.
-    if border is not None:    props['border'] = {'color': color(border), 'width': border_width}
+    if border is not None:    props['border'] = _border_of(border, border_width, 'stack')
     if effects is not None:   props['effects'] = effects
     if visibility is not None: props['visibility'] = _check_visibility(visibility, 'stack')
     node = _node('stack', props, children=list(children), **kw)
@@ -2796,15 +2837,11 @@ def _input(kind, custom_id, *, placeholder=None, locale='en', width=None, height
         props['placeholder'] = localized(placeholder, locale=locale)
     if fill_ is not None:      props['fill'] = _check_fill(fill_, kind)
     if border is not None:
-        # `border` is a COLOUR ID and is wrapped here, exactly as `stack()` does it. Passed
+        # `border` is a colour id or a gradient, wrapped here exactly as `stack()` does it. Passed
         # through verbatim, `border='line'` would emit the bare string `"border": "line"` while
         # the same call on a stack produces a full Border -- two helpers, one parameter name, two
         # meanings. That is the drift this module exists to prevent (see the rich-text note above).
-        if not isinstance(border, str):
-            raise TypeError(
-                f'{kind} border takes a THEME COLOUR ID like \'line\', not '
-                f'{type(border).__name__} — same as stack(). Use border_width for the width.')
-        props['border'] = {'color': color(border), 'width': border_width}
+        props['border'] = _border_of(border, border_width, kind)
     if corner is not None:     props['borderRadius'] = corner
     if margin is not None:     props['margin'] = margin
     if visibility is not None: props['visibility'] = _check_visibility(visibility, kind)
@@ -2968,10 +3005,7 @@ def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, lo
     if padding is not None:    props['padding'] = padding
     if fill_ is not None:      props['fill'] = _check_fill(fill_, 'wheel-range-picker')
     if border is not None:
-        if not isinstance(border, str):
-            raise TypeError('number_picker border takes a THEME COLOUR ID like \'line\', as '
-                            'stack() does. Use border_width for the width.')
-        props['border'] = {'color': color(border), 'width': border_width}
+        props['border'] = _border_of(border, border_width, 'number_picker')
     if corner is not None:     props['borderRadius'] = corner
     if margin is not None:     props['margin'] = margin
     if visibility is not None:
@@ -3159,6 +3193,14 @@ def on_selected(node, **props):
             raise ValueError(f'on_selected(color=<gradient>) on a {node.get("type")!r}: only a '
                              f'`text` takes a gradient colour; this element takes one colour')
         props['color'] = _text_paint(col, 'on_selected(color=...)')
+    bd = props.get('border')
+    if bd is not None:
+        if not (isinstance(bd, dict) and 'color' in bd):
+            raise TypeError(f'on_selected(border={bd!r}) is not a whole border; pass '
+                            f'border(<theme colour id or gradient(...)>, <width>)')
+        col = bd['color']
+        if isinstance(col, list) or (isinstance(col, dict) and col.get('type') == 'gradient'):
+            props['border'] = {**bd, 'color': _border_paint(col, 'on_selected(border=...)')}
     lay = props.get('layout')
     if isinstance(lay, dict) and 'adaptive' in lay:
         raise ValueError('on_selected(layout=...) carries `adaptive`: it is read from the base '
