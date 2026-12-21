@@ -1,6 +1,6 @@
 ---
 name: retention-messaging
-description: Use when a user wants to keep iOS subscribers on Apple's Cancel Subscription screen with Adapty Retention Messaging — check whether it is set up, give Apple Adapty's URL, run Apple's performance test, create or edit default and promo messages, activate or deactivate one, or read how each message performs. Triggers on "keep subscribers who cancel", "show a message on the cancel screen", "set up retention messaging", "is retention messaging on", "create a retention message", "add a German translation to my retention message", "deactivate this message", "how are my retention messages doing", "save rate", "saved revenue".
+description: Use when a user wants to keep iOS subscribers on Apple's Cancel Subscription screen with Adapty Retention Messaging — check whether it is set up, give Apple Adapty's URL, run Apple's performance test, create or edit default and promo messages, activate or deactivate one, read how each message performs, or meet a message locked by an A/B test of an audience. Triggers on "keep subscribers who cancel", "show a message on the cancel screen", "set up retention messaging", "is retention messaging on", "create a retention message", "add a German translation to my retention message", "deactivate this message", "how are my retention messages doing", "save rate", "saved revenue", "A/B test my retention messages", "used in A/B test".
 ---
 
 # Retention Messaging: Apple's cancel screen
@@ -33,6 +33,16 @@ puts a second active promo on a product, or a promo on a product with no default
 activation of another message can move the app onto audiences: each active promo then gets an
 Everyone audience, so who sees what stays the same. Read `products suggest` again after it.
 
+**An A/B test of an audience locks its messages while it is Live.** A test splits one audience's
+subscribers between 2 to 4 variants: promo messages or realtime texts the audience can show (never
+a default), or "Without this audience". No read shows which messages a test uses. An edit, an
+activation, a deactivation, a retry, a resubmit or a discard of such a message is refused with
+`retention_ab_test_locked` (CLI exit 4, the same code from a tool), and nothing changes; the text names the test: "Used in
+A/B test «Spring offers». Stop the test to change it." **Do not retry it, and do not reach the
+same result through another write.** Tell the user the test's name and where to end it:
+`references/messages.md`, "Refusals the server sends". A create is never refused for a test, and a
+Draft test locks nothing.
+
 It does not own:
 
 - **Apple's approval of the app** and the App Store keys: the user requests access from Apple
@@ -53,6 +63,11 @@ It does not own:
   balance). Then the user picks it under Who on the Audiences page, or Show to on a new message.
   Both also list templates, such as In free trial: name one that fits, since the user can pick it
   instead of a new segment.
+- **A/B tests of messages:** dashboard only; the CLI and the tools have no test commands. The user
+  creates one from New A/B test on Retention Messaging's A/B tests page or on an audience's page,
+  stops it there with Stop A/B test, and reads each variant's numbers and P2BB on the audience's
+  A/B test results tab. While a test is Live, its audience's segments and message cannot change
+  and the audience cannot be deleted.
 
 ## How you sound
 
