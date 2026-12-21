@@ -35,9 +35,9 @@ Everyone audience, so who sees what stays the same. Read `products suggest` agai
 
 **An A/B test of an audience locks its messages while it is Live.** A test splits one audience's
 subscribers between 2 to 4 variants: promo messages or realtime texts the audience can show (never
-a default), or "Without this audience". No read shows which messages a test uses. An edit, an
-activation, a deactivation, a retry, a resubmit or a discard of such a message is refused with
-`retention_ab_test_locked` (CLI exit 4, the same code from a tool), and nothing changes; the text names the test: "Used in
+a default), or "Without this audience". No read shows which messages a test uses. A write to such a
+message is refused with `retention_ab_test_locked` (CLI exit 4, the same code from a tool), and
+nothing changes; the text names the test: "Used in
 A/B test «Spring offers». Stop the test to change it." **Do not retry it, and do not reach the
 same result through another write.** Tell the user the test's name and where to end it:
 `references/messages.md`, "Refusals the server sends". A create is never refused for a test, and a
