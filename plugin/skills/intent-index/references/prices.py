@@ -69,8 +69,6 @@ SLOPE = Decimal('0.6')
 MAX_MOVE = 30
 MIN_MOVE = 5
 
-TIER1 = frozenset({'US', 'CA', 'GB', 'IE', 'AU', 'NZ', 'DE', 'FR', 'IT', 'ES', 'PT', 'NL', 'BE', 'LU', 'AT', 'CH',
-                   'DK', 'SE', 'NO', 'FI', 'IS', 'JP', 'KR'})
 ZERO_DECIMAL_PLAY = frozenset({'BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'PYG', 'RWF', 'UGX', 'VND', 'VUV',
                                'XAF', 'XOF', 'XPF'})
 ENDING_90 = frozenset({'BRL'})
@@ -370,8 +368,6 @@ def price_segment(move: int, products: list[tuple[str, str, list[dict]]], moved:
                 now = Decimal(now_s)
                 if pid not in moved:
                     new, reason = now, 'kept: a free trial instead of a lower price'
-                elif move > 0 and code not in TIER1:
-                    new, reason = now, 'raise outside Tier-1: kept'
                 else:
                     new = new_price(now, move, period, currency, store)
                     reason = 'moved' if new != now else 'no grid point within the cap: kept'
