@@ -1006,6 +1006,37 @@ refuses the pair and `verify-config.py` warns on it.
 `DEVICE=iphone-se-3` (375×667) on `references/shoot.sh`. `verify-config.py` warns when nothing
 on a screen takes the surplus, and when a spread is set across a list of rows.
 
+### A readable column on a tablet: a capped fill width
+
+Content that must not stretch across an iPad, while the phone stays as it is, needs no second
+layout: give the column `width: {"type": "fill", "max": N}`, `flowkit.stack(..., max_w=N)`. On a
+screen narrower than N the column is the full width, as before; on a wider one it is N wide. Pick
+N over 440, the widest phone, so no phone changes: about 560 for text, up to 720 for cards. All
+three parts are needed:
+
+| Part | Without it |
+| :--- | :--- |
+| `max_w=N` on the stack that holds the content (and one on the bar's content, if the bar should not stretch either) | the content stretches |
+| its parent centres it: `align_h='center'` on that stack, or `screen(..., align_h='center')` for a root child; a `footer` centres already | on a wide screen the column sits at the left |
+| at least one child with a plain `fill` width (a text is `fill` unless told otherwise) | Android draws the column as wide as its content; iOS and the preview draw it N wide, so no render shows it |
+
+```python
+content = fk.stack([title, rows], gap=30, max_w=560, padding=fk.pad(84, 38, 38, 24))
+bar = fk.footer([fk.stack([cta], max_w=560)], fill_=fk.fill('bg'))   # cta: a fill-width button
+fk.screen('scr_welcome', [content, bar], align_h='center')
+```
+
+To cap a button itself rather than a stack around it, give its label `width: fill` with `align:
+center`. In a fetched config, write the width by hand and set the parent's `layout.alignH` to
+`center`; a `hug` or fixed-width sibling then moves to the middle too, so when it must stay where
+it is, put the column in a centring stack of its own. `flowkit` refuses a missing part, and
+`verify-config.py` warns on one.
+
+The iOS behaviour is device-checked; the Android behaviour comes from the SDK's source, so tell the
+user to look at the screen on an Android tablet. Render it with `DEVICE=ipad-pro-13` (also
+`ORIENTATION=landscape`) and `DEVICE=iphone-17`. When the sizes or the order must differ on a
+tablet as well, that is a layout of its own ([layouts.md](layouts.md#a-tablet-layout)).
+
 ### A bar that stays at the bottom: use `footer`
 
 `footer` is a real element type, and it is the one thing on this page you do **not** build out of
