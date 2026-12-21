@@ -364,7 +364,7 @@ Segments built from Apple Search Ads campaigns come from `ads-manager`, which ha
 
 ## Dynamic pricing by Intent Index
 
-Adapty ranks every user from 1 to 100 by how likely they are to buy, against the app's other paywall viewers: the Intent Index. Your intent segments cover ranges of it and appear on the Intent Index tab of the Segments page. When the app has none, the skill creates three first (High 71–100, Medium 31–70, Low 1–30), or as many as you ask for. Under 3,000 new subscriptions on the placement in the last 30 days, or past three segments, it warns that a test in each segment may not get enough buyers and goes on only on your yes. Ask for dynamic pricing, and each segment gets its own prices.
+Adapty ranks every user from 1 to 100 by how likely they are to buy, against the app's other paywall viewers: the Intent Index. Your intent segments cover ranges of it and appear on the Intent Index tab of the Segments page. When the app has none, the skill creates two first (High 71–100, Medium & Low 1–70), three (High 71–100, Medium 31–70, Low 1–30) once the placement has about 3,100 new subscriptions a month, or as many as you ask for. Under about 1,050 new subscriptions on the placement in the last 30 days, or past three segments, it warns that a test in each segment may not get enough buyers and goes on only on your yes. Ask for dynamic pricing, and each segment gets its own prices.
 
 ```
 /intent-index
