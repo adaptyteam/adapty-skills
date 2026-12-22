@@ -76,7 +76,7 @@ ID is taken that only a delete of its placement frees. Fill their slots and do n
 The missing-assets block, when it goes out and its slots: [build.md → The missing-assets block](references/build.md#the-missing-assets-block).
 
 **Name what the builder cannot do yet, beside it**: for each behaviour or effect in the design the
-flow does not perform (creating an account, a location or camera prompt, a blur), say what the screen really
+flow does not perform (creating an account, an app-rating prompt, haptic feedback, a blur), say what the screen really
 does ("sends `create_account` to your app; the flow creates no account") and the routes that fit — a
 custom action your app answers with its own screen or with an app value the flow moves on by
 ([trap 25](references/flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable)), a second flow on its own placement if the
@@ -97,7 +97,16 @@ view sends writes a flow variable. Read
 [custom-elements.md](references/custom-elements.md) before you call any of these "not in the
 builder yet", and build it from its template in
 [custom-elements/](references/custom-elements/). An animation that plays the same for everyone
-stays an image or a video.
+stays an image or a video, unless
+[a clip will not do](references/media.md#when-a-clip-will-not-do-offer-lottie).
+
+**When a still picture you drew is on a screen, the offer to animate it is your one closing offer**,
+in place of another look or a layout to test: the callout has its slot, and a file report ends on
+it. One line: the picture is your drawing, and the one thing in it you can make move. The shape,
+not words to copy: "The lantern is my drawing, so send me your own art if you have it. I can also
+make its flame flicker in a short loop: want me to?" Leave the offer out only when
+`command -v ffmpeg` prints nothing. Make no clip before their yes; on a yes,
+[media.md → Drawing a loop](references/media.md#drawing-a-loop).
 
 Images up to 20 MiB, mp4 or webm clips and `.ttf` or `.otf` font files you can upload; **SVG is
 builder-only** ([fidelity.md](references/fidelity.md)). Phase 5's callout carries the
@@ -182,6 +191,7 @@ Each file **owns** its facts; link rather than restate, or the copies drift.
 | [media.md](references/media.md) | The screen has an image: the upload's limits, element-versus-`fill` shapes, geometry, and when to rasterize |
 | [custom-elements.md](references/custom-elements.md) | The user wants something the builder has no element for that the app could draw — a Lottie or Rive animation, a map, a chart, a camera, a live coin balance or a spend button, a view from the app — or flow values passed to such a view and a value it sends back, and the templates in [custom-elements/](references/custom-elements/) |
 | [products.md](references/products.md) | Before touching a `product` element — `products create` writes to a live dashboard |
+| [layouts.md](references/layouts.md) | `config get` shows a `layouts_count` over 1, or the user names an iPad, a tablet, a small or large phone, or one platform: what each layout holds, an edit that reaches every layout, previewing one layout, adding one |
 | [history.md](references/history.md) | The user asks about an earlier version: the list, a look at one, a restore into the draft, a rollback of a publish, a duplicate to a new flow; a copy of a flow to another app (`flows duplicate --to-app`); an archived flow to bring back (`flows restore`) |
 | [merge.md](references/merge.md) | The flow has been edited by a human since it was generated, or you are tempted to re-run a build script over an existing flow |
 | [transforms.md](references/transforms.md) | You hit a point where two answers are defensible and silence is the only wrong one |
@@ -196,7 +206,7 @@ Executable, all under `references/`: `flowkit.py` (authoring), `icons.py` (glyph
 any phase), `localization.py` (phase 2, the catalog), `formulas.py` (the formula and date
 variable checks `flowkit` and `verify-config.py` run), `sdk_version.py` (the
 `sdk.version` condition rule they share), `verify-config.py` (phase 3),
-`validate-with-schema.mjs` (phase 3), `diff-config.py` (phases 2, 4 and 5), `montage.py`,
+`diff-config.py` (phases 2, 4 and 5), `montage.py`,
 `render-measure.py` and `canvas.py` (phase 4, and whenever someone asks how screens connect), `preview-with-playwright.mjs` (phase 4, through `shoot.sh`),
 `mobile-preview.mjs` (phase 5, the device-preview QR), `weigh-config.py` (phase 2 before an
 upload, phase 5 before a write or a publish, and `live` after one).
@@ -348,7 +358,7 @@ $ADAPTY flows list   --app <APP_UUID> [--page N] [--page-size N]    # page-size 
 $ADAPTY flows create --app <APP_UUID> --name <name>            # row only; always `draft`; a flow with no source
 $ADAPTY flows duplicate <FLOW_ID> --app <APP_UUID> [--version <FLOW_VERSION_ID>] --json  # copy to "<name>_copy", one draft
 $ADAPTY flows duplicate <FLOW_ID> --app <APP_UUID> --to-app <TARGET_APP_UUID> --json  # same name, one draft in another app: history.md
-$ADAPTY flows get    <FLOW_ID> --app <APP_UUID>
+$ADAPTY flows get    <FLOW_ID> --app <APP_UUID>        # the row: name, status, live version; never the config
 $ADAPTY flows archive <FLOW_ID> --app <APP_UUID> --yes        # a delete: only on the user's yes (Safety)
 $ADAPTY flows restore <FLOW_ID> --app <APP_UUID> --json       # out of the archive, asks nothing: history.md
 $ADAPTY flows config get      <FLOW_ID> --app <APP_UUID> --json     # errors until first write
@@ -357,6 +367,12 @@ $ADAPTY flows config preview  <CONFIG_FILE> [--screen <id>] [--device <id>] [--o
 $ADAPTY flows config update   <FLOW_ID> --app <APP_UUID> \
     (--config-file <file|-> | --config <json-string>) --remote-configs <json> \
     [--expected-updated-at <int>]   # --remote-configs is required: a write replaces the stored list
+$ADAPTY flows draft get       <FLOW_ID> --app <APP_UUID> --json     # the whole draft: shared_config, every layout, remote_configs
+$ADAPTY flows draft update    <FLOW_ID> --app <APP_UUID> --file <flow.draft.json|-> [--yes]  # asks first; --yes only on the user's yes
+$ADAPTY flows layouts list    <FLOW_ID> --app <APP_UUID>
+$ADAPTY flows layouts add     <FLOW_ID> --app <APP_UUID> --device phone|tablet|custom [--platform universal|ios|android] \
+    [--size small|large] [--min-width N] [--name <name>] [--copy-of <LAYOUT_ID>]   # the screens of the default layout or of --copy-of
+$ADAPTY flows layouts delete  <FLOW_ID> <LAYOUT_ID> --app <APP_UUID> [--yes]   # a delete: only on the user's yes
 $ADAPTY flows media upload    <IMAGE_FILE> --app <APP_UUID> --json  # PNG/JPEG/WEBP, ≤ 20 MiB; no SVG, GIF or HEIC
 $ADAPTY flows media upload-video <VIDEO_FILE> --app <APP_UUID> --json  # mp4/webm, ≤ 30 s, ≥ 640 px each side
 $ADAPTY flows update  --app <APP_UUID> <FLOW_ID> --name <name>      # --name required; a `Method "PUT" not allowed`: rename in the builder
@@ -384,6 +400,9 @@ binds and the geometry: [media.md](references/media.md). Over MCP, the upload li
 first. The upload, the face and name checks, the config reference and the publish:
 [media.md → Uploading a font](references/media.md#uploading-a-font).
 
+**`flows draft` and `flows layouts`** read and write every layout of a flow (Phone, Tablet, custom
+widths): [layouts.md](references/layouts.md).
+
 **Never write a command name the CLI does not have** (there is no `flows delete`: [Safety](#safety)), and never invent a flag —
 `config validate` takes only `--app`, `--config`/`--config-file` and `--json`.
 
@@ -391,7 +410,11 @@ Four facts about the config commands that are not guessable:
 
 - **`config get` returns an envelope, not the config**: `{config, remote_configs, status,
   updated_at}`, plus `publication_status`, `transform_error` and `publication_error` when the last
-  publish failed; `status` can be missing, so read it with a default. The document you transform is the `config` field, and both `update` and
+  publish failed; `status` can be missing, so read it with a default. `config` is the shared
+  content with the default layout; a `layouts_count` over 1 means more layouts, which `config get`
+  does not show; `config update` writes the shared content and the default layout only and keeps the
+  others, except that a screen it adds, renames or deletes is added, renamed or deleted in each of them
+  too (say so in the approval ask), so an edit to such a flow goes through [layouts.md](references/layouts.md). The document you transform is the `config` field, and both `update` and
   `validate` take that field alone. Handing `validate` the envelope returns
   `Invalid flow input` — which reads exactly like a broken config and is not one. (`preview`
   is the odd one out: it accepts either.)
@@ -399,16 +422,22 @@ Four facts about the config commands that are not guessable:
   it inside `config`. Do not emit it in a config you send to `update`, and do not treat its
   absence as a defect. (A *browser export* does carry `status` and `id` at the top level — that
   is a different document shape, and phase 5 covers what to do when the user wants a file.)
-- **The lock token comes from `flows config get` and from nothing else.** Two fields share the
+- **The lock token comes from `flows config get`, `flows draft get` or the current row of
+  `flows versions list`, and from nothing else.** The three give one value, and `config update`,
+  `draft update` and `versions restore` each take it (`draft update --file` sends the one in its
+  file). Your own `draft update`, `layouts add` or `layouts delete` changes it too: after one,
+  `config get` into `flow.working.json` again and patch from that read, as on a 409. Your own
+  `config update` makes a draft file you hold stale the same way: read the draft again. Two fields share the
   name `updated_at` and mean different things. The `config get` envelope carries it as epoch
-  milliseconds (`1787210847609`), and it marks the last change to the **content**. That value
+  milliseconds (`1787210847609`), and it marks the last change to the **content**, any layout
+  included, also one that `config get` does not show. That value
   is the optimistic lock. `flows get`, `flows list` and `flows create` carry an **ISO string**
   (`2026-09-24T12:14:40Z`), and it marks the last change to the flow **row** (name, status). You
   already hold that one after a publish poll, and it is the wrong one.
 - **The token is the one your draft is based on, so it lives in `flow.working.json`.** Phase 2's
   `config get` writes it there, and every successful `config update --json` you move into that file replaces it
   with the new one (the echoed value equals the next `get`'s). Read it from that file, never from a
-  fresh `config get` just before the write: a fresh read is whoever saved last, which makes the
+  fresh `config get`, `draft get` or `versions list` just before the write: a fresh read is whoever saved last, which makes the
   lock pass over the very edit it exists to catch.
 
   ```bash
@@ -518,6 +547,7 @@ the only way back to that draft, so keep it in a folder that survives a reboot, 
 $ADAPTY flows config get --app $APP $FLOW --json > flow.working.json
 cp flow.working.json flow.backup.json
 jq .config flow.working.json > draft.json
+jq -r 'select((.layouts_count // 1) > 1) | "LAYOUTS: \(.layouts_count): read references/layouts.md before the edit"' flow.working.json
 ```
 
 **If `config get` or `config update` dies with `Maximum call stack size exceeded`, the flow is
@@ -548,9 +578,10 @@ When `verify-config.py` reports a string as wrong in the source rather than miss
 once per locale: fix that string in each locale it names, and when more than one variant could be
 right, ask the user which.
 
-A fetched config below `schemaVersion` 13 is converted first, the same way; below 12 the user opens
+A fetched config below `schemaVersion` 14 is converted first, the same way; below 12 the user opens
 it in the Flow Builder, makes one real edit (an unchanged flow is not saved), saves, and you fetch
-again. The rules:
+again. A `RENAMED` line names a screen that had no valid unique name: tell the user its new name.
+The rules:
 [flow-schema.md → Localization: the catalog](references/flow-schema.md#localization-the-catalog).
 
 **Patch what you just fetched.** A build script or a `draft.json` from an earlier run predates
@@ -576,6 +607,8 @@ or the same one (a header onto other screens, a second copy of a screen) — its
 resolution has a hard-422 class (`flow-schema.md` invariant 8), so it runs through
 `references/snippet.py`, never by hand ([snippets.md](references/snippets.md)). A request
 outside those is named as out of scope, not improvised.
+A copy of a screen and a new screen the user did not name get names as the Flow Builder gives
+them (`Plans 2`, `Screen <max+1>`): [flow-schema.md → The envelope](references/flow-schema.md#the-envelope), `screens` row.
 
 If the request is *"save this for reuse"* or *"add the thing I saved"*, run
 `references/snippet.py plan` before any `graft` — read [snippets.md](references/snippets.md) first.
@@ -618,32 +651,30 @@ says what to do: act on it, never paste it through.
 ### 3. Check the shape, then clear the publish gate
 
 Walk [Verify](#verify) first — it is local and free and it finds every defect at once, which the
-commands below do not. Then **all four gates in one call**:
+commands below do not. Then **all three gates in one call**:
 
 ```bash
-BASELINE=flow.backup.json references/gates.sh draft.json <APP_UUID> <FLOW_ID>
+BASELINE=flow.backup.json KEEP=kept.txt references/gates.sh draft.json <APP_UUID> <FLOW_ID>
 ```
 
 After a restore, use `flow.backup.after-restore.json` as the baseline.
 
-It runs the structural walk, the schema shape check, a read of every bound product and offer
-against the app (`validate` passes ids the app does not have) and the publish gate over the *same
+It runs the structural walk, a read of every bound product and offer against the app (`validate`
+passes ids the app does not have) and the publish gate with its schema check over the *same
 bytes*, prints one verdict, and exits non-zero only when something blocking was found. **One call,
-not four** — the gates cost well under a second each while an extra round trip costs tens of
+not three** — the gates cost well under a second each while an extra round trip costs tens of
 seconds, so the turns are the expensive part. The three underlying commands, if you need to run one
 alone, are in [validate.md](references/validate.md).
 
-**Pass `BASELINE=` whenever you fetched a config** — the pristine copy from step 2; diffing
-against it leaves only what your edit caused. The schema describes the newest `schemaVersion` while
-most live flows are older, so an unbaselined run on a v9 or v10 flow reports pre-existing
-mismatches (a v9 `fill` is one object and the schema wants an array), none of them yours, and that
-noise trains you to ignore a real finding. A brand-new flow has no config to fetch (`config get`
-answers with an error), so it runs without one and has nothing older to report. Details in
-[flow-schema.md → the two different validators](references/flow-schema.md#the-schema-the-catalog-and-the-two-different-validators).
+**Pass `BASELINE=` whenever you fetched a config** — the pristine copy from step 2; comparing
+against it leaves only what your edit caused. Many live flows already have schema findings of
+their own; with the baseline they print under `ALREADY IN` and do not block, and without it every
+one reads as yours. A brand-new flow has no config to fetch (`config get` answers with an error),
+so it runs without one and has nothing older to report.
 
 `validate` runs the **same transform service that gates publishing**, so it is the only pre-write
-check here that speaks for the publish gate. It saves nothing, needs no confirmation and needs no
-baseline — a v9 config validates clean. The flow must already exist, so on new work it runs after
+check here that speaks for the publish gate, and it checks the config against the Builder's schema
+of the flow's own `schemaVersion`. It saves nothing and needs no confirmation. The flow must already exist, so on new work it runs after
 `flows create` or `flows duplicate`.
 
 **`gates.sh` unwraps an envelope and prints a failed call as `API ERROR`, apart from the verdict**
@@ -674,12 +705,16 @@ products, and unsettled products hide the actions. That is what makes the local 
 fast path rather than the thorough one: it names those defects anyway, at no round trip.
 [validate.md](references/validate.md#stages-each-lists-all-of-its-problems-and-hides-the-ones-after-it).
 
-**Neither check is a proof, and they do not overlap.** `validate` catches the stranded references
-the schema cannot see — an undeclared product, a `groupId` or a `navigate` pointing at something
-that is gone, and it warns about each property the device will drop. It passes `fill: "banana"`,
-and `schemaVersion: 999`. The schema check answers the
-opposite question and knows nothing about publishability. Coverage both ways, and how to read each
-message family: [validate.md](references/validate.md).
+**A schema finding never refuses the flow, and `gates.sh` stops on the ones your edit wrote.** A
+value outside the schema (`objectFit: "contain"` where the image knows `fit` and `cover`) comes with
+its path and the allowed values. When you chose the value, change it to an allowed one and run the
+gates again; never write it and offer to fix it later. When the user gave it, in their file or in
+words, name it and the allowed value before the write, and write it only on their word. When they
+keep it, append its line from `Yours:` to `kept.txt`, beside `flow.working.json`: `gates.sh` then
+prints it as `KEPT` and lets it through, and it is decided, so never suggest changing it again in
+this run. After the write it is the flow's own and prints under `ALREADY IN`. What the
+schema cannot see — a product the app lacks, a price that disagrees with its period — is
+[Verify](#verify)'s. How to read each finding: [validate.md](references/validate.md).
 
 ### 4. Preview, and iterate until it looks right
 
@@ -824,7 +859,7 @@ trace ([merge.md](references/merge.md)).
 python3 references/weigh-config.py draft.json      # exit 1 = something heavy to tell them
 ```
 
-Exit 1 fills the weight slot of the ask below; exit 0 drops it. What it weighs, what the slot says and each fix on their yes: [media.md → Weighing a config](references/media.md#weighing-a-config-before-a-write-or-a-publish).
+Exit 1 fills the weight slot of the ask below; exit 0 drops it. The weight of a clip you added has its own slot, on either exit. What it weighs, what the slot says and each fix on their yes: [media.md → Weighing a config](references/media.md#weighing-a-config-before-a-write-or-a-publish).
 
 **Then show them the change — an approval on a description is not an approval on the screen.**
 Split it in two, because the two halves need different things from the reader.
@@ -879,6 +914,9 @@ show. **Identical screenshots do not mean an identical config**
 > `<only if the weigh exited 1:>` Load time: <the three sentences the weigh printed under "Say
 > this", as they are: what is heavy, what it does to the person opening the flow, what I can do>.
 >
+> `<only if the save adds a clip and the weigh printed it under "Clip weight":>` The clip weighs
+> `<size>` on a phone.
+>
 > `<the last line, one question:>` Save it? `<or, with the weight slot, in its place:>` Fix
 > the weight first, or save as is?
 
@@ -926,11 +964,13 @@ $ADAPTY flows config update $FLOW --app $APP --config-file restore.json \
 Verified byte-identical on a real flow — so the recovery is real, but only if phase 2 actually
 took the backup, which is why that step is not optional.
 
-Only then:
+Only then, and always as this one command: it checks the same file first and writes only on a
+clear verdict, so no write goes out unchecked.
 
 ```bash
 # the lock is the version draft.json was patched from; the mv stores the next one on success
-$ADAPTY flows config update $FLOW --app $APP --config-file draft.json \
+ADAPTY="$ADAPTY" BASELINE=flow.backup.json KEEP=kept.txt references/gates.sh draft.json $APP $FLOW \
+&& $ADAPTY flows config update $FLOW --app $APP --config-file draft.json \
   --expected-updated-at "$(jq -r .updated_at flow.working.json)" \
   --remote-configs "$(jq -c '.remote_configs // []' flow.working.json)" --json > write.json \
   && mv write.json flow.working.json
@@ -938,6 +978,8 @@ $ADAPTY flows config update $FLOW --app $APP --config-file draft.json \
 
 **Send the remote configs back on every write, restore included:** a write without
 `--remote-configs` is refused (exit 2). `[]` deletes them all, so it is for a flow that has none.
+Each entry is `{"locale", "data"}`, and `data` is the JSON as a string: a new one is
+`[{"locale": "en", "data": "{\"flag\": true}"}]` (`jq -cn --arg d '<json>' '[{locale: "en", data: $d}]'`).
 An older CLI gets a 400 on `remote_configs` instead (`is required: a write replaces the stored list`, or
 `Field required`):
 **never answer it with `[]`** — update the CLI, re-resolve `$ADAPTY`, run `flows config get`, and
@@ -950,8 +992,14 @@ the thing is right, instead of one per iteration. If you have already written an
 problem, that is fine: the `mv` already put your write's `updated_at` in `flow.working.json`,
 so the next write locks on it with no extra read.
 
+**The write checks what it stored.** Its answer starts with `validation` (`valid`, `issues`,
+`warnings`, as `validate` gives them for the bytes you wrote); over MCP, `flows_config_update` and
+`flows_config_edit` return it too. It never refuses the write: on `valid: false` the config is saved
+and cannot be published, and its warnings are read as the gate's are. `checked: false` means the
+check did not run, so run `gates.sh` over the bytes you wrote.
+
 **That `--json` redirect *is* the read-back — no extra call.** The write returns the **same
-envelope as `get`**, so your working file is already in sync for the next round, and you can diff
+envelope as `get`**, plus `validation`, so your working file is already in sync for the next round, and you can diff
 it against what you sent. A faithful round trip is the norm, so any difference is a real finding —
 a top-level key that vanished, a `status` you should not have emitted. The one expected
 difference: the server echoes the legacy top-level `locales` and `defaultLocale` back, which
@@ -964,6 +1012,8 @@ into `flow.working.json`, re-apply your change **to their config**, tell the use
 saved in between by the person the message names (often the user themselves, in the builder),
 and write again. The builder can auto-save a cleanup of `states` that bumps
 the version and that `diff-config.py` does not show: diff the raw JSON when the summary is empty.
+When both are empty, the change was in a layout that `config get` does not show (`layouts_count`
+over 1): say so, not that their version differs; re-get and re-apply as usual.
 Never force
 past it and never re-send your local copy — that is the content that would erase their work. If
 their version differs in ways you did not author, ask rather than restore.
@@ -1015,6 +1065,8 @@ the rest stays.
 >    `<only for a screen whose background changes with a tab or plan, one link each:>`
 >    [`<screen>` with `<that tab or plan>` selected](<render of the copy with it as the default>)
 > 2. Preview it on a real device and check <the specific things this build could not verify>.
+>    `<only if the flow has a media fade:>` Apps on an Adapty SDK older than 4.4 show
+>    `<the faded image or video, by what the user sees>` whole, without the fade.
 >    <the QR image line if they asked for one; otherwise this line:>
 >    Want a QR code to scan with the Adapty mobile app? Just say so and I'll make one.
 > 3. Publish: say the word and I'll do it, or use Publish at the top right of the editor. After
@@ -1030,6 +1082,12 @@ the rest stays.
 >
 > `<one line, only if the phase-2 missing-assets list still has open items:>`
 > `<n>` assets are still placeholders — see the list above.
+>
+> `<only if you added a clip and no ask before this save said its weight:>` The clip weighs
+> `<size>` on a phone.
+>
+> `<only if a still picture you drew is on a screen:>` The `<picture>` is my drawing, so send me
+> your own art if you have it. I can also make `<one thing in it>` `<move>` in a short loop: want me to?
 >
 > `<only if the flow has app-set values:>`
 > It uses `<n>` values only your app knows — `<name>`, `<name>` — and everyone sees the fallback

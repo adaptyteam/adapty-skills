@@ -1,6 +1,6 @@
 ---
 name: retention-messaging
-description: Use when a user wants to keep iOS subscribers on Apple's Cancel Subscription screen with Adapty Retention Messaging — check whether it is set up, give Apple Adapty's URL, run Apple's performance test, create or edit default and promo messages, activate or deactivate one, or read how each message performs. Triggers on "keep subscribers who cancel", "show a message on the cancel screen", "set up retention messaging", "is retention messaging on", "create a retention message", "add a German translation to my retention message", "deactivate this message", "how are my retention messages doing", "save rate", "saved revenue".
+description: Use when a user wants to keep iOS subscribers on Apple's Cancel Subscription screen with Adapty Retention Messaging — check whether it is set up, give Apple Adapty's URL, run Apple's performance test, create or edit default and promo messages, activate or deactivate one, read how each message performs, or meet a message locked by an A/B test of an audience. Triggers on "keep subscribers who cancel", "show a message on the cancel screen", "set up retention messaging", "is retention messaging on", "create a retention message", "add a German translation to my retention message", "deactivate this message", "how are my retention messages doing", "save rate", "saved revenue", "A/B test my retention messages", "used in A/B test".
 ---
 
 # Retention Messaging: Apple's cancel screen
@@ -33,6 +33,14 @@ puts a second active promo on a product, or a promo on a product with no default
 activation of another message can move the app onto audiences: each active promo then gets an
 Everyone audience, so who sees what stays the same. Read `products suggest` again after it.
 
+**An A/B test of an audience locks its messages while it is Live.** A test splits one audience's
+subscribers between 2 to 4 variants: promo messages or realtime texts the audience can show (never
+a default), or "Without this audience". No read shows which messages a test uses. A write to such a
+message is refused with `retention_ab_test_locked` (CLI exit 4, the same code from a tool), and
+nothing changes; the text names the test: "Used in A/B test «Spring offers». Stop the test to
+change it." Tell the user the test's name and where to end it: `references/messages.md`, "Refusals
+the server sends". A create is never refused for a test, and a Draft test locks nothing.
+
 It does not own:
 
 - **Apple's approval of the app** and the App Store keys: the user requests access from Apple
@@ -53,6 +61,11 @@ It does not own:
   balance). Then the user picks it under Who on the Audiences page, or Show to on a new message.
   Both also list templates, such as In free trial: name one that fits, since the user can pick it
   instead of a new segment.
+- **A/B tests of messages:** dashboard only; the CLI and the tools have no test commands. The user
+  creates one from New A/B test on Retention Messaging's A/B tests page, edits, starts or stops it
+  from the test's row menu there (Edit, Start A/B test, Stop A/B test), and reads each variant's
+  numbers and P2BB on the audience's A/B test results tab. While a test is Live, its audience's segments and message cannot change
+  and the audience cannot be deleted.
 
 ## How you sound
 
@@ -185,7 +198,8 @@ it `npx` waits for a confirmation nobody gives. In `zsh`, run `setopt shwordspli
 multi-word `$ADAPTY`. Write a literal `adapty` in a command you show the user.
 
 Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. Read with
-`--json`; take the other flags from the command's `--help`. Over MCP, `--type` is `message_type`.
+`--json`; take the other flags from the command's `--help`. Over MCP, `--type` is `message_type`
+and `--active`/`--inactive` is `enabled` `true`/`false`.
 
 | CLI `retention-messaging …` | MCP tool `retention_messaging_…` | Does | Yes |
 |---|---|---|---|
@@ -198,6 +212,11 @@ Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. 
 | `messages create --mode <m> --file <json> [--image <png>]` | `messages_create` | a new message, sent to Apple's review | yes card, both environments |
 | `messages update <id> [--file <json>] [flags]` | `messages_update` | changes only what is named | yes card |
 | `messages set-status <id> --action activate\|deactivate` | `messages_set_status` | starts or stops a message | yes card, both environments |
+| `messages list --mode <m> --status needs_action` | `messages_list` with `status` | the messages with a failed send or a rejection, in any language or image | no |
+| `messages retry <id>` | `messages_retry` | sends again what failed to send, unchanged | yes card, both environments |
+| `messages resubmit <id>` | `messages_resubmit` | sends again what Apple rejected, unchanged | yes card, both environments |
+| `messages discard-locale <id> <locale>` | `messages_discard_locale` | drops a language's edit; its live text comes back | yes card, both environments |
+| `messages discard-images <id>` | `messages_discard_images` | drops the image edits; the live images come back | yes card, both environments |
 | `products suggest --mode <m> --type <t>` | `products_suggest` | products a message can take | no |
 | `promo-offers suggest <product_id>` | `promo_offers_suggest` | a product's promotional offers | no |
 | `plan-switches suggest <product_id>` | `plan_switches_suggest` | plans a product can switch to | no |
@@ -247,6 +266,9 @@ about the plan. "No", silence or a change of plan: send nothing.
   undo past ones. In both environments. A promo card adds: **when the dashboard shows an
   Audiences page and the promo has no audience there, it gets one for Everyone at the bottom, just
   above the Fallback,** so it answers for everyone on its products whom no audience above catches.
+- **Fix a message: retry, resubmit or a discard.** One card per action and message, in both
+  environments. Retry and resubmit send the same content again, so Apple can reject it again; a
+  discard brings back the live version and **cannot be undone**.
 
 Example of a card's shape, not words to copy:
 
@@ -326,17 +348,26 @@ and **without** `--yes`.
    every language of the message.
 6. **Activate or deactivate** with its card. A product holds one default message; activating a
    default fails when another default took the product meanwhile.
+7. **Fix a message that needs action:** find them with `messages list --status needs_action`,
+   then read each one whole. A failed send: offer `retry` first. A rejection: the user chooses
+   between `update` with corrected content, `resubmit` when the content is right, and a discard to
+   keep the live version (`discard-locale` for one language's text, `discard-images` for the
+   images). A language that waits for a rejected image: fix the image, not the text. Read the
+   message again after each action, before the next one; an action with nothing to fix changes
+   nothing and is no error, so compare the statuses before you report a result. When
+   `messages list --help` shows no `--status`, or the tools have no `messages_retry`, send the
+   user to the dashboard.
 
 ## A lost answer
 
-The CLI and the tools never repeat a create or an edit. **After a create whose answer was lost
+The CLI and the tools never repeat a create, an edit or a fix. **After a create whose answer was lost
 (no answer, or a 5xx), never create again:** the result is unknown. Search the environment's list
 by the name (`messages list --mode <m> --search <name>`, MCP `search`; the CLI error gives the
 exact name as `Message name:`, `message_name` in `--json`; every page up to
 `meta.pagination.pages`; say so when you read fewer), and read each candidate whole by id.
 **Show each candidate (name, state, texts, products) and ask which one, if any, is the user's;
 never pick one yourself.** A name match, no match and a `retention_product_claimed` refusal prove
-nothing. A new create is the user's new decision with its own card. After a lost edit, read the
+nothing. A new create is the user's new decision with its own card. After a lost edit or fix, read the
 message by id and check it.
 
 ## Never

@@ -4,8 +4,8 @@ Suites build their documents inline (`{"_localizable": true, "values": ...}`, to
 `locales`) because that is the readable way to write one. A checker is then run on what a real
 flow looks like, which is the catalogued form -- so every suite that hands a synthetic document
 to a shipped script passes it through `catalogued()` first. It is the shipped
-`localization.catalog()`, the port of the builder's own migration 013, so the document is the
-one the builder would store.
+`localization.catalog()`, the port of the builder's own migrations 013 and 014, so the document is
+the one the builder would store.
 
 A migration WARNING means the synthetic document lost a value on the way (a locale nobody
 declared, a conditional branch of the wrong shape). That is a broken fixture, not a pass, so it
@@ -34,8 +34,9 @@ def catalogued(doc, allow_drops=False):
     if not isinstance(d.get('schemaVersion'), int) or d['schemaVersion'] < 12:
         d['schemaVersion'] = localization.MIN_SOURCE_VERSION
     out, warnings = localization.catalog(d)
-    # Canonicalizing a code-valued defaultLocale is a repair, not a loss.
-    dropped = [w for w in warnings if w['code'] != 'default-locale-code-canonicalized']
+    # Canonicalizing a code-valued defaultLocale and naming a screen are repairs, not losses.
+    dropped = [w for w in warnings
+               if w['code'] not in ('default-locale-code-canonicalized', 'screen-name-repaired')]
     if dropped and not allow_drops:
         raise AssertionError('synthetic fixture lost values in the catalog migration: '
                              + '; '.join(w['message'] for w in dropped))

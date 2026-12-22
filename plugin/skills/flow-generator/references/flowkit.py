@@ -30,7 +30,7 @@ Run `tests/test-flowkit.py` after touching it.
     ], gap=8, padding=fk.pad(16, 16, 16, 16))
 
     cfg = fk.config(
-        screens=[fk.screen("scr_main", [body], fill_=fk.fill("bg"), padding=fk.pad(0, 0, 0, 120))],
+        screens=[fk.screen("scr_main", [body], caption="Main", fill_=fk.fill("bg"), padding=fk.pad(0, 0, 0, 120))],
         colors=[("bg", "Background", "#FFFFFF", "#101014"),
                 ("ink", "Ink", "#111114", "#F5F5F7")],
         typography=[("h1", "H1", 28, "bold"), ("body", "Body", 16, "regular")],
@@ -68,16 +68,18 @@ try:
     import device_locale
     import wheel_range
     import preview_values
+    import custom_element_rows
     from custom_element_identity import CUSTOM_TYPE, rendered_custom_element_pairs
 finally:
     sys.dont_write_bytecode = _bytecode
 
 #: The version whose shapes this module emits, which is the builder's own latest: array fills
-#: (010), structured product refs (011), the screen product registry (012) and the localization
-#: catalog (013). The number declares which migrations a document has already been through, so
+#: (010), structured product refs (011), the screen product registry (012), the localization
+#: catalog (013) and required unique screen names (014). The number declares which migrations a document has already been through, so
 #: it may only be raised in step with what the module actually writes -- stamping a version
 #: whose shapes are absent makes the builder SKIP the migration that would have produced them.
-#: `config()` builds the v12 shapes itself and gets 013 from `localization.catalog()`.
+#: `config()` builds the v12 shapes and the 014 names itself (`screen(caption=)`) and gets 013
+#: from `localization.catalog()`.
 SCHEMA_VERSION = localization.SCHEMA_VERSION
 
 # --- ids ---------------------------------------------------------------------------------
@@ -130,7 +132,7 @@ def ids_after(config, *, prefix='el'):
 
         fetched = json.load(open('flow.backup.json'))
         fk.ids_after(fetched)          # once, before building anything
-        scr = fk.screen('scr_offer', [...])
+        scr = fk.screen('scr_offer', [...], caption='Offer')
 
     Call it when the screens you build go INTO a config you fetched -- one screen regenerated
     and patched in, or a new screen added. Ids count from 1 per run, so without this the
@@ -181,7 +183,7 @@ def color(color_id):
     """A reference to a theme colour by id.
 
     Takes the id string only. A dict passed here (a fill layer, a hex colour, a theme entry)
-    would be wrapped as `colorId` and emit a colour the Flow Builder crashes on, so it raises.
+    would be wrapped as `colorId` and emit a colour that draws nothing, so it raises.
     """
     if not isinstance(color_id, str) or not color_id.strip():
         raise TypeError(f'color() takes a theme colour id string, got {color_id!r}. For a literal '
@@ -261,8 +263,9 @@ def _check_fill(value, where):
 
 def gradient(angle, *stops, theme=None):
     """`gradient(180, ('#E1D6EB', 0), ('#EDE9F0', 1))`, or with a per-stop alpha as a third
-    item: `gradient(180, ('#0E9F6E', 0, 100), ('#0E9F6E', 1, 22))`. `angle` works as in CSS:
-    180 runs position 0 at the top to 1 at the bottom, 0 the reverse, 90 left to right.
+    item: `gradient(180, ('#0E9F6E', 0, 100), ('#0E9F6E', 1, 22))`. 180 runs position 0 at the
+    top to 1 at the bottom, 0 the reverse, 90 left to right. Any other angle tilts with the box's
+    proportions on the phones, not as in CSS (flow-schema.md, "A fill is a layer stack").
 
     A stop may be a theme colour instead of a hex, `(color('brand'), 0)`: the gradient then
     follows light and dark mode. Only a colour that is one solid colour in each appearance works
@@ -326,6 +329,60 @@ def text_gradient(angle, *stops, theme=None):
     return gradient(angle, *stops, theme=theme)[0]
 
 
+def border(paint, width=1):
+    """A `border`: `border('line')` is a theme colour, `border(gradient(90, ('#FF5F6D', 0),
+    ('#FFC371', 1)), 2)` a linear gradient round the element, corner radius included. For a
+    selected look: `on_selected(card, border=border(gradient(...), 2), ...)`. `stack()`, the
+    inputs, `number_picker()` and `video()` take the same `border=` value with `border_width=`.
+
+    A border gradient is linear, as in a fill: `angle` and stops work the same, a stop may be a
+    one-solid-colour theme colour, and a stop's alpha IS drawn (unlike a text gradient). It is one
+    paint, so an input takes it too.
+    """
+    return {'color': _border_paint(paint, 'border()'), 'width': _border_width(width, 'border()')}
+
+
+def _border_of(paint, width, where):
+    """`border=` and `border_width=` of an element helper, as a `border` value. A whole border
+    (`border()`'s dict) is refused here: the width goes in `border_width=`."""
+    if isinstance(paint, dict) and 'width' in paint:
+        raise TypeError(f'{where}(border=...) takes the colour (a theme colour id or a '
+                        f'gradient()), not a whole border; the width goes in border_width=')
+    return {'color': _border_paint(paint, f'{where}(border=...)'),
+            'width': _border_width(width, f'{where}(border_width=...)')}
+
+
+def _border_width(width, where):
+    if isinstance(width, bool) or not isinstance(width, (int, float)) or width < 0:
+        raise TypeError(f'{where}: the border width {width!r} is a number of points')
+    return width
+
+
+def _border_paint(paint, where):
+    """A border's `color`: a theme colour id, a `hex_color()` / `color()` value, or a linear
+    gradient from `gradient()` (its one-layer list or the layer itself)."""
+    if isinstance(paint, str):
+        if paint.startswith('#'):
+            raise TypeError(f'{where}: {paint!r} is a hex, not a theme colour id; pass '
+                            f'hex_color({paint!r})')
+        return color(paint)
+    if isinstance(paint, dict) and paint.get('type') in ('hex', 'color-style'):
+        return paint
+    if isinstance(paint, list) and len(paint) == 1:
+        paint = paint[0]
+    if not (isinstance(paint, dict) and paint.get('type') == 'gradient'):
+        raise TypeError(f'{where}: {paint!r} is not a border colour. Pass a THEME COLOUR ID like '
+                        f"'line', hex_color('#RRGGBB'), or gradient(angle, (hex, position), ...) "
+                        f'for a gradient border')
+    angle, stops = paint.get('angle'), paint.get('stops')
+    if isinstance(angle, bool) or not isinstance(angle, (int, float)):
+        raise TypeError(f'{where}: the gradient angle {angle!r} is not a number of degrees')
+    if not isinstance(stops, list) or len(stops) < 2:
+        raise ValueError(f'{where}: a border gradient needs at least two stops; one colour is a '
+                         f'theme colour id')
+    return paint
+
+
 def _text_paint(value, where):
     """A text gradient from `text_gradient()`, or from `gradient()`'s one-layer list."""
     if isinstance(value, list) and len(value) == 1:
@@ -357,6 +414,7 @@ def radius(value=None, *, tl=0, tr=0, bl=0, br=0):
 
 
 SPREAD_MODES = ('space-between', 'space-around', 'space-evenly')
+ALIGNS = ('start', 'center', 'end')
 
 
 def layout(direction='vertical', gap=0, align_h='start', align_v='start',
@@ -376,6 +434,10 @@ def layout(direction='vertical', gap=0, align_h='start', align_v='start',
     A spread leaves the surplus as empty space at its seam. On a screen with a hero, give the
     surplus to the hero instead: `screen()` explains.
     """
+    for name, value in (('align_h', align_h), ('align_v', align_v)):
+        if value not in ALIGNS:
+            raise ValueError(f'{name} must be one of {ALIGNS}, not {value!r}: the transform '
+                             'service ignores any other value')
     if distribution is not None and distribution not in SPREAD_MODES:
         raise ValueError(
             f'distribution must be one of {SPREAD_MODES} or None for the gap form, '
@@ -481,16 +543,17 @@ def visible():
 # is a missing capability, and the hand-written version is what the service rejects.
 
 # Every expression `type` the transform service's condition walker knows. The published schema
-# types a condition as an unconstrained value, so this list is the only check on it.
+# checks only that a condition is an expression object of a type it knows; this list is what the
+# condition walker itself takes.
 EXPR_TYPES = ('const', 'switch', '&&', '||', '==', '!=', 'has', 'notHas', 'empty',
               'notEmpty', 'in', 'notIn', '>', '<', 'size', 'var', 'assign', 'concat',
               'productRef', 'elementState')
 
 # ...and the one member the condition walker has NO case for, so it falls through to
-# `default: return `${path}.type`` and the flow is refused. `assign` is schema-legal and is
+# `default: return `${path}.type`` and the flow is refused. `assign` is
 # genuinely legal inside a `setVariable` payload — it is illegal only as a CONDITION, which
-# is why this set is applied here and never to expressions generally. Neither the schema check
-# (conditions are untyped there) nor `config preview` objects. 0 of 7 tracked fixtures
+# is why this set is applied here and never to expressions generally. The schema check refuses it
+# too; `config preview` does not object. 0 of 7 tracked fixtures
 # use it anywhere.
 COND_ILLEGAL_TYPES = ('assign',)
 
@@ -556,7 +619,7 @@ def _bad_expr_path(v, path):
         return path
     t = v['type']
     if t in COND_ILLEGAL_TYPES:
-        return f'{path}.type ({t!r} is schema-legal but has no case in the condition walker)'
+        return f'{path}.type ({t!r} has no case in the condition walker)'
     if t == 'const':
         return None
     if t == 'var':
@@ -848,13 +911,15 @@ class Var:
     Takes a variable id, or the entry `app_value()` returned — so an app-set value is bound by the
     object you declared rather than by an id you retyped. `strikethrough=True` (or `bold`,
     `italic`, `underline`) marks the variable itself: `Var(vid, strikethrough=True)` is a struck
-    price. A mark on the `Span` beside it does not reach the variable.
+    price. A mark on the `Span` beside it does not reach the variable. `size` is the run's own
+    font size in pt, as on `Span`.
     """
 
-    __slots__ = ('variable_id', 'marks')
+    __slots__ = ('variable_id', 'marks', 'size')
 
     def __init__(self, variable_id, *, bold=False, italic=False, underline=False,
-                 strikethrough=False):
+                 strikethrough=False, size=None):
+        self.size = _run_size_value(size, 'Var')
         if isinstance(variable_id, dict):
             variable_id = variable_id.get('id')
         if not (isinstance(variable_id, str) and variable_id):
@@ -866,27 +931,46 @@ class Var:
                                            ('strikethrough', strikethrough)) if v}
 
 
-class Span:
-    """A styled text span. `color` is a theme colour id."""
+def _run_size_value(size, who):
+    """A run's own font size: None (the element's size) or a number above 0. Publishing refuses
+    anything else on `attrs.size`."""
+    if size is None:
+        return None
+    if isinstance(size, bool) or not isinstance(size, (int, float)) or not size > 0:
+        raise ValueError(f'{who}(size={size!r}): a run\'s size is a font size in pt above 0, or '
+                         'None for the element\'s own size; publishing refuses anything else.')
+    return size
 
-    __slots__ = ('text', 'bold', 'italic', 'underline', 'strikethrough', 'color')
+
+class Span:
+    """A styled text span. `color` is a theme colour id; `size` is the run's own font size in pt
+    (None: the element's `font.size`). The size lives in this locale's value only, so a
+    translation can draw smaller than the default without touching the element."""
+
+    __slots__ = ('text', 'bold', 'italic', 'underline', 'strikethrough', 'color', 'size')
 
     def __init__(self, text, *, bold=False, italic=False, underline=False,
-                 strikethrough=False, color=None):
+                 strikethrough=False, color=None, size=None):
         self.text, self.bold, self.italic = text, bold, italic
         self.underline, self.strikethrough, self.color = underline, strikethrough, color
+        self.size = _run_size_value(size, 'Span')
 
 
 def _span(part):
     if isinstance(part, str):
         part = Span(part)
     if isinstance(part, Var):
-        return {'type': 'variable', 'attrs': {'variableId': part.variable_id, **part.marks}}
+        attrs = {'variableId': part.variable_id, **part.marks}
+        if part.size is not None:
+            attrs['size'] = part.size
+        return {'type': 'variable', 'attrs': attrs}
     if isinstance(part, Span):
         attrs = {'bold': part.bold, 'italic': part.italic,
                  'underline': part.underline, 'strikethrough': part.strikethrough}
         if part.color is not None:
             attrs['color'] = color(part.color)
+        if part.size is not None:
+            attrs['size'] = part.size
         return {'text': part.text, 'type': 'text', 'attrs': attrs}
     raise TypeError(
         f'rich() takes str, Span or Var, not {type(part).__name__}. A bare tuple is rejected '
@@ -900,9 +984,52 @@ def rich(*parts, locale='en'):
     authoring form; `config()` moves it into the catalog. Note `_localizable` does NOT imply
     this shape everywhere — a placeholder takes a plain string (trap 1b).
     """
-    return {'values': {locale: [{'type': 'paragraph',
-                                 'content': [_span(p) for p in parts]}]},
-            '_localizable': True}
+    return {'values': {locale: paragraphs(*parts)}, '_localizable': True}
+
+
+def paragraphs(*parts):
+    """One locale's rich-text value: the block list `rich()` puts under its locale. Use it to
+    write a translation into a catalog entry or an inline value,
+    `content[lid]['values']['de'] = paragraphs('Jährlich ', Span('-40 %', bold=True))`."""
+    return [{'type': 'paragraph', 'content': [_span(p) for p in parts]}]
+
+
+def run_size(value, size):
+    """A copy of one locale's rich-text value with every text, variable and token run at `size`
+    pt; `size=None` removes the runs' own size. A plain-string value becomes one paragraph.
+
+    This is how one language draws smaller without touching the others: put the SAME size on
+    every row of a list in that locale, so the rows stay alike where `autoShrink` would shrink
+    only the long ones.
+        vals = doc['localization']['content'][lid]['values']
+        vals['de'] = run_size(vals['de'], 13)
+    """
+    size = _run_size_value(size, 'run_size')
+    if isinstance(value, str):
+        value = [{'type': 'paragraph', 'content': [{'type': 'text', 'text': value}]}]
+    if not isinstance(value, list):
+        raise TypeError(f'run_size() takes one locale\'s value (a list of blocks or a string), '
+                        f'not {type(value).__name__}: pass values[<localeId>], not the entry.')
+    out = copy.deepcopy(value)
+
+    def walk(o):
+        if isinstance(o, dict):
+            if o.get('type') in ('text', 'variable', 'token') and (
+                    'text' in o or isinstance(o.get('attrs'), dict)):
+                attrs = o.setdefault('attrs', {})
+                if size is None:
+                    attrs.pop('size', None)
+                    if not attrs:
+                        del o['attrs']
+                else:
+                    attrs['size'] = size
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(out)
+    return out
 
 
 def localized(value, locale='en'):
@@ -1256,7 +1383,26 @@ def _node(kind, props, *, children=None, caption=None, states=None,
                                  'actions': actions}]
     if children:                       # a leaf carries no `_children`, so it goes into a map as is
         node['_children'] = list(children)
+    _check_stretched_margin(kind, props)
     return node
+
+
+def _check_stretched_margin(kind, props):
+    """A side margin on an element stretched between `left` and `right`. The width the anchors
+    give it lands on the margin's own box, and iOS draws a margin outside that box, so a phone
+    shifts the element sideways by the margin instead of narrowing it; the preview narrows it.
+    The inset is the anchors' own."""
+    pos, margin = props.get('position') or {}, props.get('margin')
+    if not (pos.get('type') in ('absolute', 'fixed')
+            and pos.get('left') is not None and pos.get('right') is not None):
+        return
+    sides = margin if isinstance(margin, dict) else {'left': margin, 'right': margin}
+    if any(sides.get(k) for k in ('left', 'right')):
+        left, right = (pos['left'] + (sides.get('left') or 0), pos['right'] + (sides.get('right') or 0))
+        raise ValueError(
+            f"{kind}(margin=...) on an element anchored left AND right: a phone shifts it sideways "
+            f"by the margin instead of narrowing it, while the preview narrows it. Inset it with "
+            f"the anchors and drop the side margin: left={left}, right={right}")
 
 
 def _check_stretch(props):
@@ -1368,21 +1514,86 @@ def adaptive_issues(element_id, element):
     return out
 
 
+def _uncapped_fill_width(node):
+    w = ((node or {}).get('props') or {}).get('width') if isinstance(node, dict) else None
+    return isinstance(w, dict) and w.get('type') == 'fill' and w.get('max') is None
+
+
+def _capped_fill_width(node):
+    w = ((node or {}).get('props') or {}).get('width') if isinstance(node, dict) else None
+    return (isinstance(w, dict) and w.get('type') == 'fill'
+            and isinstance(w.get('max'), (int, float)) and not isinstance(w.get('max'), bool))
+
+
+def capped_width_issues(node_map, hierarchy, root_layout):
+    """Why a capped column (`stack(max_w=)`, a `fill` width with a `max`) is not a centred column
+    of that width on a wide screen, as sentences. Shared by `stack()` and `screen()`.
+
+    The publish writes it as the size `{min: 0, max: N}`. iOS gives the box the width it is
+    offered, up to N, whatever its children; Android sizes it to its content within that range,
+    so it reaches N only through a child that fills the width. And the parent places it: only a
+    parent with `alignH: center` puts it in the middle."""
+    out = []
+
+    def walk(node, parent_layout, parent_id):
+        nid = node.get('id')
+        el = node_map.get(nid) or {}
+        if _capped_fill_width(el):
+            cap = el['props']['width']['max']
+            kids = [node_map.get(k.get('id')) for k in node.get('children') or []]
+            box = isinstance((el.get('props') or {}).get('layout'), dict)
+            if box and not any(_uncapped_fill_width(k) for k in kids):
+                out.append(f'{nid}: a capped width (max {cap}) with no child that fills the width. '
+                           f'Android sizes it to its content, so it reaches {cap} only through a '
+                           f'fill-width child; iOS and the preview draw it {cap} wide anyway. Give '
+                           f'one child width fill (a label: width fill, align center)')
+            align = (parent_layout or {}).get('alignH', 'start')
+            if align != 'center':
+                where, fix = (('the screen', "screen(..., align_h='center')")
+                              if parent_id == 'root' else
+                              (parent_id, f"align_h='center' on {parent_id}"))
+                out.append(f'{nid}: a capped width (max {cap}) inside {where}, whose alignH is '
+                           f'{align!r}: on a screen wider than {cap} it sits at that side, not in '
+                           f'the middle. Pass {fix}')
+        lay = (el.get('props') or {}).get('layout')
+        for k in node.get('children') or []:
+            walk(k, lay if isinstance(lay, dict) else {}, nid)
+
+    for k in hierarchy.get('children') or []:
+        walk(k, root_layout or {}, 'root')
+    return out
+
+
 def stack(children=(), *, width=None, height='hug', fixed_w=None, fixed_h=None,
           direction='vertical', gap=0, align_h='start', align_v='start',
           distribution=None, fill_=None, padding=None, margin=None, corner=None,
           border=None, border_width=1, effects=None, position=None,
-          visibility=None, adaptive=False, **kw):
+          visibility=None, adaptive=False, max_w=None, **kw):
     """A container. `width` defaults to `fill`, or to `auto` when `position` anchors it left and
     right (see `absolute()`).
+
+    `max_w=N` caps the fill width at N: `width: {type: fill, max: N}`, a column that is the
+    full width on a phone and N wide on a wider screen (patterns.md, "A readable column on a
+    tablet"). It needs a child that fills the width, and its parent, or the screen, needs
+    `align_h='center'`; `screen()` checks the parent.
 
     `adaptive=True` is the builder's "Adaptive direction": `direction` is the phone layout, and
     on a window 600 pt wide and up (an iPad, an opened foldable, a turned phone) the stack turns
     into the other direction (`adaptive_rule()`). Only on the block whose children should stand
     side by side on a wide window, with two or more children and the gap distribution. The SDK
     it needs is in the schema's `$defs.LayoutAdaptive` description."""
+    if max_w is not None:
+        if isinstance(max_w, bool) or not isinstance(max_w, (int, float)) or max_w <= 0:
+            raise ValueError(f'stack(max_w={max_w!r}): the cap is a width in points, over 0')
+        if fixed_w is not None or width not in (None, 'fill'):
+            raise ValueError(f'stack(max_w={max_w}) caps a fill width; it takes no fixed_w and no '
+                             f'width other than fill')
+        if (position or {}).get('type') in ('absolute', 'fixed'):
+            raise ValueError(f'stack(max_w={max_w}) on an absolute or fixed element: the cap is '
+                             f'for an in-flow column its parent centres')
     props = {
-        'width': _width(width, fixed_w, position),
+        'width': ({'type': 'fill', 'max': max_w} if max_w is not None
+                  else _width(width, fixed_w, position)),
         'height': size('fixed', fixed_h) if fixed_h is not None else size(height),
         'layout': layout(direction, gap, align_h, align_v, distribution),
         'position': position or relative(),
@@ -1405,10 +1616,19 @@ def stack(children=(), *, width=None, height='hug', fixed_w=None, fixed_h=None,
     if corner is not None:    props['borderRadius'] = corner
     # No `style`: v9/v10 exports carry `style: "solid"`, the v12 schema has no such key, and the
     # builder drops it on save — 85 of 85 borders in builder-saved v12 configs omit it.
-    if border is not None:    props['border'] = {'color': color(border), 'width': border_width}
+    if border is not None:    props['border'] = _border_of(border, border_width, 'stack')
     if effects is not None:   props['effects'] = effects
     if visibility is not None: props['visibility'] = _check_visibility(visibility, 'stack')
-    return _node('stack', props, children=list(children), **kw)
+    node = _node('stack', props, children=list(children), **kw)
+    if max_w is not None:
+        kids = [c for c in children if isinstance(c, dict)]
+        issues = capped_width_issues(
+            {node['id']: node, **{c.get('id'): c for c in kids}},
+            {'children': [{'id': node['id'], 'children': [{'id': c.get('id')} for c in kids]}]},
+            {'alignH': 'center'})
+        if issues:
+            raise ValueError(f'stack(max_w={max_w}): {issues[0]}')
+    return node
 
 
 def footer(children=(), *, fill_=None, padding=None, gap=16, direction='vertical',
@@ -1522,7 +1742,8 @@ def _dot_color(value, default):
 def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
              dots=True, dot_size=6, dot_gap=6, dot_color=None, dot_active_color=None,
              fill_=None, padding=None, margin=None, corner=None, position=None,
-             visibility=None, start_slide=None, node_id=None, **kw):
+             visibility=None, start_slide=None, autoplay=None, autoplay_duration=300,
+             autoplay_easing='ease-in-out', node_id=None, **kw):
     """A swipeable `carousel`. Reviews, testimonials, sliders, swipeable cards, cards with dots.
 
     Reach for this whenever the design shows more than one card the user is meant to move
@@ -1551,6 +1772,12 @@ def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
     "Slide N". It is written as `props.startSlide`, the id of that slide. Omit it to open on the
     first slide. With a start slide configured, returning to the screen in the same flow
     session keeps the last slide the user saw.
+
+    **`autoplay` turns the slides by themselves:** the ms each slide stays, written as
+    `props.scrollAnimation: {delay, duration, easing}` with all three keys, which the schema
+    requires. The carousel waits `autoplay` ms, slides over `autoplay_duration` ms, goes from the
+    last slide back to the first, and starts again `autoplay` ms after the user swipes. Omit it
+    for a carousel that moves only on a swipe. The preview does not play it; a device does.
     """
     slides = list(slides)
     if len(slides) < 2:
@@ -1593,9 +1820,19 @@ def carousel(slides=(), *, slide_w, slide_h, height=None, gap=12, width=None,
                 f'from 1 to {len(slides)} (1..{len(slides)}), the same "Slide N" as the builder. '
                 'Omit it to open on the first slide.')
         props['startSlide'] = slides[start_slide - 1]['id']
+    if autoplay is not None:
+        for name, ms in (('autoplay', autoplay), ('autoplay_duration', autoplay_duration)):
+            if type(ms) is not int or not 0 < ms <= ELEMENT_ANIMATION_MAX_MS:
+                raise ValueError(f'carousel({name}={ms!r}): whole ms, 1-{ELEMENT_ANIMATION_MAX_MS}. '
+                                 'Omit autoplay for a carousel that moves only on a swipe.')
+        if autoplay_easing not in ELEMENT_EASINGS:
+            raise ValueError(f'carousel(autoplay_easing={autoplay_easing!r}): use one of '
+                             f'{ELEMENT_EASINGS}')
+        props['scrollAnimation'] = {'delay': autoplay, 'duration': autoplay_duration,
+                                    'easing': autoplay_easing}
     return _node('carousel', props, children=slides, node_id=node_id, **kw)
 
-def text(content, *, preset='body', color_id=None, gradient=None, align='left', width=None,
+def text(content, *, preset='body', color_id=None, gradient=None, align=None, width=None,
          margin=None, position=None, visibility=None, max_lines=None, auto_shrink=False, **kw):
     """A text element. `preset` names a `typography` entry the document must declare.
 
@@ -1605,6 +1842,10 @@ def text(content, *, preset='body', color_id=None, gradient=None, align='left', 
     `visibility` is the same argument `stack()` takes: `hidden()`, `visible()` or
     `when(condition)`, and hiding collapses the space (trap 14). `width` defaults to `fill`, or
     to `auto` when `position` anchors the text left and right (see `absolute()`).
+
+    `align` left out starts the text where the language starts: on the left, and on the right in
+    a right-to-left language. `'left'` and `'right'` stay on that side in every language; `'center'`
+    centres it.
 
     `max_lines` caps the lines; longer text ends in "…". `auto_shrink=True` instead shrinks the
     whole text to fit those lines, down to 10% of its size, in every locale. It needs
@@ -1624,10 +1865,15 @@ def text(content, *, preset='body', color_id=None, gradient=None, align='left', 
             "content[id].values[<localeId>] once localization.py catalog has run. A string that is "
             'the same in every language is written once: a locale with no value falls back to the '
             'default one.')
-    props = {'font': {'preset': preset}, 'align': align,
+    if align not in (None, 'left', 'center', 'right'):
+        raise ValueError(f"text(align={align!r}): use 'center', 'left' or 'right', or leave it out "
+                         "to start where the language starts")
+    props = {'font': {'preset': preset},
              'width': _width(width, None, position), 'height': size('hug'),
              'layout': 'auto-height',
              'content': content, 'position': position or relative(), 'decoration': 'none'}
+    if align is not None:
+        props['align'] = align
     if max_lines is not None:
         props['maxLines'] = max_lines
     if auto_shrink:
@@ -1949,10 +2195,60 @@ def image_fill(url, *, preview=_PREVIEW_UNSET, media_id=None):
     return [{'type': 'image', 'image': _image_value(url, media_id, preview)}]
 
 
+def video_fill(source, *, loop=True):
+    """A background video: the `video` layer of a screen's or a stack's `props.fill`, the clip
+    playing behind everything in that box. `source` is the record of one
+    `flows media upload-video --json` call (its path or its dict), as for `video()`.
+
+    The slot is the same as `image_fill()`'s, and so is the reason: a screen-sized `video`
+    element positioned `absolute` or `fixed` takes the taps of everything beside it (trap 9), and
+    an in-flow one scrolls with the content instead of staying behind it.
+
+    `loop` defaults to true, which is also what an omitted `loop` means on the device. A fill has
+    no empty form, so there is no placeholder: with no record, keep the current fill and tell the
+    user to upload the clip in the builder.
+    """
+    if not isinstance(loop, bool):
+        raise TypeError(f'video_fill(loop=...) wants True or False, not {loop!r}')
+    if source is None:
+        raise TypeError('video_fill(source=None): a fill has no placeholder. With no '
+                        '`flows media upload-video --json` record, keep the current fill and tell '
+                        'the user to upload the clip in the builder')
+    return [{'type': 'video', 'loop': loop,
+             'video': _video_value(source, fn='video_fill',
+                                   none_hint='keep the current fill and tell the user to upload '
+                                             'the clip in the builder')}]
+
+
+#: The edges a media fade runs toward (`media_fade()`).
+FADE_EDGES = ('top', 'bottom', 'left', 'right')
+
+
+def media_fade(edge, length):
+    """An `image` or `video` element's `fade`: the element turns transparent toward `edge`, so it
+    melts into whatever is behind it. `length` is how far the fade reaches from that edge, in
+    percent of the element's size across it (1-100; 100 starts at the opposite edge). The whole
+    element fades, its media, border and corners; a drop shadow on it is not drawn. SDK 4.4+ draws
+    it, an older SDK shows the element whole. Pass it as `image(..., fade=media_fade('bottom', 40))`.
+    """
+    if edge not in FADE_EDGES:
+        raise ValueError(f'media_fade(edge=...) is one of {FADE_EDGES}, not {edge!r}')
+    if isinstance(length, bool) or not isinstance(length, (int, float)) or not 1 <= length <= 100:
+        raise ValueError(f'media_fade(length=...) is a percent of the element from 1 to 100, '
+                         f'not {length!r}')
+    return {'edge': edge, 'length': length}
+
+
+def _check_fade(fade, fn):
+    if not (isinstance(fade, dict) and set(fade) == {'edge', 'length'}):
+        raise TypeError(f'{fn}(fade=...) wants media_fade(edge, length), not {fade!r}')
+    return media_fade(fade['edge'], fade['length'])
+
+
 def image(url, *, preview=_PREVIEW_UNSET, media_id=None, fit='cover', width=None, height='hug',
           fixed_w=None, fixed_h=None, corner=None, margin=None, position=None,
           locale='en', dark=None, dark_preview=_PREVIEW_UNSET, dark_media_id=None,
-          visibility=None, **kw):
+          visibility=None, fade=None, **kw):
     """An `image` element bound to an uploaded asset.
 
     `url` is the CDN URL that `flows media upload` printed, `media_id` the id it printed
@@ -1972,6 +2268,8 @@ def image(url, *, preview=_PREVIEW_UNSET, media_id=None, fit='cover', width=None
 
     `dark` is a second uploaded file the device shows in dark mode (`props.imageDark`), with its
     own `dark_preview` and `dark_media_id` from ITS upload. Without it the one file shows in both.
+
+    `fade` is `media_fade(edge, length)`: the image melts into what is behind it toward one edge.
     """
     if fit not in OBJECT_FIT:
         raise ValueError(f'objectFit must be one of {OBJECT_FIT}, not {fit!r}')
@@ -2007,6 +2305,7 @@ def image(url, *, preview=_PREVIEW_UNSET, media_id=None, fit='cover', width=None
                               '_localizable': True}
     if corner is not None:  props['borderRadius'] = corner
     if margin is not None:  props['margin'] = margin
+    if fade is not None:    props['fade'] = _check_fade(fade, 'image')
     return _node('image', props, **kw)
 
 
@@ -2019,7 +2318,9 @@ _VIDEO_SOURCE_ARGS = ('url', 'video', 'src', 'media_id', 'customMediaID',
                       'custom_media_id', 'video_url', 'videoUrl', 'preview_url', 'previewUrl')
 
 
-def _video_value(source, what='source'):
+def _video_value(source, what='source', fn='video',
+                 none_hint='emit the element with no source and tell the user to upload the '
+                           'clip in the builder'):
     """`{videoUrl, previewUrl, previewValue?, width?, height?}` -- the flow config video value --
     from the record of one `flows media upload-video --json` call: its path, its parsed dict
     (snake case), or a video value read out of a config (camel case).
@@ -2038,40 +2339,39 @@ def _video_value(source, what='source'):
             with open(source) as fh:
                 rec = json.load(fh)
         except (OSError, ValueError) as e:
-            raise TypeError(f'video({what}={source!r}) wants the file that '
+            raise TypeError(f'{fn}({what}={source!r}) wants the file that '
                             f'`flows media upload-video --json` wrote; it does not read: {e}')
     if not isinstance(rec, dict):
-        raise TypeError(f'video({what}=...) wants the record of a `flows media upload-video '
+        raise TypeError(f'{fn}({what}=...) wants the record of a `flows media upload-video '
                         f'--json` call (its path or its dict), not {rec!r}')
     url = rec.get('videoUrl', rec.get('video_url'))
     prev = rec.get('previewUrl', rec.get('preview_url'))
     for name, val in (('video_url', url), ('preview_url', prev)):
         if not (isinstance(val, str) and val.startswith('https://')):
             raise TypeError(
-                f'video({what}=...) has no {name}: pass the record that '
+                f'{fn}({what}=...) has no {name}: pass the record that '
                 '`flows media upload-video --json` wrote, unchanged. Both URLs are required: a '
-                'video value with no preview is refused by the builder. With no record, emit '
-                'the element with no source and tell the user to upload the clip in the builder')
+                f'video value with no preview is refused by the builder. With no record, {none_hint}')
     out = {'videoUrl': url, 'previewUrl': prev}
     inline = rec.get('previewValue', rec.get('preview_base64'))
     if isinstance(inline, str) and inline.strip():
         out['previewValue'] = inline
     w, h = rec.get('width'), rec.get('height')
     if (w is None) != (h is None):
-        raise ValueError(f'video({what}=...) has only one of width and height: they give the '
+        raise ValueError(f'{fn}({what}=...) has only one of width and height: they give the '
                          'aspect ratio and come together, so pass both or neither')
     if w is not None:
         for name, val in (('width', w), ('height', h)):
             if isinstance(val, bool) or not isinstance(val, int) or val <= 0:
-                raise TypeError(f'video({what}=...) {name} wants pixels as a positive int, '
+                raise TypeError(f'{fn}({what}=...) {name} wants pixels as a positive int, '
                                 f'not {val!r}')
         out['width'], out['height'] = w, h
     return out
 
 
 def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fit='cover',
-          loop=True, corner=None, border=None, margin=None, opacity=None, position=None,
-          visibility=None, **kw):
+          loop=True, corner=None, border=None, border_width=1, margin=None, opacity=None,
+          position=None, visibility=None, fade=None, **kw):
     """A `video` element, styled to the box the clip plays in.
 
     `source` is the clip: the record that `flows media upload-video --json` wrote -- its path
@@ -2103,6 +2403,8 @@ def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fi
       and so does an empty `image`'s, byte for byte, so this is the placeholder drawing
       unclipped rather than anything video-specific. Author the radius anyway: it is what the
       clip lands into, and do not "fix" the square corners you see in the preview.
+
+    `fade` is `media_fade(edge, length)`: the clip melts into what is behind it toward one edge.
 
     The props here are the element's whole design surface. `VideoProps` has no `fill`,
     no `align` and no `layout` -- to place it, position the PARENT stack.
@@ -2142,9 +2444,10 @@ def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fi
                               '_localizable': True}
     if visibility is not None: props['visibility'] = _check_visibility(visibility, 'video')
     if corner is not None:   props['borderRadius'] = corner
-    if border is not None:   props['border'] = border
+    if border is not None:   props['border'] = _border_of(border, border_width, 'video')
     if margin is not None:   props['margin'] = margin
     if opacity is not None:  props['opacity'] = opacity
+    if fade is not None:     props['fade'] = _check_fade(fade, 'video')
     return _node('video', props, **kw)
 
 
@@ -2305,12 +2608,15 @@ def data_row(field_name, variable, direction, *, row_id=None):
         fk.data_row('zoom', zoom_var, 'toView')        # zoom = map_zoom: the view reads it live
         fk.data_row('age', age, 'toVariable')          # user_age = age: the view's message writes it
         fk.data_row('level', level, 'both')            # level <-> app_level
+        fk.data_row('price', 'plans.selectedProduct.prod_price', 'toView')  # the selected plan's price
 
     `variable` is the `variables[]` entry (or its id) of a String, Number or Boolean flow variable;
     the row never creates one. `toVariable` and `both` make `field_name` a key of the element's
     message, so their variable must be app-set (`app_value()`): the message writes it under its
-    name. A `toView` row reads any String, Number or Boolean variable. `field_name` is typed
-    exactly as the developer gave it, never empty and with no space at either end.
+    name. A `toView` row reads any String, Number or Boolean variable, or by its dotted id an
+    Element, Product or System variable (custom-elements.md, "Data"); `config()` checks
+    that the flow has it. `field_name` is typed exactly as the developer gave it, never empty and
+    with no space at either end.
     """
     if direction not in DATA_DIRECTIONS:
         raise ValueError(f'data_row() direction is one of {sorted(DATA_DIRECTIONS)} '
@@ -2325,6 +2631,12 @@ def data_row(field_name, variable, direction, *, row_id=None):
         raise ValueError(f'data_row() needs a variables[] entry or its id, not {variable!r}')
     if isinstance(variable, dict):
         _check_data_variable(variable, direction, f'data_row({field_name!r})')
+    elif '.' in vid and direction != 'toView':
+        # flowkit's own variable ids are identifiers, so a dotted id names a flow value.
+        raise ValueError(f'data_row({field_name!r}): {vid!r} is an Element, Product or System '
+                         f'variable, which only sends a value into the view (toView). The '
+                         f'{DATA_DIRECTIONS[direction]} row writes, so it takes a variables[] '
+                         f'entry built with app_value()')
     return {'id': row_id or eid('R'), 'fieldName': field_name, 'variableId': vid,
             'direction': direction}
 
@@ -2370,11 +2682,13 @@ def _check_data_lists(fields, rows, where):
 
 
 def _data_holders(doc):
-    """`(where, content, is_component)` for every screen and component of `doc`."""
+    """`(where, content, is_component, screens it shows on)` for every screen and component of
+    `doc`."""
     for s in doc.get('screens') or []:
-        yield f'screen {s.get("id")}', s.get('elements') or {}, False
+        yield f'screen {s.get("id")}', s.get('elements') or {}, False, [s]
     for cid, c in (doc.get('components') or {}).items():
-        yield f'component {cid}', c or {}, True
+        yield (f'component {cid}', c or {}, True,
+               custom_element_rows.holder_screens(doc, cid, True))
 
 
 def catalog_data(doc, *, issues=None):
@@ -2384,8 +2698,9 @@ def catalog_data(doc, *, issues=None):
     `localization.py catalog` does not move these values.
 
     It refuses what the publish stops: a row whose variable is missing, is not a String, Number or
-    Boolean, or (for a row the message writes) is not app-set; a message row in a reusable
-    component; two boxes with one Type and ID on a screen when one of them has a message row; a
+    Boolean, or (for a row the message writes) is not app-set; a row on an Element, Product or
+    System variable that the flow does not have, or that the message writes; a message row in a
+    reusable component; two boxes with one Type and ID on a screen when one of them has a message row; a
     new Text or Image with no default-language value; a language the flow does not declare. A
     switch-off field keeps the other languages it carries (a grafted copy), unshipped.
     Graft passes an issues list to disclose publish errors in its plan and still save the draft.
@@ -2397,11 +2712,12 @@ def catalog_data(doc, *, issues=None):
 
     cfg = doc['config'] if 'screens' not in doc and isinstance(doc.get('config'), dict) else doc
     variables = {v.get('id'): v for v in cfg.get('variables') or [] if isinstance(v, dict)}
+    reads = None
     lz = cfg.get('localization') or {}
     default = lz.get('defaultLocale')
     declared = {l.get('id') for l in lz.get('locales') or [] if isinstance(l, dict)}
     components = cfg.get('components') or {}
-    for holder, content, in_component in _data_holders(cfg):
+    for holder, content, in_component, shown_on in _data_holders(cfg):
         senders = set()
         for eid_, e in (content.get('map') or {}).items():
             if not (isinstance(e, dict) and e.get('type') == 'custom-element'):
@@ -2420,8 +2736,13 @@ def catalog_data(doc, *, issues=None):
             for r in rows:
                 v = variables.get(r['variableId'])
                 if v is None:
-                    report(f'{where}: row {r["fieldName"]!r} names variable '
-                           f'{r["variableId"]!r}, which the flow does not declare')
+                    if reads is None:
+                        reads = custom_element_rows.bindable_reads(cfg, PRODUCT_VAR_NAMES)
+                    issue = custom_element_rows.row_issue(r['variableId'], r['direction'], reads,
+                                                          shown_on)
+                    if issue:
+                        report(f'{where}: row {r["fieldName"]!r}: {issue}; the flow does not '
+                               f'declare it as a variable')
                     continue
                 try:
                     _check_data_variable(v, r['direction'], f'{where}: row {r["fieldName"]!r}')
@@ -2594,15 +2915,11 @@ def _input(kind, custom_id, *, placeholder=None, locale='en', width=None, height
         props['placeholder'] = localized(placeholder, locale=locale)
     if fill_ is not None:      props['fill'] = _check_fill(fill_, kind)
     if border is not None:
-        # `border` is a COLOUR ID and is wrapped here, exactly as `stack()` does it. Passed
+        # `border` is a colour id or a gradient, wrapped here exactly as `stack()` does it. Passed
         # through verbatim, `border='line'` would emit the bare string `"border": "line"` while
         # the same call on a stack produces a full Border -- two helpers, one parameter name, two
         # meanings. That is the drift this module exists to prevent (see the rich-text note above).
-        if not isinstance(border, str):
-            raise TypeError(
-                f'{kind} border takes a THEME COLOUR ID like \'line\', not '
-                f'{type(border).__name__} — same as stack(). Use border_width for the width.')
-        props['border'] = {'color': color(border), 'width': border_width}
+        props['border'] = _border_of(border, border_width, kind)
     if corner is not None:     props['borderRadius'] = corner
     if margin is not None:     props['margin'] = margin
     if visibility is not None: props['visibility'] = _check_visibility(visibility, kind)
@@ -2688,20 +3005,40 @@ def date_time_picker(custom_id, *, date_format='yyyy-mm-dd', time_format='24h',
 
 
 def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, locale='en',
+                  display='wheel', button_size=None, button_color_id=None, icon_color_id=None,
                   preset=None, width=None, height=None, padding=None, fill_=None, border=None,
                   border_width=1, corner=None, margin=None, position=None, visibility=None,
                   node_id=None, **kw):
     """The Number Picker (`wheel-range-picker`): a wheel of rows `min`, `min + step`, … `max`,
     for weight, height or age. Exposes `<custom_id>.value`, a number that starts at `default`.
 
+    `display='stepper'` shows the same picker as the number between a − and a + button that move
+    it by `step` and stop at `min` and `max`: same range, answer and `flow_user_input`.
+    `button_size` (diameter, default 48), `button_color_id` and `icon_color_id` (theme colour ids
+    for the buttons and their signs; default light grey and near-black) are stepper only.
+
     `unit` is a plain string shown after every row ("kg"; "%" and "°" sit flush). `color_id` is
     the rows' text colour, required: the wheel has no selected-row style, so it is the only one.
     Without `preset` the rows use the Flow Builder's 22 pt semibold. `height` is the box around
-    the 200 pt wheel: `None` hugs it, a fixed height under 200 cuts the outer rows.
+    the 200 pt wheel: `None` hugs it, a fixed height under 200 cuts the outer rows; a stepper has
+    no 200 pt wheel and hugs its buttons.
 
     Raises on a range the device would show differently (the rule behind
     `wheel_range_adjusted`), naming the numbers to write instead.
     """
+    if display not in ('wheel', 'stepper'):
+        raise ValueError(f"number_picker display is 'wheel' or 'stepper', not {display!r}")
+    stepper_args = {'button_size': button_size, 'button_color_id': button_color_id,
+                    'icon_color_id': icon_color_id}
+    if display == 'wheel' and any(v is not None for v in stepper_args.values()):
+        raise ValueError(
+            f'number_picker {", ".join(k for k, v in stepper_args.items() if v is not None)} '
+            f"draw(s) the − and + buttons, which only display='stepper' has; the wheel ignores it.")
+    if button_size is not None and (isinstance(button_size, bool)
+                                    or not isinstance(button_size, (int, float))
+                                    or button_size <= 0):
+        raise ValueError(f'number_picker button_size is a diameter in pt above 0, got '
+                         f'{button_size!r}')
     if not (isinstance(custom_id, str) and _IDENT.fullmatch(custom_id)):
         raise ValueError(
             f'number_picker needs a custom_id of letters, digits and underscores, got '
@@ -2719,8 +3056,9 @@ def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, lo
             + f'. Write min={shown["min"]}, max={shown["max"]}, step={shown["step"]}, '
               f'default={shown["defaultValue"]}.')
     if 'actions' in kw:
-        raise TypeError('number_picker takes no actions: the wheel has no tap, and its Change '
-                        'trigger does not run yet (deferred_input_interaction_trigger). Read '
+        raise TypeError('number_picker takes no actions: the − and + buttons of a stepper only '
+                        'move the number, the wheel has no tap, and the Change trigger does not '
+                        'run yet (deferred_input_interaction_trigger). Read '
                         f'"{custom_id}.value" in a condition or formula instead.')
     props = {
         'customId': custom_id,
@@ -2737,13 +3075,15 @@ def number_picker(custom_id, *, min, max, step, default, color_id, unit=None, lo
             raise TypeError(f'number_picker unit must be a plain string like "kg", got '
                             f'{type(unit).__name__}: it is a localizable string, not rich text.')
         props['unit'] = localized(unit, locale=locale)
+    if display == 'stepper':
+        props['display'] = 'stepper'
+        if button_size is not None:     props['buttonSize'] = button_size
+        if button_color_id is not None: props['buttonColor'] = color(button_color_id)
+        if icon_color_id is not None:   props['iconColor'] = color(icon_color_id)
     if padding is not None:    props['padding'] = padding
     if fill_ is not None:      props['fill'] = _check_fill(fill_, 'wheel-range-picker')
     if border is not None:
-        if not isinstance(border, str):
-            raise TypeError('number_picker border takes a THEME COLOUR ID like \'line\', as '
-                            'stack() does. Use border_width for the width.')
-        props['border'] = {'color': color(border), 'width': border_width}
+        props['border'] = _border_of(border, border_width, 'number_picker')
     if corner is not None:     props['borderRadius'] = corner
     if margin is not None:     props['margin'] = margin
     if visibility is not None:
@@ -2931,6 +3271,12 @@ def on_selected(node, **props):
             raise ValueError(f'on_selected(color=<gradient>) on a {node.get("type")!r}: only a '
                              f'`text` takes a gradient colour; this element takes one colour')
         props['color'] = _text_paint(col, 'on_selected(color=...)')
+    bd = props.get('border')
+    if bd is not None:
+        if not (isinstance(bd, dict) and 'color' in bd):
+            raise TypeError(f'on_selected(border={bd!r}) is not a whole border; pass '
+                            f'border(<theme colour id or gradient(...)>, <width>)')
+        props['border'] = {**bd, 'color': _border_paint(bd['color'], 'on_selected(border=...)')}
     lay = props.get('layout')
     if isinstance(lay, dict) and 'adaptive' in lay:
         raise ValueError('on_selected(layout=...) carries `adaptive`: it is read from the base '
@@ -3046,7 +3392,8 @@ GROUP_TYPES = ('single_choice', 'multi_choice', 'product', 'toggle')
 GROUP_MEMBER_TYPES = ('product', 'selectable', 'tab-item')
 
 
-def selectable(children=(), *, group_id, default=False, custom_id=None, **kw):
+def selectable(children=(), *, group_id, default=False, custom_id=None, custom_title=None,
+               **kw):
     """A member of a NON-product selectable group: `single_choice`, `multi_choice`, `toggle`.
 
     The element type matters and a stack will not do. `StackProps` has no `groupId` and
@@ -3056,12 +3403,20 @@ def selectable(children=(), *, group_id, default=False, custom_id=None, **kw):
     `tab-item` inside tabs. Nothing else.
 
     `custom_id` is the handle the choice is reported under (a real quiz uses "rock", "hiphop").
+    `custom_title` is the option's Title (`customTitle`), one text for every language: the value
+    of `<group_id>.selectedOptionTitle`, which is empty for an option with no Title.
     """
+    if custom_title is not None and not (isinstance(custom_title, str) and custom_title.strip()):
+        raise ValueError(f'selectable() custom_title is the option Title that '
+                         f'<group>.selectedOptionTitle reads: non-empty text, not '
+                         f'{custom_title!r}. Leave it out for an option with no Title')
     node = stack(children, **kw)
     node['type'] = 'selectable'
     node['props'].update({'groupId': group_id, 'default': default})
     if custom_id is not None:
         node['props']['customId'] = custom_id
+    if custom_title is not None:
+        node['props']['customTitle'] = custom_title
     if not node['states']:
         node['states'] = [{'id': 'selected', 'type': 'system'}]
     return node
@@ -3810,6 +4165,10 @@ def custom_action(custom_id, action_id='act_custom', *, arguments=None):
     if not (isinstance(custom_id, str) and custom_id):
         raise ValueError(f'custom_action() needs a non-empty payload id, got {custom_id!r} '
                          f'(invalid_action_payload at .payload.id)')
+    if custom_id == localization.RESERVED_CUSTOM_ACTION_ID:
+        raise ValueError(f'custom_action() id {custom_id!r} is reserved: a flow with "Send screen '
+                         f'shown events" on sends it on each screen show, with the screen name. '
+                         f'Choose another id')
     payload = {'id': custom_id}
     if arguments is not None:
         pairs = list(arguments.items()) if isinstance(arguments, dict) else list(arguments)
@@ -4426,7 +4785,7 @@ def screen_products(node_map):
     Pass a screen's `elements.map`. `screen()` calls this for you; it is public so an author
     can hand the same pairs to `predeclare()` instead of listing them twice:
 
-        scr = fk.screen('scr_x', nodes, selectable_groups=[...])
+        scr = fk.screen('scr_x', nodes, caption='Plans', selectable_groups=[...])
         meta = fk.predeclare('scr_x', scr['products'])
     """
     entries, seen = [], set()
@@ -4680,13 +5039,24 @@ def option_ids(where, group_id):
             for elem, explicit, oid in members]
 
 
-def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
+def screen(screen_id, nodes, *, caption, fill_=None, padding=None,
            direction='vertical', gap=0, align_h='start', align_v='start',
            distribution=None, scrollable=True, status_bar=False,
            status_bar_theme='light', safe_area=False, selectable_groups=(),
            progress_bar=False, on_appear=None, on_app_value=(), fill_rules=(),
-           fill_transition_=None):
-    """`on_appear` takes an `on_appear()` result: its actions run when the screen appears, from
+           fill_transition_=None, read_products=()):
+    """`caption` is the screen name, which the author sees in the Screens panel and the app uses
+    to open the flow on this screen (and reads in `adapty_screen_shown`, when
+    `config(screen_shown_action=True)`). It is required: 1 to 100
+    characters after a trim, no emoji, no invisible or control character, and unique in the flow
+    (case-sensitive; `config()` checks that). Name the screen for what it does ("Plans").
+
+    `read_products` takes the ids of products this screen reads but no element binds -- a
+    crossed-out price of a second product, a price in a caption -- and puts each in the screen's
+    registry after the bound ones, so `<id>.prod_*` resolves there and `predeclare()` of
+    `scr['products']` declares it. Without it that price draws as its raw token.
+
+    `on_appear` takes an `on_appear()` result: its actions run when the screen appears, from
     an interaction on the screen's first root element. `on_app_value` takes a list of
     `on_app_value()` routes, kept in that order on the same element.
 
@@ -4709,6 +5079,7 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
       spread opens a hole between the plans and the button instead.
     - A photo shrinks first on a short phone. If it draws under about 160pt on iphone-se-3, give
       it a fixed height and put the bar in a footer, so the small phone scrolls."""
+    caption = screen_name(caption, screen_id)
     node_map, hierarchy = flatten(list(nodes))
     feet = [k for k, v in node_map.items() if v.get('type') == 'footer']
     # Where a sheet and a footer may sit. A sheet is a root singleton: the transform service reads
@@ -4742,6 +5113,10 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
             'not there, so the footer covers the content under it until the user scrolls. The '
             'preview draws it correctly, so no local check can see this. Keep the fill hero and '
             'put the bar in flow as the last root child, or keep the footer and drop the fill.')
+    capped = capped_width_issues(node_map, hierarchy,
+                                 layout(direction, gap, align_h, align_v, distribution))
+    if capped:
+        raise ValueError(f'screen {screen_id!r}: {capped[0]}')
     in_flow = [c['id'] for c in hierarchy['children']
                if (node_map[c['id']].get('props', {}).get('position') or {}).get('type', 'relative')
                == 'relative' and node_map[c['id']].get('type') not in ('footer', 'sliding-sheet')]
@@ -4761,6 +5136,10 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
     # Selectable groups, both directions. `verify-config.py` errors on each of these in a
     # finished document; raising here is the helper half — the screen that cannot be
     # built wrong beats the one whose defect is reported afterwards.
+    for g in selectable_groups:
+        if not isinstance(g, dict) or not isinstance(g.get('id'), str):
+            raise TypeError(f'screen {screen_id!r}: selectable_groups takes dicts like '
+                            f"{{'id': 'products', 'type': 'single_choice'}}, not {g!r}")
     groups = {g['id']: g for g in selectable_groups}
     for gid, g in groups.items():
         if g.get('type') not in GROUP_TYPES:
@@ -4830,6 +5209,14 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
     # Product refs and the registry, from the screen just built. Order matters only in that
     # both read the same bindings: the refs resolve against them and the registry IS them.
     entries = screen_products(node_map)
+    if isinstance(read_products, str) or not all(
+            isinstance(p, str) and p for p in read_products):
+        raise TypeError(f'screen {screen_id!r}: read_products takes a list of product ids, '
+                        f'not {read_products!r}')
+    for pid in read_products:
+        if not any(e['id'] == pid and not e.get('offerId') and not e.get('billingPlanId')
+                   for e in entries):
+            entries.append(_product_value(pid, None, None))
     for el in node_map.values():
         el.pop(_FALLBACK_KEY, None)
     pairs = _binding_keys(entries)
@@ -4866,22 +5253,49 @@ def screen(screen_id, nodes, *, caption=None, fill_=None, padding=None,
     # as a registry it was told is empty, which is not the same claim as no registry.
     if entries:
         out['products'] = entries
-    if caption:
-        out['caption'] = caption
+    out['caption'] = caption
     return out
 
 
-# `FontWeight` in the published schema, and every weight in every real export is one of these.
+_NAME_PROBLEMS = {
+    'empty': 'is empty',
+    'too_long': f'is longer than {localization.SCREEN_NAME_MAX_LENGTH} characters',
+    'emoji': 'has an emoji',
+    'invisible': 'has an invisible, control or line-break character',
+}
+
+
+def screen_name(name, screen_id='?'):
+    """The stored form of a screen name (NFC, trimmed), or ValueError naming the rule it
+    breaks. The app opens a flow on a screen by this exact name, so a refused name is not
+    repaired here: choose another one."""
+    if not isinstance(name, str):
+        raise ValueError(f'screen {screen_id!r}: caption= is the screen name and is required, '
+                         f'got {name!r}')
+    normalized = localization.normalize_screen_name(name)
+    problem = localization.screen_name_problem(normalized)
+    if problem:
+        raise ValueError(f'screen {screen_id!r}: the name {name!r} {_NAME_PROBLEMS[problem]}. A '
+                         f'screen name has 1 to {localization.SCREEN_NAME_MAX_LENGTH} characters '
+                         f'and no emoji, invisible or control character')
+    return normalized
+
+
+# `FontWeight` in the published schema, all nine names.
 # A CSS NUMBER is the natural thing to write and it is not a weight here: the publish gate takes
 # `weight: 600` and returns `valid: true`, and the render page then throws
 # `Invalid font weight value: 600` and draws "Preview failed to render" — a blank screen whose
 # only explanation is in the browser console. The schema check names the enum, but it is the one
 # gate that is advisory, so the value is refused here where it is written.
-FONT_WEIGHTS = ('thin', 'light', 'regular', 'medium', 'semibold', 'bold')
+FONT_WEIGHTS = ('thin', 'extralight', 'light', 'regular', 'medium', 'semibold', 'bold',
+                'extrabold', 'black')
 
 
 def _typo(entry):
-    """`(id, name, size, weight)`, optionally extended with `lineHeight` and `letterSpacing`.
+    """`(id, name, size, weight)`, optionally extended with `lineHeight`, `letterSpacing` and
+    `family` (None skips a slot). `family` is a FontFamily object: `{"type": "user", "id": <the
+    family id from `fonts upload`>}` for an uploaded font, `{"type": "system", "family": "georgia"}`
+    for a system one ([media.md](media.md)).
 
     `weight` is a NAME from `FONT_WEIGHTS`, never a number.
 
@@ -4910,6 +5324,16 @@ def _typo(entry):
         settings['lineHeight'] = rest[0]
     if len(rest) > 1 and rest[1] is not None:
         settings['letterSpacing'] = rest[1]
+    if len(rest) > 2 and rest[2] is not None:
+        fam = rest[2]
+        if not (isinstance(fam, dict) and (
+                (fam.get('type') == 'user' and isinstance(fam.get('id'), str) and fam['id'])
+                or (fam.get('type') == 'system' and isinstance(fam.get('family'), str)))):
+            raise ValueError(
+                f'typography {i!r}: family {fam!r} is not a font family here -- pass '
+                '{"type": "user", "id": "<family id from fonts upload>"} or '
+                '{"type": "system", "family": "<system font>"}.')
+        settings['family'] = dict(fam)
     return {'id': i, 'name': n, 'settings': settings}
 
 
@@ -5044,8 +5468,12 @@ def _style_value(value, where):
 
 def _theme_color(entry):
     """`(id, name, light, dark)` -> a `theme.colors` entry. `light`/`dark` is a `#RRGGBB` string
-    or a layer stack (see `_style_value`); `dark=None` omits the key, so dark mode shows light."""
-    i, n, lt, dk = entry
+    or a layer stack (see `_style_value`); `dark=None`, or a 3-tuple with no dark, omits the key,
+    so dark mode shows light."""
+    i, n, lt, *rest = entry
+    if len(rest) > 1:
+        raise ValueError(f'colors: {entry!r} is (id, name, light, dark) -- {len(entry)} values')
+    dk = rest[0] if rest else None
     out = {'id': i, 'name': n, 'light': _style_value(lt, f'colors[{i!r}].light')}
     if dk is not None:
         out['dark'] = _style_value(dk, f'colors[{i!r}].dark')
@@ -5113,10 +5541,16 @@ def _check_layered_styles(theme_colors, typography, screens, components):
 
 
 def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'English'),),
-           default_locale='en', variables=(), components=None, meta_screens=None):
+           default_locale='en', variables=(), components=None, meta_screens=None,
+           screen_shown_action=False):
     """The document.
 
-    `colors` is `(id, name, light, dark)` tuples. `light`/`dark` is a `#RRGGBB` string or a layer
+    `screen_shown_action=True` sets `screenShownAction: true` ("Send screen shown events"): the
+    flow then sends the custom action `adapty_screen_shown` with the screen name on each screen
+    show, and the app must handle it. Leave it off unless the user asks for it.
+
+    `colors` is `(id, name, light, dark)` tuples; leave `dark` off to show light in dark mode.
+    `light`/`dark` is a `#RRGGBB` string or a layer
     stack — `gradient(...)`, `image_fill(...)`, `fill(hexval=...)`, concatenated — so a fill bound
     to the style can be a gradient in light mode and a photo under a scrim in dark. Bind a layered
     style from fills and borders; text and other colour positions want a single-colour style.
@@ -5136,6 +5570,10 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
     Every input's `font.preset` must be declared in `typography` -- inputs default to `body` --
     because `flows config validate` refuses an undeclared one, so this raises.
     """
+    if not isinstance(screen_shown_action, bool):
+        raise ValueError(f'screen_shown_action must be True or False, got '
+                         f'{screen_shown_action!r}: the publish refuses a screenShownAction '
+                         f'that is not a boolean')
     declared = [c for c, _ in locales]
     written = set()
 
@@ -5233,6 +5671,15 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
             group_ids.add(g['id'])
     custom_vars = {v['id'] for v in variables if isinstance(v, dict) and v.get('id')}
 
+    # Screen names identify screens for the app, so a repeat (or a hand-built screen with no
+    # name) is refused here, as the publish refuses it.
+    for issue in localization.screen_name_issues(screens):
+        if issue['problem'] == 'duplicate':
+            raise ValueError(f'screen {issue["screenId"]!r}: the name {issue["name"]!r} is also '
+                             f'the name of screen {issue["duplicateOf"] + 1}. Screen names are '
+                             f'unique in a flow (case-sensitive): give it another name')
+        screen_name(screens[issue['index']].get('caption'), issue['screenId'])
+
     # Two inputs answering to one customId make `<id>.value` ambiguous: the codegen emits one
     # variable name for both, so whichever is declared second silently wins and a gate reads a
     # field the user is not looking at. No gate downstream sees this -- the document is
@@ -5308,7 +5755,7 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
         if (t == 'variable' and isinstance(o.get('attrs'), dict)
                 and o['attrs'].get('variableId') in SYSTEM_VARIABLES):
             raise ValueError(f'{o["attrs"]["variableId"]} is in text; a system variable works '
-                             f'only in conditions.')
+                             f'only in conditions and in a custom element\'s toView row.')
         if t == 'setVariable' and isinstance(o.get('payload'), list):
             for asg in o['payload']:
                 left = asg.get('left') if isinstance(asg, dict) else None
@@ -5493,6 +5940,8 @@ def config(*, screens, colors=(), typography=(), icons=(), locales=(('en', 'Engl
                   'screens': _merge_meta_screens(meta_screens)},
         'screens': list(screens),
     }
+    if screen_shown_action:
+        doc['screenShownAction'] = True
     _declare_formula_products(doc)
     found = formulas.issues(doc)
     if found:

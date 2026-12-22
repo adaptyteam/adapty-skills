@@ -19,7 +19,7 @@ first row that fits wins.
 
 | The user wants | Build |
 | :--- | :--- |
-| a picture, or an animation that plays the same for everyone (confetti, a looping hero, a recorded demo) | a `video` (an animated WebP plays one frame), or an `image` for a still — no app code, and the file can change without an app release. **Not a custom element** |
+| a picture, or an animation that plays the same for everyone (confetti, a looping hero, a recorded demo) | a `video` (an animated WebP plays one frame), or an `image` for a still — no app code, and the file can change without an app release. **Not a custom element**, unless [the clip is too heavy](media.md#when-a-clip-will-not-do-offer-lottie) |
 | an animation that reacts: fills to the user's number, answers a tap, follows a state (a plant that grows with the streak, a mascot that waves on tap) | a custom element: [lottie.md](custom-elements/lottie.md) or [rive.md](custom-elements/rive.md) |
 | a map, places near the user | a custom element: [map.md](custom-elements/map.md) |
 | a chart of the user's data, a chart the user drags along or taps | a custom element: [chart.md](custom-elements/chart.md) |
@@ -160,6 +160,30 @@ fk.custom_element('map', 'gyms', fixed_h=240, fallback=[...],
   view reads the live value; `toVariable` is `variable = field`, the view's message writes the
   variable; `both` is `field <-> variable`, one name for both. A row the message writes needs an
   app-set variable (`app_value()`), since the write goes through the variable's name.
+- **A `toView` row can also send a value the flow already has,** by its dotted id:
+  `fk.data_row('price', 'plans.selectedProduct.prod_price', 'toView')`. The view reads it live,
+  with this type:
+
+  | Variable | Type the view reads |
+  |---|---|
+  | `<input customId>.value` | text for a text, email, password, number or phone input; a number for a wheel; a number (Unix milliseconds, no value until a pick) for a date, time or date-time picker |
+  | `<input customId>.isValid` (not a number picker) | true or false |
+  | `<single choice group>.selectedOptionId` | text: the option ID |
+  | `<single choice group>.selectedOptionTitle` | text: the option's Title, `fk.selectable(..., custom_title='Rock')`; empty for an option with no Title, so give each option one (`verify-config.py` warns on one with none) |
+  | `<toggle group>.isActive` | true or false |
+  | `<loader customId>.isFinished` | true or false |
+  | `<product group>.selectedProduct.<field>`, each product field | text in the store's locale and currency; true or false for `is_free_trial`, `is_pay_up_front`, `is_pay_as_you_go`, `is_monthly_plan`, `has_intro_price` |
+  | `system.platform` (`ios` or `android`), `system.region`, `system.language` | text |
+
+  A `selectedProduct` row reads the product group of its own screen, as a condition or a text
+  does; in a reusable component, of each screen that places it. `verify-config.py` refuses it
+  when one of those screens has no such group.
+  The app reads each one with that type: on Android a true-or-false or number read of a text gets
+  no value. Some values can be empty, and the view handles that: no region or language on the
+  device, an `offer_*` field of a product with no offer, a product the store did not return, a
+  per-period price with no subscription period (no value); an `intro_*` text with no intro phase
+  (empty text). Not offered: loader progress, multi choice lists, progress bar values,
+  `sdk.version`, a fixed product, and any of these on a row the message writes.
 - **Names are the contract with the app's code.** Take each name from the developer, character for
   character: never empty, no space at either end. A field name is unique in the element across
   all value types; a row name is read by one row and written by one row.
@@ -196,7 +220,8 @@ in this shape. The shape to follow, not words to copy:
 > I can add that view to your app. Want me to?
 
 - Name the **Type and ID** exactly: the user types them into code or sees them in the builder.
-  With Variables rows, give each line `verify-config.py` prints under "Variables rows", as it is.
+  With Variables rows, give each line `verify-config.py` prints under "Variables rows", as it is:
+  a row on an Element, Product or System variable names the type the view reads.
 - Say what users see until the app draws it (the fallback), and that it ships with an **app
   release**.
 - Name the app's own SDK in the "In your app" line.

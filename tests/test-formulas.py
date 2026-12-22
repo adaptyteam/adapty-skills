@@ -337,7 +337,7 @@ for name, call in (
         print(f'ok    {name}')
 
 bmi = fk.formula('bmi', f'round({fk.fx(W)} / ({fk.fx(H)} * {fk.fx(H)}), 1)')
-screen = fk.screen('scr_a', [fk.text(fk.rich('Your BMI is ', fk.Var(bmi)))])
+screen = fk.screen('scr_a', [fk.text(fk.rich('Your BMI is ', fk.Var(bmi)))], caption='scr_a')
 doc = fk.config(screens=[screen], variables=[W, H, bmi])
 expect('config() takes a well-formed formula', codes(doc), [])
 try:
@@ -357,7 +357,7 @@ result = fk.screen('scr_result', [
     fk.text(fk.rich('Your BMI is ', fk.Var(bmi))),
     fk.text(fk.rich('Reach your goal by ', fk.Var(goal))),
     fk.text('Above the healthy range', visibility=fk.when(fk.gt(fk.ref(bmi['id']), 25))),
-])
+], caption='scr_result')
 doc = fk.config(screens=[result], variables=[bmi, goal], typography=[('body', 'Body', 16, 'regular')])
 expect('the patterns.md formula example builds clean', codes(doc), [])
 expect('verify-config: the patterns.md example has no ERROR or blank warning',
@@ -366,8 +366,8 @@ expect('verify-config: the patterns.md example has no ERROR or blank warning',
 # Admission: external. Without a row of the product on the screen that reads it, the publish
 # refuses the flow; the Flow Builder adds that row itself, and so does config().
 saving = fk.formula('saving', '{{weekly.prod_price}} * 52 - {{annual.prod_price}}')
-plans = fk.screen('scr_plans', [fk.text('Choose a plan')])
-offer = fk.screen('scr_offer', [fk.text(fk.rich('Save ', fk.Var(saving)))])
+plans = fk.screen('scr_plans', [fk.text('Choose a plan')], caption='scr_plans')
+offer = fk.screen('scr_offer', [fk.text(fk.rich('Save ', fk.Var(saving)))], caption='scr_offer')
 doc = fk.config(screens=[plans, offer], variables=[saving], typography=[('body', 'Body', 16, 'regular')],
                 meta_screens=[fk.predeclare('scr_offer', ['annual'])])
 expect('config() declares a catalog price on the screen that reads it, once',

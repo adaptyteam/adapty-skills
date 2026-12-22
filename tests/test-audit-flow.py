@@ -3153,6 +3153,92 @@ check('a component no screen places is SILENT, and no reminder',
       not of(_sdk_run(_comp_flow(), 'ios=4.0.0')[1], _ADC)
       and 'Adapty SDK lays out' not in _sdk_run(_comp_flow(), report=True)[1])
 
+# --- What an older SDK draws differently (SDK_FLOORS) ----------------------------------
+# No tracked fixture has a media fade, gradient text or a custom element, so the check must be
+# silent on all of them, and fire per platform below 4.4.0 on each injected kind.
+print('\ndrawn-by-newer-sdk')
+_DRC = 'drawn-by-newer-sdk'
+_GRAD = {'type': 'gradient', 'angle': 90,
+         'stops': [{'color': {'type': 'hex', 'hex': '#B794F4'}, 'position': 0},
+                   {'color': {'type': 'hex', 'hex': '#F687B3'}, 'position': 1}]}
+
+for _name in sorted(os.listdir(FIX)):
+    if _name.endswith('.json'):
+        _cfg = load(os.path.join(FIX, _name))
+        check(f'{_name}: nothing an older SDK draws differently, so even SDK 1.0.0 is SILENT',
+              not of(_sdk_run(_cfg, 'ios=1.0.0,android=1.0.0')[1], _DRC))
+        check(f'{_name}: no SDK-floor reminder',
+              'draws part of this flow only from' not in _sdk_run(_cfg, report=True)[1])
+
+
+def _floor_flow(*kinds, fade=None, version_gate=False):
+    """The permission primer with each of `kinds` added to its one screen: 'image-fade',
+    'video-fade', 'gradient-text' (on el_001T), 'custom-element'. `fade` overrides the fade
+    value; `version_gate` puts an `sdk.version` visibility on the gradient text."""
+    c = load(os.path.join(FIX, 'onboarding-permission-primer.json'))
+    el = c['screens'][0]['elements']
+    m, kids = el['map'], el['hierarchy']['children']
+    for k in kinds:
+        if k == 'gradient-text':
+            m['el_001T']['props']['color'] = copy.deepcopy(_GRAD)
+            if version_gate:
+                m['el_001T']['props']['visibility'] = {'type': 'conditional', 'condition': {
+                    'type': '>=', 'left': {'type': 'var', 'variableId': 'sdk.version'},
+                    'right': {'type': 'string', 'value': '4.4.0'}}}
+        else:
+            eid, etype = {'image-fade': ('el_img', 'image'), 'video-fade': ('el_vid', 'video'),
+                          'custom-element': ('el_ce', 'custom-element')}[k]
+            props = {}
+            if k.endswith('fade'):
+                props['fade'] = fade if fade is not None else {'edge': 'bottom', 'length': 40}
+            m[eid] = {'type': etype, 'props': props}
+            kids.append({'id': eid})
+    return c
+
+
+def _floors(config, sdk, stores=None):
+    """{platform: (kinds, need)} from the check itself (its report-only tags)."""
+    return {f['_platform']: (sorted(f['_kinds']), f['_need'])
+            for f in audit_mod.check_sdk_floors(config, audit_mod.parse_sdk(sdk), stores)}
+
+
+_all = _floor_flow('image-fade', 'video-fade', 'gradient-text', 'custom-element')
+_f = _sdk_run(_all, 'ios=4.3.2,android=4.3.0')[1]
+check('iOS 4.3.2 and Android 4.3.0: one risk per platform, never a blocker',
+      sorted(f['severity'] for f in of(_f, _DRC)) == ['risk', 'risk'], of(_f, _DRC))
+check('each kind is named, and the fix asks for 4.4.0',
+      _floors(_all, 'ios=4.3.2') == {'ios': (['custom-element', 'gradient-text', 'image-fade',
+                                              'video-fade'], (4, 4, 0))},
+      _floors(_all, 'ios=4.3.2'))
+_msg = of(_f, _DRC)[0]['message']
+check('the message says what an older app shows, by screen name and with no element id',
+      'whole, without the fade' in _msg and 'first colour' in _msg and 'fallback' in _msg
+      and '"Welcome"' in _msg and 'el_' not in _msg, _msg)
+check('4.4.0 and newer draw it all: SILENT',
+      not of(_sdk_run(_all, 'ios=4.4.0,android=4.8.1')[1], _DRC))
+check('--stores ios leaves Android out',
+      [f['_platform'] for f in audit_mod.check_sdk_floors(
+          _all, audit_mod.parse_sdk('ios=4.3.2,android=4.3.0'), 'ios')] == ['ios'])
+for _kind in ('image-fade', 'video-fade', 'gradient-text', 'custom-element'):
+    check(f'{_kind} alone fires on iOS 4.3.2',
+          _floors(_floor_flow(_kind), 'ios=4.3.2') == {'ios': ([_kind], (4, 4, 0))},
+          _floors(_floor_flow(_kind), 'ios=4.3.2'))
+for _bad in ({'edge': 'middle', 'length': 40}, {'edge': 'bottom', 'length': 0},
+             {'edge': 'bottom', 'length': True}, 'bottom'):
+    check(f'a fade publishing skips ({_bad!r}) is not drawn on any SDK: SILENT here',
+          not _floors(_floor_flow('image-fade', fade=_bad), 'ios=4.3.2'))
+check('gradient text under an sdk.version visibility already has its older-SDK copy: SILENT',
+      not _floors(_floor_flow('gradient-text', version_gate=True), 'ios=4.3.2'))
+_rc, _out, _ = _sdk_run(_all, report=True)
+check('no --sdk: no finding, the report asks the user to check, with both platforms',
+      'draws part of this flow only from iOS 4.4.0 and Android 4.4.0 on' in _out
+      and not of(_sdk_run(_all)[1], _DRC), _out[-900:])
+_rc, _out, _ = _sdk_run(_all, 'ios=4.6.0', report=True)
+check('--sdk ios only: the reminder names Android alone',
+      'only from Android 4.4.0 on' in _out, _out[-900:])
+_rc, _out, _ = _sdk_run(_all, 'ios=4.6.0,android=4.5.0', report=True)
+check('both platforms stated: no reminder', 'draws part of this flow only from' not in _out)
+
 # The numbers are the published schema's: its `$defs.LayoutAdaptive` description owns them.
 try:
     with urllib.request.urlopen('https://app.adapty.io/flow-schema/latest.json',

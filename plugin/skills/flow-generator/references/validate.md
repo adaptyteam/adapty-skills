@@ -19,8 +19,11 @@ as a 422 the first time someone opens the flow on a device.
 **`validate` lists every problem of the stage that fails, and none from the stages after it.**
 The transform runs in stages, and a stage that finds errors stops the run there. A config with a
 hierarchy id missing from the map, on two screens, and a `groupId` naming no group returns all of
-them in one answer; add a `navigate` to a screen that is gone and it does not appear until those
-are fixed, because actions are checked in a later stage.
+them in one answer. Seven action problems come in the same answer as the element errors: a
+`navigate` to a screen that is gone, an action type the transform does not know, a malformed screen
+transition, a loader start with no target, an app value naming a variable the flow lacks or used
+inside a component, and a scroll-to-bottom trigger it does not support. Every other action problem
+(an undeclared variable, for one) waits until the element errors are fixed.
 
 Two consequences, and both are easy to get wrong:
 
@@ -32,19 +35,12 @@ Walk the [Verify](../SKILL.md#verify) list yourself *before* the first run: it i
 names the defects of the later stages too, which `validate` holds back until the earlier ones
 pass.
 
-The advisory schema check can still say “unknown property” for a Custom element's
-`fixedValues` or `variableRows` when its public schema is older than the service you are
-validating against. If the local verifier and `flows config validate` pass, keep the fields.
-Use `validate-with-schema.mjs --refresh` to refresh its public schema cache or
-`--schema <path>` to check against the schema that matches your service.
-
 ## An earlier stage hides the products
 
 Product declarations are checked after the element structure, so a broken structure hides them:
 on a paywall whose three products are undeclared, `validate` lists all three; add a hierarchy id
 missing from the map and a tab with a different `groupId`, and it lists those two and no product.
-The reverse holds for actions: a `navigate` to a screen that is gone waits behind an unsettled
-product. Three product shapes are ordinary states of a flow being authored rather than
+A `navigate` to a screen that is gone comes in the same answer as the product errors. Three product shapes are ordinary states of a flow being authored rather than
 mistakes — a card with no product chosen, a product bound but not yet in `_meta.screens`, and a
 product bought by a `const` purchase — and `verify-config.py` names them and the later-stage
 defects in one local pass.
@@ -78,6 +74,35 @@ returns it for most of them. Validate one flow at a time, and on a 502 retry tha
 
 Each entry carries its `code` and `path`; the path names the element, as in
 `screens["scr_x"].elements.map["el_y"].props.verticalAlign`.
+
+## Schema findings
+
+`validate` checks the config **as you send it** against the Builder's schema of its own
+`schemaVersion`, and lists each mismatch in `warnings` (among `issues` on a refusal), code first:
+
+| Code | `path` points at | The message names |
+|---|---|---|
+| `schema_missing_key` | the object that lacks the key | the key |
+| `schema_unknown_key` | the object that holds the key | the key |
+| `schema_value_not_allowed` | the value | the value and the allowed values |
+| `schema_wrong_type` | the value | the expected and the written type |
+| `schema_not_checked` | `/schemaVersion`, or `""` | why nothing was checked: a version newer than the server knows |
+
+- **A finding never refuses the flow.** The flow saves and publishes with it. It says the value is
+  outside the Builder's schema, not that the device ignores it: an Open URL `url` written as plain
+  text still opens. So never tell the user a finding breaks the screen. What to do with one is
+  [SKILL.md phase 3](../SKILL.md#3-check-the-shape-then-clear-the-publish-gate).
+- **The path is a JSON Pointer into the config as sent**, a screen by its index
+  (`/screens/0/elements/map/el_x/props/objectFit`). Below version 12 it points into the migrated
+  copy the server checked. `gates.sh` matches screens by id when it compares with the baseline.
+- **The keys the Builder, a migration or the backend write are not findings:** no `status`, the
+  root `locales` and `defaultLocale`. Nor are the legacy values the Builder still reads: a `#RGB`
+  colour, `theme.fonts` below version 12, `objectFit: "fill"`, `contentMode`.
+- **At most 50 entries, errors first;** `total` (in the write's `validation`) is the count before
+  the cut, and `schema_findings_not_listed` counts the findings with no place in the config you sent.
+- **The write answers the same check** in its `validation` (`valid`, `issues`, `warnings`, `total`,
+  `checked`); `checked: false` means the check did not run. `validate` has no such field: a server
+  that does not check answers no schema findings, the same as a clean config.
 
 ## The three message families
 
@@ -122,6 +147,8 @@ Each row is the defect injected into a real, otherwise-clean config.
 | An input whose `font.preset` is not a `theme.typography` id | `Unsupported flow input: Input element references unknown typography preset "<preset>" (…props.font.preset)` |
 | A malformed hex colour (e.g. `#FFf`) | `Generated JSON failed schema validation` |
 | An `icon` used but not declared in `_meta.icons` — **including a `custom` icon whose name is a builtin**, and a `custom` icon carrying a `weight` (a key the schema refuses) that its entry lacks: `regular` passes, `bold` against a `regular` entry is refused | `Unsupported flow input: Icon "<name>" with weight "<w>" is missing from flow._meta.icons (screens[…].props.icon)` |
+| A key or value outside the Builder's schema (`fill: "banana"`) | a `schema_*` warning with its path; `valid` stays `true` ([Schema findings](#schema-findings)) |
+| `schemaVersion: 999` | `schema_not_checked` at `/schemaVersion` |
 
 That last row surprised a real build and is worth stating on its own: a **`spinner`** whose
 `props.icon` is `{"type": "custom", "name": "spinner1"}` — a name lifted straight out of
@@ -139,9 +166,8 @@ and the preview cannot confirm it.
 A hand-written `variable` node with `variableId` beside `attrs` instead of inside it gives
 `Unsupported flow input: Localized rich-text value has invalid shape
 (screens["<sid>"].elements.map["<eid>"].props.content.values["<locale>"])`, with or without an
-`attrs` key. `verify-config.py` passes that node; `validate-with-schema.mjs`
-names it — `/localization/content/<lid>/values/<locale>/<block>/content/<n>`, `unknown property
-"variableId"`. The node shapes are in
+`attrs` key. `verify-config.py` passes that node; the schema check names it as a
+`schema_unknown_key` for `variableId` at `/localization/content/<lid>/values/<locale>/<block>/content/<n>`. The node shapes are in
 [flow-schema.md](flow-schema.md#2-rich-text-is-two-levels-of-node-and-two-of-the-three-inline-types-carry-no-text).
 
 The first four are the ones that matter most in practice, because they are the ones an ordinary
@@ -170,16 +196,16 @@ A clean `validate` is a floor, not a proof. Every one of these passed with `vali
 
 | Passes validate | Still caught by |
 |---|---|
-| `fill: "banana"` and most malformed props | the schema check (`validate-with-schema.mjs`) |
-| `schemaVersion: 999` | the schema check |
 | A top-level `status` / `id` on a file deliverable | `references/verify-config.py` |
 | A ref naming no catalog entry, or an entry of the wrong `kind` | `references/verify-config.py` — the field renders nothing, and the refusal, if any, names the catalog path rather than the element |
 | An untranslated field | nothing, by design — it falls back to the default locale; `references/verify-config.py` warns per locale |
-| A colour that is not `{type: hex, hex}` or `{type: color-style, colorId}` — a theme entry `{id}` where a reference belongs, or a fill layer `{type: color, color}` in `border.color` or `props.color` (a `text`'s own `color` may also be a gradient). The Flow Builder crashes on open and the flow cannot be edited from the dashboard; the device renders it | `references/verify-config.py` (an error); the schema check too, but that one is advisory |
-| A `text` whose gradient `color` has no stops, no numeric `angle`, a stop with no `position` or no stop colour it can read: publishing only warns `text_gradient_not_drawn`, and the text draws with no colour of its own ([Gradient text](flow-schema.md#gradient-text-a-texts-color-can-be-a-linear-gradient)) | `references/verify-config.py` (an error) |
+| A colour that is not `{type: hex, hex}` or `{type: color-style, colorId}` — a theme entry `{id}` where a reference belongs, or a fill layer `{type: color, color}` in `border.color` or `props.color` (a `text`'s own `color` and a `border.color` may also be a gradient). Publishing drops it, so the device and the Flow Builder draw nothing there, and nothing refuses it | `references/verify-config.py` (an error); `validate` names it too, as a schema finding |
+| A `text` whose gradient `color` has no stops, no numeric `angle`, a stop with no `position` or no stop colour it can read: publishing only warns `text_gradient_not_drawn`, and the text draws with no colour of its own ([Gradient text](flow-schema.md#gradient-text-a-texts-color-can-be-a-linear-gradient)). The same gradient in a `border.color` warns `border_gradient_not_drawn`, and the element draws with no border ([Gradient border](flow-schema.md#gradient-border-a-borders-color-can-be-a-linear-gradient)) | `references/verify-config.py` (an error) |
+| An `image` or `video` `fade` with an edge other than `top`, `bottom`, `left`, `right`, a `length` outside 1–100 or a key the schema refuses: publishing skips it and the element shows whole ([A media fade](flow-schema.md#a-media-fade-an-image-or-a-video-melts-into-what-is-behind-it)) | `references/verify-config.py` (an error) |
+| A rich-text run whose `attrs.size` is not a number above 0 (`0`, negative, a string): publishing refuses it ([trap 2](flow-schema.md#2-rich-text-is-two-levels-of-node-and-two-of-the-three-inline-types-carry-no-text)) | `references/verify-config.py` (an error) and a schema finding from `validate` |
 | Text bound to a layered theme colour with no solid layer — it draws fully transparent ([flow-schema.md](flow-schema.md), trap 26) | `references/verify-config.py` (an error) |
 | A locale code outside `language[-Script][-REGION]` (casing does not matter): the publish refuses it | `references/verify-config.py` (an error) |
-| A malformed `transition` on a `navigate` (a wrong type, a missing `delay`, 5001 ms): the device plays the default push | `references/verify-config.py` (an error) and the schema check |
+| A malformed `transition` on a `navigate` (a wrong type, a missing `delay`, 5001 ms): the device plays the default push | `references/verify-config.py` (an error) and a schema finding from `validate` |
 | A `navigate` or `closeFlow` after a purchase or restore in the same list: the user leaves at the tap, paid or not ([trap 16](flow-schema.md#16-a-purchase-or-restore-leads-on-only-through-onresult--a-navigate-beside-it-leaves-at-the-tap)) | `references/verify-config.py` (a warning, as publish gives) |
 | A purchase or restore inside an outcome, outcomes on a web purchase, a result the action never reports: compiled and never run | `references/verify-config.py` (warnings); an `onResult` that is not a map of lists is an error |
 | A permission request with no outcome actions, or with `granted` or `denied` and no `response`: the user stays on the screen ([trap 28](flow-schema.md#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it)) | `references/verify-config.py` (a warning); a `permission` the action does not know is an error |

@@ -14,7 +14,7 @@ authority on both. Do not re-derive any of it here.
 
 | Transform | What it endangers | Publish blocker it trips | What to check |
 | :--- | :--- | :--- | :--- |
-| **Add a locale** | Invariant 11. Adding a locale is one entry in `localization.locales` plus one value per **text and placeholder** entry in `localization.content` — every `rich-text` and `rich-string` entry in use, including conditional branches and alert titles. Skip custom element Text and Image fields with **Include in Localizations** off or absent. Leave every saved value of those fields in place. **Images go the other way: add no image value for the new locale** unless it gets a different file. The locale already shows the default's image, and a copy repeats its base64 preview in the published config once per locale (trap 1). | **One, and it is the code itself** — see decision 8. An entry with no value for the new locale is not a blocker: it falls back to the default locale's text, invisible at publish and visible to users. | Edit values in place — `content[id].values[<newLocaleId>]` — and keep every id (rule 3 of [Localization: the catalog](flow-schema.md#localization-the-catalog)). The new locale's `id` is the key; say which `id` and `code` you declared. **`localization.defaultLocale` is unchanged** — adding a locale is additive, and flipping the default changes what every existing user sees with nothing failing. Shared entries are translated once and show everywhere they are used (decision 1). `references/verify-config.py` warns per locale on every untranslated field, warns on a copied image, and errors when a translated value's `variableId`s differ from the default locale's, which is the failure that silently costs a locale its prices. **A text with a line limit or a fixed height** (a plan card title, a badge, a button) gets a translation about as long as the default's: it warns where one runs over a fifth longer, because there the text is cut off with "…". Shorten that string; when no shorter wording keeps the meaning, set `autoShrink` on the text ([flow-schema.md → Text that must fit](flow-schema.md#text-that-must-fit-autoshrink)), render that locale, and name the text in your report. |
+| **Add a locale** | Invariant 11. Adding a locale is one entry in `localization.locales` plus one value per **text and placeholder** entry in `localization.content` — every `rich-text` and `rich-string` entry in use, including conditional branches and alert titles. Skip custom element Text and Image fields with **Include in Localizations** off or absent. Leave every saved value of those fields in place. **Images go the other way: add no image value for the new locale** unless it gets a different file. The locale already shows the default's image, and a copy repeats its base64 preview in the published config once per locale (trap 1). | **One, and it is the code itself** — see decision 8. An entry with no value for the new locale is not a blocker: it falls back to the default locale's text, invisible at publish and visible to users. | Edit values in place — `content[id].values[<newLocaleId>]` — and keep every id (rule 3 of [Localization: the catalog](flow-schema.md#localization-the-catalog)). The new locale's `id` is the key; say which `id` and `code` you declared. **`localization.defaultLocale` is unchanged** — adding a locale is additive, and flipping the default changes what every existing user sees with nothing failing. Shared entries are translated once and show everywhere they are used (decision 1). `references/verify-config.py` warns per locale on every untranslated field, warns on a copied image, and errors when a translated value's `variableId`s differ from the default locale's, which is the failure that silently costs a locale its prices. **A text with a line limit or a fixed height** (a plan card title, a badge, a button) gets a translation about as long as the default's: it warns where one runs over a fifth longer, because there the text is cut off with "…". Shorten that string; when no shorter wording keeps the meaning, set `autoShrink` on the text, or, where rows must stay alike (a list, plan cards), give every run of those rows one smaller `attrs.size` in that locale only ([flow-schema.md → Text that must fit](flow-schema.md#text-that-must-fit-autoshrink)); render that locale, and name the text in your report. |
 | **Rewrite copy** | Invariants 5 and 11, plus trap 2 — inline `variable` and `token` nodes survive a rewrite only if you edit around them, never through them. The value's shape must survive the edit. **The text lives in the catalog entry the field's ref names**, and that entry may be shared by other fields. | None — and that is the danger. A paragraph rebuilt from its rendered text publishes cleanly and passes every referential check; trap 2 in [`flow-schema.md`](flow-schema.md) states what it costs. | Every translated locale of the entry got the same edit, or your report says which did not. A custom element field with **Include in Localizations** off or absent gets the edit in Default only. Keep its saved translations. Every other field that names the same entry was meant to change too, or it got an entry of its own first (decision 1). |
 | **Add / remove / reorder screens** | Invariants 3 and 12, which break in **opposite directions**. Invariant 3: the target dies and the reference survives. Invariant 12: **the consumer survives and the producer dies** — deleting a screen can strand a variable consumer on a screen you never opened. Verified in `quiz`: the `text-input` with `customId: "name"` lives on **Quiz**, and `name.value` is read on **Rock**, **Hip hop** and **Paywall After**. Delete Quiz and all three references stay intact with nothing to resolve against, so nothing on the edited screen looks wrong and three untouched screens render an empty name. Also: `screens[0]` is the entry screen, so a reorder silently moves where the flow starts; and `_meta.screens` is keyed by screen id, so a deleted screen's product declarations leave with it (invariant 4). | Three, all on the [Common issues](https://adapty.io/docs/flow-common-issues.md) list: a dangling `navigate` (invariant 3), a screen with no elements, and — on any screen you add that carries a `product` element — a product element with no product attached, which no edit of yours can clear (see [`products.md`](products.md)). A stranded variable consumer is **not** a blocker; it publishes and renders empty. | Every `<inputCustomId>.value`, `<groupId>.selectedOptionId` and `<productUUID>.prod_*` reference still has a producer. Search `screens` **and** `components`: no component in the corpus holds a reference, but a component is a screen-shaped `{map, hierarchy}` that can, so it is inside the search space. A new screen matches `flow-schema.md`'s `root`-wrapper and `scr_`-id rules. `screens[0]` is still the screen you mean. Orphans and widenings are in your report (decisions 2 and 3). |
 | **Branching and conditions** | Also: **conditions cannot compare a typed answer as a number.** It is text, so `<` and `>` on it are refused against a number and compare as text against a string; compare a formula of it, or enumerate `==` cases against **strings** — see [flow-schema.md](flow-schema.md#conditions-cannot-compare-numbers--enumerate-equality-instead). Invariants 6 and 7. Renaming a selectable option changes its `customId`; every `const` compared against `<groupId>.selectedOptionId` must change with it, or the case stops matching and **every user takes the `default` branch** — routing changes with nothing failing. | A `conditional` with no operator or value. A `const` that matches nothing is not a blocker; it silently reroutes everyone. | For each predicate `const`, a member of that group carries that `customId`. Each `selectableGroups[]` entry has at least one member, and each `groupId` in use is declared. You know where `default` sends users, because a mismatch sends everyone there. Read `default` as a live route, not a fallback: in `quiz` the switch has one case (`rock`) and `hiphop` is routed **only** by `default`. And a group member may legitimately carry no `customId` at all — `quiz`'s continue button is a `quiz` member and holds the conditional itself — so an absent `customId` is not a gap to fill. |
@@ -309,15 +309,14 @@ against `flow-audit`'s own checker on the same screen:
 
 | what you author | `flows config validate` | `flow-audit` |
 | :--- | :--- | :--- |
-| `openUrl` → `example.com/terms` (any reserved placeholder) | `valid: true` | **no findings, exit 0** |
+| `openUrl` → `example.com/terms` (any reserved placeholder) | `valid: true` | `legal-link-placeholder-host`, a question, exit 0 |
 | a styled row with no action | `valid: true` | **`dead-affordance`, BLOCKER, exit 1** |
 | a plain `text` reading "Terms", no action | `valid: true` | **`dead-affordance`, BLOCKER, exit 1** |
 
-So the placeholder URL is the shape that **passes every gate and still ships a wrong link to
-paying users**, while the inert row is the shape the auditor **stops**. That inverts the intuition
-the reserved-domain argument gives you — `example.com` and `.example` are reserved by RFC 2606 and
-can never resolve, so a placeholder cannot land on someone else's page, and it reads as obviously
-unfinished *to a human reading the config*. It does not read as unfinished to any check.
+So the placeholder URL **passes every gate and only raises a question**, which a run that reads the
+exit code alone ships with a wrong link, while the inert row is the shape the auditor **stops**.
+The question catches only reserved hosts (`example.com`, `.example`, `.test`, `localhost`); a
+made-up address such as `yourapp.com/terms` raises nothing.
 
 **So: default to the inert row and ask for the URLs.** This is the standing preference for the
 failure that is *visible* over the one that renders clean. A placeholder URL is still defensible when the
@@ -325,8 +324,8 @@ user is mid-build and wants the wiring in place, but only with the asymmetry dis
 otherwise a clean `flow-audit` run is exactly the evidence that convinces someone to ship it.
 
 **Your report states** which shape you chose; that the URLs are outstanding and store review
-requires functioning links; and — if you used a placeholder — **that `flow-audit` will not flag
-it**, so a clean audit is not evidence the links are done. Never present a placeholder domain as
+requires functioning links; and — if you used a placeholder — **that `flow-audit` raises it
+only as a question**, so an audit with no blockers is not evidence the links are done. Never present a placeholder domain as
 though it were the user's own.
 
 ## The file deliverable
@@ -334,7 +333,9 @@ though it were the user's own.
 When the user asked for a file rather than a write, there is no approval gate — the contract lives
 in phase 2, **at the moment the file is written**, and your closing report repeats which
 `status`/`id` shape you chose. A file handed over without that sentence is undelivered. Weigh the
-file too, and put the weight slot's findings and fixes in the same report.
+file too, and put the weight slot's findings and fixes, and the weight of a clip you added, in the
+same report. **When a still picture you drew is on a screen, the report's last line is the offer
+to animate it** (SKILL.md, "What you print"), and no other offer stands beside it.
 
 **A shape-invalid config can open EMPTY in the builder, and the next save writes that emptiness
 over the real flow.** The import is not a write you can diff: the screens are not rejected with an
@@ -343,7 +344,8 @@ keep working, and the save is authoritative — no unlucky timing and no concurr
 Two consequences, and neither is optional:
 
 - **The phase-3 gates stand between the file and this**, so a file that has not been through
-  `verify-config.py`, the schema check and `flows config validate` is not a deliverable. A clean
+  `references/gates.sh` (`verify-config.py`, then `flows config validate` with its schema check)
+  is not a deliverable. A clean
   `validate` does not promise the builder can open it — a different renderer, and two configs
   broke the editor while rendering fine ([preview.md](preview.md#four-surfaces-and-they-do-not-agree))
   — but a config that fails the gates is one you already know is unsafe to import.

@@ -16,8 +16,15 @@ synthetic document write it in the readable inline form and pass it through `v13
 before handing it to a shipped script; suites that mutate a fixture's text either edit its
 `localization.content` entries or work on `localization.resolve()`'s read view, which is what the
 checkers read. `localization-oracle/` holds one shared input document (`base-input.json`),
-each case's locale fields, and the output the builder's TypeScript migration 013 produced for
-it; `test-localization.py` holds the Python port to them byte for byte. The oracle files are
+each case's locale fields, and the output the builder's TypeScript migrations 013 and 014 produced
+for it; `test-localization.py` holds the Python port to them byte for byte. `screen-names-oracle/`
+holds the input, output and warnings of the builder's migration 014 (screen names) for each case,
+and the builder's verdict on single names (`name-problems.json`); `test-screen-names.py` holds the
+three shipped `localization.py` copies to them. Each `screen-names-oracle/` file comes from the
+builder's real code, not from the Python port: run the builder's `migrateFlowWithReport(input, 14)`
+on the case's `input` and write its flow as `expected` and its warnings as `warnings`; for
+`name-problems.json`, its `normalizeScreenName` and `getScreenNameProblem` on each `raw`. When the
+builder's name rules change, make all files again that way. The oracle files are
 stored minified, one document per line; pretty-print a copy with `jq .` to read one.
 
 
@@ -86,6 +93,7 @@ python3 plugin/skills/flow-generator/references/render-measure.py shot.png --col
 python3 plugin/skills/flow-generator/references/render-measure.py shot.png --row 343                       # how wide is it, really?
 python3 plugin/skills/flow-generator/references/crop.py ref.png out.png --box 872,543,918,579 --key       # cut a graphic out of a reference
 python3 tests/test-localization.py                                       # the catalog port vs the builder migration, the read view, the catalog checks
+python3 tests/test-screen-names.py                                       # screen names: the migration 014 port vs the builder, version 14, verify-config's refusals
 python3 tests/test-flowkit.py                                            # the authoring helpers
 python3 tests/test-diff-config.py                                        # the diff's two directions
 python3 tests/test-snippet.py                                            # extract/plan/graft
@@ -95,7 +103,6 @@ python3 tests/test-store-review.py                                       # the a
 python3 tests/test-store-check.py                                        # paywall-compliance alone, and the seam flow-audit calls it through
 python3 tests/test-unmapped-elements.py                                  # old-price: the guarded set vs the corpus
 python3 tests/test-schema-baseline.py                                    # schema --baseline matches by screen id, not position
-python3 tests/test-schema-refresh.py                                     # a schema cached before a release is fetched again, not reported
 python3 tests/test-fill-rules.py                                        # conditional screen background: flowkit helpers, option IDs, verify-config
 python3 tests/test-legibility.py                                         # text-vs-background, both appearance variants
 python3 tests/test-text-fit.py                                           # autoShrink outside a bounded box, a long translation in one
@@ -107,6 +114,9 @@ python3 tests/test-icon-assets.py                                        # the v
 python3 tests/test-id-hygiene.py                                         # id charset, cross-screen dupes, locale codes
 python3 tests/test-color-shape.py                                        # every IColor is hex or color-style
 python3 tests/test-text-gradient.py                                      # text gradient: verify-config refuses undrawn ones and gradients elsewhere, warns on stop alpha and legibility; text_gradient() guards
+python3 tests/test-media-fade.py                                         # image/video fade: verify-config refuses undrawn ones, warns off media, in states and over a drop shadow; media_fade() guards
+python3 tests/test-border-gradient.py                                    # border gradient: verify-config refuses undrawn ones on any element and state, a stop alpha passes; border() and border= guards
+python3 tests/test-text-size.py                                          # a run's own size: verify-config refuses one that is not above 0 and counts it in a translation's length; Span/Var(size=) and run_size() guard
 python3 tests/test-inline-colors.py                                      # per-state span colours: verify-config warns on a dark/light swap that leaves coloured words and on ignored inlineColors; on_selected(inline_colors=) guards
 python3 tests/test-theme-styles.py                                       # layered theme colours: refusals, transparent text, flowkit stacks
 python3 tests/test-customid-analytics.py                                 # the customId an input/option reports under
@@ -123,6 +133,7 @@ python3 tests/test-image-preview.py                                      # previ
 python3 tests/test-product-template.py                                   # the plan-card catalog entry, and from_catalog
 python3 tests/test-catalog-premades.py                                   # the whole catalog's contract, and the four deviations from builder source
 python3 tests/test-rename-screens.py                                     # screen rename: three sites, refusals, the oracle
+python3 tests/test-layout-config.py                                      # one layout of a draft read as one config: the pick, the shared part, refusals; gates.sh on a layout
 python3 tests/mobile-preview-check.py                                    # the device-preview link, over the corpus
 python3 tests/test-audiences.py                                          # audience normalization, both directions
 python3 tests/test-migrate-cli.py                                        # migrate.py's CLI, driven offline
@@ -271,8 +282,10 @@ because it is confidently wrong at scale — so it does not ship without this.
   wrong node type silently and still published. So the test asserts `Var` becomes a variable node,
   `Span` becomes a text node, and a **bare tuple raises**.
 
-Then it puts the whole document through the shipped `validate-with-schema.mjs`, from the ajv
-cache dir `gates.sh` uses, and skips rather than fails if ajv is not installed there. Beyond this test, flowkit's output has been rendered through
+Then it puts the whole document through `flows config validate` and fails on any `schema_*`
+finding. That needs `FLOWKIT_APP=<app uuid> FLOWKIT_FLOW=<an existing flow id>` and a signed-in CLI
+(`ADAPTY` or `adapty` on PATH); without them it skips. A config with an unknown key goes first: if
+the server finds nothing in it, it is not checking yet, and the step skips and says so. Beyond this test, flowkit's output has been rendered through
 `flows config preview` and looked at — a schema pass is not proof that anything draws.
 
 ## `test-icon-assets.py` — the bundle against real builder output

@@ -23,19 +23,21 @@ in the localization catalog, [below](#localization-the-catalog).
 
 ## The envelope
 
-Nine top-level keys. All nine are present in all three exports. A tenth, `previewValues`, is
-optional and absent from the three: [Preview values](#preview-values-previewvalues), below.
+Nine top-level keys. All nine are present in all three exports. Two more are optional and absent
+from the three: `previewValues` ([Preview values](#preview-values-previewvalues), below) and
+`screenShownAction` (its row in the table).
 
 | Key | Shape | Notes |
 | :--- | :--- | :--- |
 | `id` | UUID | Identifies the **flow**, not the document. Two exports in the corpus share one. The CLI takes the flow id as a command argument, so this is not what routes a write. |
 | `status` | `"draft"` \| `"dirty"` \| `"publication_failed"` \| `"published"` | **Present in a browser export, and not part of the CLI config document — see below.** Four values observed on the envelope: `draft`, `dirty` (a save over a flow that already has a published version — the draft has diverged from what users see), `publication_failed` (a publish attempt that the transform service rejected), and `published`. The dashboard shows six statuses (Draft, Dirty, Publishing, Failed, Published, Archived); a saved-but-unpublished edit over a live flow is the "Dirty" state, not a third JSON value. |
-| `schemaVersion` | the number **13**, the builder's latest | **The number declares which migrations the document has already been through**, and the builder acts on that declaration alone: on load it applies every registered step whose version is greater than the flow's, then stamps its own latest. So the number is a claim about the shapes inside, not a label. Three consequences, and they are the whole rule. **Never raise it by hand**: a document stamped 13 has every step up to 13 skipped, so an inline value stamped 13 is never moved into the catalog: it still publishes, but the Flow Builder's languages view does not list it, so nobody can translate it there. The only ways a document reaches 13 are the builder saving it and `localization.py catalog`, which does the 013 conversion and stamps the number together. **Never stamp past 13** — a version ahead of the builder's latest throws `Downgrade is not supported` and the flow will not open. **A fetched flow below 13 is converted before anything else**: at 12, `localization.py catalog` over it; below 12, migrations 011 and 012 are the builder's alone, so the user opens the flow in the Flow Builder and saves it, and you fetch it again. `flowkit` emits array fills (010), structured product refs (011) and the screen registry (012) itself and gets 013 from `localization.catalog()`, so it stamps **13**. |
+| `schemaVersion` | the number **14**, the builder's latest | **The number declares which migrations the document has already been through**, and the builder acts on that declaration alone: on load it applies every registered step whose version is greater than the flow's, then stamps its own latest. So the number is a claim about the shapes inside, not a label. Three consequences, and they are the whole rule. **Never raise it by hand**: a document stamped 13 has every step up to 13 skipped, so an inline value stamped 13 is never moved into the catalog: it still publishes, but the Flow Builder's languages view does not list it, so nobody can translate it there. The only ways a document reaches 14 are the builder saving it and `localization.py catalog`, which does the 013 and 014 conversions and stamps the number together. **Never stamp past 14** — a version ahead of the builder's latest throws `Downgrade is not supported` and the flow will not open. **A fetched flow below 14 is converted before anything else**: at 12 or 13, `localization.py catalog` over it; below 12, migrations 011 and 012 are the builder's alone, so the user opens the flow in the Flow Builder and saves it, and you fetch it again. `flowkit` emits array fills (010), structured product refs (011) and the screen registry (012) itself and gets 013 and 014 from `localization.catalog()`, so it stamps **14**. |
 | `components` | `{}` or `{"pb_XXXXXXXX": {map, hierarchy}}` | Reusable blocks with the same `{map, hierarchy}` shape as a screen's `elements`. Referenced from a screen hierarchy as `{"id": "pb_XXXXXXXX", "type": "global"}` — a hierarchy node with no entry in that screen's `map`. Empty object in `comparison`. May be present and referenced by nobody. |
-| `screens` | `[{id, props, caption, elements: {map, hierarchy}, selectableGroups, products}]` | Array order is flow order; `screens[0]` is the entry screen. `selectableGroups` is `[]` on screens with no groups, never omitted. `hierarchy` is a single rooted node — see below. **`products` is the screen's Product + Offer registry, and it is what `_meta.screens[].products[]` is derived from** — [`products.md`](products.md) owns the rules, including the one that matters most here: absent and `[]` mean opposite things, so omit the key rather than emptying it. The three exports in this corpus are v9 and carry the other five keys only; a screen you did not export yourself has six. |
+| `screens` | `[{id, props, caption, elements: {map, hierarchy}, selectableGroups, products}]` | Array order is flow order; `screens[0]` is the entry screen, unless the app opens the flow on a screen by its name. **`caption` is the screen name**, the name in the Screens panel. From `schemaVersion` 14 it is required and unique in the flow: 1 to 100 characters after a trim, stored in NFC, no emoji, invisible or control character, compared case-sensitively (`flowkit.screen(caption=)` and `verify-config.py` refuse a name that breaks these rules; `localization.py catalog` names the screens of an older flow as the Flow Builder does: a unique valid name stays; in another name a line break becomes a space, emoji and invisible characters go, and a long name is cut at the last word boundary at or before 100 characters; an empty name gets `Screen <position>` and a repeat the next free number, never a name another screen of the flow has). A copy of a screen gets the next free number, as the Flow Builder gives it: `Plans` gives `Plans 2`, or `Plans 3` when `Plans 2` is taken, never `Plans copy`; a new screen with no name from the user gets `Screen <max+1>`, max being the largest n of the names `Screen <n>` in the flow (`Screen 1` when there is none): a gap is never filled. The flow keeps no record of deleted names, so after the screen with the largest number is deleted, a new screen or a copy can get its name again: when the app opens the flow by a deleted name, give the new screen another name. The app reads it as `screen_name` of the custom action `adapty_screen_shown`, which the flow sends on each screen show when `screenShownAction` is `true`; no author action may use that id, in any flow. Renaming a screen of a published flow breaks an app that opens the flow by the old name: say so before you rename one. `selectableGroups` is `[]` on screens with no groups, never omitted. `hierarchy` is a single rooted node — see below. **`products` is the screen's Product + Offer registry, and it is what `_meta.screens[].products[]` is derived from** — [`products.md`](products.md) owns the rules, including the one that matters most here: absent and `[]` mean opposite things, so omit the key rather than emptying it. The three exports in this corpus are v9 and carry the other five keys only; a screen you did not export yourself has six. |
 | `localization` | `{locales, defaultLocale, content}` | `locales`: `[{id, code, name}]`, e.g. `{"id": "en", "code": "en", "name": "English"}`. `defaultLocale`: a locale **id**, and it must name an entry in `locales`. `content`: the catalog, one entry per localizable value. There is no top-level `locales` or `defaultLocale` to write: `localization.py catalog` drops a legacy pair, and the server echoes it back on save, which the catalog outranks. [Localization: the catalog](#localization-the-catalog) owns the rules. |
 | `variables` | `[{id, name, valueType}]` | **The variables the author created** — `{"id": "var_ddvg4jeg", "name": "app.permission.location.allowed", "valueType": "boolean"}`: flow-owned ones, values the app sets (trap 25), and calculated `formula` and `date` variables (trap 27). Built-ins are never declared here. `[]` in `timer` and `comparison`. |
 | `theme` | `{typography: [{id, name, settings}], colors: [{id, name, light, dark?}]}` | Per-project design system. **Not a fixed vocabulary** — see [Shape traps](#shape-traps). `colors[].dark` is present only where dark mode was configured (`quiz` only). |
+| `screenShownAction` | boolean, or absent | **Optional, off by default:** "Send screen shown events" in the Flow Builder's Flow settings, Events. Only `true` turns it on: then on each screen show, also after Back, the flow sends the custom action `adapty_screen_shown` with the argument `screen_name` (the screen's `caption`) to an app whose SDK reads custom action arguments. Absent or `false`: the flow sends none. The app opening the flow on a screen by its name works either way. Set it (`flowkit.config(screen_shown_action=True)`, or the key on the fetched config) only when the user asks that the app learns which screen shows, for example to resume the flow later, and then tell the user that the app must handle `adapty_screen_shown` (the `adapty-integration` skill writes that code). On an edit keep the value as read. `verify-config.py` refuses a value that is not a boolean, as `flows config validate` does. |
 | `_meta` | `{icons, fonts, screens}` | `icons`: `[{name, weight, raw}]`, `raw` being literal SVG markup. `fonts`: `[{id, name, url, iosName, androidName, faces}]`, `[]` in `quiz`; `faces` is one entry per uploaded weight and style, `{id, url, iosName, androidName, weight, italic, isDefault}`, and the top-level `url`/`iosName`/`androidName` copy the default face. An older entry has no `faces` and is still accepted. **Carry `fonts` through untouched, `faces` included; never write an entry yourself** — [trap 8](#8-custom-fonts-do-not-ship-with-the-flow). `screens`: an object keyed by screen id, holding that screen's declared products — `{"<screen-id>": {"products": [{"id": "<product-uuid>", "flowProductId": "<flow-product-uuid>"}]}}`. An entry also carries `offerId` when the binding has one, between `id` and `flowProductId`. Screens with no products have no entry at all. **Rewriting a flow: carry `screens[].products[]` through untouched. Authoring one: derive it with `flowkit.predeclare()`.** [`products.md`](products.md) owns the rules and the reasoning. |
 
 `elements.hierarchy` — and a component's `hierarchy` — is **one node, always
@@ -95,7 +97,7 @@ the render.
   title or a name is a string, an `is_*` flag a boolean, a number wheel's value a number. A value
   of another type, and a key no variable has (a product the flow does not declare, an input that
   is gone, a typo), is ignored without a word: the render keeps its own value or the token.
-  `validate-with-schema.mjs` refuses only a value that is none of the three.
+  The schema check in `flows config validate` names only a value that is none of the three.
 - **Each field is its own key.** A sample `prod_price` leaves `prod_price_per_week` at what the
   preview works out, so give every field the screen shows its own sample.
 - **One map for every language.** A saved value is not localized: it shows in each language the
@@ -189,8 +191,8 @@ python3 references/localization.py catalog draft.json
 ```
 
 It moves every inline value into the catalog under fresh ids, leaves every existing ref and
-translation exactly as it was, and stamps 13. It is a port of the builder's own migration 013,
-so the result is the document the builder would have stored. It prints `DROPPED` and exits 1
+translation exactly as it was, gives the screens the names of migration 014, and stamps 14. It is a
+port of the builder's own migrations 013 and 014, so the result is the document the builder would have stored. It prints `DROPPED` and exits 1
 when a value could not be carried: one under a locale the flow does not declare, or a branch of
 conditional text whose locale does not match the default locale's cases. Report each one.
 `verify-config.py` refuses a catalogued document that still holds an inline value, so a
@@ -418,6 +420,16 @@ holding the other product's price variable, with strikethrough and colour applie
 **element** level — its known costs: the hidden donor product adds invisible scroll, and deleting
 it takes the visible price down with it.
 
+**A run can carry its own font size, per locale.** `"size": 14` in the `attrs` of a `text`,
+`variable` or `token` node draws that run at 14 pt; absent, the run takes the element's
+`font.size` (or its preset's). The nodes live in the locale's value in the catalog
+(`localization.content[<id>].values[<localeId>]`), so the size is per language: `font.size` on
+the element changes every locale, `attrs.size` on one locale's runs changes only that locale.
+It is a number above 0; publishing refuses anything else, and `verify-config.py` names it.
+Both SDKs draw it on every version that shows flows; no `sdk.version` condition is needed. `flowkit.Span(..., size=)` and
+`Var(..., size=)` write it; `flowkit.run_size(value, pt)` puts one size on every run of a
+locale's value you already have. Its use: [Text that must fit](#text-that-must-fit-autoshrink).
+
 `variable` carries prices and user input; `token` carries countdown digits. Neither has a
 `text` key. [Style variables](https://adapty.io/docs/onboarding-variables.md) describes the
 builder's editor, which offers no formatting on a variable; a mark written in the config is kept.
@@ -507,7 +519,11 @@ an offer**, so a line built around one silently loses its number for everyone el
 3 weeks in the docs' own example), so they are not interchangeable. And the period's words come
 from the device, not the render: iOS prints whole weeks of days as weeks and 12 months as a year
 (a 7-day trial reads "1 week"), while Android prints the period as Google Play stores it (P7D
-reads "7 days"). Write copy that reads right with either, never a number beside the field.
+reads "7 days"). The words are in the app's language, never the flow's: iOS uses only languages
+the app itself is localized into, else English, and Android drops languages its build filters out.
+Where that does not hold, write the length as translated copy in a switch on
+`<groupId>.selectedProduct` ([Conditional text](#conditional-text-one-switch-on-the-property-one-catalog-entry-per-branch)).
+Write copy that reads right with either, never a number beside the field.
 
 A boolean is for visibility, never for text: the transform service refuses one inside rich text
 (`boolean_product_var_in_text`).
@@ -631,7 +647,7 @@ missing:
 | `padding` / `margin` | sometimes `{}`; `timer` has 2 empty `padding` and 3 empty `margin` |
 | `statusBarTheme` vs `statusBar` | two distinct screen keys. `statusBarTheme` is `"system"` or `"light"` and is on every screen; `statusBar` is a boolean and appears on 1 screen of `timer` and 1 of `comparison`. Neither reaches a device: publish drops both, so the app styles the status bar |
 | `progressBar` | screen prop, present on 1 of 5 screens in `quiz`, all 3 in `timer`, absent from `comparison` |
-| `caption` | on every screen; on only some elements (22 of 120 in `quiz`) |
+| `caption` | on every screen (required and unique from `schemaVersion` 14); on only some elements (22 of 120 in `quiz`) |
 | `propsByState` | absent from `timer` entirely |
 | `theme.colors[].dark` | only where dark mode was configured — `quiz` only |
 
@@ -853,13 +869,17 @@ the shape, it is the vocabulary:
 | `alignH` / `alignV` | `start`, `center`, `end` |
 | `direction` | `vertical`, `horizontal`, **`free`** |
 | `clipContent` | boolean, optional |
-| `rtl` | ignored: the publish warns `unsupported_layout_setting` and drops it. Right-to-left is per language: the publish marks the `ar`, `he`, `fa`, `ur`, `ps`, `yi`, `sd`, `ku`, `prs`, `dv`, `ckb` and `ug` locales right-to-left, and the device mirrors the whole flow in that language. The direction is set at publish: a published flow keeps it until it is published again |
+| `rtl` | ignored: the publish warns `unsupported_layout_setting` and drops it. Right-to-left is per language: the publish marks the `ar`, `he`, `fa`, `ur`, `ps`, `yi`, `sd`, `ku`, `prs`, `dv`, `ckb` and `ug` locales right-to-left, and the device mirrors the whole flow in that language. A text with no `align`, on the element and on its preset, starts where the language starts, wrapped lines included; `left` and `right` stay on that side in every language, so a text that should start with the language carries no `align` (`verify-config.py` warns on `left` in a flow with a right-to-left locale). The direction is set at publish: a published flow keeps it until it is published again |
 
 **A spread distribution with a plain `fill` child** (no `min`/`max`, always visible) hands that
 child all the free space, as the builder canvas does: publishing drops the spacers. A fill child
 that is **capped or conditionally visible** keeps the spacers, and on iOS it then gets only an equal
 share of the free space, so its text truncates; use `gap` there. `verify-config.py` warns. A flow
 published before this change keeps the old spacers until it is published again.
+
+**A `fill` with a `min` and no `max` does not fill on the device:** it publishes as a minimum
+length, its content's size and never under `min`, the same as a `hug` with that `min`.
+`verify-config.py` warns.
 
 **`space-between` on a screen root spreads a SHORT screen's content away from its bottom bar** —
 give the root two children and the free space lands between them. It does **not** pin anything: a
@@ -1234,8 +1254,8 @@ In the Flow Builder this is a **color style** (the **Styles** panel, **Colors** 
 of two forms: the `{hex, opacity}` object, or an **array of fill layers**, bottom to top —
 `color`, `gradient`, `image`, `video`. Every fill that references the style with
 `{"type": "color-style", "colorId": …}` then follows the appearance, so one style can be a
-gradient in light mode and a photo under a scrim in dark (a gradient's `angle` works as in CSS:
-`180` runs stop position 0 at the top to 1 at the bottom, `0` the reverse, `90` left to right):
+gradient in light mode and a photo under a scrim in dark (a gradient's `angle`:
+[A fill is a layer stack](#a-fill-is-a-layer-stack-bottom-to-top)):
 
 ```json
 {"id": "hero_bg", "name": "Hero background",
@@ -1258,8 +1278,9 @@ depending on the service build, and an unreadable stop vanishes from the gradien
 layer wants its `previewValue` exactly as an image fill does ([media.md](media.md)); the Flow
 Builder rewrites it into a catalog ref when the flow is opened.
 
-**Video layers** are the user's to add in the Flow Builder: a clip this skill uploads goes into a
-`video` element, never into a style. On a fetched config, keep the ones it carries and their two rules:
+**Video layers in a style** are the user's to add in the Flow Builder: a clip this skill uploads
+goes into a `video` element, or into a screen's or stack's own `fill` as its background
+(`flowkit.video_fill()`), never into a style. On a fetched config, keep the ones it carries and their two rules:
 if one side has a video the other must have the same number of videos, and every video in the
 style shares one `loop`. Breaking either is refused (`unsupported_appearance_fill_topology`).
 
@@ -1375,10 +1396,9 @@ const  var  ==  !=  >  <  has  notHas  in  notIn  empty  notEmpty  size  &&  || 
 ```
 
 **Seventeen of them have a case in the condition walker. `assign` does not**, so it falls
-through to `default` and the flow is refused. It is schema-legal, and it is genuinely legal
-inside a `setVariable` payload — it is illegal only *as a condition*. Same class as an empty
-theme-colour hex: a rule the consumer enforces and the schema does not state, so
-neither the schema check nor `config preview` objects. 0 of 8 real exports use it anywhere.
+through to `default` and the flow is refused. It is genuinely legal
+inside a `setVariable` payload — it is illegal only *as a condition*, and the schema check refuses
+it there too; `config preview` does not object. 0 of 8 real exports use it anywhere.
 
 Shape rules, all enforced by that walker:
 
@@ -1459,10 +1479,12 @@ also saves, and kills the element on device. Rules:
 
 `references/verify-config.py` warns on both forms.
 
-**`min` and `max` on a `fill` size do not cap a fill:** the transformer turns that size into a
+**`min` and `max` on a `fill` height do not cap a fill:** the transformer turns that size into a
 plain `{min, max}` size and it stops filling, so a gap built from them no longer takes the spare
 height. The shape that works is a fixed-height block plus an empty `height: fill` spacer
 ([patterns.md → A tall phone's extra height goes to the hero](patterns.md#a-tall-phones-extra-height-goes-to-the-hero)).
+A `max` on a `fill` **width** is the cap a tablet column needs, with a centring parent and a
+fill-width child ([patterns.md → A readable column on a tablet](patterns.md#a-readable-column-on-a-tablet-a-capped-fill-width)).
 
 ### 16. A purchase or restore leads on only through `onResult` — a `navigate` beside it leaves at the tap
 
@@ -1787,8 +1809,8 @@ unrequested edit.
 
 ### 19. A theme colour must be exactly `#RRGGBB` — and only a theme colour
 
-The published schema gives every colour `hex` the pattern `^(?:#[0-9A-Fa-f]{6})?$`, so
-`validate-with-schema.mjs` names the path of a `#fff`, `#FFFFFFD9`, `#FFFFFFF` or `FFFFFF`. The
+The published schema gives every colour `hex` the pattern `^(?:#[0-9A-Fa-f]{6})?$`, so the schema
+check in `flows config validate` names the path of a `#fff`, `#FFFFFFD9`, `#FFFFFFF` or `FFFFFF`. The
 transform service reads `#RGB`, `#RRGGBBAA` and an unprefixed hex in any position, a theme colour
 included. What it cannot read, an empty or a 7-digit theme hex, it refuses or drops depending on
 the service build — and the schema pattern allows the empty string, and `config preview` **draws
@@ -1796,8 +1818,8 @@ light mode only**, so a broken `dark` value renders perfectly.
 
 Two rules follow. **Write `#RRGGBB` in every position you author**, with alpha in `opacity`. And
 **carry an existing 3- or 8-digit element value through untouched**: real exports carry **8**
-eight-digit and **16** empty values in element positions and validate clean, `--baseline` keeps
-them out of the schema check's report, and rewriting one is an unrequested edit.
+eight-digit and **16** empty values in element positions and validate clean, `gates.sh` lists the
+flow's own under `ALREADY IN`, and rewriting one is an unrequested edit.
 
 `flowkit.config()` raises on a theme hex that is not `#RRGGBB`, and leaves element colours alone;
 `verify-config.py` errors on a theme hex the service cannot read and warns on one the schema does
@@ -1922,48 +1944,25 @@ will see it. What is known, type by type, comes from real exports and device che
 `verify-config.py` warns on `old-price`, the one type where the corpus and a device
 agree. When you reach for a type no real export uses, treat the device check as load-bearing.
 
-## The schema, the catalog, and the two different validators
+## The schema, the catalog, and the schema check
 
 | File | What it is | How to use it |
 | :--- | :--- | :--- |
-| **the JSON Schema** — *not bundled* | draft-2020-12, generated by the Flow Builder from its own types, so it is the builder's current shape rather than a hand-maintained copy. The root is the flow object itself, with ~112 `$defs`. Describes the newest `schemaVersion` only. | `curl -sSfL -o "$SCHEMA" https://app.adapty.io/flow-schema/latest.json` once per session, then `grep -n '"purchase"' "$SCHEMA"` or `jq '.["$defs"].FillLayer' "$SCHEMA"`. A version-pinned copy lives beside it (`/flow-schema/v13.json`); `v12.json` is the pre-catalog format. **Never read it whole** — ~200KB. |
+| **the JSON Schema** — *not bundled* | draft-2020-12, generated by the Flow Builder from its own types, so it is the builder's current shape rather than a hand-maintained copy. The root is the flow object itself, with ~112 `$defs`. Describes the newest `schemaVersion` only. | `curl -sSfL -o "$SCHEMA" https://app.adapty.io/flow-schema/latest.json` once per session, then `grep -n '"purchase"' "$SCHEMA"` or `jq '.["$defs"].FillLayer' "$SCHEMA"`. A version-pinned copy lives beside it (`/flow-schema/v14.json`); `v13.json` is the format before required screen names, `v12.json` the pre-catalog format. **Never read it whole** — ~200KB. |
 | `component-catalog.json` | 70 ready-made component templates with named slots | `jq -r '.components[].id' component-catalog.json`, then `jq '.components[]\|select(.id=="footer")'` |
-| `validate-with-schema.mjs` | schema-validates a config — the gap `flows config validate` leaves | see below |
 | `preview-with-playwright.mjs` | screenshots through the render page's file input; `shoot.sh` runs it | `npm i --prefix ~/.cache/adapty-flow-playwright playwright-core` once (`shoot.sh` does it); drives the installed Chromium-based browser |
 
 **Do not bundle a schema snapshot here.** It buys nothing over the published one and silently
 goes stale.
 
-### Shape and publishability are two different checks — run both
+### `flows config validate` runs the schema check
 
-They do not overlap: what each one answers is
-[SKILL.md phase 3](../SKILL.md#3-check-the-shape-then-clear-the-publish-gate). Run the schema
-check first (it needs no network round trip against your flow), then `validate`, then look at a
-render. Full coverage both ways — and why `validate` needs a loop rather than a single call — in
-[validate.md](validate.md).
-
-```bash
-npm i --prefix ~/.cache/adapty-flow-schema ajv@8          # once, not per call
-(cd ~/.cache/adapty-flow-schema && node <skill>/references/validate-with-schema.mjs \
-  --config "$PWD/flow.working.json" --baseline "$PWD/flow.backup.json")
-```
-
-`gates.sh` runs exactly this, so you rarely call it by hand.
-
-**Always pass `--baseline`**, for the reason
-[SKILL.md phase 3](../SKILL.md#3-check-the-shape-then-clear-the-publish-gate) gives.
-
-It caches the schema at `$TMPDIR/adapty-flow-schema.latest.json` for a day — the same file you grep.
-`--refresh` re-downloads; `--schema <path|url>` points elsewhere. Two things the script adjusts
-before validating, so neither reaches you as noise: `status` is not required (the CLI keeps it in
-the envelope, beside `config`), and every element, action, fill layer and colour is checked only
-against the branch its own `type` names, so one bad prop is one finding rather than thirty. Exit 0
-clean, 1 with a JSON path per problem:
-
-```
-  /screens/0/elements/map/el_em3n23qPxZ/props/width/type
-      must be equal to one of the allowed values (fixed, fill, hug, auto)
-```
+`validate` checks the config as you send it against the Builder's schema of its own
+`schemaVersion`: 13 against the current schema, 12 against the published `v12.json`, an older flow
+as a migrated copy, and a version above the newest gets one `schema_not_checked`. Its findings are
+warnings with a JSON Pointer and never refuse the flow; the write itself answers the same check.
+How to read them: [validate.md → Schema findings](validate.md#schema-findings). Read the published
+file above while you author (which keys, which values); take the verdict from `validate`.
 
 ### Trust order: the live validator, then the config you fetched, then the schema
 
@@ -1972,8 +1971,8 @@ documented by its own publishers:
 
 - **It describes the builder's newest version only.** Check `config.schemaVersion` first. A
   `config update` never migrates a flow, so a flow stays at its own version across any number of
-  CLI writes, and on an older flow the schema reports version drift alongside real defects — which
-  is what `--baseline` separates. On a flow at the schema's own version it is exact: it models
+  CLI writes, so the published file can describe a shape the flow is not at; `validate` checks
+  each flow against its own version. On a flow at the file's own version it is exact: it models
   structured product refs, the `screens[].products` registry and every screen key, and a screen
   carrying a key it does not know is a finding.
 
@@ -2027,8 +2026,8 @@ dark mode while everything around it flips. Two ways to make it switch:
   (`flowkit.gradient(180, (color('brand'), 0), …, theme=…)`). The style must be one solid colour
   in each appearance; a stop on any other style is dropped from the gradient
   (`unresolved_gradient_stop_color`, which `verify-config.py` warns on). The Flow Builder's
-  gradient editor shows such a stop as black, and editing that gradient there turns every stop
-  into a hex.
+  gradient editor shows such a stop in its style's colour for the previewed appearance and keeps
+  it a theme colour; only a stop whose colour is changed there becomes a hex.
 - **The gradient itself changes** (other stops or angle, or an image in dark mode): put the
   gradient in a theme colour as a layer stack and fill with a reference to that colour —
   trap 26. Stops inside a style are always hex.
@@ -2055,6 +2054,14 @@ A `hug` text with `maxLines: 1` inside a fixed-size plan card is the case it exi
 **Shorten the translation first; shrinking is the safety net.** A string twice the source's
 length draws at about half the size, and nothing warns about small type. The minimum is not
 settable.
+
+**Rows that must look alike in one language: the runs' own `size`.** `autoShrink`
+shrinks each text by its own overflow, so in a list only the long rows shrink and the rows stop
+matching. When a translation runs long in rows that should look alike (plan cards, a feature
+list), put one `attrs.size` on every run of every row in that locale (`flowkit.run_size()`,
+[trap 2](#2-rich-text-is-two-levels-of-node-and-two-of-the-three-inline-types-carry-no-text)):
+the other locales keep `font.size`. The builder canvas still shrinks such a run under Auto
+shrink; `verify-config.py` counts a run's own size when it compares a translation's length.
 
 ### Lettering wider than the screen
 
@@ -2123,7 +2130,15 @@ The layer `type`s are the ones a color style holds (trap 26) — `color` (a soli
 fill may also hold a single `color-style` reference to a layered style, which is the form to use
 when the stack must change between light and dark. A gradient layer is linear, set by its
 `angle`: Flow Builder cannot draw a radial gradient yet, so a glow is a linear gradient or an image
-([media.md](media.md)). An image layer on a stack can draw blank in the preview and still draw on a
+([media.md](media.md)). `180` runs stop position 0 at the top to 1 at the bottom, `0` the reverse,
+`90` left to right, `270` right to left; these four draw as in CSS on every box. **Any other angle
+tilts with the box's proportions on the phones, unlike CSS:** they take the two points the angle
+meets on a square and stretch them over the element, so on a box that is not square the colour
+bands turn toward the long side (30 on a 6:1 bar draws at about 74°, 135 on a 343 × 56 button at
+about 99°), and the corners past the line's ends take the first and last colours as solid bands.
+`flows config preview` draws it the same way, so the render shows the slant the phones will.
+When a user asks for a diagonal on a wide button or bar, say the slant comes out steeper, and offer
+`90` or `180`, a near-square box, or an image ([media.md](media.md)) for an exact diagonal. An image layer on a stack can draw blank in the preview and still draw on a
 device ([preview.md](preview.md#what-a-render-cannot-show-you)).
 
 ### `effects` renders — a drop shadow is available
@@ -2139,7 +2154,7 @@ elements. A drop shadow requires every one of `type`, `enabled`, `x`, `y`, `blur
 ```
 
 `opacity` here is the 0-100 percentage of trap 11, not a fraction — `6` is a 6% shadow.
-`inner-shadow` is the other shadow `type`; `background-blur` and `layer-blur` take only `blur` and `enabled`.
+`inner-shadow` is the other shadow `type`. `layer-blur` (only `blur` and `enabled`, one per element) blurs the element itself; `background-blur` publishes but devices drop it (`unsupported_effect_type`), so a frosted panel is a semi-transparent fill.
 
 Worth stating because the evidence order says otherwise at first glance: `effects` appears in the
 schema but in **no** real export and **no** catalog template, which normally means treat it as
@@ -2183,9 +2198,40 @@ gives a selected look one:
   radial gradient. Those stay an asset ([fidelity.md](fidelity.md#where-each-kind-of-graphic-goes)).
 
 `verify-config.py` refuses a text gradient that publishing would not draw (publishing warns
-`text_gradient_not_drawn` and the text loses its colour) and a gradient in any other colour
-position, warns on a stop's alpha and on keys the schema refuses, and judges legibility by the
-worst stop.
+`text_gradient_not_drawn` and the text loses its colour) and a gradient in any colour position
+but a text's own and a border's, warns on a stop's alpha and on keys the schema refuses, and
+judges legibility by the worst stop.
+
+### Gradient border: a `border`'s `color` can be a linear gradient
+
+Any element's `border.color`, in `props` and in a state, takes a fill gradient layer's shape, a
+stop's alpha included: `flowkit.border(gradient(...), <width>)`, or `border=gradient(...)` on an
+element helper. `verify-config.py` refuses one that publishing would not draw (publishing warns
+`border_gradient_not_drawn` and the element loses its border).
+
+### A media fade: an image or a video melts into what is behind it
+
+An `image` or a `video` takes `props.fade`, and the element turns transparent toward one edge.
+`flowkit.image(..., fade=flowkit.media_fade('bottom', 40))` writes it (`video()` takes the same):
+
+```json
+"fade": {"edge": "bottom", "length": 40}
+```
+
+- **`edge`** is the side that becomes transparent: `top`, `bottom`, `left` or `right`.
+  **`length`** is how far the fade reaches from that edge, in percent of the element's size
+  across it, 1 to 100: `40` keeps the first 60% opaque, `100` fades from the opposite edge.
+- **The whole element fades**: its media, border and corners, over whatever is behind it — the
+  screen's fill, a card, another image. It is not a colour, so no colour has to match the page.
+- **A drop shadow on a faded element is not drawn** on any SDK (publishing warns
+  `drop_shadow_under_fade`), and the Flow Builder disables Drop shadow while Fade is on.
+- **SDK 4.4+ draws it.** An older SDK shows the element whole, so tell the user in one line that
+  apps on an SDK older than 4.4 show it without the fade.
+- **A fill image does not take it.** An image in a screen's or a stack's `fill` fades with a
+  gradient layer above it in the same `fill` ([media.md](media.md)).
+
+`verify-config.py` refuses a fade publishing would not draw and warns on one outside an image's or
+a video's `props` and on a drop shadow under one.
 
 ### Conditional text: one `switch` on the property, one catalog entry per branch
 
@@ -2450,9 +2496,10 @@ locally. A `states[].condition` is **not** evaluated; see
 The filled state, and with it whether a variable reference resolves, is checked locally only
 through a sample value ([Preview values](#preview-values-previewvalues)), per the failure modes above.
 
-**The schema cannot check a condition at all.** Every condition, and a `conditional` action's
-payload, is typed as an unconstrained value, so a well-formed expression and a broken one both
-pass. Never reshape a condition to satisfy the schema; it has no opinion here.
+**The schema checks only a condition's shape.** A condition that is not an expression object (a
+string such as `"flag == true"`), an expression `type` it does not know, or `assign` used as a
+condition fails it. Every shape the transform service accepts passes, so a well-formed expression
+that means the wrong thing passes too. Never reshape a valid condition to satisfy the schema.
 
 `flows config validate` reaches the transform service and does check the
 *references* inside a condition — a `const` compared against an undeclared product, a `groupId`
@@ -2539,7 +2586,8 @@ platforms instead of one flow each:
   report `"android"`. In the builder it is the **System** tab of the condition picker.
 - **Values and operators:** `"ios"` or `"android"`, with `==` / `!=`. Any other value is refused
   as `invalid_system_variable_value`.
-- **Conditions only.** In text it is `unsupported_system_variable_use`; as a `setVariable` target,
+- **Conditions, and a custom element's `toView` row** ([custom-elements.md](custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back)).
+  In text it is `unsupported_system_variable_use`; as a `setVariable` target,
   `invalid_action_payload`. A `variables[]` entry with the same id shadows it and is an ordinary
   custom variable — never declare one.
 - **An element** on one platform: conditional visibility, `flowkit.when(flowkit.platform_is('ios'))`.
@@ -2576,7 +2624,7 @@ conditions for **Disabled** and custom states.
   ignores later entries. Tags such as `en` and `es-419` supply only a language. For each
   missing operand, `==` and `in` are false and `!=` and `notIn` are true. Put the fallback
   on the negated or default branch.
-- **Conditions only.** The verifier rejects a reserved id in a rich-text variable insert
+- **Conditions, and a custom element's `toView` row.** The verifier rejects a reserved id in a rich-text variable insert
   as `unsupported_system_variable_use`, a write as `write_to_reserved_locale`, and a bad
   comparison as `invalid_locale_condition`. No flag suppresses locale errors. An existing
   `variables[]` declaration with the same id takes precedence and uses custom-variable rules.
@@ -2666,11 +2714,19 @@ height or age. iOS draws its system wheel, Android five 40 pt rows (SDK 4.0.0+).
 `flowkit.number_picker()`.
 
 - **Props.** `customId` (the publish refuses a wheel without one: `missing_input_custom_id`),
-  `min`, `max`, `step`, `defaultValue`, `unit`, `font`, `color`, and the box props `width`
-  (default `fill`), `height` (default `hug`), `padding`, `fill`, `border`, `borderRadius`.
+  `min`, `max`, `step`, `defaultValue`, `unit`, `font`, `color`, `display`, and the box props
+  `width` (default `fill`), `height` (default `hug`), `padding`, `fill`, `border`, `borderRadius`.
   `unit` is a localizable plain string, stored like a placeholder: "70 kg" gets a space,
   "45%" and "20°C" sit flush. `font` and `color` style every row: there is no selected-row style.
-- **Size.** The wheel itself is always 200 pt, five rows. `height` sizes the box around it: `hug`
+- **Stepper.** `display: "stepper"` (`number_picker(display='stepper')`) shows the same picker
+  as the number between a − and a + button: a tap moves it by `step`, and the button at `min` or
+  `max` fades and does nothing. Range, answer and analytics are the wheel's; every 5.0 SDK draws
+  it. `buttonSize` (diameter, default 48), `buttonColor` (default `#F6F6F6`) and `iconColor`
+  (the signs, default `#070707`) are stepper only. It has no 200 pt wheel: with `fill` or a fixed
+  width the buttons sit at the edges and the number between them, with `hug` they sit 12 pt
+  from the number. The number takes the flow language's thousands separator; the user cannot
+  type it, and holding a button does not repeat. Absent `display` is the wheel.
+- **Size.** The wheel itself (not a stepper) is always 200 pt, five rows. `height` sizes the box around it: `hug`
   fits it, a taller box centres it, and a fixed height under 200 or a `fill` cuts the outer rows
   evenly, with the selected row kept in the middle. A `fill` wheel in a parent shorter than 200
   keeps 200 on iOS and shrinks on Android.
@@ -2682,9 +2738,9 @@ height or age. iOS draws its system wheel, Android five 40 pt rows (SDK 4.0.0+).
   (`{{weight.value}}`): [conditions cannot compare numbers](#conditions-cannot-compare-numbers--enumerate-equality-instead).
   Its Change trigger does not run yet (`deferred_input_interaction_trigger`), so turning it does
   nothing by itself.
-- **Analytics.** `flow_user_input` with `element_type: wheel_range_picker`, the default included,
-  once per value: when the screen is left, or before a Close, purchase or custom action on its
-  screen. A wheel hidden at that moment, by its own or a parent's `visibility`, sends nothing.
+- **Analytics.** `flow_user_input` with `element_type: wheel_range_picker` and the current number
+  (the default, or one a Set variable action or the app wrote), once per value: when the screen
+  is left, or before a Close, purchase or custom action on its screen. A wheel hidden at that moment, by its own or a parent's `visibility`, sends nothing.
 
 ## Vocabulary
 
@@ -2722,12 +2778,16 @@ never treat its absence here as evidence the file is invalid.
 | typography `weight` | `regular`, `medium`, `semibold`, `bold` | `medium` in `comparison` only |
 | `text.props.layout` | `auto-height` | the only value observed |
 | `text.props.color` | a colour, or a linear gradient `{type: "gradient", angle, stops}` | the gradient is not in the tracked exports: the published schema's `TextProps.color`, the Flow Builder's text Color picker. `flowkit.text_gradient()`; [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient) |
+| `image.props.fade`, `video.props.fade` | `{edge: "top"\|"bottom"\|"left"\|"right", length: 1..100}` | not in the tracked exports: the published schema's `fade` and the Flow Builder's Fade group. `flowkit.media_fade()`; [A media fade](#a-media-fade-an-image-or-a-video-melts-into-what-is-behind-it) |
+| inline node `attrs.size` (`text`, `variable`, `token`) | a number above 0, pt; absent = the element's size | not in the tracked exports: the published schema's `RichTextAttributes.size` and the Font size field of the Flow Builder's text formatting menu (empty = the element's size). `Span(size=)`, `Var(size=)`, `flowkit.run_size()`; [trap 2](#2-rich-text-is-two-levels-of-node-and-two-of-the-three-inline-types-carry-no-text) |
+| `border.color` | a colour, or a linear gradient `{type: "gradient", angle, stops}` | the gradient is not in the tracked exports: the published schema's `Border.color`, the Flow Builder's Border color picker. `flowkit.border()`; [Gradient border](#gradient-border-a-borders-color-can-be-a-linear-gradient) |
 | `text.propsByState.<state>.inlineColors` | `[{from, to}]`, two colours each | not in the tracked exports: the Flow Builder's "Text colors in <state name>" list, read from its source, the transformer's source and the published schema. `flowkit.on_selected(..., inline_colors={...})`; [trap 31](#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does) |
+| `width.max` on a `fill` width (a `stack`) | `{type: "fill", max: N}` | not in the tracked exports: the published schema's `Size` takes `min`/`max`; the transformer writes it as `{min: 0, max: N}`; iOS gives the box the offered width up to N (device-checked), Android hugs its content in that range (SDK source), so it needs a fill-width child. `flowkit.stack(..., max_w=N)`; [patterns.md → A readable column on a tablet](patterns.md#a-readable-column-on-a-tablet-a-capped-fill-width) |
 | `layout.adaptive` (a `stack`) | `{condition: [{metric: "available_width", min: 600}], direction}`, `direction` the other one than `layout.direction` | not in the tracked exports: the shape the builder's Adaptive direction checkbox writes, read from the builder's source and the published schema's `$defs.LayoutAdaptive`. `flowkit.stack(..., adaptive=True)`; [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk) |
 | screen `props.fillRules`, `props.fillTransition` | `[{when, fill}]`; `{type: none\|fade, duration, easing}` | not in the tracked exports: the published schema and the builder's Fill → Conditional. [Trap 30](#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label) |
 | `timer.props.behavior` | `start_at_every_appear` | `timer` only. The schema also has `start_at_first_appear`, `start_at_first_appear_persisted`, `until_date` (counts down to `props.endDate` `{date, time, timeZone}` and ignores `duration`: [patterns.md](patterns.md#a-countdown)) and `developer_defined` (Flow Builder's "Developer defined": the app sets the end date through the SDK, keyed by the Timer ID, which is the timer's `customId`; `duration` is ignored. The publish refuses it with an empty Timer ID, `missing_timer_id`, or one with a line break, an internal timer prefix or another timer's element id, `invalid_timer_id`) |
 | `custom-element.props.fixedValues` | a list of `{id, name, valueType, value, includeInLocalizations?}`; `valueType` `text`, `number`, `boolean` or `image`; `value` a finite number, a boolean, or for `text` and `image` a `{"_lid"}` ref to a `rich-string` or `image` entry of its own; `includeInLocalizations` (off when absent) on `text` and `image` only | not in the tracked exports: the builder's published schema. `flowkit.data_field()` and `custom_element(fixed_values=...)`; [custom-elements.md](custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back) |
-| `custom-element.props.variableRows` | a list of `{id, fieldName, variableId, direction}`; `direction` `toView` (field = variable), `toVariable` (variable = field) or `both` (field <-> variable); the variable a String, Number or Boolean, app-set for `toVariable` and `both` | not in the tracked exports: the builder's published schema. `flowkit.data_row()` and `custom_element(variable_rows=...)`; [custom-elements.md](custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back) |
+| `custom-element.props.variableRows` | a list of `{id, fieldName, variableId, direction}`; `direction` `toView` (field = variable), `toVariable` (variable = field) or `both` (field <-> variable); the variable a String, Number or Boolean, app-set for `toVariable` and `both`; a `toView` row can also name an Element, Product or System variable by its dotted id, each with the type the view reads | not in the tracked exports: the builder's published schema. `flowkit.data_row()` and `custom_element(variable_rows=...)`; [custom-elements.md](custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back) |
 | locale `id` | `en` | the only locale in all three; `localization.locales[].id`, and the key of every catalog `values` map. For how locales are added in the builder, see [Add locale](https://adapty.io/docs/add-paywall-locale-in-adapty-paywall-builder.md) |
 
 ### From what the user asks for to what the JSON calls it
@@ -2742,11 +2802,13 @@ style error: you will search for an element type that does not exist, or invent 
 | a button | **No `button` element exists.** A `stack` (or `selectable`/`product`) carrying `interactions: [{trigger: "tap", actions: [...]}]`. Every button in every export is this. |
 | a toggle, a switch | **No `toggle` element exists.** Any element with a `groupId` whose `selectableGroups` entry is `{"type": "toggle"}`, styled via `propsByState.selected`. |
 | pick one / pick several | The same shape with group `type` `single_choice` or `multi_choice`. The element type does not change; the group type does. |
+| an option's Title (the text of `<groupId>.selectedOptionTitle`) | `selectable` `props.customTitle`, plain text in every language: `selectable(..., custom_title='Rock')`. An option with none gives an empty title. |
 | chips, tags, a wrapping row of options | Several horizontal `stack` rows, split by hand: **a stack cannot wrap** yet — [patterns.md](patterns.md#layout-discipline-the-support-channel-keeps-re-learning). |
 | a plan picker, plan cards | `product` elements sharing a `groupId` whose group is `{"type": "product"}`, one with `default: true`. Prices come from variables — see [`products.md`](products.md). **Cards the user taps — not a segment bar.** A row of segments where one is highlighted is tabs, even when the segments are plans (next row). |
 | one plan shown as plain copy — a name, a price, a period, a trial line, no card | **Still a product.** One `product` element wrapping that text block, `default: true`, in a one-member `product` group, with no `propsByState.selected`. Never an empty or hidden `product` beside loose copy: the builder draws it as a 1x1 box that breaks the layout. See [`patterns.md`](patterns.md), "A single-plan screen". |
 | radio buttons, a selected state | Not an element. `states: [{"id": "selected", "type": "system"}]` plus a `propsByState.selected` block. Style the same element twice; do not add a second one to hide. |
 | tabs, a segmented control, a segment bar of plans or periods (`Monthly \| Yearly`) | **Always this composite, even when every segment is a plan** — never `product` elements styled as segments, which works on a device and so is never flagged. Each plan goes inside its own panel: [`patterns.md`](patterns.md), "Tabs that switch plans". A **five-element composite**: `tabs` → `tab-bar` → `tab-item`(s), and `tabs` → `tab-content-wrapper` → `tab-content`(s). Each `tab-item` carries `groupId` + `default`, and the group is `type` **`single_choice`** — there is no `tabs` group type, and authoring one yields a config the builder cannot open (trap 10). |
+| content that should not stretch across an iPad or a tablet, a readable column in the middle, the phone as it is | `flowkit.stack(..., max_w=N)`: `width: {type: "fill", max: N}` on the column, a centring parent, a fill-width child: [patterns.md → A readable column on a tablet](patterns.md#a-readable-column-on-a-tablet-a-capped-fill-width). One layout. |
 | cards or columns side by side on an iPad or a tablet, a different layout on a wide screen or a turned phone | `flowkit.stack(..., adaptive=True)` on the one stack whose children should stand side by side, with `direction` as the phone layout: [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk). It lays out as designed only on a new enough SDK, which the trap says how to find. |
 | a countdown | A `timer` element with `duration`/`behavior`, plus rich-text `token` nodes (`timer_minutes`, `timer_seconds`) in a child `text`. A countdown of a day or more as `72:00:00`: `timer_total_hours` in place of `timer_days` + `timer_hours`. |
 | a countdown to a date — a sale that ends on a set day, "ends Sunday at midnight" | The same `timer` with `behavior: "until_date"` and `endDate: {date: "YYYY-MM-DD", time: "HH:mm", timeZone}`; `timeZone` is an IANA name, `UTC`, or `"local"` for each device's own clock. Build it with `flowkit.timer(end_date=flowkit.timer_end_date(...))`: [patterns.md](patterns.md#a-countdown). |
@@ -2757,16 +2819,19 @@ style error: you will search for an element type that does not exist, or invent 
 | a divider, a rule | A `divider` element exists. Both real exports instead use a `stack` with `height: {type: "fixed", value: 1}` and a `fill` — either is valid; prefer whichever the input already uses. |
 | a calculated number or date — a BMI, a score, a price per day, "8 weeks from today", the trial's end, an age threshold | A `formula` variable shown through a rich-text `variable` node, and compared in conditions with `<` / `>`: trap 27. `flowkit.formula()` |
 | a weight, height or age question, a number wheel, "pick a number" | A `wheel-range-picker` (`flowkit.number_picker()`): [A number wheel](#a-number-wheel-wheel-range-picker). |
+| a stepper, a counter, − and + buttons around a number | The same `wheel-range-picker` with `display: "stepper"` (`flowkit.number_picker(display='stepper')`): [A number wheel](#a-number-wheel-wheel-range-picker), "Stepper". Never two buttons with Set variable actions: a number variable sends no answer to the app. |
 | a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. A date or time picker has no default: the wheel opens on today (within its min and max), but the answer stays empty and nothing is reported until the user moves it, so a formula or condition on it needs the empty case. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |
 | a headline, a word or a price in a gradient, gradient text, letters filled with a gradient | The `text`'s own `color` as a linear gradient, `flowkit.text(..., gradient=flowkit.text_gradient(...))`, never an image of the words. It paints the whole element, so an accent word is its own `text`: [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient). |
+| a photo or a video that fades into the background, a hero that melts into the page, a soft edge on an image | The element's own `fade`: `flowkit.image(..., fade=flowkit.media_fade('bottom', 40))`, or `video(..., fade=...)`, never a gradient baked into the file or an overlay stack: [A media fade](#a-media-fade-an-image-or-a-video-melts-into-what-is-behind-it). SDK 4.4+; an image in a `fill` fades with a gradient layer instead. |
 | a coloured word that changes with the selection — "Save 50%" turns white on the selected card, the accent word follows the selected look | The text's state carries `inlineColors` beside its `color`: `flowkit.on_selected(text_node, color=..., inline_colors={"<span colour>": "<colour while selected>"})`. A state's `color` alone leaves a word with its own colour as it was: [trap 31](#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does). |
-| text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
+| text that fits its box, a smaller font for a long translation, "it's cut off in German", a smaller size in one language only, list rows uneven after a translation | After shortening the string: `props.autoShrink: true` on that `text`, inside a line limit or a fixed height, or, for rows that must stay alike (a list, plan cards), one `attrs.size` on every run of those rows in that locale only (`flowkit.run_size()`): [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | An **app-set variable**: a `variables[]` entry with `appSet: true` whose `name` the app's code sends (`flowkit.app_value()`), shown by a rich-text `variable` node and read by logic like any variable. It needs app code — [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |
 | set what the Flow Builder preview shows ("show $9.99 in the builder", "preview the yearly plan with its trial", "preview as Anna", "preview an older SDK") | `previewValues`, only on the user's word: `flowkit.set_preview_values(doc, {...})`, keys from [Preview values](#preview-values-previewvalues), all three payment flags for a product. Say it shows on the builder canvas unmarked and never on a device, the phone preview included (an app-set value shows its Initial value there). Region, language and platform follow the builder's Preview settings. |
 | show, hide or route by the phone's region or language ("miles in the US", "German speakers see the German offer") | A condition on `system.region` or `system.language`: `flowkit.when(flowkit.region_is([...]))` or `language_is(...)`, the fallback on the negated or default branch: [Device region and language](#device-region-and-language-systemregion-systemlanguage). It reads the phone's settings, not the store country or where the user is; for those, the row below. |
-| show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | A condition on an **app-set variable** (trap 25). It reads the value the app sends (SDK 4.4+); an older SDK uses the Initial value. The first screen always shows: on it, use an On app value route, not an On Appear condition. |
+| show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | A condition on an **app-set variable** (trap 25). It reads the value the app sends (SDK 4.4+); an older SDK uses the Initial value. The screen a flow opens on always shows: on it, use an On app value route, not an On Appear condition. To skip the screens a user has already seen, the app opens the flow on a later screen by its name (the next row). |
+| open the flow on a later screen, resume an onboarding, know which screen the user reached | The screen name (`caption`, `flowkit.screen(..., caption='Plans')`): the app passes it to open the flow on that screen. For the app to learn which screen shows, set `screenShownAction: true` on the flow root (`flowkit.config(screen_shown_action=True)`), only on the user's word: the flow then sends the custom action `adapty_screen_shown` with the name on each screen show, and the app must handle it. Give each screen a short name for what it does and keep it after the publish ([The envelope](#the-envelope), the `screens` row). |
 | move on when the app answers: the account is created, the sign-in failed, the server replied | An **On app value** route on the waiting screen: `flowkit.on_app_value(var, conditional_action([...]))` in `screen(..., on_app_value=[...])`, one case per answer (trap 25). `config()` refuses a screen that moves on only this way: give it a button or a timer too, for an app that never answers, and enter it under the SDK 4.4 branch of trap 25. |
 | send what the user typed or chose to the app (register with an email, save a goal) | A `custom` action with `arguments`: `fk.custom_action('register', arguments={'email': fk.ref('email.value')})` (trap 25). |
 | ask for a permission: push notifications, location, camera, tracking (a screen with an "Enable" or "Continue" button) | A `requestPermission` action on the button (`fk.request_permission(permission=...)`), and the app answers it: [trap 28](#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it). A screen per answer goes in `granted` and `denied`, with `response` as the way on for every other answer. |
@@ -2775,19 +2840,21 @@ style error: you will search for an element type that does not exist, or invent 
 | how a screen arrives — slides up, fades in, no animation | `payload.transition` on the `navigate`: [patterns.md](patterns.md#a-screen-transition). Not a `bottom-sheet` or a `sliding-sheet`, which are parts of one screen. |
 | a screen that moves on by itself after a few seconds — a splash, a "building your plan" screen | An On Appear (`trigger: "screen-appear"`) `navigate` whose transition `delay` is the wait, up to 5000 ms: [patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later). Over 5 s, a `timer` with its digits inside it. When the screen has a `loader` (a bar or a ring), `flowkit.loader(..., on_finished=[navigate(...)])` instead: it waits for the loader, with no 5 s cap. |
 | an element that fades, rises or pops in — by itself, or on a tap | A `showElement` (or `hideElement`) with `payload.animation`: `fade`, `rise` or `pop`, with `duration`, `delay` and `easing`. By itself means On Appear, the element starting `visibility: hidden`, so the editor draws the screen without it: an accent, never the screen's content ([patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later)). An element's own `animation` prop is a loop, not an entrance (next row). A motion none of these makes is a `video` element (a GIF does not upload, and an animated WebP plays one frame). |
+| a gradient border or outline round a card, a plan or a button | The element's own `border.color` as a linear gradient, `flowkit.border(flowkit.gradient(...), <width>)` or `border=flowkit.gradient(...)` on a stack, never an image frame: [Gradient border](#gradient-border-a-borders-color-can-be-a-linear-gradient). |
 | a button that pulses, ripples, glows, shakes, bounces, flashes or shimmers to draw the eye | The element's own `props.animation`, one per element, looping from the screen's appearance: `pulse`, `wave-fill`, `wave-outline`, `glow`, `shake`, `wiggle`, `bounce`, `breathe`, `color-shift`, `border-flash`, `shimmer`. `fk.animate(node, fk.loop_animation(kind))`; waves need a fixed width and height: [patterns.md](patterns.md#an-element-that-keeps-moving-pulse-waves-and-effects). |
 | a Lottie or Rive animation that follows the user, a map, a chart of the user's data, a camera preview, "a view from my app" | A **`custom-element`**: a fixed-height box with `customType` and `customElementId` that the app fills with its own native view; its hierarchy children are the fallback. No interactions. [custom-elements.md](custom-elements.md) and its templates. An animation that plays the same for everyone is an `image` or a `video` instead |
-| pass a text, a number, an image or a flow variable to the app's view; a native picker or slider whose value the flow uses | The `custom-element`'s Data: `fixedValues` for values set in the flow, and one `variableRows` row per field-to-variable link. Use `toView` to pass a variable, `toVariable` to receive a value into an app-set variable, or `both`. Two message keys can write one variable. [custom-elements.md](custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back) |
+| pass a text, a number, an image or a flow variable to the app's view; a native picker or slider whose value the flow uses | The `custom-element`'s Data: `fixedValues` for values set in the flow, and one `variableRows` row per field-to-variable link. Use `toView` to pass a variable (also an input's value, a choice, a toggle, a field of the selected product or the platform, region or language), `toVariable` to receive a value into an app-set variable, or `both`. Two message keys can write one variable. [custom-elements.md](custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back) |
 | a close button, "dismiss" | A tappable `stack` whose action is `{"type": "closeFlow"}` (no payload). |
 | something that appears after a few seconds — a close button, a skip link | The element starts `visibility: hidden`, and On Appear shows it with `payload.animation` carrying the `delay` (a `fade`; `none` with a delay fails the publish check): [patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later). **Not** the `animation` field's `showAfterDelay`: that delays the element's own loop, and the element shows at once. |
 | a hero image the content slides up over, an overlay hero, a panel over a background | A **`sliding-sheet`** at the screen root holding the content, with the hero as the screen `fill` or as a root sibling of the sheet (the cover band). **Not a `bottom-sheet`**: that one is a hidden modal an action opens. See [`patterns.md`](patterns.md). |
 | a photo or hero that runs to the top edge, behind the clock; a full-bleed top image | The screen keeps `safeArea: true`, and the hero, as the screen's first in-flow element, takes `position: {"type": "relative", "ignoreSafeArea": true}` (`flowkit.relative(bleed=True)`). **Never turn the screen's `safeArea` off for it**: see [patterns.md](patterns.md#a-hero-that-runs-to-the-top-edge-ignoresafearea-on-the-first-element). |
 | an image, a background | An `image` element for content; `props.fill` with `{"type": "image"}` for a screen or element background. **Different shapes** — see trap 1. |
+| a video background, a clip playing behind the whole screen | A `video` layer in the screen's `props.fill`: `flowkit.video_fill(<record>)` from `flows media upload-video --json` ([`media.md`](media.md#uploading-a-video)). Not a `video` element positioned `absolute` or `fixed`, which takes the taps (trap 9), nor an in-flow one, which scrolls with the content. |
 | a background that changes with the selected tab, plan, quiz answer or a variable, "a different photo when Yearly is selected", with a fade | Screen `props.fillRules` (ordered `{when, fill}`, first true wins) and `props.fillTransition`, with `fill` kept as the Otherwise: [trap 30](#30-a-background-that-changes-with-a-condition-is-fillrules-on-the-screen-and-a-tab-compares-its-option-id-not-its-label). A tab compares its option ID (`flowkit.option_ids()`), never its label. Not a stack of full-screen images under conditional visibility. |
 | a background or card that changes with dark mode — a gradient in one, an image or a scrimmed photo in the other | A **layered color style** (trap 26): the layers go in `theme.colors[].light` / `.dark`, and the fill holds one `color-style` reference to it. `flowkit.config(colors=...)` takes the stack. Keep the text on it bound to a single-colour style — text on a style with no solid layer draws transparent. |
 | an image or a video that changes with dark mode — a logo, an illustration, a hero | The element's own dark file: `imageDark` beside `image`, `videoDark` beside `video`, both catalog refs keyed by locale. `flowkit.image(url, dark=...)` emits it; upload both files. See [`media.md`](media.md). |
 | a video, a looping banner | A `video` element (`loop`, `objectFit`). Given a clip file, upload it with `flows media upload-video` and bind it: `flowkit.video(fixed_h=…, source=<record>)` ([`media.md`](media.md#uploading-a-video)). With no file, or a CLI with no `upload-video`, leave `customMediaID`/`video` unset: it renders a styled **"Upload Video"** placeholder and publishes clean; tell the user in words to upload it in the builder. Either way give it a **fixed** height (a `hug` one draws an arbitrary 256pt unset) plus the radius and margins of the design around it. `flowkit.video()`, or the catalog's `video-hero` / `video-card`. **Never** fake it with a `stack` + Play icon — trap 5. |
-| a carousel, reviews/testimonials, a slider, swipeable cards, cards with dots | A `carousel` element, one child `stack` per slide. It is swipeable and **renders its own indicator dots** from `props.dots` (`{size, color, activeColor, gap}`) — you never build the dots by hand; `fk.carousel(..., dots=False)` leaves them out, and an active dot wider than the rest (a pill) is not available yet. Fixed geometry only (`slideWidth`/`slideHeight`/`height`; `hug` is dropped on device). Optional `startSlide` (string: the id of one direct child) opens the carousel on that slide. With a start slide configured, returning to the screen in the same flow session keeps the last slide seen. Supported from iOS SDK 4.2.0, and Android, Flutter, React Native and Capacitor SDK 4.3.0; set it with `flowkit.carousel(..., start_slide=N)`, where N is the 1-based "Slide N". **Never** fake it with a static card plus decorative dot `stack`s — that ships one frozen slide and dots that do nothing, the same lookalike mistake as the fake footer/spinner/video (trap 5). If the seed flow has one, copy it; otherwise take `component-catalog.json`'s filled **`reviews-carousel`** template, never the single-card `ue-review` — [`patterns.md`](patterns.md). |
+| a carousel, reviews/testimonials, a slider, swipeable cards, cards with dots | A `carousel` element, one child `stack` per slide. It is swipeable and **renders its own indicator dots** from `props.dots` (`{size, color, activeColor, gap}`) — you never build the dots by hand; `fk.carousel(..., dots=False)` leaves them out, and an active dot wider than the rest (a pill) is not available yet. Fixed geometry only (`slideWidth`/`slideHeight`/`height`; `hug` is dropped on device). Optional `startSlide` (string: the id of one direct child) opens the carousel on that slide. With a start slide configured, returning to the screen in the same flow session keeps the last slide seen. Supported from iOS SDK 4.2.0, and Android, Flutter, React Native and Capacitor SDK 4.3.0; set it with `flowkit.carousel(..., start_slide=N)`, where N is the 1-based "Slide N". Autoplay is `scrollAnimation`: `flowkit.carousel(..., autoplay=3000)`. **Never** fake it with a static card plus decorative dot `stack`s — that ships one frozen slide and dots that do nothing, the same lookalike mistake as the fake footer/spinner/video (trap 5). If the seed flow has one, copy it; otherwise take `component-catalog.json`'s filled **`reviews-carousel`** template, never the single-card `ue-review` — [`patterns.md`](patterns.md). |
 
 Two rules that follow from the whole table: **the user's noun is rarely the element `type`**,
 so resolve the request through this map before searching the file — and when a request maps to

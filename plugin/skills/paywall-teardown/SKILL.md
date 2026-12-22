@@ -289,10 +289,9 @@ yet, so a "test idea" would be the whole screen. Emit:
 here; no asset, so editorial benefit list").
 
 **Line 3 — look.** The look from pass 2 in plain words a user can picture, and where it came
-from: the app's design, or — when the app had none — the concept you invented, with the other
-two as looks you can rebuild in. The shape, not a look to copy: "a seed packet: kraft paper,
-stamped type, answers as tick boxes; I had no app design to follow, and I can also do it as a
-garden journal or as windowsill light".
+from: the app's design, or — when the app had none — the concept you invented. The shape, not a
+look to copy: "a seed packet: kraft paper, stamped type, answers as tick boxes; I had no app design
+to follow".
 
 **The build list.** Ordered, most load-bearing first. Columns, exactly:
 

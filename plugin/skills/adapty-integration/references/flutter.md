@@ -345,6 +345,8 @@ curl -s "https://adapty.io/docs/flutter-handling-events.md?ref=skill-<sessionTok
 curl -s "https://adapty.io/docs/flutter-handle-paywall-actions.md?ref=skill-<sessionToken>"
 ```
 
+**To open a flow on a named screen, or to learn which screen the user reached** (the custom action `adapty_screen_shown`, sent with no tap when "Send screen shown events" is on), read `https://adapty.io/docs/flow-start-screen.md` first.
+
 **v4 API names:** Flow Builder uses the new `getFlow` / `AdaptyFlow` / `createFlowView` / `AdaptyUIFlowView` / `AdaptyUIFlowsEventsObserver` family. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are required for users migrating from Paywall Builder. You no longer pass a `locale` when fetching (localization resolves automatically on render), the observer registers via `setFlowsEventsObserver`, and `paywallViewDid*` callbacks become `flowViewDid*` — except `paywallViewDidFailRendering`, which becomes **`flowViewDidReceiveError`**, not `flowViewDidFailRendering`. Products are still `AdaptyPaywallProduct`.
 
 **Required pattern — get flow, create view, present:**

@@ -34,7 +34,7 @@ def check(name, ok, detail=''):
 
 
 def doc(*nodes, components=None):
-    d = fk.config(screens=[fk.screen('scr_m', list(nodes))],
+    d = fk.config(screens=[fk.screen('scr_m', list(nodes), caption='Margins')],
                   colors=[('ink', 'Ink', '#111111', '#EEEEEE')],
                   typography=[('body', 'Body', 17, 'regular')])
     if components:
