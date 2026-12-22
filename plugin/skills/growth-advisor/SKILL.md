@@ -495,10 +495,10 @@ started, and it never shows up as a change.
    the test and its dates in its Why line. A running A/B test shows
    in `placements get` as an audience of its own kind (`ab_test` or `flow_ab_test`; `cross_ab_test`
    or `flow_cross_ab_test` for one test across placements) with its title: name it. A placement
-   with no such audience runs no test now. The list leaves out tests across placements and
-   onboarding tests: name them from `placements get`, and never write that no test ran. The CLI
-   reads results only of a regular paywall or flow test; the results of the other two kinds are
-   in the dashboard.
+   with no such audience runs no test now. Tests across placements are listed on their own, with
+   what each variant shows on each placement and no OUTCOME. The lists leave out onboarding tests:
+   name them from `placements get`, and never write that no test ran. The CLI reads results only of
+   a regular paywall or flow test; the results of the other two kinds are in the dashboard.
 
    Ask at most one question, as the last "You:" item in Next steps, and only when its answer would
    change your first pick: a past test whose OUTCOME is UNCLEAR or NOT READ, whether they already
@@ -766,7 +766,7 @@ Then, in the Next steps:
   each starting with who acts. The A/B test is the step after them: "Me: once the copy is
   published, I set up the A/B test." When the user comes back to say it is done, read again
   before you invoke `ab-tests`.
-- **A test across several placements** is not in the CLI. Give it as dashboard steps:
+- **A test across several placements** is made in the dashboard, not in the CLI. Give it as dashboard steps:
   [A/B tests](https://adapty.io/docs/ab-tests.md).
 
 Never create a draft with a placeholder arm, an arm the user still has to make, or an id you did not

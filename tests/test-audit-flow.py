@@ -2222,6 +2222,17 @@ check('a flow that is a variant of a test on a placement counts as shown',
 _rep, _f = _ab_run(_tested, [dict(_test, flows=[{'flow_id': 'other-flow', 'weight': 100}])])
 check('a test without this flow among its variants does not count',
       len(of(_f, 'no-placement')) == 1 and not of(_f, 'placement-test-unread'))
+# A test across placements names the placement that shows each flow.
+_cross = {'ab_test_id': 't-1', 'type': 'flow', 'state': 'live', 'title': 'T', 'variants': [
+    {'title': 'A', 'weight': 50, 'paywalls': [], 'flows': [{'placement_id': 'p-uuid-3', 'flow_id': 'other-flow'}]},
+    {'title': 'B', 'weight': 50, 'paywalls': [], 'flows': [{'placement_id': 'p-uuid-3', 'flow_id': 'abc'}]}]}
+_rep, _f = _ab_run(_tested, [_cross])
+check('a flow that only a test across placements shows counts as shown',
+      'Your app fetches it through placement `paywall`.' in _rep
+      and not of(_f, 'no-placement') and not of(_f, 'placement-test-unread'), _rep[:400])
+_rep, _f = _ab_run([dict(_tested[0], id='p-uuid-4')], [_cross])
+check('...but not on a placement where the test shows other flows',
+      len(of(_f, 'no-placement')) == 1 and not of(_f, 'placement-test-unread'), _rep[:400])
 _rep, _f = _ab_run(_tested, [])
 check('a test that was not read turns no-placement into placement-test-unread, a question',
       not of(_f, 'no-placement') and len(of(_f, 'placement-test-unread')) == 1

@@ -33,7 +33,7 @@ yourself) and the two are mutually exclusive. `--name`/`--flow-id`/`--status` co
 from `flows list`, not the config, and feed `render()`'s header and the
 `flow-untitled` check. `--placements` is a JSON array of `placements get` bodies; with
 `--flow-id` it answers whether any placement shows this flow; `--ab-tests` is a JSON array
-of `ab-tests get` bodies for the tests those placements run, whose variants count. `--offers` maps a product id
+of `ab-tests get` and `cross-ab-tests get` bodies for the tests those placements run, whose variants count. `--offers` maps a product id
 to its `product-offers list` rows; `--list-offer-products` prints the product ids bound with an
 offer, one per line, which is the list Phase 3 reads offers for. `--fonts` is the answer of
 `fonts list --json`: the fonts family then checks the app's current font names, which publishing
@@ -3497,7 +3497,8 @@ def check_placements(placements, flow_id, status=None, ab_tests=None):
     audiences, so the caller fetches each one), or None when they were not fetched.
     A flow audience is `{"content_type": "flow", "flow_id": ...}`; an A/B test audience
     carries an `ab_test_id` and serves the test's arms. `ab_tests` is a list of
-    `ab-tests get` bodies, whose `flows[].flow_id` are those arms. Returns
+    `ab-tests get` bodies, whose `flows[].flow_id` are those arms, and of `cross-ab-tests
+    get` bodies, whose `variants[].flows[]` name the placement that shows each flow. Returns
     `(findings, shown_by)`: `shown_by` is the developer IDs of the active placements
     that show this flow, for the report header.
 
@@ -3512,7 +3513,9 @@ def check_placements(placements, flow_id, status=None, ab_tests=None):
     for t in ab_tests or []:
         t = t.get('data', t) if isinstance(t, dict) else None
         if isinstance(t, dict) and t.get('ab_test_id'):
-            arms[t['ab_test_id']] = {a.get('flow_id') for a in (t.get('flows') or [])}
+            arms[t['ab_test_id']] = {(a.get('flow_id'), a.get('placement_id'))
+                                     for v in [t, *(t.get('variants') or [])]
+                                     for a in (v.get('flows') or [])}
     shown_by, out, unread = [], [], []
     for p in placements:
         auds = p.get('audiences') or []
@@ -3520,7 +3523,7 @@ def check_placements(placements, flow_id, status=None, ab_tests=None):
         hit = any(a.get('content_type') == 'flow' and a.get('flow_id') == flow_id
                   for a in auds)
         tests = [a.get('ab_test_id') for a in auds if a.get('ab_test_id')]
-        hit = hit or any(flow_id in arms.get(t, ()) for t in tests)
+        hit = hit or any((flow_id, at) in arms.get(t, ()) for t in tests for at in (None, p.get('id')))
         if not hit:
             if any(t not in arms for t in tests) and p.get('is_active') is not False:
                 unread.append((dev, p.get('id')))
