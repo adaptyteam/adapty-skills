@@ -126,7 +126,9 @@ numbers are on the dashboard's Messages page.
 Rates have one decimal and are `0.0` when nothing is counted yet. Saved users above retained is
 normal: a saved subscriber whose next payment has not come is not retained yet. A default message
 often shows fewer views than an Everyone promo on the same product, because it is the Fallback; a promo with
-few or no views can sit below an audience that answers first. The
+few or no views can sit below an audience that answers first. The numbers of a message that is an A/B
+test variant include its views in the test; the variants' comparison is on the audience's A/B test
+results tab. The
 dashboard table counts the period selected above it (Last 30 days by default), so its numbers
 can differ from the list's. More:
 https://adapty.io/docs/retention-messaging-analytics
@@ -150,6 +152,7 @@ https://adapty.io/docs/retention-messaging-analytics
 | `retention_bullets_not_allowed`, `retention_image_not_allowed` | bullets or an image on a promo | drop them |
 | `retention_default_association_invalid`, `retention_promo_association_invalid`, `retention_message_type_immutable` | the wrong link for the type | fix the links |
 | `retention_message_not_found` | no such message in this app, or a realtime text | take the id from the list; a realtime text is the dashboard's |
+| `retention_ab_test_locked` | the message is a variant of a Live A/B test, named in the text; an edit, a status change, a retry, a resubmit or a discard | name the test; on Retention Messaging's A/B tests page, the test's row menu has Stop A/B test, which ends it, asks which variant the audience shows from then on and cannot be undone (on the Messages page, the message's A/B test icon names the test and opens its audience). To keep the test but stop that audience answering: Pause audience on the audience's page (its subscribers go on to the next audience or the default). After the stop, offer the write again with its card; a refusal that names another test means a second Live test also uses the message |
 | `permission_denied` | not the user's app, or a read-only MCP sign-in | another app, or sign in with write access |
 
 ### A refused locale
