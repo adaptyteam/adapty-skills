@@ -2166,9 +2166,16 @@ gives a selected look one:
   radial gradient. Those stay an asset ([fidelity.md](fidelity.md#where-each-kind-of-graphic-goes)).
 
 `verify-config.py` refuses a text gradient that publishing would not draw (publishing warns
-`text_gradient_not_drawn` and the text loses its colour) and a gradient in any other colour
-position, warns on a stop's alpha and on keys the schema refuses, and judges legibility by the
-worst stop.
+`text_gradient_not_drawn` and the text loses its colour) and a gradient in any colour position
+but a text's own and a border's, warns on a stop's alpha and on keys the schema refuses, and
+judges legibility by the worst stop.
+
+### Gradient border: a `border`'s `color` can be a linear gradient
+
+Any element's `border.color`, in `props` and in a state, takes a fill gradient layer's shape, a
+stop's alpha included: `flowkit.border(gradient(...), <width>)`, or `border=gradient(...)` on an
+element helper. `verify-config.py` refuses one that publishing would not draw (publishing warns
+`border_gradient_not_drawn` and the element loses its border).
 
 ### A media fade: an image or a video melts into what is behind it
 
@@ -2740,6 +2747,7 @@ never treat its absence here as evidence the file is invalid.
 | `text.props.layout` | `auto-height` | the only value observed |
 | `text.props.color` | a colour, or a linear gradient `{type: "gradient", angle, stops}` | the gradient is not in the tracked exports: the published schema's `TextProps.color`, the Flow Builder's text Color picker. `flowkit.text_gradient()`; [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient) |
 | `image.props.fade`, `video.props.fade` | `{edge: "top"\|"bottom"\|"left"\|"right", length: 1..100}` | not in the tracked exports: the published schema's `fade` and the Flow Builder's Fade group. `flowkit.media_fade()`; [A media fade](#a-media-fade-an-image-or-a-video-melts-into-what-is-behind-it) |
+| `border.color` | a colour, or a linear gradient `{type: "gradient", angle, stops}` | the gradient is not in the tracked exports: the published schema's `Border.color`, the Flow Builder's Border color picker. `flowkit.border()`; [Gradient border](#gradient-border-a-borders-color-can-be-a-linear-gradient) |
 | `text.propsByState.<state>.inlineColors` | `[{from, to}]`, two colours each | not in the tracked exports: the Flow Builder's "Text colors in <state name>" list, read from its source, the transformer's source and the published schema. `flowkit.on_selected(..., inline_colors={...})`; [trap 31](#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does) |
 | `width.max` on a `fill` width (a `stack`) | `{type: "fill", max: N}` | not in the tracked exports: the published schema's `Size` takes `min`/`max`; the transformer writes it as `{min: 0, max: N}`; iOS gives the box the offered width up to N (device-checked), Android hugs its content in that range (SDK source), so it needs a fill-width child. `flowkit.stack(..., max_w=N)`; [patterns.md → A readable column on a tablet](patterns.md#a-readable-column-on-a-tablet-a-capped-fill-width) |
 | `layout.adaptive` (a `stack`) | `{condition: [{metric: "available_width", min: 600}], direction}`, `direction` the other one than `layout.direction` | not in the tracked exports: the shape the builder's Adaptive direction checkbox writes, read from the builder's source and the published schema's `$defs.LayoutAdaptive`. `flowkit.stack(..., adaptive=True)`; [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk) |
@@ -2798,6 +2806,7 @@ style error: you will search for an element type that does not exist, or invent 
 | how a screen arrives — slides up, fades in, no animation | `payload.transition` on the `navigate`: [patterns.md](patterns.md#a-screen-transition). Not a `bottom-sheet` or a `sliding-sheet`, which are parts of one screen. |
 | a screen that moves on by itself after a few seconds — a splash, a "building your plan" screen | An On Appear (`trigger: "screen-appear"`) `navigate` whose transition `delay` is the wait, up to 5000 ms: [patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later). Over 5 s, a `timer` with its digits inside it. When the screen has a `loader` (a bar or a ring), `flowkit.loader(..., on_finished=[navigate(...)])` instead: it waits for the loader, with no 5 s cap. |
 | an element that fades, rises or pops in — by itself, or on a tap | A `showElement` (or `hideElement`) with `payload.animation`: `fade`, `rise` or `pop`, with `duration`, `delay` and `easing`. By itself means On Appear, the element starting `visibility: hidden`, so the editor draws the screen without it: an accent, never the screen's content ([patterns.md](patterns.md#on-appear-a-screen-that-moves-on-by-itself-an-element-that-appears-later)). An element's own `animation` prop is a loop, not an entrance (next row). A motion none of these makes is a `video` element (a GIF does not upload, and an animated WebP plays one frame). |
+| a gradient border or outline round a card, a plan or a button | The element's own `border.color` as a linear gradient, `flowkit.border(flowkit.gradient(...), <width>)` or `border=flowkit.gradient(...)` on a stack, never an image frame: [Gradient border](#gradient-border-a-borders-color-can-be-a-linear-gradient). |
 | a button that pulses, ripples, glows, shakes, bounces, flashes or shimmers to draw the eye | The element's own `props.animation`, one per element, looping from the screen's appearance: `pulse`, `wave-fill`, `wave-outline`, `glow`, `shake`, `wiggle`, `bounce`, `breathe`, `color-shift`, `border-flash`, `shimmer`. `fk.animate(node, fk.loop_animation(kind))`; waves need a fixed width and height: [patterns.md](patterns.md#an-element-that-keeps-moving-pulse-waves-and-effects). |
 | a Lottie or Rive animation that follows the user, a map, a chart of the user's data, a camera preview, "a view from my app" | A **`custom-element`**: a fixed-height box with `customType` and `customElementId` that the app fills with its own native view; its hierarchy children are the fallback. No interactions. [custom-elements.md](custom-elements.md) and its templates. An animation that plays the same for everyone is an `image` or a `video` instead |
 | pass a text, a number, an image or a flow variable to the app's view; a native picker or slider whose value the flow uses | The `custom-element`'s Data: `fixedValues` for values set in the flow, and one `variableRows` row per field-to-variable link. Use `toView` to pass a variable (also an input's value, a choice, a toggle, a field of the selected product or the platform, region or language), `toVariable` to receive a value into an app-set variable, or `both`. Two message keys can write one variable. [custom-elements.md](custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back) |
