@@ -2124,7 +2124,7 @@ elements. A drop shadow requires every one of `type`, `enabled`, `x`, `y`, `blur
 ```
 
 `opacity` here is the 0-100 percentage of trap 11, not a fraction — `6` is a 6% shadow.
-`inner-shadow` is the other shadow `type`; `background-blur` and `layer-blur` take only `blur` and `enabled`.
+`inner-shadow` is the other shadow `type`. `layer-blur` (only `blur` and `enabled`, one per element) blurs the element itself; `background-blur` publishes but devices drop it (`unsupported_effect_type`), so a frosted panel is a semi-transparent fill.
 
 Worth stating because the evidence order says otherwise at first glance: `effects` appears in the
 schema but in **no** real export and **no** catalog template, which normally means treat it as
