@@ -1050,6 +1050,8 @@ the rest stays.
 >    `<only for a screen whose background changes with a tab or plan, one link each:>`
 >    [`<screen>` with `<that tab or plan>` selected](<render of the copy with it as the default>)
 > 2. Preview it on a real device and check <the specific things this build could not verify>.
+>    `<only if the flow has a media fade:>` Apps on an Adapty SDK older than 4.4 show
+>    `<the faded image or video, by what the user sees>` whole, without the fade.
 >    <the QR image line if they asked for one; otherwise this line:>
 >    Want a QR code to scan with the Adapty mobile app? Just say so and I'll make one.
 > 3. Publish: say the word and I'll do it, or use Publish at the top right of the editor. After
