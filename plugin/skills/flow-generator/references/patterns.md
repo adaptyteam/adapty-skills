@@ -285,8 +285,8 @@ bar = fk.tabs([fk.tab([label('Monthly')], monthly_panel, default=True),
 monthly_id, yearly_id = fk.option_ids(bar, 'period')
 yearly_bg = fk.fill_rule(fk.eq(fk.ref('period.selectedOptionId'), yearly_id),
                          fk.image_fill(yearly_url, preview=yearly_preview, media_id=yearly_media_id))
-fk.screen('scr_paywall', [bar, ...], fill_=fk.image_fill(monthly_url, preview=monthly_preview,
-                                                       media_id=monthly_media_id),
+fk.screen('scr_paywall', [bar, ...], caption='Paywall',
+          fill_=fk.image_fill(monthly_url, preview=monthly_preview, media_id=monthly_media_id),
           fill_rules=[yearly_bg], fill_transition_=fk.fill_transition('fade', duration=300),
           selectable_groups=[{'id': 'period', 'type': 'single_choice'}, ...])
 ```
@@ -531,7 +531,7 @@ result = fk.screen('scr_result', [
     fk.text(fk.rich('Your BMI is ', fk.Var(bmi))),
     fk.text(fk.rich('Reach your goal by ', fk.Var(goal))),
     fk.text('Above the healthy range', visibility=fk.when(fk.gt(fk.ref(bmi['id']), 25))),
-])
+], caption='Result')
 doc = fk.config(screens=[result], variables=[bmi, goal], typography=[...])
 ```
 
@@ -972,7 +972,7 @@ fk.screen('scr_paywall', [
     fk.image(url, media_id=mid, preview=pv, fit='cover', height='fill'),   # takes the surplus
     content,                                                               # hugs
     fk.stack([cta, legal_row], gap=12),                                    # the bar, in flow
-], scrollable=True)
+], caption='Paywall', scrollable=True)
 ```
 
 On a short phone it runs the other way: the fill-height block gives up height first, and the

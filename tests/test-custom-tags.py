@@ -111,7 +111,7 @@ TYPO = [('body', 'Body', 16, 'regular')]
 
 def build(parts, variables, extra=()):
     nodes = [fk.text(fk.rich(*parts), color_id='ink')] + list(extra)
-    return fk.config(screens=[fk.screen('scr_main', nodes, fill_=fk.fill('bg'))], colors=COLORS,
+    return fk.config(screens=[fk.screen('scr_main', nodes, caption='scr_main', fill_=fk.fill('bg'))], colors=COLORS,
                      typography=TYPO, variables=variables)
 
 
@@ -146,13 +146,13 @@ def app_set_cases():
           fk.on_app_value(status, with_fallback)['actions'] == [with_fallback])
 
     def screens(route_var=status, extra=(), nodes_extra=(), way_on=True):
-        done = fk.screen('scr_done', [fk.text(fk.rich('Done'), color_id='ink')],
+        done = fk.screen('scr_done', [fk.text(fk.rich('Done'), color_id='ink')], caption='scr_done',
                          fill_=fk.fill('bg'))
         route = fk.on_app_value(route_var, fk.conditional_action(
             [(fk.eq(fk.ref(status['id']), 'created'), [fk.navigate('scr_done')])]))
         not_now = [fk.stack([], actions=[fk.close()])] if way_on else []
         wait = fk.screen('scr_wait', [fk.text(fk.rich('Status: ', fk.Var(status)),
-                                              color_id='ink')] + list(nodes_extra) + not_now,
+                                              color_id='ink')] + list(nodes_extra) + not_now, caption='scr_wait',
                          fill_=fk.fill('bg'), on_app_value=[route, *extra])
         return [wait, done]
 
@@ -440,7 +440,7 @@ def main():
     check('a legacy tag in conditional text builds',
           bool(fk.config(screens=[fk.screen('scr_main', [fk.text(fk.switch_rich(
               [(fk.eq(fk.ref(name['id']), 'Max'), ['Hey Max'])], default=['Hi']),
-              color_id='ink')], fill_=fk.fill('bg'))], colors=COLORS, typography=TYPO,
+              color_id='ink')], caption='scr_main', fill_=fk.fill('bg'))], colors=COLORS, typography=TYPO,
               variables=[name])))
     check('a legacy tag in an alert builds: the alert reads its current value',
           bool(build(['x'], [name], [fk.stack([], actions=[

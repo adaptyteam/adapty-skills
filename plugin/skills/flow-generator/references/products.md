@@ -283,7 +283,8 @@ Three rules follow, and the last is the one that costs work:
   `predeclare()` without listing the products twice:
 
   ```python
-  scr = fk.screen('scr_x', nodes, selectable_groups=[{'id': 'plans', 'type': 'product'}])
+  scr = fk.screen('scr_x', nodes, caption='Plans',
+                  selectable_groups=[{'id': 'plans', 'type': 'product'}])
   meta = fk.predeclare('scr_x', scr['products'])
   ```
 

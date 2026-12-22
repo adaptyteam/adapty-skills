@@ -569,9 +569,10 @@ When `verify-config.py` reports a string as wrong in the source rather than miss
 once per locale: fix that string in each locale it names, and when more than one variant could be
 right, ask the user which.
 
-A fetched config below `schemaVersion` 13 is converted first, the same way; below 12 the user opens
+A fetched config below `schemaVersion` 14 is converted first, the same way; below 12 the user opens
 it in the Flow Builder, makes one real edit (an unchanged flow is not saved), saves, and you fetch
-again. The rules:
+again. A `RENAMED` line names a screen that had no valid unique name: tell the user its new name.
+The rules:
 [flow-schema.md → Localization: the catalog](references/flow-schema.md#localization-the-catalog).
 
 **Patch what you just fetched.** A build script or a `draft.json` from an earlier run predates
@@ -597,6 +598,8 @@ or the same one (a header onto other screens, a second copy of a screen) — its
 resolution has a hard-422 class (`flow-schema.md` invariant 8), so it runs through
 `references/snippet.py`, never by hand ([snippets.md](references/snippets.md)). A request
 outside those is named as out of scope, not improvised.
+A copy of a screen and a new screen the user did not name get names as the Flow Builder gives
+them (`Plans 2`, `Screen <max+1>`): [flow-schema.md → The envelope](references/flow-schema.md#the-envelope), `screens` row.
 
 If the request is *"save this for reuse"* or *"add the thing I saved"*, run
 `references/snippet.py plan` before any `graft` — read [snippets.md](references/snippets.md) first.
