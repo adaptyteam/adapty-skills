@@ -812,6 +812,24 @@ def text_stop_alpha(c):
     return isinstance(h, str) and len(h.lstrip('#')) == 8 and h.lstrip('#')[6:].upper() != 'FF'
 
 
+MEDIA_FADE_EDGES = ('top', 'bottom', 'left', 'right')
+
+
+def media_fade_problem(v):
+    """None when an image's or a video's `fade` is one the schema accepts, else why not."""
+    if not isinstance(v, dict):
+        return f'is {json.dumps(v)}, not an object'
+    extra = sorted(set(v) - {'edge', 'length'})
+    if extra:
+        return f'has keys the schema refuses: {extra}'
+    if v.get('edge') not in MEDIA_FADE_EDGES:
+        return f'has edge {json.dumps(v.get("edge"))}, not one of {list(MEDIA_FADE_EDGES)}'
+    n = v.get('length')
+    if isinstance(n, bool) or not isinstance(n, (int, float)) or not 1 <= n <= 100:
+        return f'has length {json.dumps(n)}, not a percent from 1 to 100'
+    return None
+
+
 # ---- colour resolution, for the legibility check. See MIN_LEGIBLE_CONTRAST above. --------
 
 def as_alpha(op):
@@ -1437,11 +1455,13 @@ def catalog_findings(raw):
                                f'differ from {dflt} — keep the same variable tokens when translating')
             elif _loc.is_empty(kind, v):
                 untranslated.setdefault(loc, []).append(label)
-            elif _var_ids(v) != src_vars:
-                # A custom tag may differ per locale, or be left out of one: each string's
-                # fallback comes from its own tag, and publishing checks no variable parity
-                # across locales. A price or any other variable may not differ.
-                shape = lambda ids: [i for i in ids if i not in tag_ids]
+            elif Counter(_var_ids(v)) != Counter(src_vars):
+                # Order is free: each variable node resolves from its own id, so a translation
+                # may put the price and the period in its own word order. A custom tag may
+                # differ per locale, or be left out of one: each string's fallback comes from
+                # its own tag, and publishing checks no variable parity across locales. A price
+                # or any other variable may not be missing or added.
+                shape = lambda ids: Counter(i for i in ids if i not in tag_ids)
                 if shape(_var_ids(v)) == shape(src_vars):
                     per_locale_tags.update(i for i in _var_ids(v) + src_vars if i in tag_ids)
                     continue
@@ -3128,6 +3148,42 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                    f'{{"type": "hex", "hex": "#RRGGBB"}} or {{"type": "color-style", "colorId": '
                    f'"<theme colour id>"}}: ' + '; '.join(bad_colors[:6])
                    + (f'; and {len(bad_colors) - 6} more' if len(bad_colors) > 6 else ''))
+
+    # A media fade: an `image` or a `video` turns transparent toward one edge (`props.fade`,
+    # SDK 4.4+). Publishing skips a fade it cannot read and the element shows whole, so a
+    # malformed one is an error. It is not stateful, and a drop shadow under it is not drawn.
+    fade_bad, fade_off, fade_shadow = [], [], []
+    for where, eid_, e in iter_elements(d):
+        props = e.get('props') if isinstance(e.get('props'), dict) else {}
+        for st, sp in (e.get('propsByState') or {}).items() if isinstance(e.get('propsByState'), dict) else []:
+            if isinstance(sp, dict) and 'fade' in sp:
+                fade_off.append(f'{where}/{eid_} propsByState.{st}.fade (a fade has no states)')
+        if 'fade' not in props:
+            continue
+        if e.get('type') not in ('image', 'video'):
+            fade_off.append(f'{where}/{eid_} ({e.get("type")})')
+            continue
+        problem = media_fade_problem(props['fade'])
+        if problem:
+            fade_bad.append(f'{where}/{eid_} props.fade {problem}')
+            continue
+        effects = props.get('effects') if isinstance(props.get('effects'), list) else []
+        if any(isinstance(x, dict) and x.get('type') == 'drop-shadow' and x.get('enabled') is not False
+               for x in effects):
+            fade_shadow.append(f'{where}/{eid_}')
+    if fade_bad:
+        bad.append(f'{len(fade_bad)} media fade(s) are not drawn: publishing skips them and the '
+                   f'element shows whole. A fade is {{"edge": "top"|"bottom"|"left"|"right", '
+                   f'"length": <1..100>}}: ' + '; '.join(fade_bad[:6])
+                   + (f'; and {len(fade_bad) - 6} more' if len(fade_bad) > 6 else ''))
+    if fade_off:
+        warn.append(f'only an image or a video takes `fade`, in its `props`: '
+                    f'{", ".join(fade_off[:6])}. Remove it; for a container, a gradient fill layer '
+                    f'draws the fade')
+    if fade_shadow:
+        warn.append(f'a faded element has no drop shadow on any SDK (publishing warns '
+                    f'drop_shadow_under_fade): {", ".join(fade_shadow[:6])}. Remove the shadow, or '
+                    f'the fade if the shadow matters more')
 
     fonts = {x['id'] for x in d.get('_meta', {}).get('fonts', [])}
     uf = set()

@@ -171,7 +171,6 @@ the most revenue; the US when you cannot tell). Also say:
   a trial user who never pays can cost more than the trial brings. A yes to the card does not
   answer it. On no trials, run `plan` again with `--no-trials` (those products get the lower price
   instead, a new weekly plan comes without a trial) and show the new card;
-- each country where a raising segment keeps its price (outside Tier-1), in one line;
 - a row `prices.py` explains as "kept" (no grid point within the cap, or the plan ladder);
 - any `notes` (a store with no prices: no store connection, so no copy is sold there).
 

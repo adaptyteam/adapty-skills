@@ -301,10 +301,10 @@ shape: the shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature virtual-currencies --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context '<create|update|upsert|delete>'
+    --context 'currency <create|update|upsert|delete>'
   ```
 
-  For a balance adjustment the context is `adjust`.
+  For a balance adjustment the context is `balance adjustment`.
 
 - **Tell the user in one line, in the same reply, only when the command printed `Feedback sent.`**:
   in their language, "I also sent Adapty a short note on how this went." Any other result gets no

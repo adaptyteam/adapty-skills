@@ -2102,10 +2102,35 @@ def video_fill(source, *, loop=True):
                                              'the clip in the builder')}]
 
 
+#: The edges a media fade runs toward (`media_fade()`).
+FADE_EDGES = ('top', 'bottom', 'left', 'right')
+
+
+def media_fade(edge, length):
+    """An `image` or `video` element's `fade`: the element turns transparent toward `edge`, so it
+    melts into whatever is behind it. `length` is how far the fade reaches from that edge, in
+    percent of the element's size across it (1-100; 100 starts at the opposite edge). The whole
+    element fades, its media, border and corners; a drop shadow on it is not drawn. SDK 4.4+ draws
+    it, an older SDK shows the element whole. Pass it as `image(..., fade=media_fade('bottom', 40))`.
+    """
+    if edge not in FADE_EDGES:
+        raise ValueError(f'media_fade(edge=...) is one of {FADE_EDGES}, not {edge!r}')
+    if isinstance(length, bool) or not isinstance(length, (int, float)) or not 1 <= length <= 100:
+        raise ValueError(f'media_fade(length=...) is a percent of the element from 1 to 100, '
+                         f'not {length!r}')
+    return {'edge': edge, 'length': length}
+
+
+def _check_fade(fade, fn):
+    if not (isinstance(fade, dict) and set(fade) == {'edge', 'length'}):
+        raise TypeError(f'{fn}(fade=...) wants media_fade(edge, length), not {fade!r}')
+    return media_fade(fade['edge'], fade['length'])
+
+
 def image(url, *, preview=_PREVIEW_UNSET, media_id=None, fit='cover', width=None, height='hug',
           fixed_w=None, fixed_h=None, corner=None, margin=None, position=None,
           locale='en', dark=None, dark_preview=_PREVIEW_UNSET, dark_media_id=None,
-          visibility=None, **kw):
+          visibility=None, fade=None, **kw):
     """An `image` element bound to an uploaded asset.
 
     `url` is the CDN URL that `flows media upload` printed, `media_id` the id it printed
@@ -2125,6 +2150,8 @@ def image(url, *, preview=_PREVIEW_UNSET, media_id=None, fit='cover', width=None
 
     `dark` is a second uploaded file the device shows in dark mode (`props.imageDark`), with its
     own `dark_preview` and `dark_media_id` from ITS upload. Without it the one file shows in both.
+
+    `fade` is `media_fade(edge, length)`: the image melts into what is behind it toward one edge.
     """
     if fit not in OBJECT_FIT:
         raise ValueError(f'objectFit must be one of {OBJECT_FIT}, not {fit!r}')
@@ -2160,6 +2187,7 @@ def image(url, *, preview=_PREVIEW_UNSET, media_id=None, fit='cover', width=None
                               '_localizable': True}
     if corner is not None:  props['borderRadius'] = corner
     if margin is not None:  props['margin'] = margin
+    if fade is not None:    props['fade'] = _check_fade(fade, 'image')
     return _node('image', props, **kw)
 
 
@@ -2225,7 +2253,7 @@ def _video_value(source, what='source', fn='video',
 
 def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fit='cover',
           loop=True, corner=None, border=None, margin=None, opacity=None, position=None,
-          visibility=None, **kw):
+          visibility=None, fade=None, **kw):
     """A `video` element, styled to the box the clip plays in.
 
     `source` is the clip: the record that `flows media upload-video --json` wrote -- its path
@@ -2257,6 +2285,8 @@ def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fi
       and so does an empty `image`'s, byte for byte, so this is the placeholder drawing
       unclipped rather than anything video-specific. Author the radius anyway: it is what the
       clip lands into, and do not "fix" the square corners you see in the preview.
+
+    `fade` is `media_fade(edge, length)`: the clip melts into what is behind it toward one edge.
 
     The props here are the element's whole design surface. `VideoProps` has no `fill`,
     no `align` and no `layout` -- to place it, position the PARENT stack.
@@ -2299,6 +2329,7 @@ def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fi
     if border is not None:   props['border'] = border
     if margin is not None:   props['margin'] = margin
     if opacity is not None:  props['opacity'] = opacity
+    if fade is not None:     props['fade'] = _check_fade(fade, 'video')
     return _node('video', props, **kw)
 
 

@@ -1605,8 +1605,11 @@ that is not at the root, and refuses two.
   | `width` fill, `height` fixed | exactly that height, top-aligned; the rest of the band shows the screen fill |
   | `width` fill, `height` hug | its natural height if that fits the band, cropped to the band if it is taller. The call is made from the image's **`previewValue`**; without one the image is treated as fitting, so a tall image letterboxes instead of cropping. Carry the preview ([`media.md`](media.md)) |
 
-- **A fade over the hero: a fill layer, or an overlay pinned to the band's bottom.** All three
-  draw in the render: a gradient layer above the image in the screen `fill` (its stops span the
+- **A fade over the hero: the image's own `fade`, a fill layer, or an overlay pinned to the band's
+  bottom.** A hero `image` or `video` element fades into the screen fill with
+  `fade=media_fade('bottom', <length>)` on SDK 4.4+, and shows whole on an older one
+  ([flow-schema.md](flow-schema.md#a-media-fade-an-image-or-a-video-melts-into-what-is-behind-it)).
+  The other three draw in the render: a gradient layer above the image in the screen `fill` (its stops span the
   whole screen, so the band shows only their top part); a cover `stack` at `height` fill whose
   `fill` is the image plus the gradient; and an `absolute` stack at `bottom: 0, left: 0, right: 0`,
   `width` auto, fixed height, listed before or after the image — that last one also drew on a

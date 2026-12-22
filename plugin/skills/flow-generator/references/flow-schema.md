@@ -2172,6 +2172,30 @@ gives a selected look one:
 position, warns on a stop's alpha and on keys the schema refuses, and judges legibility by the
 worst stop.
 
+### A media fade: an image or a video melts into what is behind it
+
+An `image` or a `video` takes `props.fade`, and the element turns transparent toward one edge.
+`flowkit.image(..., fade=flowkit.media_fade('bottom', 40))` writes it (`video()` takes the same):
+
+```json
+"fade": {"edge": "bottom", "length": 40}
+```
+
+- **`edge`** is the side that becomes transparent: `top`, `bottom`, `left` or `right`.
+  **`length`** is how far the fade reaches from that edge, in percent of the element's size
+  across it, 1 to 100: `40` keeps the first 60% opaque, `100` fades from the opposite edge.
+- **The whole element fades**: its media, border and corners, over whatever is behind it — the
+  screen's fill, a card, another image. It is not a colour, so no colour has to match the page.
+- **A drop shadow on a faded element is not drawn** on any SDK (publishing warns
+  `drop_shadow_under_fade`), and the Flow Builder disables Drop shadow while Fade is on.
+- **SDK 4.4+ draws it.** An older SDK shows the element whole, so tell the user in one line that
+  apps on an SDK older than 4.4 show it without the fade.
+- **A fill image does not take it.** An image in a screen's or a stack's `fill` fades with a
+  gradient layer above it in the same `fill` ([media.md](media.md)).
+
+`verify-config.py` refuses a fade publishing would not draw and warns on one outside an image's or
+a video's `props` and on a drop shadow under one.
+
 ### Conditional text: one `switch` on the property, one catalog entry per branch
 
 From a real builder export. A `content` value is normally a single ref. It may instead be a
@@ -2717,6 +2741,7 @@ never treat its absence here as evidence the file is invalid.
 | typography `weight` | `regular`, `medium`, `semibold`, `bold` | `medium` in `comparison` only |
 | `text.props.layout` | `auto-height` | the only value observed |
 | `text.props.color` | a colour, or a linear gradient `{type: "gradient", angle, stops}` | the gradient is not in the tracked exports: the published schema's `TextProps.color`, the Flow Builder's text Color picker. `flowkit.text_gradient()`; [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient) |
+| `image.props.fade`, `video.props.fade` | `{edge: "top"\|"bottom"\|"left"\|"right", length: 1..100}` | not in the tracked exports: the published schema's `fade` and the Flow Builder's Fade group. `flowkit.media_fade()`; [A media fade](#a-media-fade-an-image-or-a-video-melts-into-what-is-behind-it) |
 | `text.propsByState.<state>.inlineColors` | `[{from, to}]`, two colours each | not in the tracked exports: the Flow Builder's "Text colors in <state name>" list, read from its source, the transformer's source and the published schema. `flowkit.on_selected(..., inline_colors={...})`; [trap 31](#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does) |
 | `width.max` on a `fill` width (a `stack`) | `{type: "fill", max: N}` | not in the tracked exports: the published schema's `Size` takes `min`/`max`; the transformer writes it as `{min: 0, max: N}`; iOS gives the box the offered width up to N (device-checked), Android hugs its content in that range (SDK source), so it needs a fill-width child. `flowkit.stack(..., max_w=N)`; [patterns.md → A readable column on a tablet](patterns.md#a-readable-column-on-a-tablet-a-capped-fill-width) |
 | `layout.adaptive` (a `stack`) | `{condition: [{metric: "available_width", min: 600}], direction}`, `direction` the other one than `layout.direction` | not in the tracked exports: the shape the builder's Adaptive direction checkbox writes, read from the builder's source and the published schema's `$defs.LayoutAdaptive`. `flowkit.stack(..., adaptive=True)`; [trap 29](#29-layoutadaptive-turns-a-gap-stack-from-its-base-props-only-and-as-designed-only-on-a-new-enough-sdk) |
@@ -2759,6 +2784,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. A date or time picker has no default: the wheel opens on today (within its min and max), but the answer stays empty and nothing is reported until the user moves it, so a formula or condition on it needs the empty case. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |
 | a headline, a word or a price in a gradient, gradient text, letters filled with a gradient | The `text`'s own `color` as a linear gradient, `flowkit.text(..., gradient=flowkit.text_gradient(...))`, never an image of the words. It paints the whole element, so an accent word is its own `text`: [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient). |
+| a photo or a video that fades into the background, a hero that melts into the page, a soft edge on an image | The element's own `fade`: `flowkit.image(..., fade=flowkit.media_fade('bottom', 40))`, or `video(..., fade=...)`, never a gradient baked into the file or an overlay stack: [A media fade](#a-media-fade-an-image-or-a-video-melts-into-what-is-behind-it). SDK 4.4+; an image in a `fill` fades with a gradient layer instead. |
 | a coloured word that changes with the selection — "Save 50%" turns white on the selected card, the accent word follows the selected look | The text's state carries `inlineColors` beside its `color`: `flowkit.on_selected(text_node, color=..., inline_colors={"<span colour>": "<colour while selected>"})`. A state's `color` alone leaves a word with its own colour as it was: [trap 31](#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does). |
 | text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | An **app-set variable**: a `variables[]` entry with `appSet: true` whose `name` the app's code sends (`flowkit.app_value()`), shown by a rich-text `variable` node and read by logic like any variable. It needs app code — [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable). |
