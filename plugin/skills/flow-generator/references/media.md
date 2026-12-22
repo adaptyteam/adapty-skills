@@ -395,7 +395,8 @@ Android (Android keeps the top of the file). So keep the subject clear of the ed
 bake a fade into the file: it lands in a different place on each phone. Draw the fade as a
 gradient layer above the image in the same `fill`
 ([patterns.md](patterns.md#a-hero-with-the-content-sliding-over-it-sliding-sheet)), and render the
-shortest and the tallest device to see what the crop cuts.
+shortest and the tallest device to see what the crop cuts. An `image` or `video` element fades
+with its own `fade` instead ([flow-schema.md](flow-schema.md#a-media-fade-an-image-or-a-video-melts-into-what-is-behind-it)).
 
 Because the element form is localizable, **a different asset per locale is expressible** — the
 entry's `values` is keyed by locale id exactly like copy. A fill's image can be localized too: its
@@ -644,7 +645,7 @@ would for an `image`, because the user can restyle this element like any other m
 should not have to.
 
 **What the element has no room for.** `VideoProps` carries `animation`, `border`,
-`borderRadius`, `customMediaID`, `effects`, `height`, `loop`, `margin`, `objectFit`, `opacity`,
+`borderRadius`, `customMediaID`, `effects`, `fade`, `height`, `loop`, `margin`, `objectFit`, `opacity`,
 `position`, `rotation`, `video`, `visibility`, `width` — and **no `fill`, no `align`, no
 `layout`**. To place it, position the parent stack.
 
