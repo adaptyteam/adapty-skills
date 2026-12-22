@@ -25,9 +25,9 @@ It does not own:
   https://adapty.io/docs/add-audience-paywall-ab-test.
 - **Changing one test across several placements** (a Crossplacement test) — you read it
   ("Tests across several placements"), the dashboard changes it. To create, start or stop one, or
-  to read its results, send the user there, where a second placement makes the test one:
-  https://adapty.io/docs/run_stop_ab_tests. `ab-tests create` takes one placement, and a placement
-  write keeps crossplacement entries as stored.
+  to read its results, send the user there: https://adapty.io/docs/run_stop_ab_tests. In the
+  dashboard, a test with a second placement is a test across placements. `ab-tests create` takes
+  one placement, and a placement write keeps crossplacement entries as stored.
 - **Which test to run, and what to test after a stop** → `growth-advisor`. When it hands a test
   over, its brief settles the plan; read each id again before the draft.
 - **Apple Search Ads product-page tests** → `ads-manager`.

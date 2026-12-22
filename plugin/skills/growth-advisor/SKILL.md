@@ -498,7 +498,8 @@ started, and it never shows up as a change.
    with no such audience runs no test now. Tests across placements are listed on their own, with
    what each variant shows on each placement and no OUTCOME. The lists leave out onboarding tests:
    name them from `placements get`, and never write that no test ran. The CLI reads results only of
-   a regular paywall or flow test; the results of the other two kinds are in the dashboard.
+   a regular paywall or flow test; the results of a test across placements and of an onboarding
+   test are in the dashboard.
 
    Ask at most one question, as the last "You:" item in Next steps, and only when its answer would
    change your first pick: a past test whose OUTCOME is UNCLEAR or NOT READ, whether they already
