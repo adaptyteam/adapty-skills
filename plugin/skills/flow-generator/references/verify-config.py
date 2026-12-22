@@ -2711,19 +2711,23 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
     # flow. The trailing side is left alone: builder-made carousel page shells carry a negative right
     # margin. No real export carries either shape.
     def _flow(e):
-        pos = (e.get('props') or {}).get('position')
+        props = e.get('props')
+        pos = props.get('position') if isinstance(props, dict) else None
         return e.get('type') != 'footer' and (not isinstance(pos, dict)
                                               or pos.get('type', 'relative') == 'relative')
 
     def _height(e):
-        h = (e.get('props') or {}).get('height')
+        props = e.get('props')
+        h = props.get('height') if isinstance(props, dict) else None
         return h.get('type') if isinstance(h, dict) else None
 
     def _neg(v):
         return isinstance(v, (int, float)) and not isinstance(v, bool) and v < 0
 
     def _row(e):
-        return (((e or {}).get('props') or {}).get('layout') or {}).get('direction') == 'horizontal'
+        props = e.get('props') if isinstance(e, dict) else None
+        lay = props.get('layout') if isinstance(props, dict) else None
+        return isinstance(lay, dict) and lay.get('direction') == 'horizontal'
 
     def _margin_pulls(m, node, parent):
         for c in node.get('children') or []:
@@ -2732,8 +2736,10 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                 continue
             eid = e.get('id') or c.get('id') or '?'
             if _flow(e):
-                margins = [(e.get('props') or {}).get('margin')]
-                margins += [(st or {}).get('margin') for st in (e.get('propsByState') or {}).values()
+                props = e.get('props')
+                states = e.get('propsByState')
+                margins = [props.get('margin') if isinstance(props, dict) else None]
+                margins += [st.get('margin') for st in (states.values() if isinstance(states, dict) else [])
                             if isinstance(st, dict)]
                 in_column = not _row(parent)
                 for mg in margins:
