@@ -315,6 +315,8 @@ curl -s https://adapty.io/docs/capacitor-handling-events.md
 curl -s https://adapty.io/docs/capacitor-handle-paywall-actions.md
 ```
 
+**To open a flow on a named screen, or to learn which screen the user reached** (the custom action `adapty_screen_shown`, sent with no tap when "Send screen shown events" is on), read `https://adapty.io/docs/flow-start-screen.md` first.
+
 **v4 API names.** Flow Builder uses `getFlow` / `AdaptyFlow` / `createFlowView` / `FlowViewController` / `FlowEventHandlers`. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are needed for a user moving from Paywall Builder. `getPaywall` and `createPaywallView` do not exist on 4.x; they were removed, not deprecated. Two specific traps when porting v3 code: `getFlow` takes **no `locale`** (pass it to `createFlowView` instead), and the handler interface is `FlowEventHandlers`, with `onRenderingFailed` renamed to `onError`. `hasViewConfiguration` is still on `AdaptyFlow` — it is `true` when the flow carries a `flowVersionId` and a `uiSchema`, and `false` for a custom paywall you render yourself from `flow.remoteConfigs`. Products are still `AdaptyPaywallProduct` and `getPaywallProducts` keeps its name, now taking `{ flow }`.
 
 **Key flow:**

@@ -16,8 +16,15 @@ synthetic document write it in the readable inline form and pass it through `v13
 before handing it to a shipped script; suites that mutate a fixture's text either edit its
 `localization.content` entries or work on `localization.resolve()`'s read view, which is what the
 checkers read. `localization-oracle/` holds one shared input document (`base-input.json`),
-each case's locale fields, and the output the builder's TypeScript migration 013 produced for
-it; `test-localization.py` holds the Python port to them byte for byte. The oracle files are
+each case's locale fields, and the output the builder's TypeScript migrations 013 and 014 produced
+for it; `test-localization.py` holds the Python port to them byte for byte. `screen-names-oracle/`
+holds the input, output and warnings of the builder's migration 014 (screen names) for each case,
+and the builder's verdict on single names (`name-problems.json`); `test-screen-names.py` holds the
+three shipped `localization.py` copies to them. Each `screen-names-oracle/` file comes from the
+builder's real code, not from the Python port: run the builder's `migrateFlowWithReport(input, 14)`
+on the case's `input` and write its flow as `expected` and its warnings as `warnings`; for
+`name-problems.json`, its `normalizeScreenName` and `getScreenNameProblem` on each `raw`. When the
+builder's name rules change, make all files again that way. The oracle files are
 stored minified, one document per line; pretty-print a copy with `jq .` to read one.
 
 
@@ -86,6 +93,7 @@ python3 plugin/skills/flow-generator/references/render-measure.py shot.png --col
 python3 plugin/skills/flow-generator/references/render-measure.py shot.png --row 343                       # how wide is it, really?
 python3 plugin/skills/flow-generator/references/crop.py ref.png out.png --box 872,543,918,579 --key       # cut a graphic out of a reference
 python3 tests/test-localization.py                                       # the catalog port vs the builder migration, the read view, the catalog checks
+python3 tests/test-screen-names.py                                       # screen names: the migration 014 port vs the builder, version 14, verify-config's refusals
 python3 tests/test-flowkit.py                                            # the authoring helpers
 python3 tests/test-diff-config.py                                        # the diff's two directions
 python3 tests/test-snippet.py                                            # extract/plan/graft
@@ -107,6 +115,7 @@ python3 tests/test-id-hygiene.py                                         # id ch
 python3 tests/test-color-shape.py                                        # every IColor is hex or color-style
 python3 tests/test-text-gradient.py                                      # text gradient: verify-config refuses undrawn ones and gradients elsewhere, warns on stop alpha and legibility; text_gradient() guards
 python3 tests/test-media-fade.py                                         # image/video fade: verify-config refuses undrawn ones, warns off media, in states and over a drop shadow; media_fade() guards
+python3 tests/test-border-gradient.py                                    # border gradient: verify-config refuses undrawn ones on any element and state, a stop alpha passes; border() and border= guards
 python3 tests/test-inline-colors.py                                      # per-state span colours: verify-config warns on a dark/light swap that leaves coloured words and on ignored inlineColors; on_selected(inline_colors=) guards
 python3 tests/test-theme-styles.py                                       # layered theme colours: refusals, transparent text, flowkit stacks
 python3 tests/test-customid-analytics.py                                 # the customId an input/option reports under

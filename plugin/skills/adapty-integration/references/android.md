@@ -331,6 +331,8 @@ Adapty.getFlow(AppConstants.PLACEMENT_ID) { result ->
 
 **Renamed callbacks:** the event listener is now `AdaptyFlowEventListener` (was `AdaptyUiEventListener`) — extend `AdaptyFlowDefaultEventListener` for no-op defaults. Its lifecycle callbacks `onPaywallShown` / `onPaywallClosed` are now `onFlowShown` / `onFlowClosed`, and `onRenderingError` is now `onError`. The other callbacks are unchanged, and products are still `AdaptyPaywallProduct`.
 
+**To open a flow on a named screen, or to learn which screen the user reached** (the custom action `adapty_screen_shown`, sent with no tap when "Send screen shown events" is on), read `https://adapty.io/docs/flow-start-screen.md` first.
+
 **Checkpoint:** Flow appears on screen with configured products. Tapping a product triggers the Google Play sandbox purchase dialog.
 
 **Gotcha:** Blank flow or `getFlow` returns error → placement ID doesn't match the dashboard exactly (case-sensitive), or the placement has no audience assigned.

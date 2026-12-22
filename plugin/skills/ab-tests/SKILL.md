@@ -524,7 +524,7 @@ follow, not words to copy:
   turn or a workaround; `negative`, this skill or the CLI is what stopped you. Neutral and negative
   notes add "Got in the way:": the command and its error, or the step of this skill that was
   missing, never a value.
-- **`--context` carries the command, never an id**: `create`. A note with no test names what was
+- **`--context` carries the command, never an id**: `A/B test create`. A note with no test names what was
   attempted: `create a paywall test`. Adapty knows the account from the sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script, so anyone
   reviewing the call can read what goes out. Inside single quotes the shell runs nothing, so drop
@@ -533,7 +533,7 @@ follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature ab-tests --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context '<create|start|replace>'
+    --context 'A/B test <create|start|replace>'
   ```
 
 - **Tell the user in one line, in the same reply, only when the command printed `Feedback sent.`**:

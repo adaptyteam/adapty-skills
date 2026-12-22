@@ -41,7 +41,8 @@ uses, instead of the copy saved with the flow. `--countries` is the `analytics c
 revenue --group-by country` answer, for `missing-top-country-language`. `--copy-table` prints every
 visible text side by side in each language, for the copy review the agent reads. `--sdk` is
 the Adapty SDK version the app ships per platform, when the user has said it; it decides how
-the app lays out the flow's adaptive containers. `--versions` is the `flows versions list --json`
+the app lays out the flow's adaptive containers and whether it draws the `SDK_FLOORS` kinds.
+`--versions` is the `flows versions list --json`
 answer: the size the server measured when the live version was published, for `heavy-download`;
 an unreadable file, a draft and a `dirty` flow get a check-it-yourself line instead.
 """
@@ -2773,6 +2774,127 @@ def adaptive_sdk_reminder(config, sdk=None, stores=None):
             f'release uses.')
 
 
+# --- WHAT AN OLDER SDK DRAWS DIFFERENTLY. Besides adaptive containers (above), each kind below
+# is drawn from one Adapty SDK version on, and an older app shows something else with nothing
+# warning. A builder feature an older SDK draws differently adds its row here, with the floor
+# flow-generator's reference gives it. Kind -> (what it is, floor per platform, what an older
+# app shows).
+SDK_FLOORS = {
+    'image-fade': ('the faded image', {'ios': (4, 4, 0), 'android': (4, 4, 0)},
+                   'shows it whole, without the fade'),
+    'video-fade': ('the faded video', {'ios': (4, 4, 0), 'android': (4, 4, 0)},
+                   'shows it whole, without the fade'),
+    'gradient-text': ('the gradient text', {'ios': (4, 4, 0), 'android': (4, 4, 0)},
+                      'shows it in its first colour only'),
+    'custom-element': ('the view your app draws', {'ios': (4, 4, 0), 'android': (4, 4, 0)},
+                       'shows its fallback instead'),
+}
+FADE_EDGES = ('top', 'bottom', 'left', 'right')
+
+
+def _drawn_fade(props):
+    """True for a `fade` publishing draws: an edge and a length from 1 to 100 (a malformed one
+    is skipped on publish, and verify-config.py reports it)."""
+    f = props.get('fade')
+    n = f.get('length') if isinstance(f, dict) else None
+    return (isinstance(f, dict) and f.get('edge') in FADE_EDGES and not isinstance(n, bool)
+            and isinstance(n, (int, float)) and 1 <= n <= 100)
+
+
+def sdk_floor_sites(config):
+    """{kind: [screen id, ...]} for each `SDK_FLOORS` kind on a screen or in a component the
+    screen places, from base props (a state's copy is ignored on publish). Gradient text under
+    an `sdk.version` visibility (its own or an ancestor's) is left out: the flow already gives
+    an older SDK its own copy."""
+    comps = config.get('components') or {}
+    out = {k: [] for k in SDK_FLOORS}
+
+    def walk(sid, node, m, by_version, path):
+        if not isinstance(node, dict):
+            return
+        nid = node.get('id')
+        if node.get('type') == 'global' and nid in comps and nid not in path:
+            c = comps.get(nid) or {}
+            for ch in ((c.get('hierarchy') or {}).get('children') or []):
+                walk(sid, ch, c.get('map') or {}, by_version, path | {nid})
+            return
+        el = m.get(nid) or {}
+        props = el.get('props') or {}
+        by_version = by_version or '"sdk.version"' in json.dumps(props.get('visibility'))
+        kind = el.get('type')
+        color = props.get('color')
+        if kind in ('image', 'video') and _drawn_fade(props):
+            out[f'{kind}-fade'].append(sid)
+        elif (kind == 'text' and isinstance(color, dict) and color.get('type') == 'gradient'
+              and not by_version):
+            out['gradient-text'].append(sid)
+        elif kind == 'custom-element':
+            out['custom-element'].append(sid)
+        for ch in node.get('children') or []:
+            walk(sid, ch, m, by_version, path)
+
+    for s in config.get('screens') or []:
+        el = s.get('elements') or {}
+        walk(s.get('id'), el.get('hierarchy') or {}, el.get('map') or {}, False, frozenset())
+    return {k: list(dict.fromkeys(v)) for k, v in out.items() if v}
+
+
+def _floor_parts(config, kinds):
+    """'the faded image on screen "Paywall" shows it whole, without the fade' per kind."""
+    parts = []
+    for kind, sids in kinds:
+        what, _, shows = SDK_FLOORS[kind]
+        names = [f'"{screen_name(config, sid)}"' for sid in sids[:3]]
+        more = len(sids) - len(names)
+        where = _join_and(names + ([f'{more} more'] if more else []))
+        parts.append(f'{what} on {"screen" if len(sids) == 1 else "screens"} {where} '
+                     f'{shows}')
+    return parts
+
+
+def check_sdk_floors(config, sdk=None, stores=None):
+    """A `risk` per platform whose stated SDK (`--sdk`) is below the floor of something the
+    flow draws (`SDK_FLOORS`). Never a blocker: the screen works, only that part looks
+    different until the app updates. With no version stated there is no finding;
+    `sdk_floors_reminder()` adds a check-it-yourself line instead."""
+    sites = sdk_floor_sites(config)
+    out = []
+    for plat, have in sorted((sdk or {}).items()):
+        if not sites or (stores is not None and plat not in stores):
+            continue
+        below = [(k, v) for k, v in sites.items() if have < SDK_FLOORS[k][1][plat]]
+        if not below:
+            continue
+        need = max(SDK_FLOORS[k][1][plat] for k, _ in below)
+        label = PLATFORM_LABELS[plat]
+        sids = list(dict.fromkeys(s for _, v in below for s in v))
+        out.append(_tag(finding(
+            'risk', 'layout', 'drawn-by-newer-sdk',
+            f'Your {label} app uses Adapty SDK {_version_text(have)}, which draws part of this '
+            f'flow differently: ' + '; '.join(_floor_parts(config, below)) + '.',
+            f'Update the Adapty SDK in your {label} app to {_version_text(need)} or later. Until '
+            f'people install that build, the screen still works.',
+            screen=sids[0] if len(sids) == 1 else None),
+            platform=plat, need=need, kinds=[k for k, _ in below]))
+    return out
+
+
+def sdk_floors_reminder(config, sdk=None, stores=None):
+    """The check-it-yourself line for `SDK_FLOORS` kinds on a platform whose SDK version was
+    not stated, or None."""
+    sites = sdk_floor_sites(config)
+    plats = [p for p in ('ios', 'android')
+             if p not in (sdk or {}) and (stores is None or p in stores)]
+    if not sites or not plats:
+        return None
+    need = _join_and(f'{PLATFORM_LABELS[p]} '
+                     f'{_version_text(max(SDK_FLOORS[k][1][p] for k in sites))}' for p in plats)
+    return (f'Your app\'s Adapty SDK draws part of this flow only from {need} on. On an older '
+            f'version, ' + '; '.join(_floor_parts(config, sites.items())) + '. The version is '
+            f'in your app\'s dependencies; on Flutter, React Native, Unity and the other '
+            f'cross-platform SDKs it is the iOS and Android SDK that release uses.')
+
+
 # --- STORE RULES. Every store check -- the mechanisms App Store 3.1.1 and 3.1.2 require and
 # the advisory store-review shapes -- belongs to the `paywall-compliance` skill, whose
 # `store-check.py` this script runs from the sibling skill directory. Both skills ship in one
@@ -2979,6 +3101,7 @@ CHECK_LABELS = {
     'android-font-name': 'wrong Android font names',
     'ios-font-name': 'wrong iOS font names',
     'adaptive-needs-newer-sdk': 'layout that needs a newer SDK',
+    'drawn-by-newer-sdk': 'drawn differently by an older SDK',
     'heavy-download': 'heavy to download',
 }
 
@@ -3411,6 +3534,7 @@ CHECK_TO_GROUP = {
     'font-file-unread': GROUP_DASHBOARD,
     # Only a newer SDK in the app changes it; the flow is already right.
     'adaptive-needs-newer-sdk': GROUP_APP,
+    'drawn-by-newer-sdk': GROUP_APP,
     # A flow edit (fewer copies of an image, fewer languages) and a publish.
     'heavy-download': GROUP_FLOW,
 }
@@ -3827,6 +3951,9 @@ def render(findings, config, meta=None, stores=None, answers=None):
     adaptive = None if blockers else adaptive_sdk_reminder(config, meta.get('sdk'), stores)
     if adaptive:
         checks.append(adaptive)
+    floors = None if blockers else sdk_floors_reminder(config, meta.get('sdk'), stores)
+    if floors:
+        checks.append(floors)
     if not blockers and meta.get('size_note'):
         checks.append(meta['size_note'])
     if checks:
@@ -3989,6 +4116,7 @@ def main(argv):
                             flags.get('--custom-actions'))
     findings = audit(config, catalog, stores, answers, offers, store, app_fonts)
     findings += check_adaptive_sdk(config, sdk, stores)
+    findings += check_sdk_floors(config, sdk, stores)
     meta = {'sdk': sdk,
             'name': flags.get('--name') if isinstance(flags.get('--name'), str) else None,
             'flow_id': flags.get('--flow-id') if isinstance(flags.get('--flow-id'), str)

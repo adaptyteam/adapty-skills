@@ -117,7 +117,7 @@ def element(v, *, fixed=None, rows=None, type_='map', id_='gyms'):
 
 
 def build(nodes, v, components=None, *, locales=LOCALES, default_locale='en'):
-    return fk.config(screens=[fk.screen('scr_main', nodes)], locales=locales,
+    return fk.config(screens=[fk.screen('scr_main', nodes, caption='scr_main')], locales=locales,
                      default_locale=default_locale,
                      variables=list(v.values()), components=components,
                      colors=[('ink', 'Ink', '#111114', '#F5F5F7')],
@@ -247,7 +247,7 @@ for name, fn, needle in [
     ('one Type and ID twice on a screen when one has a message row',
      lambda: build([element(v), element(v, fixed=[], rows=[])], v), 'share Type'),
     ('a message row in a reusable component',
-     lambda: fk.config(screens=[fk.screen('scr_main', [fk.text('x')])], variables=list(v.values()),
+     lambda: fk.config(screens=[fk.screen('scr_main', [fk.text('x')], caption='scr_main')], variables=list(v.values()),
                        components={'cmp_map': {'map': {'ce': {
                            'id': 'ce', 'type': 'custom-element', 'props': {
                                'customType': 'map', 'customElementId': 'gyms',
@@ -429,7 +429,7 @@ def reads_flow(rows, *, in_component=False):
              element(v, fixed=[], rows=rows)]
     cfg = fk.config(screens=[fk.screen('scr_main', nodes, selectable_groups=[
         {'id': 'quiz', 'type': 'single_choice'}, {'id': 'reminders', 'type': 'toggle'},
-        {'id': 'topics', 'type': 'multi_choice'}, {'id': 'plans', 'type': 'product'}])],
+        {'id': 'topics', 'type': 'multi_choice'}, {'id': 'plans', 'type': 'product'}], caption='scr_main')],
         locales=LOCALES, default_locale='en', variables=list(v.values()),
         colors=[('ink', 'Ink', '#111114', '#F5F5F7')],
         typography=[('body', 'Body', 16, 'regular')])
@@ -490,7 +490,7 @@ def placed_twice():
     """The element in component `pb_map`, placed on scr_main (group `plans`) and scr_other (no
     group)."""
     cfg = reads_flow([], in_component=True)
-    other = fk.config(screens=[fk.screen('scr_other', [label('Other')])], locales=LOCALES,
+    other = fk.config(screens=[fk.screen('scr_other', [label('Other')], caption='scr_other')], locales=LOCALES,
                       default_locale='en', colors=[('ink', 'Ink', '#111114', '#F5F5F7')],
                       typography=[('body', 'Body', 16, 'regular')])['screens'][0]
     other['elements']['hierarchy']['children'].append({'type': 'global', 'id': 'pb_map'})
@@ -503,8 +503,8 @@ def group_elsewhere():
     return fk.config(
         screens=[fk.screen('scr_main', [fk.product([label('Plan')], product_id=PLAN,
                                                    group_id='plans', default=True)],
-                           selectable_groups=[{'id': 'plans', 'type': 'product'}]),
-                 fk.screen('scr_other', [element(v, fixed=[], rows=[])])],
+                           selectable_groups=[{'id': 'plans', 'type': 'product'}], caption='scr_main'),
+                 fk.screen('scr_other', [element(v, fixed=[], rows=[])], caption='scr_other')],
         locales=LOCALES, default_locale='en', variables=list(v.values()),
         colors=[('ink', 'Ink', '#111114', '#F5F5F7')],
         typography=[('body', 'Body', 16, 'regular')])
@@ -584,7 +584,7 @@ titled = fk.config(screens=[fk.screen('scr_main', [
                   default=True),
     fk.selectable([label('Jazz')], group_id='quiz', custom_id='jazz', custom_title='Jazz'),
     element(v, fixed=[], rows=[fk.data_row('genre', 'quiz.selectedOptionTitle', 'toView')])],
-    selectable_groups=[{'id': 'quiz', 'type': 'single_choice'}])],
+    selectable_groups=[{'id': 'quiz', 'type': 'single_choice'}], caption='scr_main')],
     locales=LOCALES, default_locale='en', variables=list(v.values()),
     colors=[('ink', 'Ink', '#111114', '#F5F5F7')], typography=[('body', 'Body', 16, 'regular')])
 silent('a toView row on quiz.selectedOptionTitle with a Title on each option', titled)

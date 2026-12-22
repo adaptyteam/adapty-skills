@@ -257,7 +257,8 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **Don't split `flow-schema.md` or `patterns.md`** (tried and reverted). Keep `patterns.md`'s skeleton order, `footer` first.
 - **When guidance prescribes a shape, make `flowkit.py` emit and guard it;** agents build what the helper exposes.
   A new builder element, variant or prop ships with its helper and its `## Vocabulary` row in the same change,
-  and its round builds it from words alone, with no reference. Keep design opinions out of `flowkit.py`.
+  and, when an older SDK draws it differently, its row in flow-audit's `SDK_FLOORS`; its round builds it
+  from words alone, with no reference. Keep design opinions out of `flowkit.py`.
 - **`component-catalog.json` templates carry no sample prices, trials, bound ids or baked selected looks;** keep `tests/test-catalog-premades.py` green.
 - **Calibrate every checker change:** silent on every real export in `tests/fixtures*`, firing on injected defects, each mechanism negative-tested. Never edit a fixture to quiet a check.
 - **Trust order: `flows config validate`, then a real export, then the schema.** A shape no export shows needs a device check.

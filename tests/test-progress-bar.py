@@ -93,10 +93,10 @@ sys.path.insert(0, os.path.dirname(VERIFY))
 import flowkit as fk  # noqa: E402
 
 _pb = fk.progress_bar(track_color_id='gray-200', color_id='accent')
-_scrs = [fk.screen(f'scr_{i}', [fk.text('Hi', node_id=f'el_t{i}')], progress_bar='pb_progress',
+_scrs = [fk.screen(f'scr_{i}', [fk.text('Hi', node_id=f'el_t{i}')], caption=f'scr_{i}', progress_bar='pb_progress',
                    on_appear=fk.on_appear(fk.navigate_next()) if i == 0 else None)
          for i in range(2)]
-_scrs.append(fk.screen('scr_end', [fk.text('End', node_id='el_tend')]))
+_scrs.append(fk.screen('scr_end', [fk.text('End', node_id='el_tend')], caption='scr_end'))
 _d = fk.config(screens=_scrs, components=_pb,
                colors=[('gray-200', 'Track', '#E0E0E0', '#E0E0E0'),
                        ('accent', 'Accent', '#3355FF', '#3355FF')])
@@ -128,7 +128,7 @@ check('progress_bar refuses the same colour for track and progress',
 check('progress_bar refuses a missing track',
       _raises(lambda: fk.progress_bar(color_id='accent')))
 check('screen(progress_bar=True) is refused: it would switch on a bar that draws nothing',
-      _raises(lambda: fk.screen('scr_x', [fk.text('x', node_id='el_x')], progress_bar=True)))
+      _raises(lambda: fk.screen('scr_x', [fk.text('x', node_id='el_x')], caption='scr_x', progress_bar=True)))
 
 _nested = doc({'pb_a': bar('a')})
 _nested['screens'][0]['elements']['hierarchy']['children'] = [

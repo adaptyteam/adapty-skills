@@ -344,9 +344,9 @@ otherwise drop `--fonts`; the script then reads the names saved with the flow, w
 older, and its findings say so. Never publish to refresh that copy: the audit runs before a
 release.
 
-A block that turns between a column and a row on a wide screen (an adaptive container) is laid
-out by the app's Adapty SDK, and an older one lays it out differently or shows the phone layout,
-with nothing warning. If the user has said which SDK version the app ships, add
+Some of what a flow draws needs a newer Adapty SDK (a block that turns between a column and a row
+on a wide screen, a faded image or video, gradient text, a custom element), and an older one
+shows something else, with nothing warning. If the user has said which SDK version the app ships, add
 `--sdk ios=<version>,android=<version>` (either half alone is fine): a version too old for the
 flow becomes a `risk`. Don't ask for it just for this; without `--sdk` the report puts the
 versions in its check-it-yourself list.

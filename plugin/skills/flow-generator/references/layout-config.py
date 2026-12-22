@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 SHARED_KEYS = ('locales', 'defaultLocale', 'variables', 'theme', 'components', 'schemaVersion',
-               'localization', 'previewValues')
+               'localization', 'previewValues', 'screenShownAction')
 
 
 def fail(message):

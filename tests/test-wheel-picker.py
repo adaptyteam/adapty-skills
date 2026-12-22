@@ -65,7 +65,7 @@ def wheel(**kw):
 def config(*nodes):
     gate = fk.text(fk.rich('Heavy'), color_id='ink',
                    visibility=fk.when(fk.eq(fk.ref('weight.value'), fk.lit(100))))
-    screen = fk.screen('scr_weight', [*nodes, gate], fill_=fk.fill('bg'))
+    screen = fk.screen('scr_weight', [*nodes, gate], caption='scr_weight', fill_=fk.fill('bg'))
     return fk.config(screens=[screen], colors=COLORS, typography=TYPO)
 
 

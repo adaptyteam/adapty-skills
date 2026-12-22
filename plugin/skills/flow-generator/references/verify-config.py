@@ -741,30 +741,36 @@ def icolor_problem(v):
         if t == 'color-style':
             return f'{json.dumps(v)} has no `colorId`'
         if t == 'gradient':
-            return ('a gradient, which only a `text` element\'s own `color` takes; this position '
-                    'takes one colour (a rich-text span, an old price, a number wheel and a loader '
-                    'too). For an accent word in a gradient, make it its own `text`')
+            return ('a gradient, which only a `text` element\'s own `color` and a `border`\'s '
+                    '`color` take; this position takes one colour (a rich-text span, an old price, '
+                    'a number wheel and a loader too). For an accent word in a gradient, make it '
+                    'its own `text`')
     return f'{json.dumps(v)} is not a colour object'
 
 
-def is_text_paint_path(etype, key):
-    """True for the one place a gradient is a colour: a `text` element's own `color`, in its
-    props or in a state override."""
-    return etype == 'text' and re.fullmatch(r'props\.color|propsByState\.[^.]+\.color', key) is not None
+def gradient_paint_kind(etype, key):
+    """The two places a gradient is a colour, in an element's props or a state override: a `text`
+    element's own `color` ('text'), and any element's `border.color` ('border'). None elsewhere."""
+    if etype == 'text' and re.fullmatch(r'props\.color|propsByState\.[^.]+\.color', key):
+        return 'text'
+    if re.fullmatch(r'props\.border\.color|propsByState\.[^.]+\.border\.color', key):
+        return 'border'
+    return None
 
 
 # The hex forms publishing reads: 3, 4, 6 or 8 digits, the `#` optional.
 SDK_HEX = re.compile(r'#?(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})')
-TEXT_GRADIENT_KEYS, TEXT_STOP_KEYS = {'type', 'stops', 'angle'}, {'color', 'position'}
+PAINT_GRADIENT_KEYS, PAINT_STOP_KEYS = {'type', 'stops', 'angle'}, {'color', 'position'}
 
 
-def text_gradient_problem(v, styles=None):
-    """None when a text's gradient colour is drawn, else why not. Publishing draws it only when
-    `angle` is a number and every stop has a numeric `position` and a colour of the right shape,
-    and then only the stops whose colour it can read: a hex, or a theme colour (`styles`: id ->
-    theme entry) that is one solid colour in each appearance. Otherwise it warns
-    text_gradient_not_drawn and the text has no colour of its own. A malformed colour inside a
-    stop is reported by the colour-shape check as well."""
+def paint_gradient_problem(v, styles=None):
+    """None when a text's or a border's gradient colour is drawn, else why not. Publishing draws
+    it only when `angle` is a number and every stop has a numeric `position` and a colour of the
+    right shape, and then only the stops whose colour it can read: a hex, or a theme colour
+    (`styles`: id -> theme entry) that is one solid colour in each appearance. Otherwise it warns
+    text_gradient_not_drawn (the text has no colour of its own) or border_gradient_not_drawn (the
+    element has no border). A malformed colour inside a stop is reported by the colour-shape
+    check as well."""
     stops = v.get('stops')
     if not isinstance(stops, list) or not stops:
         return 'has no stops'
@@ -776,6 +782,9 @@ def text_gradient_problem(v, styles=None):
         pos = st.get('position')
         if not isinstance(pos, (int, float)) or isinstance(pos, bool):
             return f'stop {i} needs a numeric `position`, not {json.dumps(pos)}'
+        problem = stop_color_shape_problem(st['color'])
+        if problem:
+            return f'stop {i} {problem}'
     if styles is None:
         return None
 
@@ -791,12 +800,29 @@ def text_gradient_problem(v, styles=None):
     return None
 
 
-def text_gradient_extras(v):
-    """Keys the schema refuses on a text gradient or its stops (both are closed objects)."""
-    out = sorted(set(v) - TEXT_GRADIENT_KEYS)
+def stop_color_shape_problem(c):
+    """Why publishing refuses a gradient stop's colour as a shape, which drops the whole gradient,
+    else None: a hex needs a string `hex` and a numeric `opacity` or none; a theme colour a string
+    `colorId`; nothing else is a stop colour."""
+    t = c.get('type')
+    if t == 'hex':
+        if not isinstance(c.get('hex'), str):
+            return 'has a hex colour with no string `hex`'
+        op = c.get('opacity', 0)
+        if not isinstance(op, (int, float)) or isinstance(op, bool):
+            return f'has an `opacity` that is not a number: {json.dumps(c.get("opacity"))}'
+        return None
+    if t == 'color-style':
+        return None if isinstance(c.get('colorId'), str) else 'has a theme colour with no `colorId`'
+    return f'has a colour that is not a hex or a theme colour: {json.dumps(c)}'
+
+
+def paint_gradient_extras(v):
+    """Keys the schema refuses on a text or border gradient or its stops (all closed objects)."""
+    out = sorted(set(v) - PAINT_GRADIENT_KEYS)
     for i, st in enumerate(v.get('stops') if isinstance(v.get('stops'), list) else []):
         if isinstance(st, dict):
-            out += [f'stops[{i}].{k}' for k in sorted(set(st) - TEXT_STOP_KEYS)]
+            out += [f'stops[{i}].{k}' for k in sorted(set(st) - PAINT_STOP_KEYS)]
     return out
 
 
@@ -1276,7 +1302,7 @@ def catalog_findings(raw):
         # returns valid and it publishes -- the stored `onboarding-custom-actions.json` (v10) is
         # one. Only its EDITING needs the conversion first. A document that claims 13, or no
         # number, and still carries inline values is the defect.
-        if isinstance(v, int) and not isinstance(v, bool) and v < _loc.SCHEMA_VERSION:
+        if isinstance(v, int) and not isinstance(v, bool) and v < _loc.CATALOG_VERSION:
             warn.append(f'pre-catalog document (schemaVersion {v}, {where}, inline localizable '
                         f'values): valid as it is, but convert it before you edit it — {route}')
             return bad, warn
@@ -1287,7 +1313,9 @@ def catalog_findings(raw):
                    f'it: {route}')
         return bad, warn
 
-    if raw.get('schemaVersion') != _loc.SCHEMA_VERSION:
+    # 13 is a stored flow that the builder has not saved with the screen name rules yet: it
+    # repairs the names on load, as `localization.py catalog` does.
+    if raw.get('schemaVersion') not in (_loc.CATALOG_VERSION, _loc.SCHEMA_VERSION):
         bad.append(f'schemaVersion is {raw.get("schemaVersion")!r} on a catalogued document — '
                    f'it must be the number {_loc.SCHEMA_VERSION}. A lower number makes the builder '
                    f're-run migrations over shapes it has already produced')
@@ -1453,11 +1481,13 @@ def catalog_findings(raw):
                                f'differ from {dflt} — keep the same variable tokens when translating')
             elif _loc.is_empty(kind, v):
                 untranslated.setdefault(loc, []).append(label)
-            elif _var_ids(v) != src_vars:
-                # A custom tag may differ per locale, or be left out of one: each string's
-                # fallback comes from its own tag, and publishing checks no variable parity
-                # across locales. A price or any other variable may not differ.
-                shape = lambda ids: [i for i in ids if i not in tag_ids]
+            elif Counter(_var_ids(v)) != Counter(src_vars):
+                # Order is free: each variable node resolves from its own id, so a translation
+                # may put the price and the period in its own word order. A custom tag may
+                # differ per locale, or be left out of one: each string's fallback comes from
+                # its own tag, and publishing checks no variable parity across locales. A price
+                # or any other variable may not be missing or added.
+                shape = lambda ids: Counter(i for i in ids if i not in tag_ids)
                 if shape(_var_ids(v)) == shape(src_vars):
                     per_locale_tags.update(i for i in _var_ids(v) + src_vars if i in tag_ids)
                     continue
@@ -1746,6 +1776,50 @@ def unnamed_labels(screens, reserved=frozenset()):
     return out
 
 
+def screen_name_findings(raw, bad, warn):
+    """The screen name rules of schemaVersion 14: the app opens a flow on a screen by its name, and
+    a flow with `screenShownAction: true` sends the custom action `adapty_screen_shown` on each
+    screen show. In a version 14 document a refused name or that id is an error, because the
+    publish refuses it in any flow; below 14 the builder renames the screen on load and the publish
+    keeps the author's action, so a warning. A `screenShownAction` that is not a boolean is an
+    error: `flows config validate` refuses it."""
+    if 'screenShownAction' in raw and not isinstance(raw['screenShownAction'], bool):
+        bad.append(f'screenShownAction is {raw["screenShownAction"]!r}: it is true or false '
+                   f'("Send screen shown events"), or left out; `flows config validate` refuses '
+                   f'another value')
+    screens = raw.get('screens') if isinstance(raw.get('screens'), list) else []
+    v14 = raw.get('schemaVersion') == _loc.SCHEMA_VERSION
+    why = {'empty': 'it has no name', 'too_long': f'it is longer than '
+           f'{_loc.SCREEN_NAME_MAX_LENGTH} characters', 'emoji': 'it has an emoji',
+           'invisible': 'it has an invisible, control or line-break character'}
+    names, _ = _loc.repair_screen_names([s for s in screens if isinstance(s, dict)])
+    for issue in _loc.screen_name_issues([s for s in screens if isinstance(s, dict)]):
+        what = (f'the name {issue["name"]!r} is also screen {issue["duplicateOf"] + 1}\'s'
+                if issue['problem'] == 'duplicate' else why[issue['problem']])
+        if v14:
+            bad.append(f'screen {issue["index"] + 1} ({issue["screenId"]}): {what}. Each screen '
+                       f'needs a unique name of 1 to {_loc.SCREEN_NAME_MAX_LENGTH} characters with '
+                       f'no emoji or invisible character; the publish refuses it '
+                       f'({"duplicate" if issue["problem"] == "duplicate" else "invalid"}'
+                       f'_screen_name)')
+        else:
+            warn.append(f'screen {issue["index"] + 1} ({issue["screenId"]}): {what}. The Flow '
+                        f'Builder renames it to {names[issue["index"]]!r} when it opens the flow; '
+                        f'name it yourself, because an app opens a flow on a screen by its name')
+    reserved = []
+
+    def take(o):
+        if (o.get('type') == 'custom' and isinstance(o.get('payload'), dict)
+                and o['payload'].get('id') == _loc.RESERVED_CUSTOM_ACTION_ID):
+            reserved.append(o)
+    walk([raw.get('screens'), raw.get('components')], take)
+    for a in reserved:
+        msg = (f'custom action {a.get("id")!r} uses the id {_loc.RESERVED_CUSTOM_ACTION_ID!r}: '
+               f'the flow sends that id on each screen show when "Send screen shown events" is '
+               f'on, so the app cannot tell a tap from a screen show. Give the action another id')
+        (bad if v14 else warn).append(msg + (' (reserved_custom_action_id)' if v14 else ''))
+
+
 def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), baseline_spans=None):
     raw = unwrap(json.load(open(path, encoding='utf-8')))
     bad, warn = catalog_findings(raw)
@@ -1786,6 +1860,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
         if isinstance(s.setdefault('elements', {}), dict):
             s['elements'].setdefault('map', {})
             s['elements'].setdefault('hierarchy', {'id': 'root', 'children': []})
+
+    screen_name_findings(raw, bad, warn)
 
     for s in d.get('screens', []):
         for k, e in s['elements']['map'].items():
@@ -3058,38 +3134,63 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
     # actually writes are named, because each is a different mix-up: a theme colour ENTRY (`{id}`)
     # where a reference belongs, and a fill LAYER (`{type: color, color}`) where a plain colour
     # belongs.
-    # The one exception is a `text` element's own `color`, which may also be a linear gradient
-    # (`text_gradient_problem`).
-    bad_colors, undrawn, faded, extra = [], [], [], []
+    # The two exceptions are a `text` element's own `color` and any element's `border.color`,
+    # which may also be a linear gradient (`paint_gradient_problem`). A border draws its stops'
+    # alpha; a text draws them opaque.
+    bad_colors, undrawn, undrawn_border, faded, extra, bad_border = [], [], [], [], [], []
     styles = {c['id']: c for c in theme.get('colors') or [] if isinstance(c, dict) and 'id' in c}
     for where, eid_, e in iter_elements(d):
         for key, v in iter_color_values(e):
-            if (isinstance(v, dict) and v.get('type') == 'gradient'
-                    and is_text_paint_path(e.get('type'), key)):
-                problem = text_gradient_problem(v, styles)
+            kind = gradient_paint_kind(e.get('type'), key)
+            if isinstance(v, dict) and v.get('type') == 'gradient' and kind:
+                problem = paint_gradient_problem(v, styles)
                 if problem:
-                    undrawn.append(f'{where}/{eid_} {key} {problem}')
+                    (undrawn if kind == 'text' else undrawn_border).append(
+                        f'{where}/{eid_} {key} {problem}')
                 stops = v.get('stops') if isinstance(v.get('stops'), list) else []
-                if any(isinstance(st, dict) and text_stop_alpha(st.get('color')) for st in stops):
+                if kind == 'text' and any(isinstance(st, dict) and text_stop_alpha(st.get('color'))
+                                          for st in stops):
                     faded.append(f'{where}/{eid_} {key}')
-                extra += [f'{where}/{eid_} {key}.{k}' for k in text_gradient_extras(v)]
+                extra += [f'{where}/{eid_} {key}.{k}' for k in paint_gradient_extras(v)]
                 continue
             problem = icolor_problem(v)
+            if problem and '.stops[' in key and isinstance(v, dict) and v.get('type') == 'gradient':
+                problem = 'a gradient inside a gradient stop; a stop takes one colour'
             if problem:
                 bad_colors.append(f'{where}/{eid_} {key}: {problem}')
+        # A `border` is an object `{color, width}`. A gradient, a layer list or a colour id written
+        # as the whole border is a shape the schema refuses, and nothing above sees it.
+        places = [('props', e.get('props'))] + [(f'propsByState.{st}', p) for st, p in
+                                                (e.get('propsByState') or {}).items()]
+        for place, p in places:
+            b = p.get('border') if isinstance(p, dict) else None
+            if b is not None and not (isinstance(b, dict) and 'type' not in b):
+                bad_border.append(f'{where}/{eid_} {place}.border')
+    if bad_border:
+        bad.append(f'{len(bad_border)} border(s) are not a border: a `border` is '
+                   f'{{"color": <colour or gradient>, "width": <pt>}}, and the schema refuses '
+                   f'anything else: ' + ', '.join(bad_border[:6])
+                   + (f'; and {len(bad_border) - 6} more' if len(bad_border) > 6 else ''))
     if undrawn:
         bad.append(f'{len(undrawn)} gradient text colour(s) are not drawn: publishing warns '
                    f'text_gradient_not_drawn and the text has no colour of its own. A text '
                    f'gradient is {{"type": "gradient", "angle": <number>, "stops": [{{"color": '
                    f'<colour>, "position": <0..1>}}, ...]}}: ' + '; '.join(undrawn[:6])
                    + (f'; and {len(undrawn) - 6} more' if len(undrawn) > 6 else ''))
+    if undrawn_border:
+        bad.append(f'{len(undrawn_border)} gradient border colour(s) are not drawn: publishing '
+                   f'warns border_gradient_not_drawn and the element has no border at all. A '
+                   f'border gradient is {{"type": "gradient", "angle": <number>, "stops": '
+                   f'[{{"color": <colour>, "position": <0..1>}}, ...]}}: '
+                   + '; '.join(undrawn_border[:6])
+                   + (f'; and {len(undrawn_border) - 6} more' if len(undrawn_border) > 6 else ''))
     if faded:
         warn.append(f'a text gradient is drawn opaque, so the alpha of its stops is ignored (the '
                     f'Flow Builder offers none either): {", ".join(faded[:6])}. To fade the '
                     f'whole text, set the element\'s opacity')
     if extra:
-        warn.append(f'a text gradient holds only `type`, `angle` and `stops`, and a stop only '
-                    f'`color` and `position`; the schema refuses anything else: '
+        warn.append(f'a text or border gradient holds only `type`, `angle` and `stops`, and a '
+                    f'stop only `color` and `position`; the schema refuses anything else: '
                     f'{", ".join(extra[:6])}. Remove it')
     if bad_colors:
         bad.append(f'{len(bad_colors)} colour value(s) are not a valid colour — publishing drops '
@@ -5259,7 +5360,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                         shown = moved or ('color' in over and over['color'] != pr.get('color'))
                         # A text gradient is drawn opaque, so each stop is one opaque ink.
                         if (isinstance(fc, dict) and fc.get('type') == 'gradient'
-                                and not text_gradient_problem(fc)):
+                                and not paint_gradient_problem(fc)):
                             inks = [(g[0], 1.0) for g in (resolve_color(st.get('color'), pal)
                                                           for st in fc['stops']) if g]
                         else:
