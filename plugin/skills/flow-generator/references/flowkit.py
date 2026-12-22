@@ -911,13 +911,15 @@ class Var:
     Takes a variable id, or the entry `app_value()` returned — so an app-set value is bound by the
     object you declared rather than by an id you retyped. `strikethrough=True` (or `bold`,
     `italic`, `underline`) marks the variable itself: `Var(vid, strikethrough=True)` is a struck
-    price. A mark on the `Span` beside it does not reach the variable.
+    price. A mark on the `Span` beside it does not reach the variable. `size` is the run's own
+    font size in pt, as on `Span`.
     """
 
-    __slots__ = ('variable_id', 'marks')
+    __slots__ = ('variable_id', 'marks', 'size')
 
     def __init__(self, variable_id, *, bold=False, italic=False, underline=False,
-                 strikethrough=False):
+                 strikethrough=False, size=None):
+        self.size = _run_size_value(size, 'Var')
         if isinstance(variable_id, dict):
             variable_id = variable_id.get('id')
         if not (isinstance(variable_id, str) and variable_id):
@@ -929,27 +931,46 @@ class Var:
                                            ('strikethrough', strikethrough)) if v}
 
 
-class Span:
-    """A styled text span. `color` is a theme colour id."""
+def _run_size_value(size, who):
+    """A run's own font size: None (the element's size) or a number above 0. Publishing refuses
+    anything else on `attrs.size`."""
+    if size is None:
+        return None
+    if isinstance(size, bool) or not isinstance(size, (int, float)) or not size > 0:
+        raise ValueError(f'{who}(size={size!r}): a run\'s size is a font size in pt above 0, or '
+                         'None for the element\'s own size; publishing refuses anything else.')
+    return size
 
-    __slots__ = ('text', 'bold', 'italic', 'underline', 'strikethrough', 'color')
+
+class Span:
+    """A styled text span. `color` is a theme colour id; `size` is the run's own font size in pt
+    (None: the element's `font.size`). The size lives in this locale's value only, so a
+    translation can draw smaller than the default without touching the element."""
+
+    __slots__ = ('text', 'bold', 'italic', 'underline', 'strikethrough', 'color', 'size')
 
     def __init__(self, text, *, bold=False, italic=False, underline=False,
-                 strikethrough=False, color=None):
+                 strikethrough=False, color=None, size=None):
         self.text, self.bold, self.italic = text, bold, italic
         self.underline, self.strikethrough, self.color = underline, strikethrough, color
+        self.size = _run_size_value(size, 'Span')
 
 
 def _span(part):
     if isinstance(part, str):
         part = Span(part)
     if isinstance(part, Var):
-        return {'type': 'variable', 'attrs': {'variableId': part.variable_id, **part.marks}}
+        attrs = {'variableId': part.variable_id, **part.marks}
+        if part.size is not None:
+            attrs['size'] = part.size
+        return {'type': 'variable', 'attrs': attrs}
     if isinstance(part, Span):
         attrs = {'bold': part.bold, 'italic': part.italic,
                  'underline': part.underline, 'strikethrough': part.strikethrough}
         if part.color is not None:
             attrs['color'] = color(part.color)
+        if part.size is not None:
+            attrs['size'] = part.size
         return {'text': part.text, 'type': 'text', 'attrs': attrs}
     raise TypeError(
         f'rich() takes str, Span or Var, not {type(part).__name__}. A bare tuple is rejected '
@@ -963,9 +984,52 @@ def rich(*parts, locale='en'):
     authoring form; `config()` moves it into the catalog. Note `_localizable` does NOT imply
     this shape everywhere — a placeholder takes a plain string (trap 1b).
     """
-    return {'values': {locale: [{'type': 'paragraph',
-                                 'content': [_span(p) for p in parts]}]},
-            '_localizable': True}
+    return {'values': {locale: paragraphs(*parts)}, '_localizable': True}
+
+
+def paragraphs(*parts):
+    """One locale's rich-text value: the block list `rich()` puts under its locale. Use it to
+    write a translation into a catalog entry or an inline value,
+    `content[lid]['values']['de'] = paragraphs('Jährlich ', Span('-40 %', bold=True))`."""
+    return [{'type': 'paragraph', 'content': [_span(p) for p in parts]}]
+
+
+def run_size(value, size):
+    """A copy of one locale's rich-text value with every text, variable and token run at `size`
+    pt; `size=None` removes the runs' own size. A plain-string value becomes one paragraph.
+
+    This is how one language draws smaller without touching the others: put the SAME size on
+    every row of a list in that locale, so the rows stay alike where `autoShrink` would shrink
+    only the long ones.
+        vals = doc['localization']['content'][lid]['values']
+        vals['de'] = run_size(vals['de'], 13)
+    """
+    size = _run_size_value(size, 'run_size')
+    if isinstance(value, str):
+        value = [{'type': 'paragraph', 'content': [{'type': 'text', 'text': value}]}]
+    if not isinstance(value, list):
+        raise TypeError(f'run_size() takes one locale\'s value (a list of blocks or a string), '
+                        f'not {type(value).__name__}: pass values[<localeId>], not the entry.')
+    out = copy.deepcopy(value)
+
+    def walk(o):
+        if isinstance(o, dict):
+            if o.get('type') in ('text', 'variable', 'token') and (
+                    'text' in o or isinstance(o.get('attrs'), dict)):
+                attrs = o.setdefault('attrs', {})
+                if size is None:
+                    attrs.pop('size', None)
+                    if not attrs:
+                        del o['attrs']
+                else:
+                    attrs['size'] = size
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(out)
+    return out
 
 
 def localized(value, locale='en'):

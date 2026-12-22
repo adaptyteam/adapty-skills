@@ -116,6 +116,7 @@ python3 tests/test-color-shape.py                                        # every
 python3 tests/test-text-gradient.py                                      # text gradient: verify-config refuses undrawn ones and gradients elsewhere, warns on stop alpha and legibility; text_gradient() guards
 python3 tests/test-media-fade.py                                         # image/video fade: verify-config refuses undrawn ones, warns off media, in states and over a drop shadow; media_fade() guards
 python3 tests/test-border-gradient.py                                    # border gradient: verify-config refuses undrawn ones on any element and state, a stop alpha passes; border() and border= guards
+python3 tests/test-text-size.py                                          # a run's own size: verify-config refuses one that is not above 0 and counts it in a translation's length; Span/Var(size=) and run_size() guard
 python3 tests/test-inline-colors.py                                      # per-state span colours: verify-config warns on a dark/light swap that leaves coloured words and on ignored inlineColors; on_selected(inline_colors=) guards
 python3 tests/test-theme-styles.py                                       # layered theme colours: refusals, transparent text, flowkit stacks
 python3 tests/test-customid-analytics.py                                 # the customId an input/option reports under
