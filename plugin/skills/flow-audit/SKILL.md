@@ -242,8 +242,8 @@ python3 -c "import json; print('\n'.join(sorted({('cross-' if 'cross' in a.get('
 else '') + 'ab-tests ' + a['ab_test_id'] for p in json.load(open('placements.json')) \
 for a in p.get('audiences') or [] if a.get('ab_test_id')})))" > ab-test-ids.txt
 mkdir -p ab-tests
-xargs -P 8 -I{} sh -c "set -- {}; $ADAPTY \$1 get \$2 --app $APP --json > ab-tests/\$2.json" \
-  < ab-test-ids.txt
+xargs -P 8 -I{} sh -c "set -- {}; $ADAPTY \$1 get \$2 --app $APP --json > ab-tests/\$2.json \
+|| rm ab-tests/\$2.json" < ab-test-ids.txt
 python3 -c "import glob, json; json.dump([d for f in glob.glob('ab-tests/*.json') \
 for d in [json.load(open(f))] if isinstance(d, dict) and d.get('ab_test_id')], \
 open('ab-tests.json', 'w'))"
