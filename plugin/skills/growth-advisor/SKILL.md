@@ -496,7 +496,7 @@ started, and it never shows up as a change.
    in `placements get` as an audience of its own kind (`ab_test` or `flow_ab_test`; `cross_ab_test`
    or `flow_cross_ab_test` for one test across placements) with its title: name it. A placement
    with no such audience runs no test now. Tests across placements are listed on their own, with
-   what each variant shows on each placement and no OUTCOME. The lists leave out onboarding tests:
+   what each variant shows on each placement; a finished one is NOT READ. The lists leave out onboarding tests:
    name them from `placements get`, and never write that no test ran. The CLI reads results only of
    a regular paywall or flow test; the results of a test across placements and of an onboarding
    test are in the dashboard.

@@ -238,7 +238,7 @@ check('the first test is followed by the second on its audience', "right after i
 check('each twin gets its own numbers', "'Annual first' purchases 260, P2BB 97%" in text and "'Monthly first' purchases 240, P2BB 97%" in text, text)
 check('a test followed by another test has no known kept arm', words.count('AHEAD') == 2, words)
 
-# 13. tests across placements: what each variant shows on each placement, live ones count as showing it, no OUTCOME
+# 13. tests across placements: what each variant shows on each placement, live ones count as showing it, a finished one is NOT READ
 def cross_run(case, has_cross=True):
     rows = {'c-1': dict(ab_test_id='c-1', title='Order', type='paywall', state='live', segment_ids=[],
                         started_at=START, stopped_at=None, placements=[{'title': 'Home'}, {'title': 'Settings'}]),
@@ -265,7 +265,8 @@ def cross_run(case, has_cross=True):
 text, tests = cross_run('cross')
 check('a cross test names its placements and what each variant shows there',
       "'Order' on 'Home', 'Settings' / All users: 2" in text and "'Y' 50%: 'Home' shows 'Y', 'Settings' shows 'Plain'" in text, text)
-check('a cross test gets no OUTCOME line', 'OUTCOME ' not in text.replace('No OUTCOME', ''), text)
+check('only the finished cross test ends on an OUTCOME, and it is NOT READ',
+      re.findall(r'OUTCOME [\w ]+', text) == ['OUTCOME NOT READ'], text)
 check('a live cross test shows its content, a finished one does not',
       reads.shown_on('paywall_id', {}, {}, tests).get(B) == ["running test 'Order'"], tests)
 text, tests = cross_run('cross-old', has_cross=False)

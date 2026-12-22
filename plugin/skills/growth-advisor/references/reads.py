@@ -1894,7 +1894,7 @@ def cross_ab_tests(a, names, pid=None, cap=40):
         print('   NOT READ: this CLI cannot list them. Name a running one from the audiences above, and never write '
               'that no such test ran')
         return []
-    print('   No OUTCOME: their results are in the dashboard. Say when each ran and what it compared, never how it ended.')
+    print('   The CLI has no results for these tests, so a finished one is NOT READ; the dashboard has them')
     tests, failed = [], len(FAILED)
     for ty in ('paywall', 'flow'):
         tests += every_page(a.adapty, a.app, 'cross-ab-tests', ['--type', ty] + (['--placement', pid] if pid else []))
@@ -1923,6 +1923,8 @@ def cross_ab_tests(a, names, pid=None, cap=40):
             x['_arms'] += arms
             print(f"      {v.get('title')!r} {v.get('weight')}%: " + ', '.join(
                 f"{r.get('placement_title')!r} shows {r.get('paywall_title') or r.get('flow_name')!r}" for r in arms))
+        if start and x.get('state') != 'live':
+            print("      OUTCOME NOT READ: no command reads its results; the dashboard's test page has them")
     if len(shown) < len(tests):
         print(f'   {len(tests) - len(shown)} more not shown: the oldest, and drafts')
     return tests

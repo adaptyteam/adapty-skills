@@ -220,7 +220,11 @@ own text. These come back often:
 - `cross-ab-tests list`: one type per call, with the flags of `ab-tests list` (flow tests unless
   `--type paywall`, so ask for both): each test with its state, `placements` and `variants` (title, weight).
 - `cross-ab-tests get <id>`: what each variant shows on each placement (`variants[].paywalls` or
-  `variants[].flows`, one entry per placement). It takes the `ab_test_id` of the placement entry.
+  `variants[].flows`, one entry per placement). It takes the `ab_test_id` of the placement entry
+  and no `--type`.
+
+No command reads the results of such a test, `ab-tests metrics` included: never offer them. Say that
+its results, its stop and its changes are in the dashboard: https://adapty.io/docs/run_stop_ab_tests.
 
 Probe `$ADAPTY cross-ab-tests --help` first. If it reports no such topic, try
 `npx --yes adapty@beta cross-ab-tests --help` once; if that fails too, say this CLI cannot read
