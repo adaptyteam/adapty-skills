@@ -3,9 +3,9 @@
 
 Why this exists. A screen id is the ONE analytics-visible id in a flow that cannot be set in
 the Flow Builder. It rides out to the app as `instanceId` on both `flow_screen_showed` and
-`flow_user_input` (read from the transformer's source),
-so a customer forwarding events to Amplitude or Mixpanel reads `scr_oAPBHPa7 -> scr_03lOfpai`
-instead of `welcome -> signup`, and has to keep an id->name mapping by hand. Everything else
+`flow_user_input` (read from the transformer's source). A readable label needs no rename:
+`flow_screen_showed` also carries the screen's name as `screen_name` (once the flow is
+published again), so run this only when the user explicitly asks for new screen ids. Everything else
 in that payload is already author-supplied and already settable in the builder: an input and
 an option report `props.customId`, a group reports `selectableGroups[].id`. Element `el_XXXX`
 map keys never leave the config at all -- do not rename those to "tidy up": they compile into

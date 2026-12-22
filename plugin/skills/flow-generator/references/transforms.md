@@ -264,10 +264,17 @@ rather than re-translated.
 
 A screen id is the only analytics-visible id in a flow the Flow Builder cannot set. It reaches
 the app as `instanceId` on both `flow_screen_showed` and `flow_user_input`
-(read from the transformer's source), so a customer
-forwarding events to their own analytics reads `scr_oAPBHPa7 → scr_03lOfpai` and keeps an
-id→name mapping by hand. That is a good reason to rename, and it is why the transform is in
-scope. Two things make it a decision rather than an edit.
+(read from the transformer's source). **A readable label is no reason to rename it:**
+`flow_screen_showed` also carries `screen_name`, the screen's name from the builder (its
+`caption`, the same value as `_meta.screens[].name`), whatever the flow's "Send screen shown
+events" setting. A flow published before that field existed sends it only after its next
+publish, and `flow_user_input` has no `screen_name`. So a customer who reads `scr_oAPBHPa7` in
+their own analytics keys on `instanceId`, the stable key, and shows `screen_name` as the label;
+renaming the screen (its `caption`) changes `screen_name` from the next publish and keeps
+`instanceId`.
+
+The transform stays in scope for a user who explicitly asks for new screen ids. Two things make
+it a decision rather than an edit.
 
 **It splits every funnel that spans it.** Historical events stay under the old id — in Adapty's
 own flow metrics *and* in whatever external tool the customer forwards to — so a chart covering
