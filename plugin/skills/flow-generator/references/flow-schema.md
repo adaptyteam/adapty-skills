@@ -420,6 +420,16 @@ holding the other product's price variable, with strikethrough and colour applie
 **element** level — its known costs: the hidden donor product adds invisible scroll, and deleting
 it takes the visible price down with it.
 
+**A run can carry its own font size, per locale.** `"size": 14` in the `attrs` of a `text`,
+`variable` or `token` node draws that run at 14 pt; absent, the run takes the element's
+`font.size` (or its preset's). The nodes live in the locale's value in the catalog
+(`localization.content[<id>].values[<localeId>]`), so the size is per language: `font.size` on
+the element changes every locale, `attrs.size` on one locale's runs changes only that locale.
+It is a number above 0; publishing refuses anything else, and `verify-config.py` names it.
+Both SDKs draw it on every version that shows flows; no `sdk.version` condition is needed. `flowkit.Span(..., size=)` and
+`Var(..., size=)` write it; `flowkit.run_size(value, pt)` puts one size on every run of a
+locale's value you already have. Its use: [Text that must fit](#text-that-must-fit-autoshrink).
+
 `variable` carries prices and user input; `token` carries countdown digits. Neither has a
 `text` key. [Style variables](https://adapty.io/docs/onboarding-variables.md) describes the
 builder's editor, which offers no formatting on a variable; a mark written in the config is kept.
@@ -2045,6 +2055,14 @@ A `hug` text with `maxLines: 1` inside a fixed-size plan card is the case it exi
 length draws at about half the size, and nothing warns about small type. The minimum is not
 settable.
 
+**Rows that must look alike in one language: the runs' own `size`.** `autoShrink`
+shrinks each text by its own overflow, so in a list only the long rows shrink and the rows stop
+matching. When a translation runs long in rows that should look alike (plan cards, a feature
+list), put one `attrs.size` on every run of every row in that locale (`flowkit.run_size()`,
+[trap 2](#2-rich-text-is-two-levels-of-node-and-two-of-the-three-inline-types-carry-no-text)):
+the other locales keep `font.size`. The builder canvas still shrinks such a run under Auto
+shrink; `verify-config.py` counts a run's own size when it compares a translation's length.
+
 ### Before authoring a shape you have not seen produced: grep for it
 
 **The schema tells you what is permitted; a real export tells you what is produced; only the
@@ -2749,6 +2767,7 @@ never treat its absence here as evidence the file is invalid.
 | `text.props.layout` | `auto-height` | the only value observed |
 | `text.props.color` | a colour, or a linear gradient `{type: "gradient", angle, stops}` | the gradient is not in the tracked exports: the published schema's `TextProps.color`, the Flow Builder's text Color picker. `flowkit.text_gradient()`; [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient) |
 | `image.props.fade`, `video.props.fade` | `{edge: "top"\|"bottom"\|"left"\|"right", length: 1..100}` | not in the tracked exports: the published schema's `fade` and the Flow Builder's Fade group. `flowkit.media_fade()`; [A media fade](#a-media-fade-an-image-or-a-video-melts-into-what-is-behind-it) |
+| inline node `attrs.size` (`text`, `variable`, `token`) | a number above 0, pt; absent = the element's size | not in the tracked exports: the published schema's `RichTextAttributes.size` and the Font size field of the Flow Builder's text formatting menu (empty = the element's size). `Span(size=)`, `Var(size=)`, `flowkit.run_size()`; [trap 2](#2-rich-text-is-two-levels-of-node-and-two-of-the-three-inline-types-carry-no-text) |
 | `border.color` | a colour, or a linear gradient `{type: "gradient", angle, stops}` | the gradient is not in the tracked exports: the published schema's `Border.color`, the Flow Builder's Border color picker. `flowkit.border()`; [Gradient border](#gradient-border-a-borders-color-can-be-a-linear-gradient) |
 | `text.propsByState.<state>.inlineColors` | `[{from, to}]`, two colours each | not in the tracked exports: the Flow Builder's "Text colors in <state name>" list, read from its source, the transformer's source and the published schema. `flowkit.on_selected(..., inline_colors={...})`; [trap 31](#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does) |
 | `width.max` on a `fill` width (a `stack`) | `{type: "fill", max: N}` | not in the tracked exports: the published schema's `Size` takes `min`/`max`; the transformer writes it as `{min: 0, max: N}`; iOS gives the box the offered width up to N (device-checked), Android hugs its content in that range (SDK source), so it needs a fill-width child. `flowkit.stack(..., max_w=N)`; [patterns.md → A readable column on a tablet](patterns.md#a-readable-column-on-a-tablet-a-capped-fill-width) |
@@ -2794,7 +2813,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a headline, a word or a price in a gradient, gradient text, letters filled with a gradient | The `text`'s own `color` as a linear gradient, `flowkit.text(..., gradient=flowkit.text_gradient(...))`, never an image of the words. It paints the whole element, so an accent word is its own `text`: [Gradient text](#gradient-text-a-texts-color-can-be-a-linear-gradient). |
 | a photo or a video that fades into the background, a hero that melts into the page, a soft edge on an image | The element's own `fade`: `flowkit.image(..., fade=flowkit.media_fade('bottom', 40))`, or `video(..., fade=...)`, never a gradient baked into the file or an overlay stack: [A media fade](#a-media-fade-an-image-or-a-video-melts-into-what-is-behind-it). SDK 4.4+; an image in a `fill` fades with a gradient layer instead. |
 | a coloured word that changes with the selection — "Save 50%" turns white on the selected card, the accent word follows the selected look | The text's state carries `inlineColors` beside its `color`: `flowkit.on_selected(text_node, color=..., inline_colors={"<span colour>": "<colour while selected>"})`. A state's `color` alone leaves a word with its own colour as it was: [trap 31](#31-a-states-text-color-does-not-reach-a-word-with-its-own-colour--the-states-inlinecolors-does). |
-| text that fits its box, a smaller font for a long translation, "it's cut off in German" | `props.autoShrink: true` on that `text`, inside a line limit or a fixed height — after shortening the string: [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
+| text that fits its box, a smaller font for a long translation, "it's cut off in German", a smaller size in one language only, list rows uneven after a translation | After shortening the string: `props.autoShrink: true` on that `text`, inside a line limit or a fixed height, or, for rows that must stay alike (a list, plan cards), one `attrs.size` on every run of those rows in that locale only (`flowkit.run_size()`): [Text that must fit](#text-that-must-fit-autoshrink). Never a smaller `font.size`, which shrinks every locale. |
 | the user's name, their coin balance, streak, level, days left, current plan, "something the app knows" | An **app-set variable**: a `variables[]` entry with `appSet: true` whose `name` the app's code sends (`flowkit.app_value()`), shown by a rich-text `variable` node and read by logic like any variable. It needs app code — [trap 25](#25-a-value-only-the-app-knows-is-an-app-set-variable). |
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |
 | set what the Flow Builder preview shows ("show $9.99 in the builder", "preview the yearly plan with its trial", "preview as Anna", "preview an older SDK") | `previewValues`, only on the user's word: `flowkit.set_preview_values(doc, {...})`, keys from [Preview values](#preview-values-previewvalues), all three payment flags for a product. Say it shows on the builder canvas unmarked and never on a device, the phone preview included (an app-set value shows its Initial value there). Region, language and platform follow the builder's Preview settings. |

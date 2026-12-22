@@ -5568,8 +5568,72 @@ def _bounded_text(p):
     return lines or fixed
 
 
+def _run_size_ok(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0
+
+
+def _fit_length(v, el_size):
+    """Visible characters of a text value at the element's size: a run with its own `attrs.size`
+    counts size/el_size per character, so a translation drawn smaller is not called long."""
+    chars = []
+
+    def grab(o):
+        if isinstance(o, dict):
+            if o.get('type') == 'text' and isinstance(o.get('text'), str):
+                sz = (o.get('attrs') or {}).get('size') if isinstance(o.get('attrs'), dict) else None
+                f = sz / el_size if el_size and _run_size_ok(sz) else 1
+                chars.extend((c, f) for c in o['text'])
+                return
+            for x in o.values():
+                grab(x)
+        elif isinstance(o, list):
+            for x in o:
+                grab(x)
+    if isinstance(v, str):
+        chars = [(c, 1) for c in v]
+    else:
+        grab(v)
+    while chars and chars[0][0].isspace():
+        chars.pop(0)
+    while chars and chars[-1][0].isspace():
+        chars.pop()
+    return sum(f for _, f in chars)
+
+
+def _run_size_findings(raw):
+    """`attrs.size` on a text, variable or token run is a number above 0 (`RichTextAttributes`);
+    publishing refuses anything else."""
+    bad = []
+
+    def walk(o, where):
+        if isinstance(o, dict):
+            attrs = o.get('attrs')
+            if (o.get('type') in ('text', 'variable', 'token') and isinstance(attrs, dict)
+                    and 'size' in attrs and not _run_size_ok(attrs['size'])):
+                bad.append(f'{where}: {attrs["size"]!r}')
+            for k, x in o.items():
+                walk(x, where)
+        elif isinstance(o, list):
+            for x in o:
+                walk(x, where)
+    lz = raw.get('localization') if isinstance(raw.get('localization'), dict) else {}
+    for lid, entry in (lz.get('content') or {}).items() if isinstance(lz.get('content'), dict) else ():
+        for loc, v in ((entry or {}).get('values') or {}).items() if isinstance(entry, dict) else ():
+            walk(v, f'localization.content.{lid}.values.{loc}')
+    for s in raw.get('screens') or []:
+        if isinstance(s, dict):
+            walk(s.get('elements'), f'screen {s.get("id")}')
+    for cid, c in (raw.get('components') or {}).items() if isinstance(raw.get('components'), dict) else ():
+        walk(c, f'component {cid}')
+    if bad:
+        return [f'rich-text run size is not a number above 0 at {"; ".join(bad)}. `attrs.size` is '
+                f'the run\'s font size in pt, and publishing refuses any other value. Write a '
+                f'positive number, or drop `size` so the run takes the element\'s font size']
+    return []
+
+
 def text_fit_findings(raw):
-    bad, warn = [], []
+    bad, warn = _run_size_findings(raw), []
     lz = raw.get('localization') if isinstance(raw.get('localization'), dict) else {}
     content = lz.get('content') if isinstance(lz.get('content'), dict) else {}
     default = lz.get('defaultLocale')
@@ -5578,6 +5642,8 @@ def text_fit_findings(raw):
     maps = [(s.get('id'), (s.get('elements') or {}).get('map') or {})
             for s in raw.get('screens') or []]
     maps += [(cid, (c or {}).get('map') or {}) for cid, c in (raw.get('components') or {}).items()]
+    typo = {t.get('id'): t.get('settings') or {}
+            for t in (raw.get('theme') or {}).get('typography') or [] if isinstance(t, dict)}
     idle, long_ = [], []
     for where, m in maps:
         for eid, e in m.items():
@@ -5592,14 +5658,20 @@ def text_fit_findings(raw):
                 idle.append(f'{eid} on {where}')
             if not bounded or shrink or default is None:
                 continue
+            f = p.get('font') if isinstance(p.get('font'), dict) else {}
+            el_size = f.get('size') if 'preset' not in f else None
+            if not _run_size_ok(el_size):
+                preset = typo.get(f.get('preset')) if isinstance(f.get('preset'), str) else None
+                el_size = (preset or {}).get('size')
+            el_size = el_size if _run_size_ok(el_size) else None
             for lid in _loc.refs_in(p.get('content')):
                 vals = (content.get(lid) or {}).get('values') or {}
-                base = len(_plain(vals.get(default)).strip())
+                base = _fit_length(vals.get(default), el_size)
                 for loc, v in vals.items():
-                    n = len(_plain(v).strip())
+                    n = _fit_length(v, el_size)
                     if loc != default and base and n > base * FIT_RATIO and n - base >= FIT_MIN_EXTRA:
                         long_.append(f'{eid} on {where} in {names.get(loc, loc)} '
-                                     f'({n} characters against {base})')
+                                     f'({round(n)} characters against {round(base)})')
     if idle:
         warn.append(f'autoShrink does nothing on {", ".join(idle)}: text shrinks only inside a '
                     f'line limit (maxLines above 0) or a fixed height, and layout "auto-height" '
@@ -5608,7 +5680,9 @@ def text_fit_findings(raw):
         warn.append(f'translation longer than the default locale in a text with a line limit or a '
                     f'fixed height, so it may be cut off with "…": {"; ".join(long_)}. Shorten it '
                     f'to about the default\'s length; when no shorter wording keeps the meaning, '
-                    f'set autoShrink on that text and render that locale')
+                    f'set autoShrink on that text, or, where rows must stay alike (a list, plan '
+                    f'cards), give every run of those rows one smaller `attrs.size` in that locale '
+                    f'only; then render that locale')
     return bad, warn
 
 
