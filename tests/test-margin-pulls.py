@@ -2,8 +2,10 @@
 
 Repo-only. Runs the shipped script as a subprocess. The render pulls neighbours together by any
 negative margin; publishing drops a negative margin.bottom, and turns a negative margin.top into an
-offset that shortens the element's wrapper only when its height is fixed. Every tracked export must
-stay silent; each shape below must fire or stay silent as named.
+offset that shortens the element's box only in a column and only for a fixed height. The checks warn
+on that mechanism wherever it applies, not on a guess about what follows. Every tracked export must
+stay silent; each shape below must fire or stay silent as named (the shapes a device comparison
+measured: a centred or end-aligned fixed parent, a filled card that hugs, a row).
 """
 import copy, glob, json, os, subprocess, sys, tempfile
 
@@ -59,7 +61,7 @@ for path in sorted(glob.glob(os.path.join(ROOT, 'tests', 'fixtures*', '**', '*.j
     out = run(d)
     check(f'{os.path.basename(path)} stays silent', not has(out, BOTTOM) and not has(out, TOP))
 
-print('\nnegative margin.bottom:')
+print('\nnegative margin.bottom (publishing always drops it):')
 t = text('Title', margin={'bottom': -24}, node_id='el_title')
 out = run(doc(t, text('Subtitle')))
 check('fires on a text', has(out, BOTTOM, 'el_title'), out)
@@ -70,43 +72,35 @@ check('silent on a positive bottom', not has(run(doc(text('A', margin={'bottom':
 comp = {'cmp_a': {'map': {'el_c1': {'id': 'el_c1', 'type': 'text', 'props': {
     'content': 'x', 'margin': {'bottom': -5}}, 'states': []}}, 'hierarchy': {'id': 'root', 'children': [{'id': 'el_c1'}]}}}
 check('fires in a global component', has(run(doc(text('A'), components=comp)), BOTTOM, 'el_c1'))
+last = text('Last', margin={'bottom': -40}, node_id='el_last')
+centred = fk.stack([text('First'), last], fixed_h=200, align_v='center')
+check('fires on the last child of a centred fixed-height block', has(run(doc(centred)), BOTTOM, 'el_last'))
+ab = fk.stack([text('Badge')], fixed_w=40, fixed_h=20, position=fk.absolute(top=0, left=0),
+              margin={'bottom': -4}, node_id='el_badge')
+check('silent on an absolute element', not has(run(doc(text('Head'), ab, text('After'))), BOTTOM))
 
 print('\nnegative margin.top:')
 pull = text('Pulled', margin={'top': -18}, node_id='el_pull')
-btn = fk.stack([text('Go')], fixed_h=56, node_id='el_btn')
-check('fires on a hug text with content after it', has(run(doc(text('Head'), pull, btn)), TOP, 'el_pull'))
-last = text('Pulled', margin={'top': -18}, node_id='el_pull')
-check('silent with nothing after it', not has(run(doc(text('Head'), last)), TOP))
+check('fires on a hug text in a column', has(run(doc(text('Head'), pull, fk.stack([text('Go')], fixed_h=56))), TOP, 'el_pull'))
+last = text('Last', margin={'top': -24}, node_id='el_last')
+ended = fk.stack([text('First'), last], fixed_h=200, align_v='end')
+check('fires on the last child of an end-aligned fixed-height block', has(run(doc(ended)), TOP, 'el_last'))
+inner = text('Inner', margin={'top': -18}, node_id='el_inner')
+card = fk.stack([text('Line'), inner], fill_=fk.fill('ink'), padding=fk.pad(8, 8, 8, 8))
+check('fires on the last child of a filled card that hugs', has(run(doc(card)), TOP, 'el_inner'))
+box = fk.stack([text('Tall')], fixed_w=60, fixed_h=60, margin={'top': -20}, node_id='el_box')
+row = fk.stack([box, text('Label')], direction='horizontal')
+check('fires on a fixed-height box in a row (no shrink across a row)', has(run(doc(row, text('After'))), TOP, 'el_box'))
 fixed = fk.stack([text('Line')], fixed_h=80, margin={'top': -30}, node_id='el_fixed')
-check('silent on a fixed-height element', not has(run(doc(text('Head'), fixed, text('After'))), TOP))
-inner = text('Pulled', margin={'top': -18}, node_id='el_inner')
-block = fk.stack([text('Line'), inner], fixed_h=120, node_id='el_block')
-check('silent when a fixed-height parent ends the flow', not has(run(doc(block, text('After'))), TOP))
-inner = text('Pulled', margin={'top': -18}, node_id='el_inner')
-hug = fk.stack([text('Line'), inner], node_id='el_hug')
-check('fires through a hug parent with content after it', has(run(doc(hug, text('After'))), TOP, 'el_inner'))
-ab = fk.stack([text('Badge')], fixed_w=40, fixed_h=20, position=fk.absolute(top=0, left=0), node_id='el_abs')
-check('silent when only an absolute sibling follows', not has(run(doc(text('Head'), text('Pulled', margin={'top': -18}), ab)), TOP))
+check('silent on a fixed height in a column', not has(run(doc(text('Head'), fixed, text('After'))), TOP))
+fill = fk.stack([text('Fill')], height='fill', margin={'top': -20}, node_id='el_fill')
+col = fk.stack([text('Head'), fill], fixed_h=300)
+check('silent on a fill height in a column', not has(run(doc(col, text('After'))), TOP))
+ab = fk.stack([text('Badge')], fixed_w=40, fixed_h=20, position=fk.absolute(top=0, left=0), margin={'top': -6})
+check('silent on an absolute element', not has(run(doc(text('Head'), ab, text('After'))), TOP))
 foot = fk.footer([fk.stack([text('Go')], fixed_h=56)], fill_=fk.fill('ink'))
-check('silent when only the footer follows', not has(run(doc(text('Head'), text('Pulled', margin={'top': -18}), foot)), TOP))
-row = fk.stack([text('Label', margin={'top': -2}, node_id='el_lab'), text('Icon')], direction='horizontal')
-check('silent when only a sibling in the same row follows', not has(run(doc(text('Head'), row)), TOP))
-row = fk.stack([text('Label', margin={'top': -2}, node_id='el_lab'), text('Icon')], direction='horizontal')
-btn = fk.stack([text('Go')], fixed_h=56)
-check('fires through a row with content after the row', has(run(doc(text('Head'), row, btn)), TOP, 'el_lab'))
-comp = {'cmp_t': {'map': {'el_ct': {'id': 'el_ct', 'type': 'text', 'props': {
-    'content': 'x', 'margin': {'top': -6}}, 'states': []}}, 'hierarchy': {'id': 'root', 'children': [{'id': 'el_ct'}]}}}
-check('fires at the end of a global component', has(run(doc(text('A'), components=comp)), TOP, 'el_ct'))
-
-print('\nnegative margin.bottom, where nothing is pulled:')
-ab = fk.stack([text('Badge')], fixed_w=40, fixed_h=20, position=fk.absolute(top=0, left=0),
-              margin={'bottom': -4}, node_id='el_badge')
-check('silent on an absolute badge', not has(run(doc(text('Head'), ab, text('After'))), BOTTOM))
-block = fk.stack([text('Line'), text('Last', margin={'bottom': -8}, node_id='el_last')], fixed_h=120)
-check('silent on the last child of a fixed-height block', not has(run(doc(block, text('After'))), BOTTOM))
-row = fk.stack([text('Left', margin={'bottom': -8}, node_id='el_left'), text('Right')], direction='horizontal')
-check('silent when only a sibling in the same row follows', not has(run(doc(text('Head'), row)), BOTTOM))
-check('silent with nothing after it', not has(run(doc(text('Head'), text('End', margin={'bottom': -8}))), BOTTOM))
+foot['props']['margin'] = {'top': -10}
+check('silent on a footer', not has(run(doc(text('Head'), foot)), TOP))
 
 print('\nan element without an id:')
 d = doc(text('Pulled', margin={'top': -18}, node_id='el_p'), text('After'))
