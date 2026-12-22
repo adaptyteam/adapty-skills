@@ -1606,7 +1606,7 @@ def history_args(a, pid, kind, tests):
 
 def arm_numbers(r):
     return {'purchases': r.get('purchases'), 'views': r.get('views'), 'p2bb': r.get('probability'),
-            'viewers': r.get('unique_profiles_views', r.get('views'))}
+            'viewers': r.get('unique_profiles_views', r.get('views')), 'why': r.get('probability_reason')}
 
 
 def test_metrics(a, tests):
@@ -1651,48 +1651,86 @@ def around(tree, x):
     return None, None, None, False
 
 
+# P2BB's `probability_reason` codes (null while P2BB is a number). Every arm null: the first that holds names the
+# cause; an arm without views beside arms with a P2BB is left out of the comparison. An unknown code gets NO_REASON.
+REASONS = ('no_views', 'payers_exceed_viewers', 'other_arm_payers_exceed_viewers', 'one_viewed_arm', 'calculation_failed')
+NO_REASON = 'the API gave a reason this read does not know'
+
+
+def not_computed(rows, label):
+    """Why P2BB is empty on every arm: from `probability_reason` when the API sends it, else guessed from the counts
+    (an older API): fewer than two arms with viewers, an arm with more payers than viewers, or no number from the
+    model. Payers are never more than purchases, so the guess names the second only where purchases outnumber viewers."""
+    codes = [r.get('why') for r in rows]
+    viewers = [r.get('viewers') or 0 for r in rows]
+    seen = [r for r, v in zip(rows, viewers) if v]
+    one = (f"only {label(seen[0]['id'])} had viewers" if len(seen) == 1 else 'only one arm had viewers') + \
+        ', and P2BB needs two arms with viewers'
+    if any(codes):
+        code = next((c for c in REASONS if c in codes), None)
+        over = next((r for r in rows if r.get('why') == 'payers_exceed_viewers'), None)
+        return {'no_views': 'no arm had viewers', 'one_viewed_arm': one, 'calculation_failed': 'the model gave no number',
+                'payers_exceed_viewers': f"{label(over['id']) if over else 'an arm'} has more payers than viewers "
+                                         '(purchases came in where no view was logged)'}.get(
+            'payers_exceed_viewers' if code == 'other_arm_payers_exceed_viewers' else code, NO_REASON)
+    buys = [r.get('purchases') or 0 for r in rows]
+    over = next((r for r, b, v in zip(rows, buys, viewers) if b > v), None)
+    if over:
+        more = (f"{label(over['id'])} has {'purchases and no viewers' if not over.get('viewers') else 'more purchases than viewers'}"
+                ' (purchases came in where no view was logged)')
+    if len(seen) < 2:
+        return ('no arm had viewers' if not seen else one) + (f'; {more}' if over else '')
+    return f'{more}, or the model gave no number' if over else 'the model gave no number'
+
+
+def left_out(r, label):
+    """An arm with P2BB empty beside arms that have one: it is left out of the comparison, not a failed test."""
+    if r.get('why') == 'arm_without_views' or (not r.get('why') and not r.get('viewers')):
+        return f"{label(r['id'])} had no viewers, so P2BB compares only the other arms"
+    cause = {'calculation_failed': ' (the model gave no number for it)'}.get(r.get('why'), '')
+    return f"{label(r['id'])} has no P2BB{cause}, so P2BB compares only the other arms"
+
+
 def outcome(days, rows, ids, kept, before, label, missing):
     """A finished test's OUTCOME word and its sentence. The first that holds: too short; an arm's numbers not read;
     P2BB not computed (the ab-tests skill's "Results and the leader", 1-4); an arm under ENOUGH purchases; a tie at
     the top; a leader under CLEAR (not settled); then the leader against what the audience showed before the test
     and what it kept. The leader is the arm with the highest P2BB above 0. A read arm with P2BB null is the API's
-    "not computed", never a failed read: a read that failed leaves the arm without numbers."""
+    "not computed", never a failed read: a read that failed leaves the arm without numbers. P2BB null on some arms
+    only leaves them out of the comparison: the rest is decided on the arms that have one, and an arm left out with
+    viewers (P2BB failed for it) makes any lead not settled."""
     if days < 7:
         return 'SHORT', f'not a result: it ran {days} days, under a week'
     if not rows or not all(r.get('read') for r in rows):
         return 'NOT READ', f'its arms\' numbers were not read: {missing}; the dashboard\'s test page has them'
-    p = [r.get('p2bb') for r in rows]
     buys = [r.get('purchases') or 0 for r in rows]
-    if any(v is None for v in p):
-        # the API's causes: fewer than two arms with viewers, an arm with more payers than viewers, or no number from
-        # the model; payers are never more than purchases, so the second is named only where purchases outnumber viewers
-        viewers = [r.get('viewers') or 0 for r in rows]
-        seen = [r for r, v in zip(rows, viewers) if v]
-        over = next((r for r, b, v in zip(rows, buys, viewers) if b > v), None)
-        if over:
-            more = (f"{label(over['id'])} has {'purchases and no viewers' if not over.get('viewers') else 'more purchases than viewers'}"
-                    ' (purchases came in where no view was logged)')
-        if len(seen) < 2:
-            why = ('no arm had viewers' if not seen else
-                   f"only {label(seen[0]['id'])} had viewers, and P2BB needs two arms with viewers") + (f'; {more}' if over else '')
-        else:
-            why = f'{more}, or the model gave no number' if over else 'the model gave no number'
-        return 'NOT COMPUTED', f'not a result: P2BB was not computed: {why}'
+    if all(r.get('p2bb') is None for r in rows):
+        return 'NOT COMPUTED', f'not a result: P2BB was not computed: {not_computed(rows, label)}'
+    out = [r for r in rows if r.get('p2bb') is None]
+    rows = [r for r in rows if r.get('p2bb') is not None]
+    p = [r['p2bb'] for r in rows]
+    note = ''.join(f'; {left_out(r, label)}' for r in out)
     if not any(p):  # an older API's "not computed"; a computed P2BB adds up to 100 over the arms
         return 'NOT COMPUTED', 'not a result: P2BB is 0 on every arm, so it was not computed'
     if not any(buys) and len(set(p)) == 1:
         return 'NOT COMPUTED', 'not a result: no arm had a purchase'
-    few = min(rows, key=lambda r: r.get('purchases') or 0)
+    few = min(out + rows, key=lambda r: r.get('purchases') or 0)
     if (few.get('purchases') or 0) < ENOUGH:
-        return 'FEW', (f"not a result: {label(few['id'])} had {num(few.get('purchases') or 0)} purchases, under about "
-                       f'{ENOUGH} in each arm')
+        lone = few in out and not few.get('viewers')
+        return 'FEW', (f"not a result: {label(few['id'])} had {'no viewers and ' if lone else ''}"
+                       f"{num(few.get('purchases') or 0)} purchases, under about {ENOUGH} in each arm"
+                       + ('; P2BB compares only the other arms' if lone else note))
     top = max(p)
+    if any(r.get('viewers') for r in out):
+        lead = f'the arms compared are level at P2BB {top:.0f}%' if p.count(top) > 1 else \
+            f'{label(rows[p.index(top)]["id"])} is ahead at P2BB {top:.0f}%'
+        return 'NOT SETTLED', f'not settled: {lead}{note}; it rules nothing out'
     if p.count(top) > 1:
-        return 'EVEN', f'no clear difference: the arms are level at P2BB {top:.0f}%; it counts as a loss for the change'
+        return 'EVEN', f'no clear difference: the arms are level at P2BB {top:.0f}%{note}; it counts as a loss for the change'
     ahead = rows[p.index(top)]['id']
     if top < CLEAR:
-        return 'NOT SETTLED', f'not settled: {label(ahead)} is ahead at P2BB {top:.0f}%; it rules nothing out'
-    said = f'{label(ahead)} came out ahead (P2BB {top:.0f}%)'
+        return 'NOT SETTLED', f'not settled: {label(ahead)} is ahead at P2BB {top:.0f}%{note}; it rules nothing out'
+    said = f'{label(ahead)} came out ahead (P2BB {top:.0f}%{note})'
     if kept is None:
         return 'AHEAD', f'{said}; which arm the audience kept is not in the data'
     if kept != ahead:
@@ -1740,7 +1778,7 @@ def past_test(x, arms, days, kept_now, tree, metrics, label):
             src, got = arm_numbers(tarms[cid]), 'probability' in tarms[cid]
         else:
             src, got = {}, False
-        r.update({k: src.get(k) for k in ('purchases', 'views', 'viewers', 'p2bb')}, read=got)
+        r.update({k: src.get(k) for k in ('purchases', 'views', 'viewers', 'p2bb', 'why')}, read=got)
         rows.append(r)
 
     def shown(n):
