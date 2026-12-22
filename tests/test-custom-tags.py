@@ -604,6 +604,21 @@ def main():
     text_values(price)['sr'][0]['content'][1]['attrs']['variableId'] = 'p1.prod_price'
     check('a locale whose price differs is still an error',
           any('variable nodes differ' in l for l in all_lines(price)))
+    # Each variable node resolves from its own id, so a translation may order the price and the
+    # period its own way; the same variables in another order are no error, a missing one is.
+    def two_vars(order):
+        node = lambda i: {'type': 'variable', 'attrs': {'variableId': i}}
+        return [{'type': 'paragraph', 'content': [node(order[0]),
+                 {'type': 'text', 'text': ' / ', 'attrs': {}}, node(order[1])]}]
+    swapped = copy.deepcopy(per)
+    text_values(swapped)['en'] = two_vars(['p1.prod_price', 'p1.prod_billing_period'])
+    text_values(swapped)['sr'] = two_vars(['p1.prod_billing_period', 'p1.prod_price'])
+    check('the same variables in another word order are not an error',
+          not any('variable nodes differ' in l for l in all_lines(swapped)), all_lines(swapped))
+    one = copy.deepcopy(swapped)
+    text_values(one)['sr'][0]['content'] = text_values(one)['sr'][0]['content'][:1]
+    check('...but a locale that drops one of them still is',
+          any('variable nodes differ' in l for l in all_lines(one)))
 
     app_set_cases()
     product_text_cases()

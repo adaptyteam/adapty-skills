@@ -1453,11 +1453,13 @@ def catalog_findings(raw):
                                f'differ from {dflt} — keep the same variable tokens when translating')
             elif _loc.is_empty(kind, v):
                 untranslated.setdefault(loc, []).append(label)
-            elif _var_ids(v) != src_vars:
-                # A custom tag may differ per locale, or be left out of one: each string's
-                # fallback comes from its own tag, and publishing checks no variable parity
-                # across locales. A price or any other variable may not differ.
-                shape = lambda ids: [i for i in ids if i not in tag_ids]
+            elif Counter(_var_ids(v)) != Counter(src_vars):
+                # Order is free: each variable node resolves from its own id, so a translation
+                # may put the price and the period in its own word order. A custom tag may
+                # differ per locale, or be left out of one: each string's fallback comes from
+                # its own tag, and publishing checks no variable parity across locales. A price
+                # or any other variable may not be missing or added.
+                shape = lambda ids: Counter(i for i in ids if i not in tag_ids)
                 if shape(_var_ids(v)) == shape(src_vars):
                     per_locale_tags.update(i for i in _var_ids(v) + src_vars if i in tag_ids)
                     continue
