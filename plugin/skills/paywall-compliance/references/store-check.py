@@ -384,21 +384,22 @@ def check_compliance(config):
         # (4) Every link is plainly something else -- the other legal page or a
         # checkout -- so none can be this one: a blocker, like having no link at all.
         # `legal` and `policy` never count as "something else": a /legal page often
-        # serves both documents.
+        # serves both documents, and so may a button labelled "Legal", whatever its url.
         other = (OTHER_THAN_PRIVACY if name == 'no-privacy-link' else OTHER_THAN_TERMS)
-        if all(other & (ut | lt) for ut, lt in zip(url_token_sets, label_token_sets)):
+        if all(other & (ut | lt) and 'legal' not in lt
+               for ut, lt in zip(url_token_sets, label_token_sets)):
             out.append(finding(
                 'blocker', 'compliance', name,
                 f'There is no link to your {label}: every link in the flow opens '
                 f'something else ({shown}).',
                 f'Add a link with an "Open URL" action that opens your {label} page. '
-                '(App Store 3.1.2)'))
+                'One page that holds both documents counts for both: name both in the label of its link ("Terms & Privacy"). (App Store 3.1.2)'))
             continue
         out.append(finding(
             'question', 'compliance', name,
             f'The flow has links, but none of them looks like your {label}: {shown}',
             f'If one of them is your {label}, there is nothing to do. If not, add a '
-            f'link with an "Open URL" action that opens it.'))
+            f'link with an "Open URL" action that opens it. One page that holds both documents counts for both: name both in the label of its link ("Terms & Privacy").'))
 
     # A legal link that is there but opens a placeholder host: the checks above count it
     # as present, and the reviewer who opens it finds no page. A question, because the
@@ -1786,8 +1787,8 @@ def screens_outline(config):
 
 VALUE_FLAGS = ('--catalog', '--stores', '--custom-actions', '--name')
 
-# What the user said each custom action ID does. A flow cannot request a permission,
-# show the rating sheet or sign anyone in: each of those is a `custom` action whose
+# What the user said each custom action ID does. A flow cannot show the rating sheet or
+# sign anyone in, and older flows ask for a permission the same way: each is a `custom` action whose
 # meaning only the app's code knows, so the store rules for those screens can only be
 # applied once the user has named it.
 CUSTOM_KINDS = ('permission', 'tracking', 'review', 'sign-in', 'other', 'none')

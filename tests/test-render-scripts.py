@@ -25,7 +25,7 @@ Chromium-based browser are installed (skipped otherwise).
 
 Usage: python3 tests/test-render-scripts.py      # 0 all pass, 1 a case regressed
 """
-import copy, http.server, json, os, shutil, signal, struct, subprocess, sys, tempfile, threading, time, zlib
+import copy, glob, http.server, json, os, shutil, signal, struct, subprocess, sys, tempfile, threading, time, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # RENDER_REF points the suite at a mutated copy of references/, to confirm each check can fail.
@@ -375,6 +375,13 @@ try:
     check('a browser that exits without a file: says what it said, no 60 s retry, stops the batch',
           p.returncode == 1 and 'exited without a screenshot' in text and 'no-sandbox' in text
           and 'retrying' not in text and '[2/2]' not in text and took < 20, f'{took:.0f}s\n{text}')
+
+    # No browser that can run here: the links the CLI gives, one a screen, for the user to open.
+    out, p = shoot(os.path.join(bin_dir, 'no-such-browser'), ['scr_a', 'scr_b'])
+    text = p.communicate(timeout=60)[0]
+    check('no browser: prints a preview link for every screen to hand to the user, renders nothing',
+          p.returncode == 2 and 'screen=scr_a' in text and 'screen=scr_b' in text
+          and not glob.glob(os.path.join(out, '*.png')), text)
 
     # The file-input route, killed with nothing written and nothing said (a crash or an OOM kill):
     # shoot.sh must say it failed and with which code, never exit 1 in silence.

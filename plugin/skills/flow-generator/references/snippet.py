@@ -53,21 +53,18 @@ def _strip_refs(node):
     return node
 
 
-def _inline_stray_refs(node, content, path):
-    """Inline every `{_lid}` ref `resolve()` leaves: it reads only the catalog-kind props, while
-    the transform service resolves a ref anywhere in a screen or component (a screen's own
-    background image fill is one). Left in, the ref names an entry of THIS flow, and a graft
-    would point it at whatever the destination keeps under that id."""
+def _refuse_dangling_refs(node, path):
+    """Refuse every `{_lid}` ref `resolve()` leaves: one naming no entry. Left in, the ref names
+    an entry of THIS flow, and a graft would point it at whatever the destination keeps under
+    that id."""
     if isinstance(node, dict):
         if _loc.is_ref(node):
-            e = content.get(node['_lid'])
-            if not (isinstance(e, dict) and isinstance(e.get('values'), dict)):
-                die(f'{path}: dangling ref {node["_lid"]!r} -- no such entry in the catalog')
-            return {'_localizable': True, 'values': json.loads(json.dumps(e['values']))}
-        return {k: _inline_stray_refs(v, content, f'{path}.{k}') for k, v in node.items()}
-    if isinstance(node, list):
-        return [_inline_stray_refs(v, content, f'{path}[{i}]') for i, v in enumerate(node)]
-    return node
+            die(f'{path}: dangling ref {node["_lid"]!r} -- no such entry in the catalog')
+        for k, v in node.items():
+            _refuse_dangling_refs(v, f'{path}.{k}')
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            _refuse_dangling_refs(v, f'{path}[{i}]')
 
 
 def _names_a_ref(node):
@@ -81,12 +78,9 @@ def _names_a_ref(node):
 def load(path):
     """Read a flow config as the INLINE view (see LOCALIZATION above): every catalog ref
     resolved where it is used, `locales`/`defaultLocale` at the top level."""
-    stored = load_stored(path)
-    content = (stored.get('localization') or {}).get('content') or {}
-    view = _strip_refs(_loc.resolve(stored))
+    view = _strip_refs(_loc.resolve(load_stored(path)))
     for key in ('screens', 'components'):
-        if key in view:
-            view[key] = _inline_stray_refs(view[key], content, key)
+        _refuse_dangling_refs(view.get(key), key)
     return view
 
 
@@ -1528,6 +1522,13 @@ def apply_plan(config, snippet, plan):
     decl = plan.get('declares')
     if kind == 'screen':
         scr = payload['screen']
+        # Screen names are unique in a flow, as a paste in the Flow Builder keeps them: a taken
+        # name gets the next free counter ("Plans" -> "Plans 2").
+        taken = {_loc.normalize_screen_name(x['caption']) for x in cfg['screens']
+                 if isinstance(x, dict) and isinstance(x.get('caption'), str)}
+        if isinstance(scr.get('caption'), str) and \
+                _loc.normalize_screen_name(scr['caption']) in taken:
+            scr['caption'] = _loc.next_free_screen_name(scr['caption'], taken)
         at = plan['placement'].get('index')
         cfg['screens'].insert(len(cfg['screens']) if at is None else at, scr)
         if decl:

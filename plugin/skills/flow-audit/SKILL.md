@@ -195,8 +195,9 @@ status}` — not a bare config. Every check in Phase 4 wants the bare config, so
 `config` before running anything. **Keep the envelope**, and not only for `updated_at`:
 when the last publish failed it also carries `publication_status`, `transform_error` and
 `publication_error`, which is the only place in this audit the *reason* for a
-`publication_failed` status appears. `products list --json` returns `{"data": [...]}`; the
-audit script accepts either that wrapper or a bare array.
+`publication_failed` status appears. A `layouts_count` over 1 in it means layouts this audit
+does not see ([What you cannot check](#what-you-cannot-check)). `products list --json` returns
+`{"data": [...]}`; the audit script accepts either that wrapper or a bare array.
 
 The catalog fetch happens **before** the checks run, in this same phase, because every
 product finding in Phase 4 is a comparison against it — a bound product absent from the
@@ -342,9 +343,9 @@ otherwise drop `--fonts`; the script then reads the names saved with the flow, w
 older, and its findings say so. Never publish to refresh that copy: the audit runs before a
 release.
 
-A block that turns between a column and a row on a wide screen (an adaptive container) is laid
-out by the app's Adapty SDK, and an older one lays it out differently or shows the phone layout,
-with nothing warning. If the user has said which SDK version the app ships, add
+Some of what a flow draws needs a newer Adapty SDK (a block that turns between a column and a row
+on a wide screen, a faded image or video, gradient text, a custom element), and an older one
+shows something else, with nothing warning. If the user has said which SDK version the app ships, add
 `--sdk ios=<version>,android=<version>` (either half alone is fine): a version too old for the
 flow becomes a `risk`. Don't ask for it just for this; without `--sdk` the report puts the
 versions in its check-it-yourself list.
@@ -542,6 +543,12 @@ user how to check it themselves.
   placements show this flow and whether they are switched on (Phase 3); it cannot see
   the app's code. If a placement shows the flow, say which, and that the app has to
   fetch it by that ID.
+- **The flow's other layouts.** `config` holds the default layout only. With a
+  `layouts_count` over 1, the flow also has layouts for other devices (Tablet, a phone
+  size, one platform), and each is what its devices show, an iPad in App Review included.
+  Name them (`flows layouts list`; over MCP `flows_draft_query`) as not checked, so the
+  verdict reads **Almost ready**, and tell the user to open each in the Flow Builder and
+  check its purchase, restore and legal links and its prices there.
 - **What a custom action does.** The audit lists every custom action ID and asks; it
   never assumes one asks for a permission or signs anyone in. Until the user answers,
   the verdict cannot read **Ready to publish**, and the store-review checks that depend

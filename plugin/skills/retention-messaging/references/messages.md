@@ -17,14 +17,18 @@ the yes rules are in `SKILL.md`.
 
 A message goes live only after Apple approves every language, English too; until then it stays
 `in_review`, and a language Apple has not approved falls back to English. `rejected`: Apple
-turned down at least one language; offer a changed version.
+turned down at least one language or image; the choices are in `SKILL.md`, Workflow step 7.
 
 ## Limits
 
 - `name`, `title`, `body` required. `title` up to 66 characters, `body` up to 144, `alt_text` up
   to 150, a bullet text 1–66 after trimming spaces. Every language has the same limits.
 - Up to 5 bullet points, default messages only. Each language has a text for every bullet point.
-- `locale` 2–35 characters, no repeat, never `en-US`.
+- `locale` is an App Store Connect locale code, exact case. Most languages are the language code
+  alone (`ru`, `ja`, `it`, `ko`, `pl`, `sv`); a region or a script is part of the code only when
+  App Store Connect lists it (`de-DE`, `pt-BR`, `en-GB`, `zh-Hant`). The full list is Apple's
+  [locale shortcode table](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes).
+  No repeat, never `en-US`. The server refuses any other code: "A refused locale" below.
 - Header image (default messages only): PNG, 3840 px wide, 160–2160 px tall, no transparency, up
   to 10 MB. Bullet icon: PNG, 1024 × 1024 px, no transparency, up to 10 MB. The CLI checks each
   file before it asks or sends anything; a bad file, damaged PNG data too, is exit 2 naming the file and the rule.
@@ -147,3 +151,24 @@ https://adapty.io/docs/retention-messaging-analytics
 | `retention_default_association_invalid`, `retention_promo_association_invalid`, `retention_message_type_immutable` | the wrong link for the type | fix the links |
 | `retention_message_not_found` | no such message in this app, or a realtime text | take the id from the list; a realtime text is the dashboard's |
 | `permission_denied` | not the user's app, or a read-only MCP sign-in | another app, or sign in with write access |
+
+### A refused locale
+
+Apple takes only App Store Connect locale codes, so the server refuses any other `locale` on a
+create or an edit, over the CLI (exit 4) and MCP alike, and stores nothing. The error is on
+`localizations.<N>.locale`, in this shape, not words to copy:
+
+> Unsupported Retention Messaging locale "ru-RU". Use "ru". Supported App Store Connect locale codes: ar-SA, bn-BD, ca, …
+
+`Use` comes only when one code has that language (`nb` and `nb-NO` get `no`); the list is every
+supported code, the same codes as Apple's locale shortcode table under "Limits".
+
+- **The code is the language of the text.** Write again only with the code from `Use`, or with
+  the code of that same language that the user picks from the list. Never put a text under the
+  code of another language.
+- **No code for the language** (no `Use`, and the list has none, for example Filipino): leave that
+  translation out and tell the user that App Store Connect has no code for it.
+- **Before an edit, read the message.** When it already has a translation under the new code, the
+  write replaces that text: show the user the saved text and the new one, and write only after a
+  yes to replace it.
+- Write again only after the user's yes.

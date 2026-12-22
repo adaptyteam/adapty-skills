@@ -25,6 +25,7 @@ Gemini CLI), all shipped in one plugin, `adapty-skills`:
 | `flow-generator` | Reads, transforms, builds and writes Flow Builder configs; attaches a published flow to a placement |
 | `growth-advisor` | Reads the app's subscription numbers through the read-only `analytics` topic and its prices through `product-prices`, and returns hypotheses to A/B test |
 | `health-check` | How the last days went against the app's own normal level, also as a check that runs on a schedule |
+| `intent-index` | Gives each Intent Index segment its own prices: a copy of the flow or paywall the user picks per segment, with copied products, live on its audience or A/B tested first |
 | `migrate-placements` | Moves an app from paywall placements to flow placements, by creating new ones; deletes an old one only when the user explicitly asks |
 | `onboarding-teardown` | Growth hypotheses for an onboarding sequence; touches nothing |
 | `paywall-compliance` | Read-only: would the App Store or Google Play reject this paywall or onboarding, or a regulator object, from a flow, screenshots or the app's code; `flow-audit` runs its checker |
@@ -228,7 +229,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 
 ### `ads-manager`
 
-- **Verify against `src/commands/asa/<topic>/<command>.ts`,** pin the commit, and detect drift by diffing flag sets and descriptions per command, not the file list.
+- **Verify against `src/commands/asa/<topic>/<command>.ts`, or the `src/cli/commands/asa/...` file it re-exports,** pin the commit, and detect drift by diffing flag sets and descriptions per command, not the file list.
 - **A rationalization-table row needs a byte-exact quote from a real run.**
 - **Keep the slots unguessable:** `--idempotency-key <key>` and `--<filter-from-that-list-s-matrix-row>` stay as they are.
 - **`SKILL.md` links into `asa-management.md` and `asa-metrics.md` by exact heading;** don't rename those headings.
@@ -256,7 +257,8 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **Don't split `flow-schema.md` or `patterns.md`** (tried and reverted). Keep `patterns.md`'s skeleton order, `footer` first.
 - **When guidance prescribes a shape, make `flowkit.py` emit and guard it;** agents build what the helper exposes.
   A new builder element, variant or prop ships with its helper and its `## Vocabulary` row in the same change,
-  and its round builds it from words alone, with no reference. Keep design opinions out of `flowkit.py`.
+  and, when an older SDK draws it differently, its row in flow-audit's `SDK_FLOORS`; its round builds it
+  from words alone, with no reference. Keep design opinions out of `flowkit.py`.
 - **`component-catalog.json` templates carry no sample prices, trials, bound ids or baked selected looks;** keep `tests/test-catalog-premades.py` green.
 - **Calibrate every checker change:** silent on every real export in `tests/fixtures*`, firing on injected defects, each mechanism negative-tested. Never edit a fixture to quiet a check.
 - **Trust order: `flows config validate`, then a real export, then the schema.** A shape no export shows needs a device check.
@@ -295,7 +297,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **Their `references/patterns.md` files came from the growth team and are edited here like any reference.** Never name a company.
 - **Onboarding owns the sequence and the seam; paywall owns the screen.** Don't duplicate rows.
 - **No interview inside a build:** called from `flow-generator`, answer from the brief, config and catalog, and batch the rest.
-- **Choose skeletons and archetypes by observable prerequisites,** disclose the choice, and never fake a missing prerequisite (an offer, an asset, a personalized result). A flow cannot request a permission.
+- **Choose skeletons and archetypes by observable prerequisites,** disclose the choice, and never fake a missing prerequisite (an offer, an asset, a personalized result). A flow asks for a permission with the Request permission action; the app still answers it.
 - **Design mode is entered only when no design reference was given;** a given reference outranks the library; findings on your own draft are fixed, not reported.
 - **Looks follow `look.md`:** the app's design first; with a brand invent only the layout; with none, invent from a random starting point and roll by command. Never put a test fixture's own nouns in shipped examples.
 
@@ -321,6 +323,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **Only the CLI uploads images and adds bullet points;** with MCP only the skill names the CLI command or the dashboard and does not run it.
 - **Never repeat a create whose answer was lost;** find the candidates by name and read each by id.
 - **Commands and flags come from `src/cli/commands/retention-messaging/**` in `adapty-cli`, the change-file keys from `src/sdk/adapty/retention-messaging/change.ts`, the MCP parameters from the `retention_messaging_*` tools (`message_type` for `--type`);** the skill names only the flags it needs and sends the rest to `--help`.
+- **The server owns the list of retention message locale codes;** the skill gives the code shape and the refusal, never a copy of the list.
 
 ### `store-connection`
 

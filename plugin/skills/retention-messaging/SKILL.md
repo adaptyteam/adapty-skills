@@ -185,7 +185,8 @@ it `npx` waits for a confirmation nobody gives. In `zsh`, run `setopt shwordspli
 multi-word `$ADAPTY`. Write a literal `adapty` in a command you show the user.
 
 Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. Read with
-`--json`; take the other flags from the command's `--help`. Over MCP, `--type` is `message_type`.
+`--json`; take the other flags from the command's `--help`. Over MCP, `--type` is `message_type`
+and `--active`/`--inactive` is `enabled` `true`/`false`.
 
 | CLI `retention-messaging …` | MCP tool `retention_messaging_…` | Does | Yes |
 |---|---|---|---|
@@ -198,13 +199,27 @@ Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. 
 | `messages create --mode <m> --file <json> [--image <png>]` | `messages_create` | a new message, sent to Apple's review | yes card, both environments |
 | `messages update <id> [--file <json>] [flags]` | `messages_update` | changes only what is named | yes card |
 | `messages set-status <id> --action activate\|deactivate` | `messages_set_status` | starts or stops a message | yes card, both environments |
+| `messages list --mode <m> --status needs_action` | `messages_list` with `status` | the messages with a failed send or a rejection, in any language or image | no |
+| `messages retry <id>` | `messages_retry` | sends again what failed to send, unchanged | yes card, both environments |
+| `messages resubmit <id>` | `messages_resubmit` | sends again what Apple rejected, unchanged | yes card, both environments |
+| `messages discard-locale <id> <locale>` | `messages_discard_locale` | drops a language's edit; its live text comes back | yes card, both environments |
+| `messages discard-images <id>` | `messages_discard_images` | drops the image edits; the live images come back | yes card, both environments |
 | `products suggest --mode <m> --type <t>` | `products_suggest` | products a message can take | no |
 | `promo-offers suggest <product_id>` | `promo_offers_suggest` | a product's promotional offers | no |
 | `plan-switches suggest <product_id>` | `plan_switches_suggest` | plans a product can switch to | no |
 
 The body and change files, the limits, the image rules, the numbers and the server's refusals:
-[references/messages.md](references/messages.md). Without `--yes`, a write asks at a terminal and,
-in a pipe or with `--json`, exits 6 and sends nothing; a "no" at the terminal is exit 1. Exit 2 is
+[references/messages.md](references/messages.md). **A language is its App Store Connect locale
+code, exact case:** most languages are the language code alone (`ru`, `ja`, `it`, `ko`, `pl`,
+`sv`); a region or a script is part of the code only when App Store Connect lists it (`de-DE`,
+`pt-BR`, `en-GB`, `zh-Hant`). The full list is Apple's
+[locale shortcode table](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes).
+When a code is refused, tell the user that a locale is an exact App Store Connect code, with both
+shapes (`ru`, `de-DE`); that the server refuses any other code, with a suggested code where one
+fits; and that the refusal and Apple's table list every supported code. Then follow
+`references/messages.md`, "A refused locale".
+Without `--yes`, a write asks at a terminal and, in a pipe or with `--json`, exits 6 and sends
+nothing; a "no" at the terminal is exit 1. Exit 2 is
 a refusal before anything was sent, 3 a missing or refused sign-in or right, 4 the server's
 refusal with its own text, 5 no answer from the server.
 
@@ -238,6 +253,9 @@ about the plan. "No", silence or a change of plan: send nothing.
   undo past ones. In both environments. A promo card adds: **when the dashboard shows an
   Audiences page and the promo has no audience there, it gets one for Everyone at the bottom, just
   above the Fallback,** so it answers for everyone on its products whom no audience above catches.
+- **Fix a message: retry, resubmit or a discard.** One card per action and message, in both
+  environments. Retry and resubmit send the same content again, so Apple can reject it again; a
+  discard brings back the live version and **cannot be undone**.
 
 Example of a card's shape, not words to copy:
 
@@ -317,17 +335,26 @@ and **without** `--yes`.
    every language of the message.
 6. **Activate or deactivate** with its card. A product holds one default message; activating a
    default fails when another default took the product meanwhile.
+7. **Fix a message that needs action:** find them with `messages list --status needs_action`,
+   then read each one whole. A failed send: offer `retry` first. A rejection: the user chooses
+   between `update` with corrected content, `resubmit` when the content is right, and a discard to
+   keep the live version (`discard-locale` for one language's text, `discard-images` for the
+   images). A language that waits for a rejected image: fix the image, not the text. Read the
+   message again after each action, before the next one; an action with nothing to fix changes
+   nothing and is no error, so compare the statuses before you report a result. When
+   `messages list --help` shows no `--status`, or the tools have no `messages_retry`, send the
+   user to the dashboard.
 
 ## A lost answer
 
-The CLI and the tools never repeat a create or an edit. **After a create whose answer was lost
+The CLI and the tools never repeat a create, an edit or a fix. **After a create whose answer was lost
 (no answer, or a 5xx), never create again:** the result is unknown. Search the environment's list
 by the name (`messages list --mode <m> --search <name>`, MCP `search`; the CLI error gives the
 exact name as `Message name:`, `message_name` in `--json`; every page up to
 `meta.pagination.pages`; say so when you read fewer), and read each candidate whole by id.
 **Show each candidate (name, state, texts, products) and ask which one, if any, is the user's;
 never pick one yourself.** A name match, no match and a `retention_product_claimed` refusal prove
-nothing. A new create is the user's new decision with its own card. After a lost edit, read the
+nothing. A new create is the user's new decision with its own card. After a lost edit or fix, read the
 message by id and check it.
 
 ## Never

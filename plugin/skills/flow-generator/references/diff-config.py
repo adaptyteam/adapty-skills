@@ -197,7 +197,8 @@ def facts(d):
     for s in (d.get('screens') or []):
         sid = s.get('id')
         f[f'screen:{sid}'] = canon(s.get('caption'))
-        f[f'screen:{sid}.props'] = canon(s.get('props'))
+        f[f'screen:{sid}.props'] = canon(without_locales(s.get('props')))
+        localizables(f'screen:{sid}.props', s.get('props'))
         f[f'screen:{sid}.selectableGroups'] = canon(s.get('selectableGroups'))
         f[f'screen:{sid}.hierarchy'] = canon((s.get('elements') or {}).get('hierarchy'))
         # The screen-owned product registry, which is what `_meta.screens`

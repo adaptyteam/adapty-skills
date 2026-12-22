@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify the referential invariants of an Adapty flow config.
 
-SCOPE: this SHIPS. It sits in `references/` alongside `validate-with-schema.mjs`, so it is
+SCOPE: this SHIPS. It sits in `references/`, so it is
 available to a runtime agent on any machine, not just inside the skills repo. Run it on the
 config you are about to write, on a config you fetched, and on a fixture after re-sanitising
 it. Every check is local and read-only: it opens one or more JSON files and prints findings.
@@ -10,8 +10,8 @@ it. Every check is local and read-only: it opens one or more JSON files and prin
     python3 skills/flow-generator/references/verify-config.py tests/fixtures/*.json
 
 It answers a third question the other two gates do not. `flows config validate` answers *is
-this publishable* and skips most prop shapes; a schema check answers *are these props
-well-formed* and knows nothing about publishability; this answers *do the document's internal
+this publishable* and skips most prop shapes; its schema check answers *are these props
+well-formed*; this answers *do the document's internal
 references agree* — and it owns outright the rows neither of the others looks at, notably
 anything to do with an image and a top-level `status`/`id`.
 
@@ -93,6 +93,7 @@ try:
     # opaque `{_lid}` and half the checks below would pass by seeing nothing.
     import localization as _loc
     import device_locale
+    import custom_element_rows
     from custom_element_identity import CUSTOM_TYPE, rendered_custom_element_pairs
 finally:
     sys.dont_write_bytecode = _bytecode
@@ -689,12 +690,13 @@ def walk(o, fn):
 # ---- colour shape. Every property the schema types as `Color`, by name. ------------------
 # Read off the published schema's `$ref: Color` sites: text/icon/loader/old-price `color`,
 # `border.color`, a fill layer's and a gradient stop's `color`, rich-text `attrs.color`,
-# shadow/animation colours, dots, the sheet overlay and the input buttons. A key-name walk
+# shadow/animation colours, dots, the sheet overlay, the input buttons and the stepper's
+# buttons and signs. A key-name walk
 # over an element reaches `propsByState` and rich-text spans too, which a props-path walk
 # would miss.
 ICOLOR_KEYS = frozenset({'color', 'activeColor', 'shadowColor', 'overlayColor',
                          'clearButtonColor', 'passwordIconColor', 'waveColor', 'glowColor',
-                         'shiftColor', 'flashColor', 'shimmerColor'})
+                         'shiftColor', 'flashColor', 'shimmerColor', 'buttonColor', 'iconColor'})
 
 
 def iter_elements(d):
@@ -739,30 +741,36 @@ def icolor_problem(v):
         if t == 'color-style':
             return f'{json.dumps(v)} has no `colorId`'
         if t == 'gradient':
-            return ('a gradient, which only a `text` element\'s own `color` takes; this position '
-                    'takes one colour (a rich-text span, an old price, a number wheel and a loader '
-                    'too). For an accent word in a gradient, make it its own `text`')
+            return ('a gradient, which only a `text` element\'s own `color` and a `border`\'s '
+                    '`color` take; this position takes one colour (a rich-text span, an old price, '
+                    'a number wheel and a loader too). For an accent word in a gradient, make it '
+                    'its own `text`')
     return f'{json.dumps(v)} is not a colour object'
 
 
-def is_text_paint_path(etype, key):
-    """True for the one place a gradient is a colour: a `text` element's own `color`, in its
-    props or in a state override."""
-    return etype == 'text' and re.fullmatch(r'props\.color|propsByState\.[^.]+\.color', key) is not None
+def gradient_paint_kind(etype, key):
+    """The two places a gradient is a colour, in an element's props or a state override: a `text`
+    element's own `color` ('text'), and any element's `border.color` ('border'). None elsewhere."""
+    if etype == 'text' and re.fullmatch(r'props\.color|propsByState\.[^.]+\.color', key):
+        return 'text'
+    if re.fullmatch(r'props\.border\.color|propsByState\.[^.]+\.border\.color', key):
+        return 'border'
+    return None
 
 
 # The hex forms publishing reads: 3, 4, 6 or 8 digits, the `#` optional.
 SDK_HEX = re.compile(r'#?(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})')
-TEXT_GRADIENT_KEYS, TEXT_STOP_KEYS = {'type', 'stops', 'angle'}, {'color', 'position'}
+PAINT_GRADIENT_KEYS, PAINT_STOP_KEYS = {'type', 'stops', 'angle'}, {'color', 'position'}
 
 
-def text_gradient_problem(v, styles=None):
-    """None when a text's gradient colour is drawn, else why not. Publishing draws it only when
-    `angle` is a number and every stop has a numeric `position` and a colour of the right shape,
-    and then only the stops whose colour it can read: a hex, or a theme colour (`styles`: id ->
-    theme entry) that is one solid colour in each appearance. Otherwise it warns
-    text_gradient_not_drawn and the text has no colour of its own. A malformed colour inside a
-    stop is reported by the colour-shape check as well."""
+def paint_gradient_problem(v, styles=None):
+    """None when a text's or a border's gradient colour is drawn, else why not. Publishing draws
+    it only when `angle` is a number and every stop has a numeric `position` and a colour of the
+    right shape, and then only the stops whose colour it can read: a hex, or a theme colour
+    (`styles`: id -> theme entry) that is one solid colour in each appearance. Otherwise it warns
+    text_gradient_not_drawn (the text has no colour of its own) or border_gradient_not_drawn (the
+    element has no border). A malformed colour inside a stop is reported by the colour-shape
+    check as well."""
     stops = v.get('stops')
     if not isinstance(stops, list) or not stops:
         return 'has no stops'
@@ -774,6 +782,9 @@ def text_gradient_problem(v, styles=None):
         pos = st.get('position')
         if not isinstance(pos, (int, float)) or isinstance(pos, bool):
             return f'stop {i} needs a numeric `position`, not {json.dumps(pos)}'
+        problem = stop_color_shape_problem(st['color'])
+        if problem:
+            return f'stop {i} {problem}'
     if styles is None:
         return None
 
@@ -789,12 +800,29 @@ def text_gradient_problem(v, styles=None):
     return None
 
 
-def text_gradient_extras(v):
-    """Keys the schema refuses on a text gradient or its stops (both are closed objects)."""
-    out = sorted(set(v) - TEXT_GRADIENT_KEYS)
+def stop_color_shape_problem(c):
+    """Why publishing refuses a gradient stop's colour as a shape, which drops the whole gradient,
+    else None: a hex needs a string `hex` and a numeric `opacity` or none; a theme colour a string
+    `colorId`; nothing else is a stop colour."""
+    t = c.get('type')
+    if t == 'hex':
+        if not isinstance(c.get('hex'), str):
+            return 'has a hex colour with no string `hex`'
+        op = c.get('opacity', 0)
+        if not isinstance(op, (int, float)) or isinstance(op, bool):
+            return f'has an `opacity` that is not a number: {json.dumps(c.get("opacity"))}'
+        return None
+    if t == 'color-style':
+        return None if isinstance(c.get('colorId'), str) else 'has a theme colour with no `colorId`'
+    return f'has a colour that is not a hex or a theme colour: {json.dumps(c)}'
+
+
+def paint_gradient_extras(v):
+    """Keys the schema refuses on a text or border gradient or its stops (all closed objects)."""
+    out = sorted(set(v) - PAINT_GRADIENT_KEYS)
     for i, st in enumerate(v.get('stops') if isinstance(v.get('stops'), list) else []):
         if isinstance(st, dict):
-            out += [f'stops[{i}].{k}' for k in sorted(set(st) - TEXT_STOP_KEYS)]
+            out += [f'stops[{i}].{k}' for k in sorted(set(st) - PAINT_STOP_KEYS)]
     return out
 
 
@@ -808,6 +836,24 @@ def text_stop_alpha(c):
         return True
     h = c.get('hex')
     return isinstance(h, str) and len(h.lstrip('#')) == 8 and h.lstrip('#')[6:].upper() != 'FF'
+
+
+MEDIA_FADE_EDGES = ('top', 'bottom', 'left', 'right')
+
+
+def media_fade_problem(v):
+    """None when an image's or a video's `fade` is one the schema accepts, else why not."""
+    if not isinstance(v, dict):
+        return f'is {json.dumps(v)}, not an object'
+    extra = sorted(set(v) - {'edge', 'length'})
+    if extra:
+        return f'has keys the schema refuses: {extra}'
+    if v.get('edge') not in MEDIA_FADE_EDGES:
+        return f'has edge {json.dumps(v.get("edge"))}, not one of {list(MEDIA_FADE_EDGES)}'
+    n = v.get('length')
+    if isinstance(n, bool) or not isinstance(n, (int, float)) or not 1 <= n <= 100:
+        return f'has length {json.dumps(n)}, not a percent from 1 to 100'
+    return None
 
 
 # ---- colour resolution, for the legibility check. See MIN_LEGIBLE_CONTRAST above. --------
@@ -1256,7 +1302,7 @@ def catalog_findings(raw):
         # returns valid and it publishes -- the stored `onboarding-custom-actions.json` (v10) is
         # one. Only its EDITING needs the conversion first. A document that claims 13, or no
         # number, and still carries inline values is the defect.
-        if isinstance(v, int) and not isinstance(v, bool) and v < _loc.SCHEMA_VERSION:
+        if isinstance(v, int) and not isinstance(v, bool) and v < _loc.CATALOG_VERSION:
             warn.append(f'pre-catalog document (schemaVersion {v}, {where}, inline localizable '
                         f'values): valid as it is, but convert it before you edit it — {route}')
             return bad, warn
@@ -1267,7 +1313,9 @@ def catalog_findings(raw):
                    f'it: {route}')
         return bad, warn
 
-    if raw.get('schemaVersion') != _loc.SCHEMA_VERSION:
+    # 13 is a stored flow that the builder has not saved with the screen name rules yet: it
+    # repairs the names on load, as `localization.py catalog` does.
+    if raw.get('schemaVersion') not in (_loc.CATALOG_VERSION, _loc.SCHEMA_VERSION):
         bad.append(f'schemaVersion is {raw.get("schemaVersion")!r} on a catalogued document — '
                    f'it must be the number {_loc.SCHEMA_VERSION}. A lower number makes the builder '
                    f're-run migrations over shapes it has already produced')
@@ -1433,11 +1481,13 @@ def catalog_findings(raw):
                                f'differ from {dflt} — keep the same variable tokens when translating')
             elif _loc.is_empty(kind, v):
                 untranslated.setdefault(loc, []).append(label)
-            elif _var_ids(v) != src_vars:
-                # A custom tag may differ per locale, or be left out of one: each string's
-                # fallback comes from its own tag, and publishing checks no variable parity
-                # across locales. A price or any other variable may not differ.
-                shape = lambda ids: [i for i in ids if i not in tag_ids]
+            elif Counter(_var_ids(v)) != Counter(src_vars):
+                # Order is free: each variable node resolves from its own id, so a translation
+                # may put the price and the period in its own word order. A custom tag may
+                # differ per locale, or be left out of one: each string's fallback comes from
+                # its own tag, and publishing checks no variable parity across locales. A price
+                # or any other variable may not be missing or added.
+                shape = lambda ids: Counter(i for i in ids if i not in tag_ids)
                 if shape(_var_ids(v)) == shape(src_vars):
                     per_locale_tags.update(i for i in _var_ids(v) + src_vars if i in tag_ids)
                     continue
@@ -1501,9 +1551,18 @@ def _is_data_text(v):
     return isinstance(v, str) or (isinstance(v, list) and all(node(n) for n in v))
 
 
-def custom_element_data_findings(raw, where, eid, props, in_component, bad):
+def reads_of(raw):
+    """The Element, Product and System variables a `toView` row of `raw` can bind, with the
+    value type the view reads."""
+    return custom_element_rows.bindable_reads(raw, sorted(PRODUCT_FIELDS))
+
+
+def custom_element_data_findings(raw, where, eid, props, in_component, bad, screens=(),
+                                 warn=None):
     """The publish rules of one custom element's Data (`fixedValues`, `variableRows`); see
-    custom-elements.md. Returns True when the element has a row its message writes."""
+    custom-elements.md. `screens` are the screens the element shows on. Returns True when the
+    element has a row its message writes."""
+    warn = [] if warn is None else warn
     content = ((raw.get('localization') or {}).get('content')) or {}
     dflt = (raw.get('localization') or {}).get('defaultLocale')
     variables = {v.get('id'): v for v in raw.get('variables') or [] if isinstance(v, dict)}
@@ -1596,8 +1655,20 @@ def custom_element_data_findings(raw, where, eid, props, in_component, bad):
                            f'— the publish stops. Put the element on the screen')
         v = variables.get(vid) if isinstance(vid, str) else None
         if v is None:
-            bad.append(f'{at}: variable {vid!r} is not declared in `variables` — the row has no '
-                       f'variable and the publish stops')
+            issue = (custom_element_rows.row_issue(vid, way, reads_of(raw), screens)
+                     if isinstance(vid, str) else f'{vid!r} is no variable id')
+            if issue:
+                bad.append(f'{at}: {issue}. It is not declared in `variables`, and the publish '
+                           f'stops')
+            elif way == 'toView':
+                untitled = custom_element_rows.untitled_options(raw, vid, screens)
+                if untitled:
+                    group = vid.rpartition('.selectedOptionTitle')[0]
+                    warn.append(f'{at}: `{vid}` sends the selected option\'s Title, but option(s) '
+                                f'{", ".join(map(repr, untitled))} of single choice group '
+                                f'{group!r} have no Title (customTitle), so the view gets empty '
+                                f'text when one is selected. It publishes. Set each option\'s '
+                                f'Title: flowkit `selectable(..., custom_title=...)`')
         elif v.get('valueType') not in ('string', 'number', 'boolean'):
             bad.append(f'{at}: variable {v.get("name")!r} is a {v.get("valueType")}; a row takes '
                        f'a String, Number or Boolean')
@@ -1622,6 +1693,7 @@ def data_equations(raw):
     the save reply prints these lines (SKILL.md, the save callout)."""
     names = {v.get('id'): v.get('name') or v.get('id')
              for v in raw.get('variables') or [] if isinstance(v, dict)}
+    reads = reads_of(raw)
     holders = [(s.get('caption') or s.get('id'), s.get('elements') or {})
                for s in raw.get('screens') or [] if isinstance(s, dict)]
     holders += [(f'component {cid}', c or {}) for cid, c in (raw.get('components') or {}).items()
@@ -1638,6 +1710,9 @@ def data_equations(raw):
                     continue
                 eq, words = DATA_EQUATIONS[r['direction']]
                 f, v = r.get('fieldName'), names.get(r.get('variableId'), r.get('variableId'))
+                kind = None if r.get('variableId') in names else reads.get(r.get('variableId'))
+                if kind and r['direction'] == 'toView':
+                    words = f'your view reads `{{f}}` as {kind}, which holds the flow\'s `{{v}}`'
                 out.append(f'{where}, `{pr.get("customType")}`/`{pr.get("customElementId")}`: '
                            f'{eq.format(f=f, v=v)} ({words.format(f=f, v=v)})')
     return out
@@ -1701,6 +1776,50 @@ def unnamed_labels(screens, reserved=frozenset()):
     return out
 
 
+def screen_name_findings(raw, bad, warn):
+    """The screen name rules of schemaVersion 14: the app opens a flow on a screen by its name, and
+    a flow with `screenShownAction: true` sends the custom action `adapty_screen_shown` on each
+    screen show. In a version 14 document a refused name or that id is an error, because the
+    publish refuses it in any flow; below 14 the builder renames the screen on load and the publish
+    keeps the author's action, so a warning. A `screenShownAction` that is not a boolean is an
+    error: `flows config validate` refuses it."""
+    if 'screenShownAction' in raw and not isinstance(raw['screenShownAction'], bool):
+        bad.append(f'screenShownAction is {raw["screenShownAction"]!r}: it is true or false '
+                   f'("Send screen shown events"), or left out; `flows config validate` refuses '
+                   f'another value')
+    screens = raw.get('screens') if isinstance(raw.get('screens'), list) else []
+    v14 = raw.get('schemaVersion') == _loc.SCHEMA_VERSION
+    why = {'empty': 'it has no name', 'too_long': f'it is longer than '
+           f'{_loc.SCREEN_NAME_MAX_LENGTH} characters', 'emoji': 'it has an emoji',
+           'invisible': 'it has an invisible, control or line-break character'}
+    names, _ = _loc.repair_screen_names([s for s in screens if isinstance(s, dict)])
+    for issue in _loc.screen_name_issues([s for s in screens if isinstance(s, dict)]):
+        what = (f'the name {issue["name"]!r} is also screen {issue["duplicateOf"] + 1}\'s'
+                if issue['problem'] == 'duplicate' else why[issue['problem']])
+        if v14:
+            bad.append(f'screen {issue["index"] + 1} ({issue["screenId"]}): {what}. Each screen '
+                       f'needs a unique name of 1 to {_loc.SCREEN_NAME_MAX_LENGTH} characters with '
+                       f'no emoji or invisible character; the publish refuses it '
+                       f'({"duplicate" if issue["problem"] == "duplicate" else "invalid"}'
+                       f'_screen_name)')
+        else:
+            warn.append(f'screen {issue["index"] + 1} ({issue["screenId"]}): {what}. The Flow '
+                        f'Builder renames it to {names[issue["index"]]!r} when it opens the flow; '
+                        f'name it yourself, because an app opens a flow on a screen by its name')
+    reserved = []
+
+    def take(o):
+        if (o.get('type') == 'custom' and isinstance(o.get('payload'), dict)
+                and o['payload'].get('id') == _loc.RESERVED_CUSTOM_ACTION_ID):
+            reserved.append(o)
+    walk([raw.get('screens'), raw.get('components')], take)
+    for a in reserved:
+        msg = (f'custom action {a.get("id")!r} uses the id {_loc.RESERVED_CUSTOM_ACTION_ID!r}: '
+               f'the flow sends that id on each screen show when "Send screen shown events" is '
+               f'on, so the app cannot tell a tap from a screen show. Give the action another id')
+        (bad if v14 else warn).append(msg + (' (reserved_custom_action_id)' if v14 else ''))
+
+
 def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), baseline_spans=None):
     raw = unwrap(json.load(open(path, encoding='utf-8')))
     bad, warn = catalog_findings(raw)
@@ -1741,6 +1860,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
         if isinstance(s.setdefault('elements', {}), dict):
             s['elements'].setdefault('map', {})
             s['elements'].setdefault('hierarchy', {'id': 'root', 'children': []})
+
+    screen_name_findings(raw, bad, warn)
 
     for s in d.get('screens', []):
         for k, e in s['elements']['map'].items():
@@ -2455,6 +2576,50 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                         f"{w.get('type')!r} — only `auto` stretches between the anchors; this width "
                         f"starts at `left`, ignores `right` and can run past the right edge")
 
+    # A right-to-left language mirrors the flow, but a text aligned `left` stays on the left in it.
+    # A text with no `align`, on the element and on its preset, starts where the language starts.
+    RTL = {'ar', 'he', 'fa', 'ur', 'ps', 'yi', 'sd', 'ku', 'prs', 'dv', 'ckb', 'ug'}
+    _locs = ((d.get('localization') or {}).get('locales') or d.get('locales') or [])
+    _codes = [(l.get('code') if isinstance(l, dict) else l) for l in _locs]
+    rtl = sorted({c for c in _codes if isinstance(c, str)
+                  and c.replace('_', '-').split('-')[0].lower() in RTL})
+    if rtl:
+        lefts = [f"{s['id']}/{e['id']}" for s, e in els()
+                 if e.get('type') == 'text' and (e.get('props') or {}).get('align') == 'left']
+        lefts += [f"preset {t.get('id')}" for t in ((d.get('theme') or {}).get('typography') or [])
+                  if isinstance(t, dict) and (t.get('settings') or {}).get('align') == 'left']
+        if lefts:
+            warn.append(f"{len(lefts)} text(s) or preset(s) aligned 'left' in a flow with "
+                        f"{', '.join(rtl)}: they stay on the left in that language. Remove `align` to "
+                        f"start where the language starts: {', '.join(lefts[:6])}"
+                        + (' …' if len(lefts) > 6 else ''))
+
+    # A side margin on an element stretched between left and right: the anchors' width lands on
+    # the margin's box, and iOS draws the margin outside it, so a phone shifts the element
+    # sideways instead of narrowing it, while the preview narrows it.
+    for s, e in els():
+        p = (e.get('props') or {})
+        pos, mg = p.get('position'), p.get('margin')
+        if not (isinstance(pos, dict) and pos.get('type') in ('absolute', 'fixed')
+                and pos.get('left') is not None and pos.get('right') is not None):
+            continue
+        sides = mg if isinstance(mg, dict) else {'left': mg, 'right': mg}
+        if any(isinstance(sides.get(k), (int, float)) and sides.get(k) for k in ('left', 'right')):
+            warn.append(f"{s['id']}/{e['id']}: {pos.get('type')}, anchored left+right, with a side "
+                        f"margin — a phone shifts it sideways by the margin instead of narrowing it, "
+                        f"while the preview narrows it. Add the margin to `left` and `right` and drop it")
+
+    # A screen with a footer keeps its content at the top: `center` or `end` pins the content
+    # against an estimated footer height, so a taller real footer covers it on a device.
+    for s in d.get('screens', []):
+        lay = (s.get('props') or {}).get('layout')
+        if not (isinstance(lay, dict) and lay.get('alignV') in ('center', 'end')):
+            continue
+        if any(e.get('type') == 'footer' for e in s['elements']['map'].values()):
+            warn.append(f"screen {s['id']}: has a footer and layout.alignV {lay.get('alignV')!r} — on "
+                        f"a device a taller footer covers the content (the preview does not show it). "
+                        f"Set alignV to 'start'")
+
     # A negative zIndex sends an element behind the fill of every ancestor that has one, so a
     # timeline rail at `zIndex: -10` inside a filled card draws nothing at all. The fix is paint
     # order: declare the element before the sibling it must sit under and drop the zIndex. On a
@@ -2537,8 +2702,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
 
     # A screen-sized image or video taken out of flow (absolute or fixed) is a background made the
     # wrong way. On a device, even listed first on its screen, it sits over its siblings and
-    # takes the taps of every option, and a box wider than the screen widens the screen. Preview
-    # and validate were clean. The screen `fill` is the background slot, so nothing to tap sits
+    # takes the taps of every option. Preview and validate were clean. A box only wider than the
+    # screen is clipped at the screen's edge and leaves the layout as it is: no finding. The screen `fill` is the background slot, so nothing to tap sits
     # under it. A hero-sized absolute image (242pt wide in a real export) stays silent.
     def _big(sz, floor):
         sz = sz if isinstance(sz, dict) else {}
@@ -2552,13 +2717,10 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
         pos = p.get('position') if isinstance(p.get('position'), dict) else {}
         if pos.get('type') not in ('absolute', 'fixed'):
             continue
-        w = p.get('width') if isinstance(p.get('width'), dict) else {}
-        wide = w.get('type') == 'fixed' and isinstance(w.get('value'), (int, float)) and w['value'] > 430
-        if wide or (_big(w, 320) and _big(p.get('height'), 400)):
+        if _big(p.get('width'), 320) and _big(p.get('height'), 400):
             warn.append(f"{where}/{k}: a screen-sized {e['type']} positioned {pos['type']} — on a "
                         f"device it sits over the elements beside it and takes their taps, "
                         f"whatever its order"
-                        + (", and its width wider than the screen widens the screen" if wide else "")
                         + (". For a background, put the image in the screen's `fill` instead "
                            "(an opaque image: transparent areas have shown black on a device)"
                            if e['type'] == 'image' else
@@ -2826,18 +2988,20 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
             thin_opacity(e.get('propsByState'), f'{eid}.propsByState')
         thin_opacity(s['props'], f'screen {s["id"]}')
 
-        # A price variable resolves only against the screen's DECLARED products, and only
-        # the builder can declare one — by attaching it to a `product` element. A screen with
-        # price variables but no product element is therefore unattachable, not merely
-        # unattached: the builder rejects it with "Unknown Product Id" on publish. A `const`
-        # purchase payload buys a product but declares nothing, so it does not satisfy this.
+        # A price variable resolves against the screen's DECLARED products, the entries of
+        # `_meta.screens[<id>].products`. A `product` element is what the builder declares
+        # from when it saves; a declaration written into `_meta` serves as well. A screen with
+        # price variables and neither has nothing to resolve them against ("Unknown Product
+        # Id"). A `const` purchase payload buys a product but declares nothing.
         has_price_var = 'prod_price' in json.dumps(s)
         has_product_el = any(e['type'] == 'product' for e in s['elements']['map'].values())
-        if has_price_var and not has_product_el:
-            bad.append(f'screen {s["id"]}: uses price variables but has no `product` element, '
-                       f'so no product can ever be attached and the variables cannot resolve '
-                       f'(builder reports "Unknown Product Id"). Wrap the price block in a '
-                       f'`product` element, even if the design has no visible plan card.')
+        declared_here = bool((ms.get(s['id']) or {}).get('products'))
+        if has_price_var and not has_product_el and not declared_here:
+            bad.append(f'screen {s["id"]}: uses price variables but has no `product` element '
+                       f'and declares no product in `_meta.screens["{s["id"]}"].products`, so '
+                       f'the variables cannot resolve (builder reports "Unknown Product Id"). '
+                       f'Wrap the price block in a `product` element, even if the design has '
+                       f'no visible plan card.')
 
         # A group member's ELEMENT TYPE is load-bearing. StackProps has no groupId
         # and no default, so a stack carrying them is not a member: the props are ignored, it
@@ -2963,52 +3127,114 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                    f'they want: bind it to a theme colour, or remove the fill to keep the current look')
 
     # Every colour an element carries is an `Color`: `{type: hex, hex}` or
-    # `{type: color-style, colorId}`, nothing else. The Flow Builder's renderer throws on any
-    # other shape and takes the WHOLE editor down with a generic error screen, so the flow can
-    # no longer be opened or fixed from the dashboard. Every other gate passes it: `config update`
-    # stores it, `flows config validate` returns `valid: true`, and the device renders. Only the
-    # advisory schema check sees it. The two shapes an author actually writes are named, because
-    # each is a different mix-up: a theme colour ENTRY (`{id}`) where a reference belongs, and a
-    # fill LAYER (`{type: color, color}`) where a plain colour belongs.
-    # The one exception is a `text` element's own `color`, which may also be a linear gradient
-    # (`text_gradient_problem`).
-    bad_colors, undrawn, faded, extra = [], [], [], []
+    # `{type: color-style, colorId}`, nothing else. Publishing drops any other shape, so the device
+    # and the Flow Builder draw nothing there, and the author's colour silently disappears. Every
+    # other gate passes it: `config update` stores it and `flows config validate` returns
+    # `valid: true`. Only validate's schema check sees it, as a warning. The two shapes an author
+    # actually writes are named, because each is a different mix-up: a theme colour ENTRY (`{id}`)
+    # where a reference belongs, and a fill LAYER (`{type: color, color}`) where a plain colour
+    # belongs.
+    # The two exceptions are a `text` element's own `color` and any element's `border.color`,
+    # which may also be a linear gradient (`paint_gradient_problem`). A border draws its stops'
+    # alpha; a text draws them opaque.
+    bad_colors, undrawn, undrawn_border, faded, extra, bad_border = [], [], [], [], [], []
     styles = {c['id']: c for c in theme.get('colors') or [] if isinstance(c, dict) and 'id' in c}
     for where, eid_, e in iter_elements(d):
         for key, v in iter_color_values(e):
-            if (isinstance(v, dict) and v.get('type') == 'gradient'
-                    and is_text_paint_path(e.get('type'), key)):
-                problem = text_gradient_problem(v, styles)
+            kind = gradient_paint_kind(e.get('type'), key)
+            if isinstance(v, dict) and v.get('type') == 'gradient' and kind:
+                problem = paint_gradient_problem(v, styles)
                 if problem:
-                    undrawn.append(f'{where}/{eid_} {key} {problem}')
+                    (undrawn if kind == 'text' else undrawn_border).append(
+                        f'{where}/{eid_} {key} {problem}')
                 stops = v.get('stops') if isinstance(v.get('stops'), list) else []
-                if any(isinstance(st, dict) and text_stop_alpha(st.get('color')) for st in stops):
+                if kind == 'text' and any(isinstance(st, dict) and text_stop_alpha(st.get('color'))
+                                          for st in stops):
                     faded.append(f'{where}/{eid_} {key}')
-                extra += [f'{where}/{eid_} {key}.{k}' for k in text_gradient_extras(v)]
+                extra += [f'{where}/{eid_} {key}.{k}' for k in paint_gradient_extras(v)]
                 continue
             problem = icolor_problem(v)
+            if problem and '.stops[' in key and isinstance(v, dict) and v.get('type') == 'gradient':
+                problem = 'a gradient inside a gradient stop; a stop takes one colour'
             if problem:
                 bad_colors.append(f'{where}/{eid_} {key}: {problem}')
+        # A `border` is an object `{color, width}`. A gradient, a layer list or a colour id written
+        # as the whole border is a shape the schema refuses, and nothing above sees it.
+        places = [('props', e.get('props'))] + [(f'propsByState.{st}', p) for st, p in
+                                                (e.get('propsByState') or {}).items()]
+        for place, p in places:
+            b = p.get('border') if isinstance(p, dict) else None
+            if b is not None and not (isinstance(b, dict) and 'type' not in b):
+                bad_border.append(f'{where}/{eid_} {place}.border')
+    if bad_border:
+        bad.append(f'{len(bad_border)} border(s) are not a border: a `border` is '
+                   f'{{"color": <colour or gradient>, "width": <pt>}}, and the schema refuses '
+                   f'anything else: ' + ', '.join(bad_border[:6])
+                   + (f'; and {len(bad_border) - 6} more' if len(bad_border) > 6 else ''))
     if undrawn:
         bad.append(f'{len(undrawn)} gradient text colour(s) are not drawn: publishing warns '
                    f'text_gradient_not_drawn and the text has no colour of its own. A text '
                    f'gradient is {{"type": "gradient", "angle": <number>, "stops": [{{"color": '
                    f'<colour>, "position": <0..1>}}, ...]}}: ' + '; '.join(undrawn[:6])
                    + (f'; and {len(undrawn) - 6} more' if len(undrawn) > 6 else ''))
+    if undrawn_border:
+        bad.append(f'{len(undrawn_border)} gradient border colour(s) are not drawn: publishing '
+                   f'warns border_gradient_not_drawn and the element has no border at all. A '
+                   f'border gradient is {{"type": "gradient", "angle": <number>, "stops": '
+                   f'[{{"color": <colour>, "position": <0..1>}}, ...]}}: '
+                   + '; '.join(undrawn_border[:6])
+                   + (f'; and {len(undrawn_border) - 6} more' if len(undrawn_border) > 6 else ''))
     if faded:
         warn.append(f'a text gradient is drawn opaque, so the alpha of its stops is ignored (the '
                     f'Flow Builder offers none either): {", ".join(faded[:6])}. To fade the '
                     f'whole text, set the element\'s opacity')
     if extra:
-        warn.append(f'a text gradient holds only `type`, `angle` and `stops`, and a stop only '
-                    f'`color` and `position`; the schema refuses anything else: '
+        warn.append(f'a text or border gradient holds only `type`, `angle` and `stops`, and a '
+                    f'stop only `color` and `position`; the schema refuses anything else: '
                     f'{", ".join(extra[:6])}. Remove it')
     if bad_colors:
-        bad.append(f'{len(bad_colors)} colour value(s) are not a valid colour — the Flow Builder '
-                   f'crashes on open, while validate and the device pass it. A colour is '
+        bad.append(f'{len(bad_colors)} colour value(s) are not a valid colour — publishing drops '
+                   f'it, so the device and the Flow Builder draw nothing there, while validate '
+                   f'passes it. A colour is '
                    f'{{"type": "hex", "hex": "#RRGGBB"}} or {{"type": "color-style", "colorId": '
                    f'"<theme colour id>"}}: ' + '; '.join(bad_colors[:6])
                    + (f'; and {len(bad_colors) - 6} more' if len(bad_colors) > 6 else ''))
+
+    # A media fade: an `image` or a `video` turns transparent toward one edge (`props.fade`,
+    # SDK 4.4+). Publishing skips a fade it cannot read and the element shows whole, so a
+    # malformed one is an error. It is not stateful, and a drop shadow under it is not drawn.
+    fade_bad, fade_off, fade_shadow = [], [], []
+    for where, eid_, e in iter_elements(d):
+        props = e.get('props') if isinstance(e.get('props'), dict) else {}
+        for st, sp in (e.get('propsByState') or {}).items() if isinstance(e.get('propsByState'), dict) else []:
+            if isinstance(sp, dict) and 'fade' in sp:
+                fade_off.append(f'{where}/{eid_} propsByState.{st}.fade (a fade has no states)')
+        if 'fade' not in props:
+            continue
+        if e.get('type') not in ('image', 'video'):
+            fade_off.append(f'{where}/{eid_} ({e.get("type")})')
+            continue
+        problem = media_fade_problem(props['fade'])
+        if problem:
+            fade_bad.append(f'{where}/{eid_} props.fade {problem}')
+            continue
+        effects = props.get('effects') if isinstance(props.get('effects'), list) else []
+        if any(isinstance(x, dict) and x.get('type') == 'drop-shadow' and x.get('enabled') is not False
+               for x in effects):
+            fade_shadow.append(f'{where}/{eid_}')
+    if fade_bad:
+        bad.append(f'{len(fade_bad)} media fade(s) are not drawn: publishing skips them and the '
+                   f'element shows whole. A fade is {{"edge": "top"|"bottom"|"left"|"right", '
+                   f'"length": <1..100>}}: ' + '; '.join(fade_bad[:6])
+                   + (f'; and {len(fade_bad) - 6} more' if len(fade_bad) > 6 else ''))
+    if fade_off:
+        warn.append(f'only an image or a video takes `fade`, in its `props`: '
+                    f'{", ".join(fade_off[:6])}. Remove it; for a container, a gradient fill layer '
+                    f'draws the fade')
+    if fade_shadow:
+        warn.append(f'a faded element has no drop shadow on any SDK (publishing warns '
+                    f'drop_shadow_under_fade): {", ".join(fade_shadow[:6])}. Remove the shadow, or '
+                    f'the fade if the shadow matters more')
 
     fonts = {x['id'] for x in d.get('_meta', {}).get('fonts', [])}
     uf = set()
@@ -3829,6 +4055,64 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                 _empty_products(c)
         _empty_products(s['elements']['hierarchy'])
 
+    # A FILL WITH A MIN AND NO MAX. The publish writes a plain fill as `fill_max` and this one as
+    # `{min: N}`, which both SDKs size to the content, never under N: it takes none of the free
+    # space. `max` beside the `min` keeps it flexible on iOS, so only the min-only form is named.
+    for s in d.get('screens', []):
+        for eid, el in s['elements']['map'].items():
+            pr = _obj(_obj(el).get('props'))
+            for axis in ('width', 'height'):
+                sz = _obj(pr.get(axis))
+                lo = sz.get('min')
+                if (sz.get('type') == 'fill' and isinstance(lo, (int, float))
+                        and not isinstance(lo, bool) and sz.get('max') is None):
+                    warn.append(
+                        f'screen {s["id"]}: {eid} has a fill {axis} with min {lo}, which publishes '
+                        f'as a minimum {axis}: on the device it is its content\'s {axis}, at least '
+                        f'{lo}, and takes none of the free space. For an element that takes the '
+                        f'space, drop the min; for one that never goes under {lo}, use hug with '
+                        f'that min')
+
+    # A CAPPED COLUMN THAT IS NOT A CENTRED COLUMN OF ITS CAP. A fill width with a `max` publishes
+    # as `{min: 0, max: N}`. iOS gives the box the offered width up to N whatever its children
+    # (device-checked); Android (`widthIn(0, N)`, read from source) sizes it to its content in that
+    # range, so it reaches N only through a child whose width is an uncapped fill. And only a
+    # parent with `alignH: center` puts it in the middle of a wider screen.
+    def _num(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+    for s in d.get('screens', []):
+        m = s['elements']['map']
+
+        def _w(nid):
+            return _obj(_obj(_obj(m.get(nid)).get('props')).get('width'))
+
+        def _capped(n, parent_layout, parent_id):
+            w = _w(n.get('id'))
+            if w.get('type') == 'fill' and _num(w.get('max')):
+                cap, kids = w['max'], n.get('children') or []
+                box = isinstance(_obj(_obj(m.get(n.get('id'))).get('props')).get('layout'), dict)
+                if box and not any(_w(k.get('id')).get('type') == 'fill'
+                                   and _w(k.get('id')).get('max') is None for k in kids):
+                    warn.append(
+                        f'screen {s["id"]}: {n["id"]} has a fill width with max {cap} and no child '
+                        f'whose width is fill: on Android it is its content\'s width, up to {cap}; '
+                        f'iOS and the preview draw it {cap} wide. Give one child width fill (a '
+                        f'label: width fill and align center)')
+                align = _obj(parent_layout).get('alignH', 'start')
+                if align != 'center':
+                    where = 'the screen' if parent_id == 'root' else parent_id
+                    warn.append(
+                        f'screen {s["id"]}: {n["id"]} has a fill width with max {cap} inside '
+                        f'{where}, whose layout.alignH is {align!r}: on a screen wider than {cap} '
+                        f'it sits at that side, not in the middle. Set {where}\'s layout.alignH to center')
+            lay = _obj(_obj(m.get(n.get('id'))).get('props')).get('layout')
+            for k in n.get('children') or []:
+                _capped(k, lay, n.get('id'))
+
+        for k in s['elements']['hierarchy'].get('children') or []:
+            _capped(k, _obj(s.get('props')).get('layout'), 'root')
+
     # A SPREAD STACK WHOSE ONLY FILL CHILDREN ARE CAPPED OR CONDITIONAL. The transformer drops the
     # spacers of a space-between/-around/-evenly stack when at least one child is a plain fill on
     # the main axis (no `min`/`max`, not under a conditional visibility): that child takes all the
@@ -4051,7 +4335,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
         vid = attrs.get('variableId') if isinstance(attrs, dict) else None
         if t == 'variable' and isinstance(vid, str) and vid in system_ids:
             bad.append(f'{vid} is in text (unsupported_system_variable_use): '
-                       f'a system variable works only in conditions')
+                       f'a system variable works only in conditions and in a custom '
+                       f'element\'s toView row')
         if t == 'setVariable' and isinstance(o.get('payload'), list):
             for asg in o['payload']:
                 left = asg.get('left') if isinstance(asg, dict) else None
@@ -4828,11 +5113,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
     # The rules come from the builder's publish check and the transformer's refusals; see
     # custom-elements.md. Screens and components alike, since a component can carry one.
     raw_components = raw.get('components') or {}
-    ce_holders = [(f'screen {s["id"]}', s['elements'], original.get('elements') or {}, False)
+    ce_holders = [(s['id'], s['elements'], original.get('elements') or {}, False)
                   for s, original in zip(d.get('screens', []), raw.get('screens', []))]
-    ce_holders += [(f'component {cid}', c, raw_components[cid], True)
+    ce_holders += [(cid, c, raw_components[cid], True)
                    for cid, c in (d.get('components') or {}).items()]
-    for where, content, original, in_component in ce_holders:
+    for hid, content, original, in_component in ce_holders:
+        where = f'{"component" if in_component else "screen"} {hid}'
+        shown_on = custom_element_rows.holder_screens(raw, hid, in_component)
         m, hroot = content.get('map', {}), content.get('hierarchy', {})
         original_map = original.get('map') or {}
         nodes, parent, senders = {}, {}, set()
@@ -4853,7 +5140,8 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                 bad.append(f'{where}: custom element {eid} has Type {ctype!r} — lowercase letters, '
                            f'digits and underscores only, never empty, or the flow does not publish')
             stored_props = (original_map.get(eid) or {}).get('props') or {}
-            if custom_element_data_findings(raw, where, eid, stored_props, in_component, bad):
+            if custom_element_data_findings(raw, where, eid, stored_props, in_component, bad,
+                                            shown_on, warn):
                 senders.add(eid)
             for st, sp in (e.get('propsByState') or {}).items():
                 if isinstance(sp, dict) and {'customType', 'customElementId'} & set(sp):
@@ -5043,10 +5331,16 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                           < next(i for i, k in enumerate(kids) if k is c))
                 return behind
 
-            def legible(node, bg, src, delay=False):
+            def legible(node, bg, src, delay=False, sel=False, moved=False):
+                # `sel`: the selected look, where each element's `propsByState.selected` fill and
+                # text colour replace its own. Reported only where one of them differs on the way
+                # down (`moved`), so the unselected look is never reported twice.
                 e = emap.get(node.get('id'))
                 if e:
-                    fill = (e.get('props') or {}).get('fill')
+                    pr = e.get('props') or {}
+                    over = _obj(_obj(e.get('propsByState')).get('selected')) if sel else {}
+                    fill = over['fill'] if 'fill' in over else pr.get('fill')
+                    moved = moved or ('fill' in over and over['fill'] != pr.get('fill'))
                     below = fill_below(fill, pal_bg, bg)
                     if below is not bg:
                         bg, src = below, node['id']   # this element sets what is under its children
@@ -5062,10 +5356,11 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                             and _digits_only((e.get('props') or {}).get('content'))):
                         bg = None
                     if e.get('type') == 'text' and bg is not None:
-                        fc = (e.get('props') or {}).get('color')
+                        fc = over['color'] if 'color' in over else pr.get('color')
+                        shown = moved or ('color' in over and over['color'] != pr.get('color'))
                         # A text gradient is drawn opaque, so each stop is one opaque ink.
                         if (isinstance(fc, dict) and fc.get('type') == 'gradient'
-                                and not text_gradient_problem(fc)):
+                                and not paint_gradient_problem(fc)):
                             inks = [(g[0], 1.0) for g in (resolve_color(st.get('color'), pal)
                                                           for st in fc['stops']) if g]
                         else:
@@ -5082,11 +5377,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                                 ((contrast(composite(f[0], f[1], b) if f[1] < 1.0 else f[0], b),
                                   b, composite(f[0], f[1], b) if f[1] < 1.0 else f[0])
                                  for f in inks if f for b in bg), key=lambda t: t[0])
-                            if ratio < MIN_LEGIBLE_CONTRAST:
+                            if ratio < MIN_LEGIBLE_CONTRAST and (shown or not sel):
                                 say(
                                     f'{s["id"]}/{node["id"]}: text is {ratio:.2f}:1 against '
                                     + (f'the fill of {src}' if src else 'the screen fill')
-                                    + f' in {variant} mode (#{"%02X%02X%02X" % ink} on '
+                                    + f' in {variant} mode'
+                                    + (', in its selected look' if sel else '')
+                                    + f' (#{"%02X%02X%02X" % ink} on '
                                     f'#{"%02X%02X%02X" % bg_at}'
                                     + (f', the worst of {len(bg)} gradient stops' if len(bg) > 1 else '')
                                     + (', the worst stop of the text\'s own gradient'
@@ -5104,13 +5401,15 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                             or (_place(emap.get(c.get('id')) or {}) in ('absolute', 'fixed')
                                 and any(_paints(o) for o in others))):
                         cbg = None           # an overlay: what is under this branch is unknown
-                    legible(c, cbg, src, delay)
+                    legible(c, cbg, src, delay, sel, moved)
 
             def say(msg):
                 if msg not in warn:   # a text in its own card fails the same way on every branch
                     warn.append(msg)
 
             legible(s['elements']['hierarchy'], root_bg, None)
+            if any(_obj(_obj(e).get('propsByState')).get('selected') for e in emap.values()):
+                legible(s['elements']['hierarchy'], root_bg, None, sel=True)
             # A conditional background (trap 30): what sits on the screen's own fill sits on each
             # usable rule fill too, so the text has to read over every one of them.
             for i, r in usable_fill_rules(s):
@@ -5191,6 +5490,22 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                         f'{len(showing)} screens that show it, so the screens past segment {segs} '
                         f'have none of their own. The device-verified bar is one `single-segment` '
                         f'bar with oneSegmentPerScreen false (patterns.md, progress bar)')
+
+    # The device draws the bar above the screen's content, at full width, wherever the screen's
+    # reference to it sits; only the preview draws it in place, inside a row or a card.
+    pb_ids = {cid for cid, comp in (d.get('components') or {}).items()
+              if any(e.get('type') == 'progress-bar' for e in ((comp or {}).get('map') or {}).values())}
+    for s in d.get('screens', []):
+        h = (s.get('elements') or {}).get('hierarchy') or {}
+        nested = set()
+        for c in h.get('children') or []:
+            for g in c.get('children') or []:
+                _globals(g, nested)
+        for cid in sorted(nested & pb_ids):
+            warn.append(f'screen {s.get("id")}: the progress bar {cid} sits inside another element. '
+                        f'A device draws it above the screen\'s content at full width wherever its '
+                        f'reference is, so the preview misleads; keep the reference at the top of '
+                        f'the screen, as `screen(..., progress_bar=...)` puts it')
 
     # A rich-text variable node keeps `variableId` INSIDE `attrs`:
     # {"type": "variable", "attrs": {"variableId": ...}}. Beside `attrs` the schema refuses the

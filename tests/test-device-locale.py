@@ -72,7 +72,7 @@ def raises(name, fn, needle):
 def screen(condition=None, *, actions=()):
     node = fk.text(fk.rich(MILES), color_id='ink', actions=actions,
                    visibility=fk.when(condition or fk.region_is('US')))
-    return fk.screen('scr_main', [node], fill_=fk.fill('bg'))
+    return fk.screen('scr_main', [node], caption='scr_main', fill_=fk.fill('bg'))
 
 
 def config(condition=None, *, actions=(), variables=(), components=None):

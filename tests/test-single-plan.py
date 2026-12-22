@@ -57,7 +57,7 @@ def price_text():
 
 def doc(nodes, products=(P,)):
     return fk.config(
-        screens=[fk.screen('scr_main', nodes, fill_=fk.fill('bg'),
+        screens=[fk.screen('scr_main', nodes, caption='scr_main', fill_=fk.fill('bg'),
                            selectable_groups=[{'id': 'plans', 'type': 'product'}])],
         colors=[('bg', 'Background', '#FFFFFF', '#101014')],
         meta_screens=fk.predeclare('scr_main', list(products)))
@@ -101,7 +101,7 @@ expect('SILENT: the CTA buys plans.selectedProduct',
        plan_with_cta(fk.purchase('plans')), False, CONST)
 expect('SILENT: const purchase on a screen with no product element',
        fk.config(screens=[fk.screen('scr_main', [fk.stack([fk.text(fk.rich('Buy'))],
-                                                          actions=[const_buy(P)])])],
+                                                          actions=[const_buy(P)])], caption='scr_main')],
                  meta_screens=fk.predeclare('scr_main', [P])), False, CONST)
 
 real = sorted(glob.glob(os.path.join(ROOT, 'tests', 'fixtures', '*.json'))

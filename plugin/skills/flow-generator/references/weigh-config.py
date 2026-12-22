@@ -41,7 +41,7 @@ saved to a file) after a publish, and reads the server's mark on the live row, n
 own. Exit 1 and the size line to relay when the live version is heavy, 0 when it is light or not
 measured, 2 when the file is unreadable. `flow-audit` calls `measure` for the same verdict.
 """
-import json, os, re, subprocess, sys, urllib.parse, urllib.request
+import json, os, re, shutil, subprocess, sys, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 KB, MB = 1024, 1024 * 1024
@@ -401,13 +401,13 @@ def webp(src, dst, max_width, quality):
         cache = os.path.expanduser('~/.cache/adapty-flow-webp')
         os.makedirs(cache, exist_ok=True)
         if not os.path.isdir(os.path.join(cache, 'node_modules', 'sharp')):
-            subprocess.run(['npm', 'i', '--silent', '--no-audit', '--no-fund', 'sharp@0.33.5'],
+            subprocess.run([shutil.which('npm') or 'npm', 'i', '--silent', '--no-audit', '--no-fund', 'sharp@0.33.5'],
                            cwd=cache, check=True)
         js = ("const s=require('sharp');const [i,o,w,q]=process.argv.slice(1);"
               "s(i,{animated:true}).rotate().resize({width:+w,withoutEnlargement:true})"
               ".webp({quality:+q,effort:6}).toFile(o).catch(e=>{console.error(e.message);"
               "process.exit(1)})")
-        subprocess.run(['node', '-e', js, os.path.abspath(src), os.path.abspath(dst),
+        subprocess.run([shutil.which('node') or 'node', '-e', js, os.path.abspath(src), os.path.abspath(dst),
                         str(max_width), str(quality)], cwd=cache, check=True)
         done = 'sharp'
     after = os.path.getsize(dst)

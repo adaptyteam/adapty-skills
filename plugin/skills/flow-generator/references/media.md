@@ -385,13 +385,18 @@ opaque version or a device check of that area. A screen-sized background
 belongs here, not in an `image` element positioned `absolute` or `fixed`: that one takes the
 taps of everything beside it ([flow-schema.md](flow-schema.md), trap 9).
 
+**A background video goes in the same slot.** `flowkit.video_fill(<record>)` makes the fill's
+`video` layer from the `flows media upload-video --json` record, flat like an image layer. The clip
+plays on a loop behind everything on the screen, and the buttons over it take taps.
+
 **An image fill covers its whole box and crops what does not fit.** It never leaves a gap, but
 the edges it cuts change with the screen's shape, and where the crop falls differs between iOS and
 Android (Android keeps the top of the file). So keep the subject clear of the edges, and never
 bake a fade into the file: it lands in a different place on each phone. Draw the fade as a
 gradient layer above the image in the same `fill`
 ([patterns.md](patterns.md#a-hero-with-the-content-sliding-over-it-sliding-sheet)), and render the
-shortest and the tallest device to see what the crop cuts.
+shortest and the tallest device to see what the crop cuts. An `image` or `video` element fades
+with its own `fade` instead ([flow-schema.md](flow-schema.md#a-media-fade-an-image-or-a-video-melts-into-what-is-behind-it)).
 
 Because the element form is localizable, **a different asset per locale is expressible** — the
 entry's `values` is keyed by locale id exactly like copy. A fill's image can be localized too: its
@@ -640,7 +645,7 @@ would for an `image`, because the user can restyle this element like any other m
 should not have to.
 
 **What the element has no room for.** `VideoProps` carries `animation`, `border`,
-`borderRadius`, `customMediaID`, `effects`, `height`, `loop`, `margin`, `objectFit`, `opacity`,
+`borderRadius`, `customMediaID`, `effects`, `fade`, `height`, `loop`, `margin`, `objectFit`, `opacity`,
 `position`, `rotation`, `video`, `visibility`, `width` — and **no `fill`, no `align`, no
 `layout`**. To place it, position the parent stack.
 
@@ -787,7 +792,8 @@ fonts yet and the user uploads them in the builder, with the link above.
 4. **Name the family in the config, never a face.** On an element:
    `"props": {"font": {"family": {"type": "user", "id": "<family id>"}, "weight": "bold"}}`. On a
    `theme.typography` preset the same two keys sit in `settings`, not in a `font` object:
-   `"settings": {"family": {"type": "user", "id": "<family id>"}, "weight": "bold", "size": 30}`.
+   `"settings": {"family": {"type": "user", "id": "<family id>"}, "weight": "bold", "size": 30}`,
+   which `fk.config(typography=[('h1', 'H1', 30, 'bold', None, None, <family>)])` writes.
    Italic only on a rich-text span. Publishing draws the exact weight and style, else the nearest
    weight in the same style, then in any style, the lighter on a tie ([flow-schema.md](flow-schema.md) trap 8).
    Never write `_meta.fonts` by hand. Then `flows config validate`: it resolves the family

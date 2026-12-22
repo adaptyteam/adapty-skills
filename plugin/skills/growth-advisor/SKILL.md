@@ -963,7 +963,7 @@ shape to follow, not words to copy:
 
   Neutral and negative notes add "Got in the way:": the command and its error, or the step of
   this skill that was missing, never a value.
-- **`--context` carries the type, never an id**: `ideas`. Adapty knows the account from the sign-in.
+- **`--context` carries the type, never an id**: `ideas question`. Adapty knows the account from the sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script, so anyone
   reviewing the call can read what goes out. Inside single quotes the shell runs nothing, so drop
   backticks and write "does not" for "doesn't":
@@ -971,7 +971,7 @@ shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature growth-advisor --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context '<type>'
+    --context '<type> question'
   ```
 
 - **Tell the user in one line, after Next steps, only when the command printed `Feedback sent.`**:
