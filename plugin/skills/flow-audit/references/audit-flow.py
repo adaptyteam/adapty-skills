@@ -2866,7 +2866,11 @@ def check_download(versions, status=None):
         import importlib.util
         spec = importlib.util.spec_from_file_location('weigh_config', WEIGH)
         mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+        try:
+            spec.loader.exec_module(mod)
+        finally:
+            sys.dont_write_bytecode = keep
         m = mod.measure(versions)
     except (OSError, ImportError, AttributeError):
         return [], (f'Its download size: the flow-generator skill is not installed beside this '
