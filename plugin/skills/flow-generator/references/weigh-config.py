@@ -22,9 +22,10 @@ Two things decide how fast a flow loads on a phone:
   measures it at each publish and marks it heavy (`config_size.is_heavy`), which `live` reads. The
   file on disk is not what the app downloads, so the weigh does not guess.
 
-The weigh prints the findings in plain words, ready to relay, and the fix for each. Exit 0 when
-nothing is over a threshold, 1 when there is something to tell the user, 2 when the file could
-not be read.
+The weigh prints the findings in plain words, ready to relay, and the fix for each. It also names
+the weight of every video, heavy or not, for the reply that adds one; the exit code ignores it.
+Exit 0 when nothing is over a threshold, 1 when there is something to tell the user, 2 when the
+file could not be read.
 
 `webp` converts one image to WebP and caps its width (1290 px is a full-width image on the
 widest phone at 3x) without enlarging a smaller one. It uses Pillow when it is installed, else
@@ -373,6 +374,17 @@ def weigh(path, offline):
             print(f'- {x}')
         for x in dict.fromkeys(fixes):
             print(f'- Fix: {x}')
+    # each clip's weight, for the reply that adds it; the Load time line already names its own
+    named = [heavy_top] + (rest if len(rest) == 1 else [])
+    clips = [] if offline else [f for f in files.values() if f['kind'] == 'video'
+                                and not any(f is x for x in named)]
+    if clips:
+        print('\nClip weight, to say in the reply that adds the clip:')
+    for f in clips:
+        where = ', '.join(sorted(f['screens']))
+        on = 'in' if where.startswith(('the background', 'a ')) else 'on'
+        print(f'The video {on} {where} weighs {size(f["bytes"])} on a phone.' if f.get('bytes') else
+              f'The video {on} {where} could not be measured: give the size of the file you uploaded.')
     if offline and files:
         print('\n(offline: file sizes not read; run without --offline to weigh the files)')
     elif unknown:

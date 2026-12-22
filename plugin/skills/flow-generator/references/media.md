@@ -195,8 +195,10 @@ glow, a chart, a mesh — none of these is a `text`, a `fill`, an `icon` or a st
 rasterize it, upload it.** That is a real capability now, and leaving a hole in the screen or
 substituting a lookalike is worse.
 
-It is a **last** resort, not a first one, because everything an element does an image stops doing.
-Work down this ladder and take the first rung that fits:
+**With no design given, the focal picture is yours to draw first, not last** (`paywall-teardown`'s
+`references/look.md`, "Draw the picture"). For every other graphic it is a **last** resort, because
+everything an element does an image stops doing: work down this ladder and take the first rung that
+fits.
 
 1. **A monochrome glyph → an `icon` element with `raw` SVG in `_meta.icons`.** Real exports write
    these with `fill="currentColor"`, so the glyph takes its colour from the element's `colorId` —
@@ -612,9 +614,60 @@ ratio. The video value is:
 image ([flow-schema.md](flow-schema.md) trap 1), then run `localization.py catalog` over the
 document. Give the element a fixed height from the design all the same: the clip absorbs the
 mismatch (`cover` crops it, `fit` leaves bands). Render the screen after the bind to check the
-layout; that the clip plays is a device check, so say it was not checked on a device.
+layout; that the clip plays is a device check, so say it was not checked on a device. Then weigh
+the config and [say the clip's weight](#weighing-a-config-before-a-write-or-a-publish).
 
 **Two `video` elements with the same file share one player on iOS:** each time either one appears the clip restarts from the start, and when one leaves the screen the other pauses. Two different files play on their own on both platforms.
+
+### Drawing a loop
+
+On a yes to the offer, animate the picture they already saw, never a new one. When their yes asks
+for more than a loop can do, [offer Lottie](#when-a-clip-will-not-do-offer-lottie) before you draw.
+
+1. **One slow thing moves** (steam, water, a light) and the rest stays as it was. Draw it as a
+   function of time in whole cycles over 4–8 seconds, so the last frame meets the first. Frame 0
+   is the still: people see it while the clip loads.
+2. **Look first:** save four moments of the loop side by side and open them. Then crop frame 0 to
+   the shape of its box on the standard phone, around the centre: a clip is cropped there, an image
+   often higher up. Shift the scene inside the frame until the subject sits exactly where it sat,
+   before you upload. The smallest phone may crop it differently, as long as the subject stays
+   whole: never move the subject on the standard phone to fit it.
+3. **Save the frames** at 24–30 a second from Python or one browser session, at 2–3× the box and at
+   least 640 px on each side, then encode:
+   `ffmpeg -framerate 30 -i f%04d.png -c:v libx264 -crf 21 -pix_fmt yuv420p -movflags +faststart loop.mp4`.
+4. **Keep it under 3 MB:** a shorter loop or a smaller size first, more compression last.
+   Still over: [offer Lottie](#when-a-clip-will-not-do-offer-lottie), or keep the still.
+5. **Upload it once and bind it in the picture's place:** `flowkit.video_fill(<record>)` where the
+   picture was a background, `flowkit.video()` where it was an `image`. An mp4 has no transparency,
+   so draw it on the colour behind it. Render the screen again beside the old render: only the clip
+   may differ. Then weigh the config and
+   [say the clip's weight](#weighing-a-config-before-a-write-or-a-publish).
+
+When a clip still looks wrong after two tries, keep the still, say so, and
+[offer Lottie](#when-a-clip-will-not-do-offer-lottie) if the picture is flat.
+
+### When a clip will not do: offer Lottie
+
+A clip plays the same silent movement for everyone, in a loop or once (`loop: false`). Offer a
+Lottie animation when you see one of these, and never beside a clip that is light and does the job:
+
+- **Too complex for a clip:** the drawing itself must move when they tap, choose or progress, play
+  once when something happens, or let what is behind it show through. Another picture per answer, or
+  a part that fades, rises or pops in on a tap, the flow does without an app release: build that.
+- **Too heavy or wrong as a clip:** a flat drawing (plain shapes and lines) that is still over 3 MB
+  after step 4, or looks wrong after two tries. The same for their own clip when they need its
+  length and size. Lottie draws shapes, so it does not make a textured, photo-like or 3D picture
+  lighter: there, a shorter and smaller clip or the still.
+
+Keep a working screen: the still, or the lighter clip. Never upload a clip that imitates a reaction.
+Then one line, in the place of the offer to animate and the only offer there, with its cost: a
+developer adds the animation to the app, it ships with an app release, and someone has to make the
+Lottie file, which you do not. The shape, not words to copy: "A clip cannot answer a tap, so the
+bell stays still for now. A Lottie animation can: your designer makes the file, your developer adds
+it, and it ships with your next app release. Want me to set up its place on the screen?" On a yes,
+[custom-elements.md](custom-elements.md) and its
+[Lottie template](custom-elements/lottie.md), with the picture as the fallback. Name Lottie for a tap
+too; Rive only when they or their designer already work in it.
 
 ## The video placeholder
 
@@ -817,7 +870,10 @@ copies of the default's image in other locales. The config's own download is mea
 at the publish ([publish.md](publish.md#running-flows-publish)), never here.
 **Exit 1 fills the weight slot of the ask below** with the three sentences it prints under "Say
 this"; its details are for the user's questions and for the fixes. Exit 0 drops the slot. Files it
-lists as not measured get one more sentence: their size was not checked. The weight never blocks a save: it is the user's call. On their yes to a fix, apply it
+lists as not measured get one more sentence: their size was not checked. **When you added a clip,
+theirs or your own, say its weight in one short line,** from the line the weigh prints under "Clip
+weight", also when nothing is heavy: "The clip weighs 640 KB on a phone." A clip its Load time
+line already names is not said twice. The weight never blocks a save: it is the user's call. On their yes to a fix, apply it
 to the draft, run phase 3's gates and the weigh again, and re-render a screen whose image changed:
 
 - **A copy of the default's image in another locale:** delete it. Nothing on screen changes
@@ -836,4 +892,5 @@ to the draft, run phase 3's gates and the weigh again, and re-render a screen wh
   the words into a text element and show that screen like any other change; or, on "split", build
   one flow per language group here and hand the audiences to the `audiences` skill.
 - **A heavy video:** theirs to replace with a shorter clip or one about 720 px on its shorter side; on the new file
-  upload it again ([Uploading a video](#uploading-a-video)) and rebind the element.
+  upload it again ([Uploading a video](#uploading-a-video)) and rebind the element. A flat drawing they
+  cannot shorten: [offer Lottie](#when-a-clip-will-not-do-offer-lottie).

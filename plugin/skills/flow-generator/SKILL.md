@@ -97,7 +97,16 @@ view sends writes a flow variable. Read
 [custom-elements.md](references/custom-elements.md) before you call any of these "not in the
 builder yet", and build it from its template in
 [custom-elements/](references/custom-elements/). An animation that plays the same for everyone
-stays an image or a video.
+stays an image or a video, unless
+[a clip will not do](references/media.md#when-a-clip-will-not-do-offer-lottie).
+
+**When a still picture you drew is on a screen, the offer to animate it is your one closing offer**,
+in place of another look or a layout to test: the callout has its slot, and a file report ends on
+it. One line: the picture is your drawing, and the one thing in it you can make move. The shape,
+not words to copy: "The lantern is my drawing, so send me your own art if you have it. I can also
+make its flame flicker in a short loop: want me to?" Leave the offer out only when
+`command -v ffmpeg` prints nothing. Make no clip before their yes; on a yes,
+[media.md → Drawing a loop](references/media.md#drawing-a-loop).
 
 Images up to 20 MiB, mp4 or webm clips and `.ttf` or `.otf` font files you can upload; **SVG is
 builder-only** ([fidelity.md](references/fidelity.md)). Phase 5's callout carries the
@@ -850,7 +859,7 @@ trace ([merge.md](references/merge.md)).
 python3 references/weigh-config.py draft.json      # exit 1 = something heavy to tell them
 ```
 
-Exit 1 fills the weight slot of the ask below; exit 0 drops it. What it weighs, what the slot says and each fix on their yes: [media.md → Weighing a config](references/media.md#weighing-a-config-before-a-write-or-a-publish).
+Exit 1 fills the weight slot of the ask below; exit 0 drops it. The weight of a clip you added has its own slot, on either exit. What it weighs, what the slot says and each fix on their yes: [media.md → Weighing a config](references/media.md#weighing-a-config-before-a-write-or-a-publish).
 
 **Then show them the change — an approval on a description is not an approval on the screen.**
 Split it in two, because the two halves need different things from the reader.
@@ -904,6 +913,9 @@ show. **Identical screenshots do not mean an identical config**
 >
 > `<only if the weigh exited 1:>` Load time: <the three sentences the weigh printed under "Say
 > this", as they are: what is heavy, what it does to the person opening the flow, what I can do>.
+>
+> `<only if the save adds a clip and the weigh printed it under "Clip weight":>` The clip weighs
+> `<size>` on a phone.
 >
 > `<the last line, one question:>` Save it? `<or, with the weight slot, in its place:>` Fix
 > the weight first, or save as is?
@@ -1070,6 +1082,12 @@ the rest stays.
 >
 > `<one line, only if the phase-2 missing-assets list still has open items:>`
 > `<n>` assets are still placeholders — see the list above.
+>
+> `<only if you added a clip and no ask before this save said its weight:>` The clip weighs
+> `<size>` on a phone.
+>
+> `<only if a still picture you drew is on a screen:>` The `<picture>` is my drawing, so send me
+> your own art if you have it. I can also make `<one thing in it>` `<move>` in a short loop: want me to?
 >
 > `<only if the flow has app-set values:>`
 > It uses `<n>` values only your app knows — `<name>`, `<name>` — and everyone sees the fallback

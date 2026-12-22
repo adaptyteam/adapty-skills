@@ -87,7 +87,9 @@ Invoke it before you write anything. Both name the values they refuse to invent 
 review count, an outcome stat, a discount, a hero asset, and for a sequence the thing the app must
 really deliver behind a personalized promise. **Put those asks to the user before you write the
 config**, and leave the element out rather than filling it with a plausible number: a missing
-element is recoverable, a fabricated rating is a lie in front of real buyers. Build the shape it
+element is recoverable, a fabricated rating is a lie in front of real buyers. The exception is the
+legal row: every paywall shows Restore, Terms and Privacy, and one with no URL yet stays as plain
+text while you ask for it ([transforms.md, decision 10](transforms.md#10-terms-and-privacy-when-you-have-no-real-url)). Build the shape it
 names and **do not substitute one you built last time** — that is how two unrelated verticals got
 the same screen. It also grades the result in phase 4, where a correction is still free. And when
 the user wants to know how *good* a flow is rather than to change it, that answer is a teardown,
@@ -176,7 +178,9 @@ For every asset the screen needs, one of three states, decided before you write 
    one they have not sent — **ask for a path**, once, batched with your other asks. Never guess one: a guess that
    misses fails loudly, and a guess that *hits* ships the wrong picture in a screen that renders
    perfectly. A URL they pointed at is fetchable, but say what you are downloading first.
-3. **Nobody has a file** — a **styled empty `image`** where the graphic occupies a box:
+3. **Nobody has a file** — with no design given, draw the focal picture
+   (`paywall-teardown`'s `references/look.md`, "Draw the picture"). Otherwise a **styled empty
+   `image`** where the graphic occupies a box:
    `borderRadius`, `objectFit`, and a **fixed size taken from the reference**, on the element
    itself, so the upload lands styled and the layout is checked at the size the asset will fill.
    Where it has no box of its own — a texture, a glow — leave it out rather than approximating it.
