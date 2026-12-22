@@ -4,7 +4,7 @@ Rules, shape and the reply: [custom-elements.md](../custom-elements.md). This fi
 is particular to Lottie.
 
 Lottie earns a custom element when the animation is a designer's illustration **and** it changes
-per user. Two shapes do that:
+per user or answers a tap. Three shapes do that:
 
 - **An illustration that grows to the user's number.** A plant that grows with the streak, a
   character that climbs to the user's level, a jar that fills with the coins they saved. The app
@@ -14,11 +14,14 @@ per user. Two shapes do that:
   answer from an onboarding. An answer from earlier in the same flow reaches the view when a Set
   Variable writes it to a flow variable and a `field = variable` row passes that variable
   ([Data](../custom-elements.md#data-what-the-flow-passes-and-what-the-view-sends-back)).
+- **An answer to a tap.** The app's view catches the tap and plays the file, or one marked segment
+  of it, once: a bell that rings, a mascot that waves.
 
 **Does not fit:**
 
 - An animation that plays the same for everyone: a `video` (an animated WebP plays one frame).
-  No app release, and the file can be replaced in the builder.
+  No app release, and the file can be replaced in the builder. The exception is a flat drawing
+  [too heavy as a clip](../media.md#when-a-clip-will-not-do-offer-lottie): the app loops the file.
 - A plain progress ring or bar: the app draws one natively in a few lines, with no Lottie file.
   It is still a custom element when the user asks for it, and the docs recipe below is one; say
   that a native view does the job, and build the box either way.

@@ -333,7 +333,9 @@ though it were the user's own.
 When the user asked for a file rather than a write, there is no approval gate — the contract lives
 in phase 2, **at the moment the file is written**, and your closing report repeats which
 `status`/`id` shape you chose. A file handed over without that sentence is undelivered. Weigh the
-file too, and put the weight slot's findings and fixes in the same report.
+file too, and put the weight slot's findings and fixes, and the weight of a clip you added, in the
+same report. **When a still picture you drew is on a screen, the report's last line is the offer
+to animate it** (SKILL.md, "What you print"), and no other offer stands beside it.
 
 **A shape-invalid config can open EMPTY in the builder, and the next save writes that emptiness
 over the real flow.** The import is not a write you can diff: the screens are not rejected with an
