@@ -430,11 +430,11 @@ Use this to determine the path through Steps 4 and 5:
 
 ### Step 4: Create products
 
-**If `migrationSource` is not empty:** do not open with the staged store-product-ID interview below. Take the products from the source's catalog, code, and config per `references/migration.md` section 3, and ask the user only for what the code does not cover — their answers complement the identifiers you found, never overwrite them. Return here for the `products create` command syntax and the immutability rules, which apply identically.
+**If `migrationSource` is not empty:** do not open with the staged store-product-ID interview below. Take the products from the source's catalog, code, and config per `references/migration.md` section 3, and ask the user only for what the code does not cover — their answers complement the identifiers you found, never overwrite them. Return here for the `products create` command syntax and the store ID rules, which apply identically.
 
 **If `appPreference` is `new`:** Always create products — do not run a list check.
 
-**If `appPreference` is `existing` and the user wants to use existing products:** note their IDs and access level assignments from the `products list` output. Skip creation.
+**If `appPreference` is `existing` and the user wants to use existing products:** note their IDs and access level assignments from the `products list` output. Skip creation. A reused product with no ID for a store the app targets gets the user's real ID with `products store-products upsert` ("Store products of an existing product" below).
 
 **If `appPreference` is `existing` and creating new products:** follow the guidance below.
 
@@ -452,7 +452,23 @@ Google Play blocks creating in-app products and subscriptions until at least one
 
 **So the two stores are asymmetric here, and it is worth saying out loud.** On iOS, "no products yet" is never a blocker — path B or C can run immediately, and a defer is the user choosing to wait. On an Android-first or Android-only app it *is* a blocker, and circular on this run: products need an uploaded build, the build comes out of Phase 4, and Phase 4 has not happened yet. That is the case the deferred `ADAPTY_SETUP.md` commands exist for. Do not describe an iOS defer as though it were forced.
 
-**A store product ID is not fixable from here, so never guess one — and treat it as required even though the CLI does not.** `products update` accepts `--title`, `--access-level-id` and a first `--price-usd`, nothing else, so a product created with a wrong store ID **cannot be corrected by the CLI**: the only repair is `products delete` (in Adapty only, no restore, on the user's yes) and a new product. `--ios-product-id` and `--android-product-id` are **optional flags**, so a store-less product is accepted; the only thing that completes it is a `products push` (path C). The dashboard *can* edit connected store IDs, but Adapty's docs advise against it (it muddies analytics), so treat that as a repair, never as a plan. Before every `products create`, check the argv: if it carries neither `--ios-product-id` nor `--android-product-id`, **run it only on path C, after the store connection check there passes, with its push next**. When real IDs don't exist yet, create no products — write the exact ready-to-run `products create` commands (with `<REAL_PRODUCT_ID>` slots) into ADAPTY_SETUP.md instead, and for Android explain the ordering: build → upload a signed AAB to internal testing → create the real products in Google Play Console (see `references/store-setup-android.md`, Part 1) → run the deferred commands.
+**Never guess a store product ID — and treat it as required even though the CLI does not.** `--ios-product-id` and `--android-product-id` are **optional flags**, so a store-less product is accepted; a `products push` (path C) completes it, or `products store-products upsert` once the real IDs exist (see "Store products of an existing product" below). Replacing a wrong store ID later works, but Adapty's docs advise against editing a connected store ID (it muddies analytics), so treat that as a repair, never as a plan. Before every `products create`, check the argv: if it carries neither `--ios-product-id` nor `--android-product-id`, **run it only on path C, after the store connection check there passes, with its push next**. When real IDs don't exist yet, create no products — write the exact ready-to-run `products create` commands (with `<REAL_PRODUCT_ID>` slots) into ADAPTY_SETUP.md instead, and for Android explain the ordering: build → upload a signed AAB to internal testing → create the real products in Google Play Console (see `references/store-setup-android.md`, Part 1) → run the deferred commands.
+
+**Store products of an existing product.** `products update` changes only `--title`, `--access-level-id` and a first `--price-usd`, and refuses a store field with `store_products_not_allowed`. A store product of a product that already exists in Adapty is listed, added, replaced or removed with `products store-products`, one store product per call, as in the dashboard. To link a product that is already in the store, use the upsert, never a push: a Google Play push adds a new base plan.
+
+```bash
+# Read the store products: each item is a valid upsert body, with its vendor_product_id
+$ADAPTY products store-products list --app <APP_ID> --product <PRODUCT_ID>
+# Add one store's product, or replace it; store-product.json holds one store product, e.g.
+# {"store": "play_store", "play_store_id": "com.example.app.monthly", "base_plan_id": "monthly-base"}
+$ADAPTY products store-products upsert --app <APP_ID> --product <PRODUCT_ID> --file store-product.json --yes
+# Remove one: the vendor_product_id from list (vendor_products.<store>.id in products get)
+$ADAPTY products store-products delete --app <APP_ID> --product <PRODUCT_ID> <STORE_PRODUCT_ID> --yes
+```
+
+Each upsert and delete changes a live product. **Before each one, tell the user its exact effect and wait for an explicit yes in the chat:** the product, the store and the IDs, and whether it adds the store product, replaces the one that store has now (a replace clears what the request leaves out, see below) or removes the link in Adapty (the product in the store stays). This holds also when the user already named the exact ID or asked for the change in their first message: that request is not the yes, so never run `--yes` in the same turn as the first mention of the change (without `--yes` the CLI stops with exit 6). No read is required first. Over MCP these are `products_store_products_list`, `products_store_products_upsert` and `products_store_products_delete`, with the same yes before each of the two writes.
+
+**Never repeat a link that has the same IDs.** If you already know that these IDs are linked (for example from `products get` or `store-products list`), do not send them again. The upsert rewrites that store product from the request: a field left out is cleared (`store_status` for every store, `subscription_group_id` on the App Store), and a Google Play repeat always drops its fallback product, which only the dashboard sets again. If a repeat is needed, send `store_status` and `subscription_group_id` as `list` shows them. A success does not prove the store product exists in the store. Refusals change nothing: `duplicate_vendor_product_store_id` means another product of the app holds that ID, so find it with `products list`; `monthly_plan_used_in_paywalls` names the paywalls or flows that sell the App Store monthly plan that would leave, so the user takes it off them first; `vendor_product_does_not_exist` is a store product ID that this product does not have.
 
 **First establish where the products will come from, because one of the three answers reorders the run.** Ask before collecting any IDs:
 
@@ -499,7 +515,7 @@ The user's yes to the IDs and the price is the confirmation, so each push carrie
 
 At Step 4 there is often no app build and no flow yet. Then push to Google Play now, and come back for the App Store push after Step 5 builds the flow (2), unless the user has a screenshot at hand (3).
 
-A `lifetime` product takes neither `--group-id` nor `--android-base-plan-id`; a push that gets one it should not have, or lacks one it needs, fails with `incompatible_product_type`. A refused push exits 4 with its code in `--json` and leaves the product store-less, so fix the cause and push again: `missing_store_credentials` is the connection; `missing_product_price` means the product has no USD price: set it once with `products update <PRODUCT_ID> --price-usd`; `product_already_exists` means the store already has that ID, or on the App Store that title in the group, so the user picks another ID or title; `duplicate_vendor_product_store` means a product of the app in Adapty already has that ID: another product, so the user picks another ID, or this one after an earlier push went through, so read `products get` instead of pushing again; `review_screenshot_validation_error` is the screenshot's size or transparency; `google_play_api_error` with a 403 on `products create` or `products push` means the Play service account has no access to this app in Play Console (a store permission), not a bad product ID. Any other code: say it as the CLI gives it. A `store_status` of `null` after `products create` means the store connection or the store product is not there yet.
+A `lifetime` or `consumable` product takes neither `--group-id` nor `--android-base-plan-id`; a push that gets one it should not have, or lacks one it needs, fails with `incompatible_product_type`. A refused push exits 4 with its code in `--json` and leaves the product store-less, so fix the cause and push again: `missing_store_credentials` is the connection; `missing_product_price` means the product has no USD price: set it once with `products update <PRODUCT_ID> --price-usd`; `product_already_exists` means the store already has that ID, or on the App Store that title in the group, so the user picks another ID or title; `duplicate_vendor_product_store` means a product of the app in Adapty already has that ID: another product, so the user picks another ID, or this one after an earlier push went through, so read `products get` instead of pushing again; `review_screenshot_validation_error` is the screenshot's size or transparency; `google_play_api_error` with a 403 on `products create` or `products push` means the Play service account has no access to this app in Play Console (a store permission), not a bad product ID. Any other code: say it as the CLI gives it. A `store_status` of `null` after `products create` means the store connection or the store product is not there yet.
 
 The push answers with the product, including each store's `store_status`; `products get` reads it again. `in_review` is waiting for Apple. **`draft` after an App Store push means a step after Apple created the product failed:** the user finishes it in App Store Connect. `rejected` and `action_required` are also the user's, in App Store Connect. On Google Play, `action_required` means the base plan was created but not activated: the user activates it in Play Console. Sandbox purchases wait for an App Store product to leave `draft`.
 
@@ -514,19 +530,19 @@ After an App Store push, tell the user what it named the product: the display na
 2. **The IDs, one product at a time.** Even after "yes", the user may prefer not to dig for IDs right now — offer a skip at this stage too, and treat an empty first answer as "skip for now". Per product ask only what the chosen stores need:
    - App Store product ID (e.g. `com.example.app.monthly`)
    - Google Play product ID — suggest the App Store ID as the default (cross-store products usually share the identifier)
-   - **Period** — one of the CLI's `--period` values: `weekly`, `monthly`, `two_months`, `trimonthly`, `semiannual`, `annual`, `lifetime` (lifetime = one-time purchase, not a subscription)
-   - Google Play **base plan ID** (e.g. `monthly-base`) — required for every Android subscription (the CLI rejects the command without `--android-base-plan-id`); a `lifetime` product never has one
+   - **Period** — one of the CLI's `--period` values: `weekly`, `monthly`, `two_months`, `trimonthly`, `semiannual`, `annual`, `lifetime` (lifetime = one-time purchase, not a subscription), `consumable` (bought again and again: coins, credits)
+   - Google Play **base plan ID** (e.g. `monthly-base`) — required for every Android subscription (the CLI rejects the command without `--android-base-plan-id`); a `lifetime` or `consumable` product never has one
    After each product ask whether to add another. Any number of products is fine — keep looping. A product available in both stores is ONE Adapty product carrying both store IDs, not two. Do NOT assume every product exists in all the selected stores — a specific product may live in only one of them (e.g. an old iOS-only lifetime SKU); if the user's answer leaves that ambiguous, ask, and create the product with only the store IDs it really has.
 
 ```bash
-# --period options: weekly, monthly, two_months, trimonthly, semiannual, annual, lifetime
+# --period options: weekly, monthly, two_months, trimonthly, semiannual, annual, lifetime, consumable
 # --title is the Adapty dashboard label (internal); not visible to end users
 #
 # HARD RULE: every products create you run carries at least one real store product ID,
 # except on path C, where products push adds it. The CLI does NOT enforce this --
 # --ios-product-id and --android-product-id are optional, so a store-less product is
-# accepted, can be completed only by a push, and can only be deleted, never
-# corrected. Off path C, with no real ID for either store, run nothing and defer.
+# accepted and stays unfinished until a push or a store-products upsert.
+# Off path C, with no real ID for either store, run nothing and defer.
 # iOS
 $ADAPTY products create \
   --app <APP_ID> \
@@ -548,7 +564,8 @@ $ADAPTY products create \
 Repeat for each product to create.
 
 When a product gives the user coins (gems, credits: a coin pack, or a subscription that credits
-coins each period), Adapty credits them only once the product is mapped to a virtual currency.
+coins each period), Adapty credits them only once the product is mapped to a virtual currency. A
+coin pack is a `consumable` product.
 After the products exist, offer it as an outcome ("I can set up how many gems each pack gives")
 and invoke `virtual-currencies` on a yes.
 

@@ -219,7 +219,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **A new platform** needs `references/<platform>.md` and a published `<platform>-llms-full.txt`; **a new migration source** needs `references/migration-<source>.md` and a spine detection row.
 - **Every "no Adapty equivalent" claim carries its own `llms.txt` grep** (or a page re-read for model limits) and says a hit means report the equivalent.
 - **SDK timings and failure modes come from SDK source at a pinned release tag;** re-read it when touching them. Take RevenueCat URLs from its `llms.txt`.
-- **The store product ID is a slot in the `products create` template:** a store-less product succeeds and only a `products push` completes it, so it is created on the push path alone, after the store connection check.
+- **The store product ID is a slot in the `products create` template:** a store-less product succeeds and only a `products push` or a `products store-products upsert` with real IDs completes it, so it is created on the push path alone, after the store connection check. Each `products store-products` upsert or delete runs only after the user's explicit yes to its effect in a later turn (a request that already names the exact ID is not the yes), and a link with the same IDs is never repeated: the upsert rewrites it and clears what the request leaves out.
 
 ### `adapty-mail`
 
