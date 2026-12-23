@@ -184,9 +184,90 @@ check('says once that the CLI lacks the results commands', text.count('This CLI 
 text, word = paywall_case('unclear', (3.0, 97.0), (240, 260), after=A)
 check('kept an arm the numbers do not back: UNCLEAR', word == 'UNCLEAR', text)
 
-# 8. P2BB not computed
+# 8. P2BB not computed: a read that succeeds gives null P2BB on every arm; a failed read leaves the arm unread
+text, word = paywall_case('null', (None, None), (240, 260))
+check('P2BB null on every arm of a read test: NOT COMPUTED, never NOT READ', word == 'NOT COMPUTED', text)
+check('every arm has viewers and fewer purchases than viewers: the model, never "more payers than viewers"',
+      'P2BB was not computed: the model gave no number' in text and 'more' not in text.split('OUTCOME')[1], text)
+check('the arms still print their purchases, P2BB said as not computed',
+      "'Annual first' purchases 260, P2BB not computed" in text and 'P2BB 0%' not in text, text)
 text, word = paywall_case('zero', (0.0, 0.0), (240, 260))
-check('P2BB 0 on every arm: NOT COMPUTED', word == 'NOT COMPUTED', text)
+check('P2BB 0 on every arm with purchases (an older API\'s not computed): NOT COMPUTED, never EVEN',
+      word == 'NOT COMPUTED' and 'P2BB is 0 on every arm, so it was not computed' in text, text)
+t = test_row(5)
+row = metrics_row(5, (None, None), (240, 260))
+row['items'][1]['views'] = 0
+text = run('blind', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
+           [row])
+check('an arm with purchases and no viewers: only one arm had viewers, and that arm named',
+      outcome(text, 'Plan order') == 'NOT COMPUTED' and "only 'Monthly first' had viewers, and P2BB needs two arms with viewers" in text
+      and "'Annual first' has purchases and no viewers" in text, text)
+t = test_row(7)
+row = metrics_row(7, (None, None), (240, 0))
+row['items'][1]['views'] = 0
+text = run('lone', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
+           [row])
+check('an arm with no viewers and no purchases next to one with viewers: NOT COMPUTED, no claim of more payers',
+      outcome(text, 'Plan order') == 'NOT COMPUTED' and "only 'Monthly first' had viewers" in text
+      and 'more purchases' not in text and 'no view was logged' not in text, text)
+t = test_row(8)
+row = metrics_row(8, (None, None), (240, 260))
+row['items'][1].update(views=5000, unique_profiles_views=200)
+text = run('over', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
+           [row])
+check('purchases above unique viewers on an arm: named as a possible cause beside the model, counted by unique viewers',
+      outcome(text, 'Plan order') == 'NOT COMPUTED'
+      and "'Annual first' has more purchases than viewers (purchases came in where no view was logged), or the model gave no number" in text, text)
+row = metrics_row(6, (3.0, 97.0), (240, 260))
+row['items'].pop()
+t = test_row(6)
+text = run('onearm', [t], {t['ab_test_id']: [A, B]}, tree('paywall', [(t, [arm_node(A, 'paywall', PRODS), arm_node(B, 'paywall', PRODS)])], []),
+           [row])
+check('an arm missing from the read: NOT READ, the read arm still printed',
+      outcome(text, 'Plan order') == 'NOT READ' and "'Annual first' not read" in text and 'did not return every arm' in text and "'Monthly first' purchases 240, P2BB 3%" in text, text)
+
+# 8b. `probability_reason`: P2BB null on some arms leaves them out of the comparison; on every arm the code names the
+# cause, over the counts; a missing field (an older API) keeps the guess from the counts (the cases above)
+def reason_case(case, i, p2bb, buys, why, ids=(A, B), views=None):
+    t = test_row(i)
+    row = metrics_row(i, p2bb, buys, ids)
+    for item, w, v in zip(row['items'], why, views or [None] * len(ids)):
+        if w is not ...:
+            item['probability_reason'] = w
+        if v is not None:
+            item.update(views=v, unique_profiles_views=v)
+    return run(case, [t], {t['ab_test_id']: list(ids)},
+               tree('paywall', [(t, [arm_node(c, 'paywall', PRODS) for c in ids])], []), [row])
+
+
+text = reason_case('partly', 20, (98.0, 2.0, None), (300, 250, 0), (None, None, 'arm_without_views'), ids=(A, B, C), views=(6000, 6000, 0))
+check('98 / 2 / null, the third arm without views: FEW naming that arm, never NOT COMPUTED or NOT READ',
+      outcome(text, 'Plan order') == 'FEW' and "'Seasonal' had no viewers and 0 purchases" in text
+      and 'P2BB compares only the other arms' in text and 'the model gave no number' not in text, text)
+text = reason_case('partlyold', 21, (98.0, 2.0, None), (300, 250, 0), (..., ..., ...), ids=(A, B, C), views=(6000, 6000, 0))
+check('98 / 2 / null with no reason field: the arm without viewers is left out the same way',
+      outcome(text, 'Plan order') == 'FEW' and "'Seasonal' had no viewers and 0 purchases" in text, text)
+text = reason_case('beforechange', 22, (98.0, 2.0, 0.0), (300, 250, 0), (..., ..., ...), ids=(A, B, C), views=(6000, 6000, 0))
+check('98 / 2 / 0 (the API before the change): FEW on the arm with 0 purchases, as before',
+      outcome(text, 'Plan order') == 'FEW' and "'Seasonal' had 0 purchases" in text, text)
+text = reason_case('partlyfailed', 23, (98.0, 2.0, None), (300, 250, 400), (None, None, 'calculation_failed'), ids=(A, B, C), views=(6000, 6000, 6000))
+check('P2BB failed on one arm with viewers beside compared arms: NOT SETTLED, the leader of the compared arms named',
+      outcome(text, 'Plan order') == 'NOT SETTLED' and "'Monthly first' is ahead at P2BB 98%" in text
+      and "'Seasonal' has no P2BB (the model gave no number for it)" in text, text)
+for code, why, views, said in (
+        ('no_views', ('no_views', 'no_views'), (5000, 5200), 'P2BB was not computed: no arm had viewers'),
+        ('one_viewed_arm', ('one_viewed_arm', 'one_viewed_arm'), (5000, 5200),
+         'P2BB was not computed: only one arm had viewers, and P2BB needs two arms with viewers'),
+        ('payers_exceed_viewers', ('other_arm_payers_exceed_viewers', 'payers_exceed_viewers'), (5000, 5200),
+         "P2BB was not computed: 'Annual first' has more payers than viewers"),
+        ('calculation_failed', ('calculation_failed', 'calculation_failed'), (5000, 0),
+         'P2BB was not computed: the model gave no number'),
+        ('an unknown code', ('a_new_reason', 'a_new_reason'), (5000, 5200),
+         'P2BB was not computed: the API gave a reason this read does not know')):
+    text = reason_case(code, 30, (None, None), (240, 260), why, views=views)
+    check(f'P2BB null on every arm with {code}: NOT COMPUTED, the cause from the code, not the counts',
+          outcome(text, 'Plan order') == 'NOT COMPUTED' and said in text
+          and ('the model' not in text.split('OUTCOME')[1] or code == 'calculation_failed'), text)
 
 # 9. the test was the first thing the audience showed: neither arm is the old version
 text, word = paywall_case('first', (3.0, 97.0), (240, 260), before=None)
@@ -224,6 +305,21 @@ check('flow arms print their purchases and P2BB', "'Quiz long' purchases 310, P2
 check('no CLI note for a flow-only history', 'This CLI has no' not in text, text)
 check('a flow node is matched by its variation id and its name: the audience before is an arm',
       "before the test that audience showed 'Quiz short' (an arm)" in text and "right after it stopped: 'Quiz long' (an arm), the one they kept" in text, text)
+arms = [arm_node(A, 'flow', PRODS, None, 300), arm_node(B, 'flow', PRODS, None, 310)]
+text = run('flownull', [t], {t['ab_test_id']: [A, B]}, tree('flow', [(t, arms)], extra), None, now=None)
+check('flow arms with probability null in the tree: NOT COMPUTED', outcome(text, 'Quiz length') == 'NOT COMPUTED', text)
+for n in arms:
+    n.pop('probability')
+text = run('flownokey', [t], {t['ab_test_id']: [A, B]}, tree('flow', [(t, arms)], extra), None, now=None)
+check('flow arms with no probability key in the tree: NOT READ, never NOT COMPUTED',
+      outcome(text, 'Quiz length') == 'NOT READ' and "the placement's metrics did not carry them" in text
+      and 'arms over the test' not in text, text)
+t = test_row(9, kind='flow', title='Quiz length')
+arms = [arm_node(A, 'flow', PRODS, 1.5, 300), arm_node(B, 'flow', PRODS, 98.5, 310), arm_node(C, 'flow', PRODS, None, 0)]
+arms[2]['probability_reason'] = 'arm_without_views'
+text = run('flowpartly', [t], {t['ab_test_id']: [A, B, C]}, tree('flow', [(t, arms)], extra), None, now=None)
+check('a flow arm without views in the tree beside compared arms: FEW naming it',
+      outcome(text, 'Quiz length') == 'FEW' and "'Seasonal' had no viewers and 0 purchases" in text, text)
 NAMES.update({A: 'Monthly first', B: 'Annual first'})
 
 # 12. two tests with one title on one audience: each matched by its id, never by its title
