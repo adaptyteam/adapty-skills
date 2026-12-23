@@ -163,7 +163,10 @@ template, not the rule.
 - **When a fact or a capability is superseded, grep every skill's `SKILL.md` and references, and
   `component-catalog.json`, for the old rule in the same change;** a new capability also greps for
   the sentences that called it impossible (`no`, `cannot`, `not readable` near its key words). A
-  workflow that does the job the old way changes too, or routes to the skill that now does it.
+  workflow that does the job the old way changes too, or routes to the skill that now does it; so
+  does each check in any skill that reads the key the new one overrides (`font.size` for a run's
+  own `size`), and each skill whose description claims the user's words for the new thing ("stop
+  the test" for a new kind of test).
 - **Commit with explicit paths during test rounds,** never `git add -A`.
 - **An agent's report is not an artifact:** score the files it wrote.
 
