@@ -64,8 +64,14 @@ It does not own:
 - **A/B tests of messages:** dashboard only; the CLI and the tools have no test commands. The user
   creates one from New A/B test on Retention Messaging's A/B tests page, edits, starts or stops it
   from the test's row menu there (Edit, Start A/B test, Stop A/B test), and reads each variant's
-  numbers and P2BB on the audience's A/B test results tab. While a test is Live, its audience's segments and message cannot change
-  and the audience cannot be deleted.
+  numbers and P2BB on the audience's A/B test results tab:
+  https://adapty.io/docs/retention-messaging-ab-tests. **Before sending the user there, read each
+  message they name (`messages get`):** Start A/B test stays disabled unless every one is `live`,
+  has the same languages, each with `status` `ready`, and has no change waiting for Apple (one
+  missing from the environment's `messages list --status ready` has one). A missing translation,
+  or a change to retry, resubmit or discard, is a write this skill offers with its card; a change
+  in Apple's review waits for it. While a test is Live, its audience's conditions and message
+  cannot change and the audience cannot be deleted; the segments' own filters still can.
 
 ## How you sound
 
