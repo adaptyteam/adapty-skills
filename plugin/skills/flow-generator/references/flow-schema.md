@@ -1150,6 +1150,18 @@ the answer leads to, but to the screen after them, or a close so the app does th
 ([Older and newer SDKs](#older-and-newer-sdks-sdkversion)). Without it, an older build waits,
 reaches the error screen, and Retry loops back to it. Say in the reply what older builds see.
 
+**At open, the app can pass start values (SDK 4.8+), so a value is there from the first frame.**
+The app puts them in the start payload of its flow configuration call (`startPayload`), as
+`{"variables": {"<name>": <value>}}`, beside `screen_name` when it opens the flow on a named screen.
+The flow takes a start value as it takes an app message: only for a variable marked "Set by the
+app", only of the variable's type (String, Number, Boolean; a Number finite). Any other name or
+type is dropped with no error, and that variable keeps its Initial value. Text, conditions,
+visibility, formulas and the screen the flow opens on read the start value from the first frame,
+so the user never sees the fallback first. The name is the same contract as for an app message.
+An older SDK, Kotlin Multiplatform and Unity (their SDK 4.6.0 has no start payload), and a flow
+version published before the flow could read start values, keep the Initial values: publish the
+flow again. Values that change while the flow is open still go by app message.
+
 **On app value moves the flow when the value arrives.** An interaction `{"trigger": "app-value",
 "variableId": "<app-set id>", "actions": [...]}` on an element of a **screen**
 (`flowkit.on_app_value()`, passed to `screen(..., on_app_value=[...])`); it branches on the value
@@ -1157,7 +1169,10 @@ with a `conditional` action (`fk.conditional_action()`), one case per answer. Fo
 should match only its stated cases, omit the conditional default when writing JSON.
 `flowkit.on_app_value()` omits the generated no-op default. The first matching route in screen
 order runs for each send on the visible screen, including an equal value. A value sent during a
-transition is checked once on the next screen. A `setVariable` in the flow does not fire it. The publish
+transition is checked once on the next screen. The start values are one such message: they fire
+a route only on the screen the flow opens on, once after it appears, also a value equal to the
+Initial value; never on a later screen, nor after Back to it. To react later, the app sends the
+value by app message while that screen is open. A `setVariable` in the flow does not fire it. The publish
 refuses a route with no variable, on a variable that is not app-set, and inside a reusable
 component. The builder preview sends no app message: test the route in the app.
 
@@ -1204,7 +1219,8 @@ lives in the app's code, in every locale, and the builder can no longer edit it.
 
 **The app has to pass the value, and nothing in the config makes it.** Until the app's code
 gives each value by name, every user sees the fallback. The app sends values through the flow
-view's send-app-message call, at any time while the flow is open (SDK 4.4+). For an app-set
+view's send-app-message call, at any time while the flow is open (SDK 4.4+), and from SDK 4.8 as
+start values when it opens the flow (above). For an app-set
 String it can also answer the tag resolver below, on any SDK: strings by tag name, and null, not
 an empty string, for a tag it does not know, so a sent value can show. So a run that adds an app
 value ends by offering to write that code, and on a yes writes it
@@ -2799,7 +2815,7 @@ style error: you will search for an element type that does not exist, or invent 
 | show something only where the app's Adapty SDK supports it, a fallback for older app versions | A condition on `sdk.version`: the element under `flowkit.sdk_version_at_least('4.4')`, the fallback under `sdk_version_below('4.4')`: [Older and newer SDKs](#older-and-newer-sdks-sdkversion). |
 | set what the Flow Builder preview shows ("show $9.99 in the builder", "preview the yearly plan with its trial", "preview as Anna", "preview an older SDK") | `previewValues`, only on the user's word: `flowkit.set_preview_values(doc, {...})`, keys from [Preview values](#preview-values-previewvalues), all three payment flags for a product. Say it shows on the builder canvas unmarked and never on a device, the phone preview included (an app-set value shows its Initial value there). Region, language and platform follow the builder's Preview settings. |
 | show, hide or route by the phone's region or language ("miles in the US", "German speakers see the German offer") | A condition on `system.region` or `system.language`: `flowkit.when(flowkit.region_is([...]))` or `language_is(...)`, the fallback on the negated or default branch: [Device region and language](#device-region-and-language-systemregion-systemlanguage). It reads the phone's settings, not the store country or where the user is; for those, the row below. |
-| show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | A condition on an **app-set variable** (trap 25). It reads the value the app sends (SDK 4.4+); an older SDK uses the Initial value. The screen a flow opens on always shows: on it, use an On app value route, not an On Appear condition. To skip the screens a user has already seen, the app opens the flow on a later screen by its name (the next row). |
+| show, hide or skip something based on what the app knows (VIP status, a permission already granted, the store or IP country) | A condition on an **app-set variable** (trap 25). It reads the value the app sends (SDK 4.4+); an older SDK uses the Initial value. On SDK 4.8+ a start value is there from the first frame, so a condition on the screen the flow opens on reads it too. The screen a flow opens on always shows: on it, use an On app value route, not an On Appear condition. To skip the screens a user has already seen, the app opens the flow on a later screen by its name (the next row). |
 | open the flow on a later screen, resume an onboarding, know which screen the user reached | The screen name (`caption`, `flowkit.screen(..., caption='Plans')`): the app passes it to open the flow on that screen. For the app to learn which screen shows, set `screenShownAction: true` on the flow root (`flowkit.config(screen_shown_action=True)`), only on the user's word: the flow then sends the custom action `adapty_screen_shown` with the name on each screen show, and the app must handle it. Give each screen a short name for what it does and keep it after the publish ([The envelope](#the-envelope), the `screens` row). |
 | move on when the app answers: the account is created, the sign-in failed, the server replied | An **On app value** route on the waiting screen: `flowkit.on_app_value(var, conditional_action([...]))` in `screen(..., on_app_value=[...])`, one case per answer (trap 25). `config()` refuses a screen that moves on only this way: give it a button or a timer too, for an app that never answers, and enter it under the SDK 4.4 branch of trap 25. |
 | send what the user typed or chose to the app (register with an email, save a goal) | A `custom` action with `arguments`: `fk.custom_action('register', arguments={'email': fk.ref('email.value')})` (trap 25). |
