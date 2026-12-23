@@ -39,6 +39,9 @@
  *                       operand in every condition; the config file itself is never changed
  *   --save-config <p>   write the config as it would be rendered and stop; needs no browser
  *   --time-limit <s>    start no new screen after this many seconds; the rest are listed
+ *   --to-png <image>    no flow: redraw one WebP, JPEG or PNG file as a PNG at --out, at --height
+ *                       pixels when given (width in proportion). native-check.sh uses it, because
+ *                       montage.py reads PNG only and a native render is a 3x WebP
  *   --review-screenshot an App Store review screenshot instead: iPhone 14 portrait at 3x, a
  *                       1170x2532 JPEG (--out defaults to review.jpg), no scroll views. Apple
  *                       takes only exact screen sizes with no alpha channel, and a browser's PNG
@@ -55,7 +58,7 @@
 import {existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {homedir} from 'node:os'
-import {basename, delimiter, dirname, join, resolve} from 'node:path'
+import {basename, delimiter, dirname, extname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {parseArgs} from 'node:util'
 
@@ -77,7 +80,8 @@ const USAGE =
   '         [--out shot.png | --out <dir>/shot-{screen}.png] [--device iphone-14] [--orientation portrait]\n' +
   '         [--locale <code>] [--appearance light|dark] [--settled] [--no-previews] [--preview-values <samples.json>] [--save-config <path>]\n' +
   '         [--time-limit <s>] [--app-url <url>]\n' +
-  '         [--review-screenshot]  (iPhone 14 portrait at 3x, JPEG; --out defaults to review.jpg)'
+  '         [--review-screenshot]  (iPhone 14 portrait at 3x, JPEG; --out defaults to review.jpg)\n' +
+  '   or: node preview-with-playwright.mjs --to-png <image> --out <file.png> [--height <px>]'
 
 class UsageError extends Error {}
 
@@ -607,6 +611,34 @@ async function stitch(context, shots, out) {
   }
 }
 
+/** --to-png: one image file redrawn as a PNG, at `height` pixels when given. Exit 1 when the
+ * browser cannot decode it, 3 when no browser starts. */
+async function toPng(chromium, input, out, height) {
+  const type = {'.jpeg': 'image/jpeg', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp'}[extname(input).toLowerCase()]
+  if (!type) throw new UsageError(`${input}: --to-png takes a .webp, .jpg or .png file`)
+  const data = readFileSync(input).toString('base64')
+  const launched = await launch(chromium)
+  if (!launched.browser) {
+    console.error('Could not start a browser. Tried:\n' + launched.tried.map((t) => `  - ${t}`).join('\n'))
+    process.exit(3)
+  }
+  try {
+    const page = await (await launched.browser.newContext({deviceScaleFactor: 1, viewport: {height: 1600, width: 1600}})).newPage()
+    const size = height ? `;height:${height}px` : ''
+    await page.setContent(`<body style="margin:0;background:#fff"><img id="i" src="data:${type};base64,${data}" style="display:block${size}"></body>`)
+    if (!(await page.evaluate(() => document.images[0].decode().then(() => true, () => false)))) {
+      console.error(`${input}: the browser could not decode this image`)
+      process.exit(1)
+    }
+    const box = await page.locator('#i').boundingBox()
+    await page.setViewportSize({height: Math.max(1, Math.ceil(box.height)), width: Math.max(1, Math.ceil(box.width))})
+    await page.locator('#i').screenshot({path: out, type: 'png'})
+    console.log(out)
+  } finally {
+    await launched.browser.close().catch(() => {})
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 
 async function main() {
@@ -623,6 +655,7 @@ async function main() {
         appearance: {default: 'light', type: 'string'},
         config: {type: 'string'},
         device: {default: 'iphone-14', type: 'string'},
+        height: {type: 'string'},
         locale: {type: 'string'},
         'no-previews': {type: 'boolean'},
         orientation: {default: 'portrait', type: 'string'},
@@ -633,10 +666,29 @@ async function main() {
         screen: {multiple: true, type: 'string'},
         settled: {type: 'boolean'},
         'time-limit': {type: 'string'},
+        'to-png': {type: 'string'},
       },
     }))
   } catch (error) {
     fail(error.message)
+  }
+
+  if (args['to-png']) {
+    const height = args.height === undefined ? 0 : Number(args.height)
+    if (!args.out) fail('--to-png needs --out <file.png>.')
+    if (!Number.isInteger(height) || height < 0) fail(`--height takes a whole number of pixels, not ${args.height}.`)
+    const chromium = loadChromium()
+    if (!chromium) {
+      console.error('Playwright is not installed: npm i --prefix ~/.cache/adapty-flow-playwright playwright-core')
+      process.exit(3)
+    }
+    try {
+      await toPng(chromium, resolve(args['to-png']), resolve(args.out), height)
+    } catch (error) {
+      if (error instanceof UsageError) fail(error.message)
+      throw error
+    }
+    return
   }
 
   if (!args.config) fail('No config: pass --config <path to the flow JSON>.')

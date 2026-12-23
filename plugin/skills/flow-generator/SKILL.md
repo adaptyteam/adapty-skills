@@ -131,9 +131,11 @@ these shapes — the shape to follow, not words to copy:
   - `positive` — done the way this skill describes, **or declined because this skill says it
     cannot be done**. One sentence on what you did or declined and why, and nothing about checks,
     saving or how it went: the grade already says that.
-  - `neutral` — done, after a wrong turn or a workaround, **or around a problem you found in the
-    flow and left alone**. The third part names that problem by its shape ("a button opens a screen
-    the flow no longer has"), never by the user's values.
+  - `neutral` — done, after a wrong turn or a workaround, **a native render that differed from the
+    preview until you fixed it** (`negative` when you could not), **or around a problem you found in the
+    flow and left alone**. The third part names that problem or difference by its shape, and a
+    difference by its platform too ("a button opens a screen the flow no longer has", "an emoji in
+    a list row is cut off on iOS and not in the preview"), never by the user's values.
   - `negative` — this skill or the CLI is what stopped you, or you delivered something you know is
     wrong.
 
@@ -183,7 +185,7 @@ Each file **owns** its facts; link rather than restate, or the copies drift.
 | [flow-schema.md](references/flow-schema.md) | **Before any edit.** The envelope, `## Invariants`, `## Shape traps`, and `## Vocabulary` — the map from what a user asks for to what the JSON calls it |
 | [validate.md](references/validate.md) | `validate` says no, or you want to know what a green run does *not* prove |
 | the `adapty-docs` skill | You need an Adapty docs page nothing here links — a dashboard behaviour, a CLI or API detail. It routes to the right docs index instead of guessing a URL |
-| [preview.md](references/preview.md) | A render surprises you: what it cannot show, what it costs, the four disagreeing surfaces, and what to do when it fails. Also the fidelity and teardown passes, the flow map and the device-preview QR |
+| [preview.md](references/preview.md) | A render surprises you: what it cannot show, what it costs, the four disagreeing surfaces, and what to do when it fails. Also native renders, the fidelity and teardown passes, the flow map and the device-preview QR |
 | [build.md](references/build.md) | **Phase 2** for a new flow or a screen you design: creating it, the design modes, the teardown, products, app values, assets, the missing-assets block |
 | [publish.md](references/publish.md) | Before a publish, and before the callout of a flow a placement shows: reach, Terms and Privacy, the weigh, `flows publish` itself |
 | [custom-tags-code.md](references/custom-tags-code.md) | The user said yes to passing the flow's app values from their app's code |
@@ -207,7 +209,7 @@ any phase), `localization.py` (phase 2, the catalog), `formulas.py` (the formula
 variable checks `flowkit` and `verify-config.py` run), `sdk_version.py` (the
 `sdk.version` condition rule they share), `verify-config.py` (phase 3),
 `diff-config.py` (phases 2, 4 and 5), `montage.py`,
-`render-measure.py` and `canvas.py` (phase 4, and whenever someone asks how screens connect), `preview-with-playwright.mjs` (phase 4, through `shoot.sh`),
+`render-measure.py` and `canvas.py` (phase 4, and whenever someone asks how screens connect), `preview-with-playwright.mjs` (phase 4, through `shoot.sh`), `native-check.sh` (phase 4, the native check),
 `mobile-preview.mjs` (phase 5, the device-preview QR), `weigh-config.py` (phase 2 before an
 upload, phase 5 before a write or a publish, and `live` after one).
 
@@ -822,6 +824,34 @@ When to open it and what to check on it: [preview.md → The flow map](reference
 
 **Iterate here.** Anything off, go back and fix it, then re-run phases 3 and 4. Nothing has
 been saved yet, so an iteration costs a screenshot rather than a write.
+
+**The native check: once you think it is ready, look at a real device render, sparingly.** You
+work in the web preview. A native render (the real iOS and Android SDKs drawing the same file)
+answers one question: does a device show what the preview shows? Each order uses the account's
+render quota, so it is never part of the edit loop:
+
+- **Check** a screen you built, or whose layout you changed: an element added, moved or resized,
+  a new stack, a carousel, an emoji, an `absolute` position, a font. At most three screens a run,
+  the riskiest first, unless the user asks for more.
+- **Do not check** a screen where only text, a translation, a colour, an image file, a product or
+  an action changed.
+
+```bash
+APP=<APP_UUID> FLOW=<FLOW_ID> references/native-check.sh draft.json scr_a   # one screen a call
+```
+
+Open every image it names: web preview, iOS and Android, side by side in one. **The device has to look
+right.** Usually that means it looks like the preview: change the config until the device matches
+and the preview still looks right, then check again, at most twice a screen. With a design
+reference, or a visible bug in the preview, a device that looks right is enough. Placeholder
+products and prices and the status bar are no difference. Another phone size is none either,
+unless it leaves the layout uneven (a line that wraps on one phone only, tiles of unequal
+height): fix that, because some user has that phone. A difference no config change fixes
+stops the work: tell the user what differs on which platform. Every difference goes into the
+feedback note. Exit 3 means this run cannot order one (a view-only sign-in, a flow not in Adapty yet): say so once in the reply, in the line it prints, and go on.
+Exit 4 names the place that does not build, and 5 and 6 mean wait: never edit the config for
+them, and never order a screen again. Reading the images:
+[preview.md → Native renders](references/preview.md#native-renders-the-preview-against-a-device).
 
 ### 5. Get approval, then deliver — a write or a file
 

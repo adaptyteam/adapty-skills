@@ -134,6 +134,7 @@ python3 tests/test-product-template.py                                   # the p
 python3 tests/test-catalog-premades.py                                   # the whole catalog's contract, and the four deviations from builder source
 python3 tests/test-rename-screens.py                                     # screen rename: three sites, refusals, the oracle
 python3 tests/test-layout-config.py                                      # one layout of a draft read as one config: the pick, the shared part, refusals; gates.sh on a layout
+python3 tests/test-native-check.py                                       # native-check.sh on a stand-in CLI: one order at most, each refusal's exit code and line
 python3 tests/mobile-preview-check.py                                    # the device-preview link, over the corpus
 python3 tests/test-audiences.py                                          # audience normalization, both directions
 python3 tests/test-migrate-cli.py                                        # migrate.py's CLI, driven offline
