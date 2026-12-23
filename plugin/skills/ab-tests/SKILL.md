@@ -30,8 +30,6 @@ It does not own:
 - **Which test to run, and what to test after a stop** → `growth-advisor`. When it hands a test
   over, its brief settles the plan; read each id again before the draft.
 - **Apple Search Ads product-page tests** → `ads-manager`.
-- **Retention Messaging tests** (an audience's messages on Apple's cancel screen) →
-  `retention-messaging`; `ab-tests list` never shows them.
 
 ## How you sound
 
