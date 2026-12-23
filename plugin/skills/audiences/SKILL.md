@@ -218,7 +218,8 @@ A segment that a Retention Messaging audience uses cannot get `subscription_prod
 `virtual_currency_balance__<code>` filter: `segments update` is refused with
 `segment_field_blocked_by_retention_audiences`, and the message names those audiences. Do not
 retry: offer a new segment with the filter, or the user first moves those audiences to another
-segment on Retention Messaging's Audiences page (Edit audience).
+segment on Retention Messaging's Audiences page (Edit; disabled while that audience has a Live A/B
+test, so the test is stopped first).
 
 ## Field names and values come from this table, never from a guess
 
