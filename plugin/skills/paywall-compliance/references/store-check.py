@@ -664,6 +664,32 @@ def _element_blobs(config, screen, element_id, locale):
     like `<uuid>.prod_price_per_month`, and the word `month` in it is not a period
     claim written by a human.
     """
+    out = []
+    for eid, parts in _element_runs(config, screen, element_id, locale):
+        joined = ' '.join(''.join(frag for frag, _ in parts).split())
+        if joined:
+            out.append((eid, joined))
+    return out
+
+
+def _run_size(node):
+    """A rich-text run's own `attrs.size` (flow-schema.md, trap 2), or None when it has
+    none and takes the element's size. Publishing refuses anything but a number above 0,
+    so any other value is read as absent."""
+    sz = (node.get('attrs') or {}).get('size')
+    if isinstance(sz, (int, float)) and not isinstance(sz, bool) and sz > 0:
+        return sz
+    return None
+
+
+def _element_runs(config, screen, element_id, locale):
+    """`_element_blobs` before the join: the inline runs of every descendant `text`
+    element in `locale`'s value.
+
+    Returns `[(eid, [(fragment, run_size), ...]), ...]`: one fragment per inline node,
+    variable ids rendered inline, each with that node's own `attrs.size` or None.
+    `_element_blobs` joins the fragments; `price_sites` reads the sizes.
+    """
     els = (screen.get('elements') or {})
     emap, hier = els.get('map') or {}, els.get('hierarchy') or {}
     node = _find_node(hier, element_id)
@@ -683,20 +709,19 @@ def _element_blobs(config, screen, element_id, locale):
         def walk(n):
             if isinstance(n, dict):
                 if n.get('type') == 'text':
-                    parts.append(n.get('text', ''))
+                    parts.append((n.get('text', ''), _run_size(n)))
                 elif n.get('type') == 'variable':
-                    parts.append(' ' + str((n.get('attrs') or {}).get('variableId', '')) + ' ')
+                    parts.append((' ' + str((n.get('attrs') or {}).get('variableId', ''))
+                                  + ' ', _run_size(n)))
                 for x in (n.get('content') or []):
                     walk(x)
             elif isinstance(n, list):
                 for x in n:
                     walk(x)
             elif isinstance(n, str):
-                parts.append(n)
+                parts.append((n, None))
         walk(val)
-        joined = ' '.join(''.join(parts).split())
-        if joined:
-            out.append((eid, joined))
+        out.append((eid, parts))
     return out
 
 
@@ -759,27 +784,24 @@ def price_sites(config, screen, locale):
     shape this walk returns nothing for, so that flow gets no price findings rather
     than wrong ones. Silence, not a guess -- recorded in `store-review.md`.
 
-    LATENT FONT MISATTRIBUTION, recorded rather than fixed because it is unreachable
-    today: this filters to `type == 'text'` and then calls `_element_blobs`, which
-    walks DESCENDANTS, while `resolve_font(config, e)` reads the font off the PARENT
-    `e`. Across all 12 tracked and raw fixtures no text element is a descendant of
-    another text element, so every blob's font really is its own element's -- checked,
-    not assumed. If a nested text element ever appears, a price drawn by the child
-    would be sized by the ancestor, and both prominence comparisons would read the
-    wrong number. Resolve the font per blob element (the `eid` `_element_blobs`
-    returns) if that day comes.
+    The size is the run's: a `variable` node's own `attrs.size` in `locale`'s value
+    outranks the element's resolved `font.size` (flow-schema.md, trap 2). The weight
+    stays the element's: a run has no weight of its own, and its `bold` mark is not
+    read. The font is resolved on the element that draws the run (`_element_runs`'
+    eid), not on the walk's root.
     """
     out = []
     emap = (screen.get('elements') or {}).get('map') or {}
     for eid, e in emap.items():
         if e.get('type') != 'text':
             continue
-        for _, blob in _element_blobs(config, screen, eid, locale):
-            size, rank = resolve_font(config, e)
-            for m in VAR_RE.finditer(blob):
-                suffix = m.group(2)
-                if suffix.startswith('prod_price'):
-                    out.append((eid, m.group(1), suffix, size, rank))
+        for run_eid, parts in _element_runs(config, screen, eid, locale):
+            size, rank = resolve_font(config, emap.get(run_eid) or e)
+            for frag, run_size in parts:
+                for m in VAR_RE.finditer(frag):
+                    suffix = m.group(2)
+                    if suffix.startswith('prod_price'):
+                        out.append((eid, m.group(1), suffix, run_size or size, rank))
     return out
 
 
@@ -815,8 +837,11 @@ def check_price_prominence(config, catalog):
     row carries no `period`, and a product reached only through a price variable --
     absent from the catalog and bound nowhere, so `check_products_catalog` never saw
     it either, since that check walks `bound_products`.
+
+    Every locale is read, because a run's size lives in one locale's value. A finding
+    the default locale has is reported once, as it is; one that only other locales
+    have names them, once per (check, screen, product).
     """
-    out = []
     by_id = {p['id']: p for p in (catalog or [])}
     # None when there is no catalog at all (`catalog-not-fetched` covers the whole
     # flow with one question); otherwise every BOUND product missing from the catalog,
@@ -827,8 +852,29 @@ def check_price_prominence(config, catalog):
                         else {pid for _, _, pid in bound_products(config)
                               if pid not in by_id})
     dl = default_locale(config)
+    locales = config.get('locales') or []
+    names = {l.get('id'): l.get('name') or l.get('id') for l in locales}
+    out, keys, elsewhere = [], set(), {}
+    for loc in [dl] + [l.get('id') for l in locales if l.get('id') not in (None, dl)]:
+        for pid, f in _prominence_in(config, by_id, already_reported, loc):
+            key = (f['check'], f['severity'], f['screen'], pid)
+            if loc == dl:
+                keys.add(key)
+                out.append(f)
+            elif key not in keys:
+                elsewhere.setdefault(key, (f, []))[1].append(loc)
+    for f, locs in elsewhere.values():
+        where = ', '.join(names.get(l) or l for l in locs)
+        msg = f['message']
+        out.append(dict(f, message=f'In the {where} version, {msg[0].lower()}{msg[1:]}'))
+    return out
+
+
+def _prominence_in(config, by_id, already_reported, locale):
+    """`check_price_prominence` in one locale: `[(product_id, finding), ...]`."""
+    out = []
     for s in config.get('screens') or []:
-        sites = price_sites(config, s, dl)
+        sites = price_sites(config, s, locale)
         if not sites:
             continue
         for pid in sorted({p for _, p, _, _, _ in sites}):
@@ -843,7 +889,7 @@ def check_price_prominence(config, catalog):
                 continue
             if not billed:
                 if period:
-                    out.append(finding(
+                    out.append((pid, finding(
                         'risk', 'compliance', 'billed-amount-not-shown',
                         f'This screen shows "{title}" as a price per '
                         f'{derived[0][2].rsplit("_", 1)[-1]}, but not the amount the '
@@ -852,7 +898,7 @@ def check_price_prominence(config, catalog):
                         f'Show the billed {period} amount too, at least as prominently. '
                         f'You can keep the calculated price: it shows the saving. '
                         f'(App Store 3.1.2(c), Google Play)',
-                        s['id'], rows[0][0]))
+                        s['id'], rows[0][0])))
                 elif already_reported is None or pid in already_reported:
                     # Already reported, once, by `check_products_catalog` -- see the
                     # docstring. Silence here, not a second copy of that sentence.
@@ -864,7 +910,7 @@ def check_price_prominence(config, catalog):
                     # report mentions it, so the question stays; but it must not claim a
                     # catalog entry that does not exist, which is what the single earlier
                     # wording did. `title` is the bare id here, by construction.
-                    out.append(finding(
+                    out.append((pid, finding(
                         'question', 'compliance', 'billed-amount-not-shown',
                         f'This screen shows a calculated price for a product that is '
                         f'not in your product list and not sold anywhere in this flow '
@@ -873,9 +919,9 @@ def check_price_prominence(config, catalog):
                         'an unknown product usually means it was left behind by an edit. '
                         'Then make sure the amount the store charges is on the screen. '
                         '(App Store 3.1.2, Google Play)',
-                        s['id'], rows[0][0]))
+                        s['id'], rows[0][0])))
                 else:
-                    out.append(finding(
+                    out.append((pid, finding(
                         'question', 'compliance', 'billed-amount-not-shown',
                         f'This screen shows a calculated price for "{title}", but the '
                         f'product has no billing period set, so I cannot tell whether '
@@ -883,7 +929,7 @@ def check_price_prominence(config, catalog):
                         'Make sure the amount the store actually charges is on this '
                         'screen, not only a calculated per-month price. '
                         '(App Store 3.1.2, Google Play)',
-                        s['id'], rows[0][0]))
+                        s['id'], rows[0][0])))
                 continue
             bmax = max((r[3], r[4]) for r in billed)
             dmax = max((r[3], r[4]) for r in derived)
@@ -902,7 +948,7 @@ def check_price_prominence(config, catalog):
                 else:
                     louder = (f'is bolder than the billed amount, '
                               f'both at {dmax[0]} pt')
-                out.append(finding(
+                out.append((pid, finding(
                     'risk', 'compliance', 'derived-price-louder',
                     f'The calculated price for "{title}" {louder}. Apple wants the '
                     f'billed amount to be the more prominent of the two, and has '
@@ -911,7 +957,7 @@ def check_price_prominence(config, catalog):
                     'for example billed amount bold at 14 pt and the per-'
                     f'{derived[0][2].rsplit("_", 1)[-1]} price at 12 pt. '
                     '(App Store 3.1.2(c), Google Play)',
-                    s['id'], derived[0][0]))
+                    s['id'], derived[0][0])))
     return out
 
 

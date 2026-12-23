@@ -311,6 +311,81 @@ try:
           '(reaches the comparison with real, populated billed/derived data)',
           not of(findings, 'derived-price-louder'),
           str(of(findings, 'derived-price-louder')))
+
+    # A run's own `attrs.size` (flow-schema.md, trap 2) outranks the element's size, and
+    # it lives in one locale's value. Both price elements of Annual at 20 pt regular, so
+    # every difference below comes from the runs alone. `el_3La404eJMD` draws the billed
+    # per-year amount, `el_4BHZbs4qOA` the derived per-month figure.
+    BILLED_EL, DERIVED_EL = 'el_3La404eJMD', 'el_4BHZbs4qOA'
+
+    def runs_sized(sizes, add_locale=None):
+        """The quiz paywall with both Annual price elements at 20 pt and each listed
+        (element, locale) value's variable runs given `attrs.size`. `add_locale` adds a
+        second locale whose values copy `en`'s before the sizes are applied."""
+        doc = copy.deepcopy(quiz)
+        if add_locale:
+            doc['locales'] = doc['locales'] + [{'id': add_locale, 'code': add_locale,
+                                                'name': 'German'}]
+        for s in doc['screens']:
+            emap = (s.get('elements') or {}).get('map') or {}
+            for eid in (BILLED_EL, DERIVED_EL):
+                if eid not in emap:
+                    continue
+                props = emap[eid]['props']
+                props['font'] = {'size': 20, 'weight': 'regular'}
+                vals = props['content']['values']
+                if add_locale:
+                    vals[add_locale] = copy.deepcopy(vals['en'])
+                for (sid_el, loc), pt in sizes.items():
+                    if sid_el != eid:
+                        continue
+                    for block in vals[loc]:
+                        for node in block['content']:
+                            if node.get('type') == 'variable':
+                                node['attrs']['size'] = pt
+        return doc
+
+    rc, findings = run(runs_sized({}), catalog=QUIZ_CAT)
+    check('run sizes: equal 20 pt elements with no run size are silent (the base)',
+          not of(findings, 'derived-price-louder'), str(of(findings, 'derived-price-louder')))
+
+    rc, findings = run(runs_sized({(BILLED_EL, 'en'): 11}), catalog=QUIZ_CAT)
+    dpl = of(findings, 'derived-price-louder')
+    check('fires when the billed price run is 11 pt inside a 20 pt element beside a '
+          '20 pt derived price', len(dpl) == 1, str(dpl))
+    check('...and the message carries the run size, not the element size',
+          dpl and '(20 pt against 11 pt)' in dpl[0]['message'], str(dpl))
+
+    rc, findings = run(runs_sized({(DERIVED_EL, 'en'): 28}), catalog=QUIZ_CAT)
+    dpl = of(findings, 'derived-price-louder')
+    check('fires when the derived price run is set larger than both 20 pt elements',
+          len(dpl) == 1 and '(28 pt against 20 pt)' in dpl[0]['message'], str(dpl))
+
+    for pt in (20, 24):
+        rc, findings = run(runs_sized({(BILLED_EL, 'en'): pt}), catalog=QUIZ_CAT)
+        check(f'silent when the billed price run is {pt} pt beside a 20 pt derived price',
+              not of(findings, 'derived-price-louder'),
+              str(of(findings, 'derived-price-louder')))
+    rc, findings = run(runs_sized({(DERIVED_EL, 'en'): 11}), catalog=QUIZ_CAT)
+    check('silent when only the derived price run is made smaller',
+          not of(findings, 'derived-price-louder'), str(of(findings, 'derived-price-louder')))
+
+    rc, findings = run(runs_sized({(BILLED_EL, 'de'): 11}, add_locale='de'),
+                       catalog=QUIZ_CAT)
+    dpl = of(findings, 'derived-price-louder')
+    check('fires when the billed price run is 11 pt in a non-default locale only',
+          len(dpl) == 1, str(dpl))
+    check('...and names that locale, since the default locale is fine',
+          dpl and 'German' in dpl[0]['message'], str(dpl))
+    rc, findings = run(runs_sized({(BILLED_EL, 'de'): 11, (BILLED_EL, 'en'): 11},
+                                  add_locale='de'), catalog=QUIZ_CAT)
+    dpl = of(findings, 'derived-price-louder')
+    check('one finding, naming no locale, when every locale has the same problem',
+          len(dpl) == 1 and 'German' not in dpl[0]['message'], str(dpl))
+    rc, findings = run(runs_sized({(BILLED_EL, 'de'): 24}, add_locale='de'),
+                       catalog=QUIZ_CAT)
+    check('silent when the non-default locale only makes the billed price larger',
+          not of(findings, 'derived-price-louder'), str(of(findings, 'derived-price-louder')))
 finally:
     os.unlink(QUIZ_CAT)
 
