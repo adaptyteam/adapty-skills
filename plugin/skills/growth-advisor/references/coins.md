@@ -66,8 +66,9 @@ Products are compared in money, with the money charts filtered to the currency:
   coins bring.
 - **Each product:** `revenue`, `non_subscriptions` (one-time purchases), `subscriptions_new`,
   `arppu` and `refund_events`, each grouped by `store_product_id` and filtered to the currency.
-- **Where each one sells:** the same chart filtered to one product
-  (`store_product_id=<store>:<store product id>`) and grouped by `placement_id`, `paywall_id` or
+- **Where each one sells:** the same chart filtered to one product (`store_product_id=` with the
+  whole value `analytics values` lists, which for Google Play can end with the base plan; a value
+  that matches nothing answers zero, not an error) and grouped by `placement_id`, `paywall_id` or
   `flow_id`; `view-paid` grouped by `store_product_id` on one paywall.
 
 ## "Why does this pack sell better than that one?"
