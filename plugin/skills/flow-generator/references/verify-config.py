@@ -2715,6 +2715,77 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                         f"the overlay a fill layer of the container (a corner control goes "
                         f"absolute, listed after it); otherwise drop the zIndex")
 
+    # A negative margin pulls neighbours together in the render (CSS), but publishing keeps only part
+    # of it: a negative bottom margin is dropped, and a negative top margin becomes an offset that also
+    # shortens the element's box only when its parent is a column and its height is fixed. Everywhere
+    # else a phone moves just the element and keeps its full height in the layout, while the render
+    # can also pull up what follows or shorten a container that hugs, centres or end-aligns its
+    # content, or a row the element is the tallest in. Whether that shows depends on the rest of the
+    # screen, so both warn on the mechanism, not on a guess about what follows. A fill height in a
+    # column takes the space that is left on both, and an absolute element or a footer is out of the
+    # flow. The trailing side is left alone: builder-made carousel page shells carry a negative right
+    # margin. No real export carries either shape.
+    def _flow(e):
+        props = e.get('props')
+        pos = props.get('position') if isinstance(props, dict) else None
+        return e.get('type') != 'footer' and (not isinstance(pos, dict)
+                                              or pos.get('type', 'relative') == 'relative')
+
+    def _height(e):
+        props = e.get('props')
+        h = props.get('height') if isinstance(props, dict) else None
+        return h.get('type') if isinstance(h, dict) else None
+
+    def _neg(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and v < 0
+
+    def _row(e):
+        props = e.get('props') if isinstance(e, dict) else None
+        lay = props.get('layout') if isinstance(props, dict) else None
+        return isinstance(lay, dict) and lay.get('direction') == 'horizontal'
+
+    def _margin_pulls(m, node, parent):
+        for c in node.get('children') or []:
+            e = m.get(c.get('id')) if isinstance(c, dict) else None
+            if not isinstance(e, dict):
+                continue
+            eid = e.get('id') or c.get('id') or '?'
+            if _flow(e):
+                props = e.get('props')
+                states = e.get('propsByState')
+                margins = [props.get('margin') if isinstance(props, dict) else None]
+                margins += [st.get('margin') for st in (states.values() if isinstance(states, dict) else [])
+                            if isinstance(st, dict)]
+                in_column = not _row(parent)
+                for mg in margins:
+                    if not isinstance(mg, dict):
+                        continue
+                    if _neg(mg.get('bottom')):
+                        yield 'bottom', eid, mg['bottom']
+                    if _neg(mg.get('top')) and not (in_column and _height(e) in ('fixed', 'fill')):
+                        yield 'top', eid, mg['top']
+            yield from _margin_pulls(m, c, e)
+
+    holders = [(s.get('id'), s.get('elements') or {}) for s in d.get('screens', [])]
+    holders += [(cid, c) for cid, c in (d.get('components') or {}).items() if isinstance(c, dict)]
+    seen = set()
+    for where, els_ in holders:
+        if not isinstance(els_, dict):
+            continue
+        for side, eid, v in _margin_pulls(els_.get('map') or {}, els_.get('hierarchy') or {}, None):
+            if (where, eid, side) in seen:
+                continue
+            seen.add((where, eid, side))
+            if side == 'bottom':
+                warn.append(f"{where}/{eid}: margin.bottom {v} — publishing drops a negative bottom "
+                            f"margin, so on a phone the element keeps its full space below it, while "
+                            f"the render pulls up what follows or shrinks its container by it")
+            else:
+                warn.append(f"{where}/{eid}: margin.top {v} — on a phone this only moves the element "
+                            f"up and it keeps its full height in the layout, while the render can "
+                            f"also pull up what follows or shorten its container. In a column, a "
+                            f"fixed height makes a phone shorten it too")
+
     # A screen-sized image or video taken out of flow (absolute or fixed) is a background made the
     # wrong way. On a device, even listed first on its screen, it sits over its siblings and
     # takes the taps of every option. Preview and validate were clean. A box only wider than the

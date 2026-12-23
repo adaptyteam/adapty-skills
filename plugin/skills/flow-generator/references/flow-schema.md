@@ -2063,6 +2063,19 @@ list), put one `attrs.size` on every run of every row in that locale (`flowkit.r
 the other locales keep `font.size`. The builder canvas still shrinks such a run under Auto
 shrink; `verify-config.py` counts a run's own size when it compares a translation's length.
 
+### Lettering wider than the screen
+
+A word wider than its text box does not draw on one line on a device: it breaks between letters,
+or is cut with "…" under a line limit, and `autoShrink` makes it smaller instead. Build lettering
+that should run past both screen edges as an absolute `text` anchored left and right past the
+screen edges (the same negative `left` and `right`, `width: auto`) with its own `align: center`,
+inside a block with a fixed height for the lines. A box wider than the word costs nothing; one
+narrower than the word breaks it. Each line is its own text: for lines closer than the font draws
+them, put line N at `top` = N × the distance between the lines. Never squeeze a line into a
+fixed-height frame shorter than the font's line on a device (about 1.5 × `size` for some display
+faces): Android draws it from the frame's top, lower than the render shows. `verify-config.py`
+warns on the negative margins a phone does not follow.
+
 ### Before authoring a shape you have not seen produced: grep for it
 
 **The schema tells you what is permitted; a real export tells you what is produced; only the
@@ -2793,6 +2806,7 @@ style error: you will search for an element type that does not exist, or invent 
 | pick one / pick several | The same shape with group `type` `single_choice` or `multi_choice`. The element type does not change; the group type does. |
 | an option's Title (the text of `<groupId>.selectedOptionTitle`) | `selectable` `props.customTitle`, plain text in every language: `selectable(..., custom_title='Rock')`. An option with none gives an empty title. |
 | chips, tags, a wrapping row of options | Several horizontal `stack` rows, split by hand: **a stack cannot wrap** yet — [patterns.md](patterns.md#layout-discipline-the-support-channel-keeps-re-learning). |
+| a giant word cut by the screen edges, a poster headline wider than the phone | An absolute `text` anchored past both screen edges with `align: center`, one per line, in a fixed-height block: [Lettering wider than the screen](#lettering-wider-than-the-screen). |
 | a plan picker, plan cards | `product` elements sharing a `groupId` whose group is `{"type": "product"}`, one with `default: true`. Prices come from variables — see [`products.md`](products.md). **Cards the user taps — not a segment bar.** A row of segments where one is highlighted is tabs, even when the segments are plans (next row). |
 | one plan shown as plain copy — a name, a price, a period, a trial line, no card | **Still a product.** One `product` element wrapping that text block, `default: true`, in a one-member `product` group, with no `propsByState.selected`. Never an empty or hidden `product` beside loose copy: the builder draws it as a 1x1 box that breaks the layout. See [`patterns.md`](patterns.md), "A single-plan screen". |
 | radio buttons, a selected state | Not an element. `states: [{"id": "selected", "type": "system"}]` plus a `propsByState.selected` block. Style the same element twice; do not add a second one to hide. |
