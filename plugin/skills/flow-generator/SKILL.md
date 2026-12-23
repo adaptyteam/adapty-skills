@@ -828,7 +828,7 @@ render quota, so it is never part of the edit loop:
 APP=<APP_UUID> FLOW=<FLOW_ID> references/native-check.sh draft.json scr_a   # one screen a call
 ```
 
-Open the image it names: web preview, iOS and Android side by side. **The device has to look
+Open every image it names: web preview, iOS and Android, side by side in one. **The device has to look
 right.** Usually that means it looks like the preview: change the config until the device matches
 and the preview still looks right, then check again, at most twice a screen. With a design
 reference, or a visible bug in the preview, a device that looks right is enough. Placeholder

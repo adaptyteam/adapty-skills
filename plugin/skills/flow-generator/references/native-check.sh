@@ -10,7 +10,7 @@
 # and never orders again by itself. When to run it: SKILL.md phase 4, "The native check".
 #
 # Exit codes, and what each one means for you:
-#   0  done: open the image after LOOK AT
+#   0  done: open every image after LOOK AT
 #   2  usage: a missing argument, file, Python or web preview
 #   3  skipped: this run cannot order a render; say so once in the reply, go on with the web preview
 #   4  the screen does not build on a platform: fix the place the message names
@@ -41,6 +41,7 @@ DEVICE="${DEVICE:-iphone-17}"
 SHOOT="${SHOOT:-$HERE/shoot.sh}"
 T="${TMPDIR:-/tmp}"; OUT="${OUT:-${T%/}/adapty-native-checks}"; OUT="${OUT%/}"
 mkdir -p "$OUT" || { echo "native-check: cannot create $OUT" >&2; exit 2; }
+OUT="$(cd "$OUT" && pwd)"
 
 PY="${PYTHON:-}"
 if [ -z "$PY" ]; then
@@ -159,8 +160,9 @@ else
   RID="$a"
 fi
 
-# 4. Wait, and save the images into a folder of their own (the CLI takes only a new one).
-DIR="$OUT/native-$SIG-$SCREEN${LOC:+-$LOC}-$RID"
+# 4. Wait, and save the images into a folder of their own (the CLI takes only a new one). A render
+# ID runs past 200 characters, and a folder name stops at 255, so the folder carries its checksum.
+DIR="$OUT/native-$SIG-$SCREEN${LOC:+-$LOC}-$(printf '%s' "$RID" | cksum | awk '{print $1}')"
 n=0; while [ -e "$DIR${n#0}" ]; do n=$((n + 1)); done; DIR="$DIR${n#0}"
 GOT=$($CLI flows renders get "$FLOW" "$RID" --app "$APP" --wait --timeout "${TIMEOUT}s" --output-dir "$DIR" --json 2>&1 | json_read get)
 fields < <(printf '%s\n' "$GOT" | head -1)
@@ -201,20 +203,39 @@ if [ -z "$IOS" ] && [ -z "$ANDROID" ]; then
   echo "native-check: no native image came back. Try once later; never edit the config for this."; exit 5
 fi
 
-# 5. One image: web preview | iOS | Android. montage.py reads PNG only; other formats are listed.
+# 5. One image: web preview | iOS | Android. A native image is a 3x WebP, and montage.py reads
+# PNG only, so each one is redrawn as a PNG at the web preview's height: by the browser shoot.sh
+# drives, or by macOS's sips. One that cannot be redrawn leaves the images listed one by one.
 SIDE="$OUT/native-$SIG-$SCREEN${LOC:+-$LOC}-side.png"
-parts=("$SHOT"); names="web preview"
-[ -n "$IOS" ] && { parts+=("$IOS"); names="$names, iOS"; }
-[ -n "$ANDROID" ] && { parts+=("$ANDROID"); names="$names, Android"; }
-allpng=1; for p in "${parts[@]}"; do case "$p" in *.png) ;; *) allpng=0 ;; esac; done
+H=$($PY -c 'import struct, sys; d = open(sys.argv[1], "rb").read(24); print(struct.unpack(">I", d[20:24])[0] if d[:8] == b"\x89PNG\r\n\x1a\n" else "")' "$SHOT" 2>/dev/null)
+PW_DIR="${PW_DIR:-$HOME/.cache/adapty-flow-playwright}"
+to_png() {  # $1 = a native image, $2 = the PNG to write
+  if command -v node >/dev/null 2>&1 && { [ -d "$PW_DIR/node_modules/playwright-core" ] || [ -d "$PW_DIR/node_modules/playwright" ]; }; then
+    ( cd "$PW_DIR" && node "$HERE/preview-with-playwright.mjs" --to-png "$1" --out "$2" ${H:+--height "$H"} ) >/dev/null 2>&1 && [ -s "$2" ] && return 0
+  fi
+  if command -v sips >/dev/null 2>&1; then
+    sips -s format png ${H:+--resampleHeight "$H"} "$1" --out "$2" >/dev/null 2>&1 && [ -s "$2" ] && return 0
+  fi
+  return 1
+}
+parts=("$SHOT"); names="web preview"; joined=1
+add() {  # $1 = label, $2 = the native image
+  [ -n "$2" ] || return 0
+  names="$names, $1"
+  if to_png "$2" "${2%.*}-side.png"; then parts+=("${2%.*}-side.png")
+  else case "$2" in *.png) parts+=("$2") ;; *) joined=0 ;; esac; fi
+}
+add iOS "$IOS"; add Android "$ANDROID"
 echo "Products and prices on the native images are placeholders, not the app's. Each native image is one phone a platform: another phone size was checked in the web preview only, and the reply says so."
 echo "The web preview here is drawn again at $DEVICE, so an earlier preview shot is no reference: a device difference is only what iOS or Android shows and this web preview does not. A flaw this web preview shows too is your preview miss: fix it, and it is no difference for the note."
-if [ "$allpng" = 1 ] && $PY "$HERE/montage.py" "$SIDE" "${parts[@]}" >/dev/null 2>&1; then
+if [ "$joined" = 1 ] && $PY "$HERE/montage.py" "$SIDE" "${parts[@]}" >/dev/null 2>&1; then
   echo "Left to right: $names."
   echo "LOOK AT: $SIDE"
 else
-  echo "Open them side by side: web preview $SHOT${IOS:+, iOS $IOS}${ANDROID:+, Android $ANDROID}"
+  echo "These could not be joined into one image. Open every LOOK AT below before you judge: the web preview alone is no native check."
   echo "LOOK AT: $SHOT"
+  [ -n "$IOS" ] && echo "LOOK AT: $IOS"
+  [ -n "$ANDROID" ] && echo "LOOK AT: $ANDROID"
 fi
 [ "$BUILD_FAIL" = 1 ] && exit 4
 exit 0
