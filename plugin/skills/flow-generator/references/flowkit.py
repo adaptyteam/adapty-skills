@@ -2239,6 +2239,25 @@ def media_fade(edge, length):
     return {'edge': edge, 'length': length}
 
 
+def rotate(node, degrees):
+    """Tilt any element, a `text` or a `stack` with its children included, by `degrees` around its
+    centre: `props.rotation`, positive turns it clockwise. Its place in the layout stays where it
+    was, so a tilted wide block may reach over its neighbours; give it room. `0` removes the tilt.
+    Every SDK 4.0+ draws it, and the preview does too. Returns the same node:
+    `rotate(text('NEW', preset='badge'), -8)`.
+    """
+    if isinstance(degrees, bool) or not isinstance(degrees, (int, float)) or degrees != degrees \
+            or degrees in (float('inf'), float('-inf')):
+        raise ValueError(f'rotate(degrees=...) is a number of degrees, not {degrees!r}')
+    if not (isinstance(node, dict) and isinstance(node.get('props'), dict)):
+        raise TypeError(f'rotate() takes an element made by a flowkit helper, not {node!r}')
+    if degrees == 0:
+        node['props'].pop('rotation', None)
+    else:
+        node['props']['rotation'] = degrees
+    return node
+
+
 def _check_fade(fade, fn):
     if not (isinstance(fade, dict) and set(fade) == {'edge', 'length'}):
         raise TypeError(f'{fn}(fade=...) wants media_fade(edge, length), not {fade!r}')
