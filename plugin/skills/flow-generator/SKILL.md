@@ -1076,6 +1076,9 @@ the rest stays.
 >    To measure the change first, I can set up an A/B test of a copy against the live version.
 >    `<only if a product card has no product chosen:>` Publishing is blocked until you choose
 >    the products for `<the cards, by label>` — tell me which, or pick them in the builder.
+>    `<only when this change turns on screenShownAction:>` Once published, every released app
+>    version on Adapty SDK 4.4 or later gets a screen shown event on every screen, so check
+>    that each one ignores custom actions it does not know.
 >
 > `<only after your publish, if weigh-config.py live exited 1:>` Load time: <what it printed under
 > "Say this", as it is>.
