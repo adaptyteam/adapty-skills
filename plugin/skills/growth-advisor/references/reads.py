@@ -1314,7 +1314,7 @@ def audit(a):
         print(f"   placement {p.get('title')!r} id {p.get('id')}"
               f"{'' if p.get('is_active', True) else ' (inactive)'}")
         auds[p.get('id')] = print_audiences(a.adapty, a.app, p.get('id'), names, top_codes, seg_cache)
-    tests = ab_tests(a, names, auds, cap=40) or []
+    tests = (ab_tests(a, names, auds, cap=40) or []) + cross_ab_tests(a, names)
     flows_reach(a, names, lists['flows'], auds, tests)
     paywalls_reach(a, names, lists['paywalls'], auds, tests)
     split_money(R('1. revenue by payment: Activation is first payments, Renewal N the later ones',
@@ -1853,8 +1853,8 @@ def ab_tests(a, names, auds, pid=None, cap=None):
     its arms, and what that audience shows now. A finished test also says what its audience showed before and
     right after it, what the arms differ in, each arm's purchases and P2BB, and its OUTCOME."""
     where = f' on {names.get(pid, pid)}' if pid else ''
-    print(f'\n## A/B tests{where}, paywall and flow, every state (tests across placements and onboarding tests '
-          'are not listed)')
+    print(f'\n## A/B tests{where}, paywall and flow, every state (tests across placements are listed after '
+          'these, onboarding tests nowhere)')
     print('   A finished test ends on an OUTCOME; diagnosis.md, "Past tests", says what each means for '
           'the reply. Never call an arm "won": only the user names a winner. A live test\'s result is read with '
           '`ab-tests metrics total` through the ab-tests skill.')
@@ -1947,6 +1947,50 @@ def ab_tests(a, names, auds, pid=None, cap=None):
     if len(shown) < len(tests):
         print(f'   {len(tests) - len(shown)} more not shown: the oldest, and drafts')
     history_summary(seen)
+    return tests
+
+
+def cross_ab_tests(a, names, pid=None, cap=40):
+    """Every test across several placements, or those of one placement, in every state: what each variant shows on
+    each placement. No result: the CLI has none for these tests. Its arms come back under `_arms`, as ab_tests() does."""
+    print('\n## A/B tests across several placements, paywall and flow, every state')
+    if not has(a.adapty, ['cross-ab-tests', 'list']):
+        print('   NOT READ: this CLI cannot list them. Name a running one from the audiences above, and never write '
+              'that no such test ran')
+        return []
+    print('   The CLI has no results for these tests, so a finished one is NOT READ; the dashboard has them')
+    tests, failed = [], len(FAILED)
+    for ty in ('paywall', 'flow'):
+        tests += every_page(a.adapty, a.app, 'cross-ab-tests', ['--type', ty] + (['--placement', pid] if pid else []))
+    if len(FAILED) > failed:
+        print('   FAILED: the list could not be read; never write that no such test ran')
+    elif not tests:
+        print('   none listed')
+    tests.sort(key=lambda x: x.get('started_at') or '', reverse=True)
+    tests.sort(key=lambda x: {'live': 0, 'draft': 2}.get(x.get('state'), 1))
+    shown = tests[:cap]
+    prefetch(a.adapty, [['cross-ab-tests', 'get', x.get('ab_test_id'), '--app', a.app] for x in shown])
+    for x in shown:
+        segs = x.get('segment_ids')
+        aud = ' + '.join(str(names.get(s, s)) for s in segs) if segs else ('All users' if segs == [] else 'no audience')
+        start, stop = (x.get('started_at') or '')[:10], (x.get('stopped_at') or '')[:10]
+        when = f"{start}..{stop or 'now'}" if start else 'never started'
+        places = ', '.join(repr(p.get('title')) for p in x.get('placements') or [])
+        print(f"   {x.get('state', ''):9} {x.get('type', ''):7} {x.get('title')!r} on {places} / {aud}: {when}")
+        body, err = cli(a.adapty, ['cross-ab-tests', 'get', x.get('ab_test_id'), '--app', a.app])
+        if err:
+            FAILED.append(f"cross-ab-tests get {x.get('title')}: {err}")
+            continue
+        x['_arms'] = []
+        for v in body.get('variants') or []:
+            arms = (v.get('paywalls') or []) + (v.get('flows') or [])
+            x['_arms'] += arms
+            print(f"      {v.get('title')!r} {v.get('weight')}%: " + ', '.join(
+                f"{r.get('placement_title')!r} shows {r.get('paywall_title') or r.get('flow_name')!r}" for r in arms))
+        if start and x.get('state') != 'live':
+            print("      OUTCOME NOT READ: no command reads its results; the dashboard's test page has them")
+    if len(shown) < len(tests):
+        print(f'   {len(tests) - len(shown)} more not shown: the oldest, and drafts')
     return tests
 
 
@@ -2162,6 +2206,7 @@ def placement(a, pid, names):
           'Past tests are in "A/B tests" below.')
     aud = print_audiences(a.adapty, a.app, pid, names)
     tests = ab_tests(a, names, {pid: aud}, pid=pid) or []
+    cross_ab_tests(a, names, pid=pid)
     kind = ('flow' if any(x.get('flow_id') or str(x.get('content_type') or '').startswith('flow') for x in aud) else
             'paywall' if any(x.get('paywall_id') or x.get('content_type') in ('paywall', 'ab_test', 'cross_ab_test')
                              for x in aud) else None)

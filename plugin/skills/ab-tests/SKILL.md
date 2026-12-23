@@ -1,6 +1,6 @@
 ---
 name: ab-tests
-description: Use when a user wants to run, check or end a regular A/B test of paywalls or flows through the Adapty CLI — plan it, create the draft, change it, start it, read its results, stop it with a winner, replace a running test with a changed one, archive it, or see which tests an app has. Triggers on "run an A/B test of these two paywalls", "test my new flow against the old one", "split traffic 50/50", "start the test", "stop the test, B wins", "end this experiment", "change the weights of my test", "which tests are running", "archive the old tests", "should I stop this test", "how did the test go", "who is ahead".
+description: Use when a user wants to run, check or end a regular A/B test of paywalls or flows through the Adapty CLI — plan it, create the draft, change it, start it, read its results, stop it with a winner, replace a running test with a changed one, archive it, or see which tests an app has, tests across several placements included. Triggers on "run an A/B test of these two paywalls", "test my new flow against the old one", "split traffic 50/50", "start the test", "stop the test, B wins", "end this experiment", "change the weights of my test", "which tests are running", "archive the old tests", "should I stop this test", "how did the test go", "who is ahead".
 ---
 
 # A/B tests: plan, start, stop, replace
@@ -23,10 +23,11 @@ It does not own:
   ("A new placement"); a test on it reaches no user until the app fetches it.
 - **Onboarding tests** — not in the CLI. The user reads them in the dashboard:
   https://adapty.io/docs/add-audience-paywall-ab-test.
-- **One test across several placements** (a Crossplacement test) — neither the CLI nor the MCP server can make one:
-  `ab-tests create` takes one placement, and a placement write keeps crossplacement entries as
-  stored. Say so when asked, and send the user to the dashboard, where a second placement makes
-  the test one: https://adapty.io/docs/run_stop_ab_tests.
+- **Changing one test across several placements** (a Crossplacement test) — you read it
+  ("Tests across several placements"), the dashboard changes it. To create, start or stop one, or
+  to read its results, send the user there: https://adapty.io/docs/run_stop_ab_tests. In the
+  dashboard, a test with a second placement is a test across placements. `ab-tests create` takes
+  one placement, and a placement write keeps crossplacement entries as stored.
 - **Which test to run, and what to test after a stop** → `growth-advisor`. When it hands a test
   over, its brief settles the plan; read each id again before the draft.
 - **Apple Search Ads product-page tests** → `ads-manager`.
@@ -40,7 +41,7 @@ It does not own:
 - **A fixed block where a decision is made (the effect card), one line otherwise.** Say each thing
   once.
 - **Bold the one thing that cannot be undone,** at most once per block.
-- **Be honest about scope:** say what you did not read (shared tests, a period of the results) and how the
+- **Be honest about scope:** say what you did not read (onboarding tests, a period of the results) and how the
   user can check.
 - Full, clickable links. A docs page is read as its `.md` URL; the user gets the same URL without `.md`. Reply in the user's language; the dashboard's own words stay ("Modify" is
   `replace`).
@@ -210,6 +211,24 @@ own text. These come back often:
 | `Archived paywall can not be used.`, `Flow is deleted.` | a create or replace with archived or deleted content | pick other content |
 | `AB Test to stop must be live.` | a stop or replace of a test that is not live | say so; a new test is the way |
 | `Live Ab Test can not be deleted.` | an archive of a live test | stop it first (a stop has its own card) |
+
+## Tests across several placements
+
+`ab-tests list` leaves these tests out. When the user asks which tests run, or a placement shows a
+`cross_ab_test` or `flow_cross_ab_test` entry, read them too:
+
+- `cross-ab-tests list`: one type per call, with the flags of `ab-tests list` (flow tests unless
+  `--type paywall`, so ask for both): each test with its state, `placements` and `variants` (title, weight).
+- `cross-ab-tests get <id>`: what each variant shows on each placement (`variants[].paywalls` or
+  `variants[].flows`, one entry per placement). It takes the `ab_test_id` of the placement entry
+  and no `--type`.
+
+No command reads the results of such a test, `ab-tests metrics` included: never offer them. Say that
+its results, its stop and its changes are in the dashboard: https://adapty.io/docs/run_stop_ab_tests.
+
+Probe `$ADAPTY cross-ab-tests --help` first. If it reports no such topic, try
+`npx --yes adapty@beta cross-ab-tests --help` once; if that fails too, say this CLI cannot read
+tests across placements yet, and never that none run.
 
 ## The effect card: before start, stop, replace, archive
 

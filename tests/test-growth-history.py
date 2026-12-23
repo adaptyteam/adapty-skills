@@ -334,6 +334,40 @@ check('the first test is followed by the second on its audience', "right after i
 check('each twin gets its own numbers', "'Annual first' purchases 260, P2BB 97%" in text and "'Monthly first' purchases 240, P2BB 97%" in text, text)
 check('a test followed by another test has no known kept arm', words.count('AHEAD') == 2, words)
 
+# 13. tests across placements: what each variant shows on each placement, live ones count as showing it, a finished one is NOT READ
+def cross_run(case, has_cross=True):
+    rows = {'c-1': dict(ab_test_id='c-1', title='Order', type='paywall', state='live', segment_ids=[],
+                        started_at=START, stopped_at=None, placements=[{'title': 'Home'}, {'title': 'Settings'}]),
+            'c-2': dict(ab_test_id='c-2', title='Old order', type='paywall', state='completed', segment_ids=[],
+                        started_at=START, stopped_at=STOP, placements=[{'title': 'Home'}])}
+    shows = [{'title': v, 'weight': 50, 'flows': [], 'paywalls': [
+        {'placement_title': 'Home', 'paywall_id': i, 'paywall_title': v},
+        {'placement_title': 'Settings', 'paywall_id': 'p-plain', 'paywall_title': 'Plain'}]} for v, i in (('M', A), ('Y', B))]
+
+    def fake(_adapty, args):
+        if args[:2] == ['cross-ab-tests', 'list']:
+            return {'data': list(rows.values()) if 'paywall' in args else [], 'meta': {}}, None
+        if args[:2] == ['cross-ab-tests', 'get']:
+            return dict(rows[args[2]], variants=shows), None
+        return None, f'unexpected call {args}'
+    reads.run_read, reads.has = fake, lambda _a, words: has_cross
+    reads.FAILED.clear()
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        tests = reads.cross_ab_tests(argparse.Namespace(adapty=f'fake-{case}', app=APP), {})
+    return out.getvalue(), tests
+
+
+text, tests = cross_run('cross')
+check('a cross test names its placements and what each variant shows there',
+      "'Order' on 'Home', 'Settings' / All users: 2" in text and "'Y' 50%: 'Home' shows 'Y', 'Settings' shows 'Plain'" in text, text)
+check('only the finished cross test ends on an OUTCOME, and it is NOT READ',
+      re.findall(r'OUTCOME [\w ]+', text) == ['OUTCOME NOT READ'], text)
+check('a live cross test shows its content, a finished one does not',
+      reads.shown_on('paywall_id', {}, {}, tests).get(B) == ["running test 'Order'"], tests)
+text, tests = cross_run('cross-old', has_cross=False)
+check('an old CLI: the cross tests are NOT READ, never none', 'NOT READ' in text and 'none listed' not in text and tests == [], text)
+
 if failures:
     print(f'\n{len(failures)} failed')
     sys.exit(1)
