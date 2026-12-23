@@ -687,6 +687,21 @@ def walk(o, fn):
         for v in o:
             walk(v, fn)
 
+
+def _first_in_layer_order(screen, ids):
+    """The id among `ids` that comes first in a depth-first walk of the screen's hierarchy; an
+    id the hierarchy does not hold comes after every one it does, in the given order. Publishing
+    orders a product group's cards this way to pick the one that starts selected."""
+    order, stack = {}, list(reversed(((screen.get('elements') or {}).get('hierarchy') or {})
+                                     .get('children') or []))
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        order.setdefault(node.get('id'), len(order))
+        stack.extend(reversed(node.get('children') or []))
+    return min(ids, key=lambda i: (order.get(i, len(order)), ids.index(i)))
+
 # ---- colour shape. Every property the schema types as `Color`, by name. ------------------
 # Read off the published schema's `$ref: Color` sites: text/icon/loader/old-price `color`,
 # `border.color`, a fill layer's and a gradient stop's `color`, rich-text `attrs.color`,
@@ -4968,8 +4983,10 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                     f"but if anyone expects these answers in analytics, set one per option")
 
     # A group with no member marked `default`. Every product group (5 of 5) and every tab group
-    # (2 of 2) in the corpus marks one, so there it fires as is: nothing starts selected, so a
-    # purchase reading `<groupId>.selectedProduct` has no product and a tab bar shows no tab.
+    # (2 of 2) in the corpus marks one, so there it fires as is. A tab bar then shows no tab. A
+    # product group starts on its first card in layer order (a depth-first walk of the screen's
+    # hierarchy, hidden cards included), as publishing writes it, so the warning names that card
+    # and its product for the user to confirm; only a first card with no product starts empty.
     # A quiz group (`single_choice` of selectables, 7 of 7 with no default) legitimately starts
     # empty, so there it fires only when a text reads the selection: the usual way in is deleting
     # the option that was the default, and the text bound to it then draws empty until a tap.
@@ -4981,23 +4998,41 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
         emap = (s.get('elements') or {}).get('map', {})
         for g in s.get('selectableGroups') or []:
             gid = g.get('id')
-            members = [e for e in emap.values() if (e.get('props') or {}).get('groupId') == gid]
+            member_ids = [k for k, e in emap.items()
+                          if (e.get('props') or {}).get('groupId') == gid]
+            members = [emap[k] for k in member_ids]
             if not members or g.get('type') == 'toggle':
                 continue
             if any((e.get('props') or {}).get('default') is True for e in members):
                 continue
             tabs = all(e.get('type') == 'tab-item' for e in members)
             read = sorted(v for v in text_reads if isinstance(gid, str) and v.startswith(f'{gid}.'))
-            if g.get('type') == 'product' or tabs:
-                what = 'tab group' if tabs else 'product group'
+            if g.get('type') == 'product' and not tabs:
+                first = _first_in_layer_order(s, member_ids)
+                props = emap[first].get('props') or {}
+                pid = (props.get('product') or {}).get('id')
+                if pid:
+                    hidden = (props.get('visibility') or {}).get('type') == 'hidden'
+                    warn.append(
+                        f"screen {s['id']}: product group {gid} has no card with `default: true`, "
+                        f"so the screen opens with its first card in layer order selected: {first}, "
+                        f"product {pid}" + (', a hidden card' if hidden else '') + ". Ask the user "
+                        f"whether that plan should start selected, naming it as the card reads on "
+                        f"screen (its title or price, not these ids); if another should, set "
+                        f"`default: true` on that card")
+                else:
+                    warn.append(
+                        f"screen {s['id']}: product group {gid} has no card with `default: true`, "
+                        f"and its first card in layer order ({first}) has no product, so nothing "
+                        f"starts selected — a purchase of `{gid}.selectedProduct` has no product "
+                        f"and a price bound to the selection draws empty until the user taps a "
+                        f"card. Set `default: true` on the card that should start selected")
+            elif tabs:
                 warn.append(
-                    f"screen {s['id']}: {what} {gid} has no member with `default: true`, so "
-                    f"nothing starts selected — "
-                    + ('no tab shows until the user taps one' if tabs else
-                       f'a purchase of `{gid}.selectedProduct` has no product and a price bound '
-                       f'to the selection draws empty until the user taps a card')
-                    + f". Every real export's {what} marks one; set `default: true` on the member "
-                      f"that should start selected (if you removed the default option, on another)")
+                    f"screen {s['id']}: tab group {gid} has no member with `default: true`, so "
+                    f"nothing starts selected — no tab shows until the user taps one. Every real "
+                    f"export's tab group marks one; set `default: true` on the member that should "
+                    f"start selected (if you removed the default option, on another)")
             elif read:
                 warn.append(
                     f"screen {s['id']}: selectable group {gid} ({g.get('type')}) has no member "
