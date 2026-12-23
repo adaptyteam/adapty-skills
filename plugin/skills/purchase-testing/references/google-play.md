@@ -77,8 +77,7 @@ https://developer.android.com/google/play/billing/test#subs
 
 **"Item already owned"** — a previous test purchase was never consumed. Cancel or refund
 the order under Google Play Console → Order management. Do not work around it by minting a
-new product ID; that leaves a permanent product behind and Adapty's store IDs are
-immutable once created.
+new product ID; that leaves a permanent product behind in Play Console.
 
 **Products list is empty** — check the product ID *and the base plan ID* against the
 console, character for character. A subscription whose base plan is not activated returns

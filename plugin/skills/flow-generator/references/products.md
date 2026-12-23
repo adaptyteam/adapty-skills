@@ -553,7 +553,7 @@ $ADAPTY products create --app <UUID> --access-level-id <UUID> \
 ```
 
 `--period` takes exactly one of: `weekly`, `monthly`, `two_months`, `trimonthly`, `semiannual`,
-`annual`, `lifetime`.
+`annual`, `lifetime`, `consumable`.
 
 **Store bindings are optional to the CLI and required here.** Without one the CLI creates a
 product that exists in Adapty only: nothing can buy it until a `products push` creates it in App
