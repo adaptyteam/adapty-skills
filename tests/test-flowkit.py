@@ -605,6 +605,14 @@ def main():
     check('video carries the design props through',
           vid['props']['borderRadius'] == {'tl': 16, 'tr': 16, 'bl': 16, 'br': 16}
           and vid['props']['margin']['bottom'] == 16)
+    check('video has no interaction without on_finished', 'interactions' not in vid)
+    fin = fk.video(fixed_h=220, on_finished=[fk.navigate('scr_next')])
+    check('video(on_finished=) writes one playback-finished interaction with the actions',
+          [i['trigger'] for i in fin.get('interactions', [])] == ['playback-finished']
+          and fin['interactions'][0]['actions'] == [fk.navigate('scr_next')])
+    check('video(on_finished=) plays once unless loop is passed',
+          fin['props']['loop'] is False
+          and fk.video(fixed_h=220, loop=True, on_finished=[fk.navigate('x')])['props']['loop'] is True)
     # Measured: with height:hug an unset clip draws an arbitrary 256pt box (the renderer's
     # default, the same one an empty image draws), so the previewed layout is not the shipped
     # one. Unrepresentable beats detectable — `fixed_h` has no default.
