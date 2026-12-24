@@ -2204,6 +2204,9 @@ def video_fill(source, *, loop=True):
     element positioned `absolute` or `fixed` takes the taps of everything beside it (trap 9), and
     an in-flow one scrolls with the content instead of staying behind it.
 
+    A fill has no end event: a screen that moves on when its clip ends plays it in
+    `video(on_finished=...)` instead.
+
     `loop` defaults to true, which is also what an omitted `loop` means on the device. A fill has
     no empty form, so there is no placeholder: with no record, keep the current fill and tell the
     user to upload the clip in the builder.
@@ -2389,8 +2392,8 @@ def _video_value(source, what='source', fn='video',
 
 
 def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fit='cover',
-          loop=True, corner=None, border=None, border_width=1, margin=None, opacity=None,
-          position=None, visibility=None, fade=None, **kw):
+          loop=None, corner=None, border=None, border_width=1, margin=None, opacity=None,
+          position=None, visibility=None, fade=None, on_finished=None, **kw):
     """A `video` element, styled to the box the clip plays in.
 
     `source` is the clip: the record that `flows media upload-video --json` wrote -- its path
@@ -2425,6 +2428,12 @@ def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fi
 
     `fade` is `media_fade(edge, length)`: the clip melts into what is behind it toward one edge.
 
+    `on_finished` is a list of actions (`navigate(...)`, `show_elements(...)`, ...) run when the
+    clip reaches its end: the `playback-finished` interaction. Both SDKs run them at the end of
+    every pass, so with `on_finished` the clip plays once unless `loop=True` is passed. Only a
+    `video` element has this trigger: a `video_fill()` background has none, so a screen that
+    moves on when its clip ends plays it in a `video` element.
+
     The props here are the element's whole design surface. `VideoProps` has no `fill`,
     no `align` and no `layout` -- to place it, position the PARENT stack.
 
@@ -2446,6 +2455,8 @@ def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fi
             f'video(fixed_h=...) wants a height in points, not {fixed_h!r}. A hug-height '
             'video draws a box that is no function of the design (an unset one an arbitrary '
             '256pt), so the layout you preview and approve is not the one that ships.')
+    if loop is None:
+        loop = not on_finished
     if dark_source is not None and source is None:
         raise TypeError('video(dark_source=...) without source=: the light file is the one '
                         'every appearance falls back to, so upload and pass it first')
@@ -2467,7 +2478,12 @@ def video(*, fixed_h, source=None, dark_source=None, locale='en', width=None, fi
     if margin is not None:   props['margin'] = margin
     if opacity is not None:  props['opacity'] = opacity
     if fade is not None:     props['fade'] = _check_fade(fade, 'video')
-    return _node('video', props, **kw)
+    node = _node('video', props, **kw)
+    if on_finished:
+        # a video's own interaction fires on `playback-finished`, not `tap`
+        node['interactions'] = [{'id': 'int' + node['id'][2:], 'trigger': 'playback-finished',
+                                 'actions': list(on_finished)}]
+    return node
 
 
 #: Containers the transformer refuses inside a custom element: the whole box is dropped.
