@@ -615,11 +615,14 @@ them (`Plans 2`, `Screen <max+1>`): [flow-schema.md → The envelope](references
 If the request is *"save this for reuse"* or *"add the thing I saved"*, run
 `references/snippet.py plan` before any `graft` — read [snippets.md](references/snippets.md) first.
 
-If it is *"give the screens readable ids"* or *"readable screens in my analytics"*, rename nothing:
+If it is *"readable screens in my analytics"*, rename nothing for screen views:
 `flow_screen_showed` carries the screen's name as `screen_name` beside the id in `instanceId`, once
-the flow is published again ([transforms.md](references/transforms.md) decision 9). Only an
-explicit ask for new screen ids runs `references/rename-screens.py`, never a hand edit; the
-analytics break goes in the phase-5 ask, and element ids are never renamed to match.
+the flow is published again. Answers (`flow_user_input`) carry only `instanceId`, so for answers
+offer the rename. If it is *"give the screens readable"* (or descriptive, new) *"ids"*, that is the
+rename: run `references/rename-screens.py`, never a hand edit. Before its write, read the flow's
+status in `flows get`: `draft` has no events to split; any other status puts the analytics split in
+the phase-5 ask. Element ids are never renamed to match
+([transforms.md](references/transforms.md) decision 9).
 
 **Were you given a design, or are you choosing it?** Decide the mode, and the teardown that is the reference when you choose: [build.md → Were you given a design](references/build.md#were-you-given-a-design-and-whose-is-it).
 
