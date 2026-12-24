@@ -517,8 +517,8 @@ shape, not words to copy:
 **What happens next** is printed whenever at least one finding fired. It routes every
 numbered finding by who acts on it, pointing back at numbers and never restating a
 finding: **Answer these first** (a question whose answer can turn it into a blocker —
-"do you ship on Android?"), **I can fix …** (a flow edit, a placement, or anything else
-this run can hand on), **… are yours to do in the Adapty dashboard**, and **… optional**
+"do you ship on Android?"), **I can fix …** (a flow edit, a placement, a store ID on a product,
+or anything else this run can hand on), **… are yours to do in the Adapty dashboard**, and **… optional**
 (a risk nobody has to act on). A group with no members prints nothing, and when every
 finding is one this run can fix, the offer says "I can fix all of these". **Check these
 yourself** prints only once nothing blocks, and every line there says where to look,
@@ -578,7 +578,9 @@ and point it at the findings by number — "fix blockers 1 and 2" is enough cont
 `flow-generator` re-fetches the flow itself rather than trusting this run's copy. It
 owns the backup, `diff-config.py`, `--expected-updated-at`, the approval gate with a
 before/after render, and the actual `flows config update` call. For "no placement shows
-this flow", its phase 6 attaches one once the flow is published. If `flow-generator` is
+this flow", its phase 6 attaches one once the flow is published. A store ID the user sends
+for a product (`product-store-gap`, `play-base-plan-missing`) goes to `adapty-integration`
+instead, which asks for its own yes before the write. If `flow-generator` is
 not installed, say what to change instead and give the user the builder link.
 
 ## Feedback note
