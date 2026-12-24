@@ -675,7 +675,7 @@ worth stating explicitly (read from the transformer's source, not inferred):
 | `element_id`, an input | `props.customId` |
 | `element_id`, a selectable group | `selectableGroups[].id` |
 | `item_ids`, the chosen options | each option's `props.customId` |
-| `instanceId` | the screen id |
+| `instanceId` | the screen id (`flow_screen_showed` adds the screen's name as `screen_name`; this event does not) |
 
 `customId` is **optional in the schema** — `required` is absent on all eleven input and
 selectable props types — and the transformer's response to a missing one is to stop tracking
@@ -2431,8 +2431,9 @@ wrapper.
   colour, gradient, image or video) is a layered colour style, trap 26; an `image` or `video`
   element takes `imageDark`/`videoDark`, `references/media.md`.
 - **Screen ids are analytics keys**: the dashboard's per-screen paywall rows key on `screen_id`,
-  every republish mints a new row, and a rename only affects future versions — so mint stable,
-  meaningful screen ids and set `caption`s, because both outlive the publish.
+  every republish mints a new row, and a rename only affects future versions — so mint stable
+  screen ids and set meaningful `caption`s, because both outlive the publish; the `caption` is
+  the readable label, sent to the app as `screen_name` on `flow_screen_showed`.
 - **`type: number` inputs are coerced to text and numeric comparison operators do not exist** —
   which is why the "compare against strings" rule below holds.
 

@@ -264,16 +264,27 @@ rather than re-translated.
 
 A screen id is the only analytics-visible id in a flow the Flow Builder cannot set. It reaches
 the app as `instanceId` on both `flow_screen_showed` and `flow_user_input`
-(read from the transformer's source), so a customer
-forwarding events to their own analytics reads `scr_oAPBHPa7 → scr_03lOfpai` and keeps an
-id→name mapping by hand. That is a good reason to rename, and it is why the transform is in
-scope. Two things make it a decision rather than an edit.
+(read from the transformer's source). **A readable label is no reason to rename it:**
+`flow_screen_showed` also carries `screen_name`, the screen's name from the builder (its
+`caption`, the same value as `_meta.screens[].name`), whatever the flow's "Send screen shown
+events" setting. A flow published before that field existed sends it only after its next
+publish. So a customer who reads `scr_oAPBHPa7` on screen views keys on `instanceId`, the stable
+key, and shows `screen_name` as the label; renaming the screen (its `caption`) changes
+`screen_name` from the next publish and keeps `instanceId`.
+
+**Answers are the case for the rename.** `flow_user_input` has no `screen_name`: an answer names
+its screen only by `instanceId`, so a readable screen id is the only readable screen label on an
+answer (the other way is to join answers to screen views on `instanceId` in their tool). The
+transform is in scope for that, and for any ask for readable, descriptive or new screen ids. Two
+things make it a decision rather than an edit.
 
 **It splits every funnel that spans it.** Historical events stay under the old id — in Adapty's
 own flow metrics *and* in whatever external tool the customer forwards to — so a chart covering
 the change shows two half-populated screens rather than one. Nothing migrates them. That makes
-this a rename-at-creation feature far more than a rename-anytime one, and on a **published**
-flow the user has to weigh it themselves. Say it before the write, not after.
+this a rename-at-creation feature far more than a rename-anytime one. Read the flow's `status`
+in `flows get` before the write: `draft` has never been published and has no events to split.
+Any other status means events exist, so the split goes in the phase-5 ask and the user weighs
+it.
 
 **It is a three-site edit and the forgotten site is fatal.** `screens[].id`, every
 `navigate.payload.screen` (including ones nested in a `conditional`'s `cases`/`default`), and the
