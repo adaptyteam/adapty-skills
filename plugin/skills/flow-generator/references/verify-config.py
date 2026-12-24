@@ -5111,6 +5111,54 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                     f"that text draws empty until the user picks an option. If you removed the "
                     f"option that was the default, mark another one `default: true`")
 
+    # A product group starts on its `default` card (the first in layer order when several are
+    # marked), else on its first card, as publishing writes it: visibility plays no part. So a
+    # starting card that a condition can hide -- on itself or on a stack around it -- is still the
+    # selection on a phone that does not show it, and the purchase button buys a plan the user
+    # never saw. The usual way in is a plan that differs by region, language or platform.
+    for s in d.get('screens', []):
+        emap = (s.get('elements') or {}).get('map', {})
+        parent, stack = {}, [((s.get('elements') or {}).get('hierarchy') or {})]
+        while stack:
+            node = stack.pop()
+            for c in (node.get('children') or []) if isinstance(node, dict) else []:
+                if isinstance(c, dict):
+                    parent[c.get('id')] = node.get('id')
+                    stack.append(c)
+        for g in s.get('selectableGroups') or []:
+            gid = g.get('id')
+            member_ids = [k for k, e in emap.items()
+                          if (e.get('props') or {}).get('groupId') == gid]
+            if g.get('type') != 'product' or len(member_ids) < 2 \
+                    or any(emap[k].get('type') == 'tab-item' for k in member_ids):
+                continue
+            defaults = [k for k in member_ids if (emap[k].get('props') or {}).get('default') is True]
+            start = _first_in_layer_order(s, defaults or member_ids)
+            hider, node = None, start
+            while node in emap and hider is None:
+                if ((emap[node].get('props') or {}).get('visibility') or {}).get('type') == 'conditional':
+                    hider = node
+                node = parent.get(node)
+            def inside(eid, top):
+                while eid is not None and eid != top:
+                    eid = parent.get(eid)
+                return eid == top
+            buyers = []
+            for k, e in emap.items():
+                acts = []
+                walk(e.get('interactions') or [], lambda o: acts.append(o)
+                     if o.get('type') == 'purchase' else None)
+                if any(((a.get('payload') or {}).get('product') or {}).get('variableId')
+                       == f'{gid}.selectedProduct' for a in acts):
+                    buyers.append(k)
+            if hider and any(not inside(b, hider) for b in buyers):
+                warn.append(
+                    f"screen {s['id']}: product group {gid} starts on {start}, which a visibility "
+                    f"condition can hide (on {hider}); the group starts there all the same, so "
+                    f"where it is hidden the purchase button buys a plan the user does not see. "
+                    f"Give each variant its own product group and purchase button, with the "
+                    f"condition on the block that holds them")
+
     # An input reports under its own customId, so without one it is untracked; the same string
     # is the producer for `<customId>.value`, so no condition can read it either. Scoped to the
     # eight types the transformer's input-type map actually reports: `password-input` is
