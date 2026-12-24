@@ -1,6 +1,6 @@
 ---
 name: adapty-integration
-description: Use when a user wants to integrate Adapty SDK into a mobile app, set up in-app purchases with Adapty, add a paywall to their app, or move to Adapty from another purchase system. Also use when someone asks what their app code gets from a Flow Builder flow and how to handle it — which flow screen the user reached, a custom action, the close. Triggers on "integrate Adapty", "add Adapty to my app", "set up subscriptions", "add a paywall", "migrate from RevenueCat", "replace RevenueCat with Adapty", "move off Superwall", "how does my app learn which flow screen the user reached", "handle a custom action from my flow", or similar.
+description: Use when a user wants to integrate Adapty SDK into a mobile app, set up in-app purchases with Adapty, add a paywall to their app, or move to Adapty from another purchase system. Also use when someone asks what their app code gets from a Flow Builder flow and how to handle it — which flow screen the user reached, a custom action, the close — or how it passes the flow values when it opens it. Triggers on "integrate Adapty", "add Adapty to my app", "set up subscriptions", "add a paywall", "migrate from RevenueCat", "replace RevenueCat with Adapty", "move off Superwall", "how does my app learn which flow screen the user reached", "handle a custom action from my flow", "pass the user's name to my flow when it opens", or similar.
 ---
 
 # Adapty SDK Integration
@@ -13,7 +13,7 @@ Do not write code until you have read the relevant documentation for that stage.
 
 **Asked only for a store offer on a product that already exists** (create, push or add an offer or a trial, nothing about the app's code), also when another skill invokes this one for it: run Phase 0, "CLI or MCP" and Phase 3 Step 1, find the app with `apps list` and the product with `products list`, then follow `references/offers.md`. Skip the project analysis, the setup questions, the part lines and `ADAPTY_SETUP.md`.
 
-**Asked only how the app handles a flow** (which flow screen the user reached, a custom action, the close; nothing to set up): run Phase 0, then read `references/<platform>.md`, "Stage 2: Show paywalls and handle purchases", "Flow Builder", and the docs pages it lists, then answer from both. Skip Phase 1 to 3, the part lines and `ADAPTY_SETUP.md`, and change no file.
+**Asked only how the app handles a flow** (which flow screen the user reached, a custom action, the close, values the flow gets when it opens; nothing to set up): run Phase 0, then read `references/<platform>.md`, "Stage 2: Show paywalls and handle purchases", "Flow Builder", and the docs pages it lists, then answer from both. Skip Phase 1 to 3, the part lines and `ADAPTY_SETUP.md`, and change no file.
 
 ## How you sound
 

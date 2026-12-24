@@ -347,6 +347,19 @@ curl -s "https://adapty.io/docs/flutter-handle-paywall-actions.md?ref=skill-<ses
 
 **To open a flow on a named screen, or to learn which screen the user reached** (the custom action `adapty_screen_shown`, sent with no tap when "Send screen shown events" is on), read `https://adapty.io/docs/flow-start-screen.md` first.
 
+**To give the flow values from its first frame** (SDK 4.8+), put them under `variables` in the same `startPayload`, beside an optional `screen_name`. Each key is the exact name of a variable marked "Set by the app" in the flow, each value a string, number or Boolean of that variable's type: the flow drops any other key or type with no error, and that variable keeps its Initial value. A start value fires an On app value route only on the screen the flow opens on, once after it appears; a value that changes later goes by app message while the flow is open (`https://adapty.io/docs/flow-app-values.md`). Take the names from the flow, never invent one. Pass it to `AdaptyUI().createFlowView` or `AdaptyUIFlowPlatformView`; a mounted widget ignores a later `startPayload`, so build it once the values are ready:
+
+```dart
+final view = await AdaptyUI().createFlowView(
+  flow: flow,
+  // ...the parameters you already pass, such as preferredLocales
+  startPayload: {
+    'variables': {'user_name': user.firstName, 'is_premium': user.isPremium}, // your app's values, under the flow's names
+    // 'screen_name': 'Plans', // to open on a named screen
+  },
+);
+```
+
 **v4 API names:** Flow Builder uses the new `getFlow` / `AdaptyFlow` / `createFlowView` / `AdaptyUIFlowView` / `AdaptyUIFlowsEventsObserver` family. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are required for users migrating from Paywall Builder. You no longer pass a `locale` when fetching (localization resolves automatically on render), the observer registers via `setFlowsEventsObserver`, and `paywallViewDid*` callbacks become `flowViewDid*` — except `paywallViewDidFailRendering`, which becomes **`flowViewDidReceiveError`**, not `flowViewDidFailRendering`. Products are still `AdaptyPaywallProduct`.
 
 **Required pattern — get flow, create view, present:**
