@@ -130,7 +130,7 @@ change hypothesis:
 A placement runs one A/B test per audience at a time. Two tests on one placement run side by side
 only on different audiences; an audience added above a running test's audience takes those users
 out of it mid-test, and a crossplacement test cannot stop with a winner while a regular test runs
-on the same placement and audience. So for the users one test reaches, the order of placements is the order of tests. For each
+on the same placement and audience (the `ab-tests` start card names it). So for the users one test reaches, the order of placements is the order of tests. For each
 active placement with about 200 purchases in two weeks or more (smaller ones cannot settle a test;
 say so), read its view → paid and its views (`diagnosis.md`, read 13):
 

@@ -24,8 +24,9 @@ It does not own:
 - **Onboarding tests** — not in the CLI. The user reads them in the dashboard:
   https://adapty.io/docs/add-audience-paywall-ab-test.
 - **Changing one test across several placements** (a Crossplacement test) — you read it
-  ("Tests across several placements"), the dashboard changes it. To create, start or stop one, or
-  to read its results, send the user there: https://adapty.io/docs/run_stop_ab_tests. In the
+  ("Tests across several placements"), the dashboard changes it. To create, start or stop one, send
+  the user there: https://adapty.io/docs/run_stop_ab_tests; its results are in the dashboard too:
+  https://adapty.io/docs/results-and-metrics. In the
   dashboard, a test with a second placement is a test across placements. `ab-tests create` takes
   one placement, and a placement write keeps crossplacement entries as stored.
 - **Which test to run, and what to test after a stop** → `growth-advisor`. When it hands a test
@@ -224,7 +225,8 @@ own text. These come back often:
   and no `--type`.
 
 No command reads the results of such a test, `ab-tests metrics` included: never offer them. Say that
-its results, its stop and its changes are in the dashboard: https://adapty.io/docs/run_stop_ab_tests.
+its results are in the dashboard (https://adapty.io/docs/results-and-metrics), and its stop and its
+changes too (https://adapty.io/docs/run_stop_ab_tests).
 
 Probe `$ADAPTY cross-ab-tests --help` first. If it reports no such topic, try
 `npx --yes adapty@beta cross-ab-tests --help` once; if that fails too, say this CLI cannot read
@@ -247,6 +249,7 @@ tests across placements yet, and never that none run.
    > - Stops: the Monthly paywall stops for German users; the test "Old test" running there
    >   becomes completed.
    > - Moves: German users who also match "Premium users" go into the test.
+   > - Blocks: "Spring offer" cannot stop with a winner in the dashboard while this test runs.
    > - **Cannot be undone.** Stopping it later does not bring back what it replaced.
    >
    > Start it?
@@ -256,8 +259,9 @@ tests across placements yet, and never that none run.
    - **Start.** The audience is the placement row with the same segment (`[]` is the default row).
      A segment with no row gets a new row at the top, so users of this segment who match another
      audience move into the test: name those audiences. A row that holds a test ends that test: it
-     becomes completed. A row that holds a shared test (`cross_ab_test`,
-     `flow_cross_ab_test`) is not yours: send the user to the dashboard.
+     becomes completed. A shared-test row (`cross_ab_test`, `flow_cross_ab_test`) is not
+     yours and never the row you start on; when one has this test's segment, the card gets the
+     Blocks line: that test cannot stop with a winner while this one runs.
    - **Stop.** Say which content the audience shows afterwards (the winner, the other content, or
      nothing: its row leaves the placement and its users get the next audience they match). The
      test becomes completed and **does not run again**.
