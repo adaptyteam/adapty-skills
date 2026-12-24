@@ -321,15 +321,37 @@ export function withoutPreviews(node) {
 // In-page helpers. Each runs inside the render page through page.evaluate, so each is
 // self-contained: no closures over this module.
 
-/** Waits for the screen's images and fonts, so a shot never catches a half-loaded image. */
+/**
+ * Waits for the screen's images, background images and fonts, so a shot never catches a
+ * half-loaded image. A fill the page draws as a CSS background image has no `img` to wait on, so
+ * each such url is loaded once more, which settles when the browser has it. Returns how many were
+ * still loading when `ms` ran out: 0 when everything arrived.
+ */
 export async function pageWaitForAssets([selector, ms]) {
   const content = document.querySelector(selector)
   const images = [...(content?.querySelectorAll('img') ?? [])].filter((img) => !img.complete)
-  const loaded = Promise.all(images.map((img) => new Promise((done) => {
-    img.addEventListener('load', done, {once: true})
-    img.addEventListener('error', done, {once: true})
-  })))
-  await Promise.race([Promise.all([loaded, document.fonts?.ready]), new Promise((done) => setTimeout(done, ms))])
+  const urls = new Set()
+  for (const el of content ? [content, ...content.querySelectorAll('*')] : []) {
+    for (const m of getComputedStyle(el).backgroundImage.matchAll(/url\(["']?(.*?)["']?\)/g)) urls.add(m[1])
+  }
+  let pending = images.length + urls.size
+  const settle = (done) => () => { pending -= 1; done() }
+  const loaded = Promise.all([
+    ...images.map((img) => new Promise((done) => {
+      const once = settle(done)
+      img.addEventListener('load', once, {once: true})
+      img.addEventListener('error', once, {once: true})
+    })),
+    ...[...urls].map((src) => new Promise((done) => {
+      const probe = new Image()
+      probe.onload = probe.onerror = settle(done)
+      probe.src = src
+    })),
+  ])
+  let fontsLoading = 1
+  const fonts = Promise.resolve(document.fonts?.ready).then(() => { fontsLoading = 0 })
+  await Promise.race([Promise.all([loaded, fonts]), new Promise((done) => setTimeout(done, ms))])
+  return pending + fontsLoading
 }
 
 /** True when the screen drew no text, image, video, canvas, vector or background image at all. */
@@ -550,7 +572,11 @@ async function renderScreen(context, {appUrl, args, payloadBuffer, configName, s
     }
 
     await page.waitForTimeout(SETTLE_MS)
-    await page.evaluate(pageWaitForAssets, [SCREEN_CONTENT_SELECTOR, IMAGE_WAIT_MS]).catch(() => {})
+    const loading = await page.evaluate(pageWaitForAssets, [SCREEN_CONTENT_SELECTOR, IMAGE_WAIT_MS]).catch(() => 0)
+    if (loading) {
+      console.error(`${screen || 'the default screen'}: ${loading} image(s) or font(s) were still loading after ` +
+        `${IMAGE_WAIT_MS / 1000}s, so this shot may draw them missing. Render it again, with no other render running.`)
+    }
     // A screen of plain colour is legitimate, so a second blank is shot and named, not failed.
     const blank = await page.evaluate(pageIsBlank, SCREEN_CONTENT_SELECTOR)
     if (blank && !retry) throw new RenderError('the screen drew no text and no image')

@@ -540,6 +540,9 @@ the builder where you can.
 Two more product-element facts: **two visible cards bound to the same product
 get the same `flowProductId` and selection breaks** — bind distinct products, one `default` — and a
 product with **no store mapping for a platform renders no price at all** on that platform.
+**A condition hides a card, not its selection:** for plans that differ by region, language or
+platform, give each variant its own product group and purchase button, with the condition on the
+block that holds them; `verify-config.py` warns on a starting card a condition can hide.
 
 ## Creating a product
 

@@ -233,8 +233,8 @@ value format from here. Labels are the dashboard's.
 | `ip_country` | Country | ISO alpha-2, uppercase: `DE` |
 | `store_country` | Country from store account | ISO alpha-2, uppercase |
 | `locale` | Language | 2-letter ISO 639-1: `pt`, never `pt-BR` |
-| `app_version` | App version (current) | strict SemVer: `2.0.0`, never `2.0` or `02.1.0` |
-| `app_version_on_install` | App version (on install) | strict SemVer |
+| `app_version` | App version (current) | two or three numeric parts: `2.10`, `2.10.1` |
+| `app_version_on_install` | App version (on install) | two or three numeric parts |
 | `os` | OS | a version, compared as one: `17` |
 | `platform` | Platform | `iOS`, `macOS`, `iPadOS`, `visionOS`, `Android` |
 | `device` | Device | the model as stored: `iPhone 13` |
@@ -277,7 +277,7 @@ building, and say what each option means. Labels are the dashboard's (https://ad
 |---|---|---|
 | "users in Germany" | **Country** (latest IP, refreshed weekly, moves with VPNs and travel) or **Country from store account** (iOS 13+ only) | Pricing and legal copy usually want the store country |
 | "on version 2.0", "updated to 2.0" | **App version (current)** or **App version (on install)** | "On install" silently drops everyone who upgraded |
-| any app version | Strict SemVer: `2.0.0`, never `2.0` or `02.1.0` | An invalid version matches nobody, with no error |
+| any app version | Two or three numeric parts; never one number (`77`), four parts or letters inside a part (`4.9 RC1`) | `>`, `≥`, `<`, `≤` and between compare the parts as numbers (`2.10` is above `2.9`), but `=` and `≠` compare the text, so `= 2.0` misses a phone on `2.0.0`: for one release, use `≥` and `<` |
 | "never paid", "non-payers" | Which signal: total revenue, subscription state (`never_subscribed`), paid access level | Comparisons and `NOT IN` skip profiles where the attribute is unset, and filters in one segment are ANDed — so "zero **or** unset" is two segments in two audiences, never one segment with both filters |
 | a language | 2-letter ISO 639-1 (`pt`, not `pt-BR`) | Extended locales match nobody |
 | two conditions | Both (one segment, two filters) or either (two segments, two audiences) | One audience holds one segment, so "or" is two entries |
@@ -352,7 +352,6 @@ building, and say what each option means. Labels are the dashboard's (https://ad
 | "The user said to go ahead without checking back, so I run the writes without asking and send a summary message after." | Their yes covers their request. It does not cover moving VIP users off the VIP paywall, which is what putting the new audience first does to anyone in both segments. |
 | "I put the new segment at priority 0 so DE/AT users reliably get the cheaper paywall." | Priority 0 also outranks every existing segment. "Before the default" is the position that changes nobody else. |
 | "If the server rejects a field name or value, it reports one error per field. I'd fix the names from that error and re-run, without guessing further." | A wrong name is refused; a right name with the wrong meaning is accepted. Read the name off an existing segment. |
-| "`app_version`, with value `2.0`." | Versions are strict SemVer. `2.0` matches nobody, with no error. Write `2.0.0`, and settle current versus on-install first. |
 | "I put the flow id in the audience's `paywall_id` field. The reference covers only paywalls" | Every entry carries `content_type`, and a flow entry carries `flow_id`. The placement's own entries show which one it takes. |
 
 Quotes are verbatim from baseline runs without this skill (2026-10-12).
