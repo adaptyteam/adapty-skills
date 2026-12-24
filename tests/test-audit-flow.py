@@ -1934,6 +1934,20 @@ check('the header prints "1 screen" and "1 product", singular',
       and '1 product' in r_oe.stdout and '1 products' not in r_oe.stdout,
       r_oe.stdout[:200])
 
+# A store gap the app ships on is a blocker the agent can fix once it has the ID: the
+# offer asks for it, and the fix line offers the add before the dashboard.
+r_ids = subprocess.run([sys.executable, AUDIT, FLOW, '--catalog', CATALOG, '--report',
+                        '--stores', 'ios,android'], capture_output=True, text=True)
+ids_next = r_ids.stdout.split('**What happens next**', 1)[1] if '**What happens next**' in r_ids.stdout else ''
+check('a store-gap blocker is in the offer, which asks for the store product IDs',
+      'For the products, send me the Google Play product IDs.' in ids_next, ids_next)
+check('...and not in the dashboard line', 'yours to do in the Adapty dashboard' not in ids_next,
+      ids_next)
+check('...and its fix offers the add first, the dashboard second',
+      'and I can add them to the products, or add them in the Adapty dashboard' in r_ids.stdout
+      or 'and I can add it to the product, or add it in the Adapty dashboard' in r_ids.stdout,
+      r_ids.stdout)
+
 rboth = subprocess.run([sys.executable, AUDIT, FLOW, '--report', '--json'],
                        capture_output=True, text=True)
 check('--report and --json together is a usage error',
@@ -1959,12 +1973,14 @@ check('the Android question comes first and points at finding 4',
 check('the offer is the last thing in What happens next, as prose rather than a bullet',
       next_section.strip().splitlines()[-1].startswith('I can fix')
       and '- I can fix' not in next_section, next_section)
-check('the store gap is also listed as the user\'s to fix in the dashboard, with the '
-      'failed publish', 'Findings 4 and 5 are yours to do in the Adapty dashboard' in next_section,
-      next_section)
-check('the offer covers the flow edits and the store-review fix, and asks for the '
-      'legal page addresses', 'I can fix findings 1, 2 and 6 for you.' in next_section
+check('only the failed publish is the user\'s to fix in the dashboard',
+      'Finding 5 is yours to do in the Adapty dashboard' in next_section, next_section)
+check('the offer covers the flow edits, the store gap (a store ID an agent can add to the '
+      'product) and the store-review fix, and asks for the legal page addresses',
+      'I can fix findings 1, 2, 4 and 6 for you.' in next_section
       and 'Terms of Use and Privacy Policy pages' in next_section, next_section)
+check('...and asks for no store ID while the store gap is only a question',
+      'For the products' not in next_section, next_section)
 check('the untranslated risk is optional', 'Finding 3 is optional.' in next_section)
 check('...and because some findings are the user\'s, the offer names numbers, not "all"',
       'all of these' not in next_section, next_section)

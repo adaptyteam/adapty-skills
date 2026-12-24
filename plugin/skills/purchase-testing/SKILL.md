@@ -16,7 +16,7 @@ expensive ones involve a human clicking through a store console. So this skill c
 everything it can reach itself, first, and only then asks anyone to open a browser.
 
 **This skill does not connect stores and does not write code.** Creating store products,
-uploading an App Store In-App Purchase Key, setting up a Google Play service account and
+correcting a product's store ID in Adapty, uploading an App Store In-App Purchase Key, setting up a Google Play service account and
 RTDN, and writing the SDK calls all belong to `adapty-integration` (the keys and the
 notifications also to `store-connection`). When a check here
 lands on one of those, offer the outcome ("I can add the code that closes the paywall
@@ -349,7 +349,7 @@ the layer faster than any single symptom.
 | What you see | Layer | Read it as |
 |---|---|---|
 | Paywall never appears, no error | 1 or 2 | Placement inactive, empty audiences, an unpublished flow, or a placement ID that differs by case — Phase 1 finds all four |
-| Paywall appears, prices missing or empty | 1 or 4 | Product IDs disagree between Adapty and the store console, the store product is not active, or, on the App Store, the Paid Apps Agreement, bank account or tax forms are not yet Active: [InvalidProductIdentifiers](https://adapty.io/docs/InvalidProductIdentifiers.md) |
+| Paywall appears, prices missing or empty | 1 or 4 | Product IDs disagree between Adapty and the store console (when Adapty's is the wrong one, offer to correct it, naming the product and both IDs), the store product is not active, or, on the App Store, the Paid Apps Agreement, bank account or tax forms are not yet Active: [InvalidProductIdentifiers](https://adapty.io/docs/InvalidProductIdentifiers.md) |
 | Old design on the phone, new one in the builder | 1 | Unpublished flow changes — the placement serves the last published version |
 | Purchase sheet never opens | 5 | Phone or account state: wrong sandbox account, tester not opted in, app not installed from the store |
 | Purchase completes, nothing unlocks | 1 or 2 | The product's access level is not the one the app checks, or the app never reads it |

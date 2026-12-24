@@ -541,8 +541,9 @@ def check_products_catalog(config, catalog, stores):
                         'question', 'products', 'product-store-gap',
                         f'"{title}" has no {store_name} product ID, so it cannot be '
                         f'bought on {platform}.{sites_str}',
-                        f'If you ship on {platform}, add its {store_name} product ID '
-                        f'in the Adapty dashboard.',
+                        f'If you ship on {platform}, send me its {store_name} product ID '
+                        f'and I can add it to the product, or add it in the Adapty '
+                        f'dashboard.',
                         first_sid, first_eid), _title=title, _store=store_name,
                         _platform=platform, _sites=sites))
                 elif want in stores:
@@ -551,7 +552,8 @@ def check_products_catalog(config, catalog, stores):
                         f'"{title}" has no {store_name} product ID, but your app ships '
                         f'on {platform}, so the purchase will fail there.'
                         f'{sites_str}',
-                        f'In the Adapty dashboard, add its {store_name} product ID.',
+                        f'Send me its {store_name} product ID and I can add it to the '
+                        f'product, or add it in the Adapty dashboard.',
                         first_sid, first_eid), _title=title, _store=store_name,
                         _platform=platform, _sites=sites))
             play = vendors.get('play_store')
@@ -563,8 +565,8 @@ def check_products_catalog(config, catalog, stores):
                     f'"{title}" has a Google Play product ID but no base plan ID. '
                     f'Google Play needs both to sell a subscription.'
                     f'{sites_str}',
-                    'In the Adapty dashboard, add the base plan ID from Play Console '
-                    'to the product.',
+                    'Send me the base plan ID from Play Console and I can add it to '
+                    'the product, or add it in the Adapty dashboard.',
                     first_sid, first_eid))
     return out
 
@@ -3405,12 +3407,14 @@ def _collapse_for_report(findings, config):
             if key[1] == 'question':
                 msg = (f'{titles} have no {store} product ID, so they cannot be bought on '
                        f'{platform}.{where}')
-                fix = (f'If you ship on {platform}, add their {store} product IDs in the '
-                       f'Adapty dashboard.')
+                fix = (f'If you ship on {platform}, send me their {store} product IDs and '
+                       f'I can add them to the products, or add them in the Adapty '
+                       f'dashboard.')
             else:
                 msg = (f'{titles} have no {store} product ID, but your app ships on '
                        f'{platform}, so those purchases will fail there.{where}')
-                fix = f'In the Adapty dashboard, add their {store} product IDs.'
+                fix = (f'Send me their {store} product IDs and I can add them to the '
+                       f'products, or add them in the Adapty dashboard.')
             merged = finding(key[1], 'products', 'product-store-gap', msg, fix,
                              fs[0]['screen'], fs[0]['element'])
             merged.update(_store=store, _platform=platform)
@@ -3460,8 +3464,9 @@ GROUP_ANSWER, GROUP_FLOW, GROUP_DASHBOARD, GROUP_OPTIONAL, GROUP_APP = 1, 2, 3, 
 NEXT_STEP_ORDER = (GROUP_ANSWER, GROUP_FLOW, GROUP_DASHBOARD, GROUP_APP, GROUP_OPTIONAL)
 
 # Default group per check name: where the FIX lives, regardless of this instance's
-# severity. GROUP_FLOW means "the agent can do it" -- a flow edit, a placement, or
-# fetching what the audit was missing -- and GROUP_DASHBOARD means only the user can.
+# severity. GROUP_FLOW means "the agent can do it" -- a flow edit, a placement, a store
+# product ID on a product, or fetching what the audit was missing -- and GROUP_DASHBOARD
+# means only the user can.
 CHECK_TO_GROUP = {
     'dead-affordance': GROUP_FLOW,
     'dead-affordance-merged': GROUP_FLOW,
@@ -3480,8 +3485,8 @@ CHECK_TO_GROUP = {
     'offer-not-on-product': GROUP_FLOW,
     'offers-not-fetched': GROUP_FLOW,
     'product-no-access-level': GROUP_DASHBOARD,
-    'product-store-gap': GROUP_DASHBOARD,
-    'play-base-plan-missing': GROUP_DASHBOARD,
+    'product-store-gap': GROUP_FLOW,
+    'play-base-plan-missing': GROUP_FLOW,
     'period-claim-mismatch': GROUP_FLOW,
     'foreign-price-variable': GROUP_FLOW,
     'hardcoded-price': GROUP_FLOW,
@@ -3607,6 +3612,18 @@ def _nums(ns):
     """'finding 3' / 'findings 1, 2 and 6' -- a bare number reads as a count."""
     ns = list(ns)
     return ('finding ' if len(ns) == 1 else 'findings ') + _join_and(str(n) for n in ns)
+
+
+def _id_need(f):
+    """Which store ID an agent needs from the user before it can add it to a product
+    for `f`. Only the blocker form: the question form waits on "do you ship there?"."""
+    if f['severity'] != 'blocker':
+        return None
+    if f['check'] == 'product-store-gap':
+        return f"{f.get('_store') or 'store'} product IDs"
+    if f['check'] == 'play-base-plan-missing':
+        return 'Google Play base plan IDs'
+    return None
 
 
 def _legal_needs(f):
@@ -3879,6 +3896,13 @@ def render(findings, config, meta=None, stores=None, answers=None):
             ask = (f' For the links, send me the web addresses of your '
                    f'{_join_and(needs)} page{"s" if len(needs) != 1 else ""}.'
                    if needs else '')
+            ids = []
+            for _num, f in groups[GROUP_FLOW]:
+                x = _id_need(f)
+                if x and x not in ids:
+                    ids.append(x)
+            if ids:
+                ask += f' For the products, send me the {_join_and(ids)}.'
             everything = len(nums) == len(numbered)
             what = (('it for you' if len(nums) == 1 else 'all of these') if everything
                     else f'{_nums(nums)} for you')
