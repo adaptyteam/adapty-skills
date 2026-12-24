@@ -315,7 +315,7 @@ curl -s https://adapty.io/docs/capacitor-handling-events.md
 curl -s https://adapty.io/docs/capacitor-handle-paywall-actions.md
 ```
 
-**To open a flow on a named screen, or to learn which screen the user reached** (the custom action `adapty_screen_shown`, sent with no tap when "Send screen shown events" is on), read `https://adapty.io/docs/flow-start-screen.md` first.
+**To open a flow on a named screen, or to learn which screen the user reached**, read `https://adapty.io/docs/flow-start-screen.md` first. The app learns the screen in two ways, so offer both and let the user pick: the flow analytics callback reads `screen_name` from each `flow_screen_showed`, with no flow change, or the custom action `adapty_screen_shown`, sent with no tap once "Send screen shown events" is on in the flow.
 
 **To give the flow values from its first frame** (SDK 4.8+), put them under `variables` in the same `startPayload`, beside an optional `screen_name`. Each key is the exact name of a variable marked "Set by the app" in the flow, each value a string, number or Boolean of that variable's type: the flow drops any other key or type with no error, and that variable keeps its Initial value. A start value fires an On app value route only on the screen the flow opens on, once after it appears; a value that changes later goes by app message while the flow is open (`https://adapty.io/docs/flow-app-values.md`). Take the names from the flow, never invent one. Pass it to `createFlowView`. Leave it out rather than pass `null`, which fails with `encodingFailed`:
 
