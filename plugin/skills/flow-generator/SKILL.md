@@ -619,11 +619,8 @@ If it is *"readable screens in my analytics"*, rename no screen id: `flow_screen
 the screen's name as `screen_name` beside the stable id in `instanceId`. Adapty sends neither flow
 event to an integration or webhook, so the label reaches their analytics tool only from the app's
 flow analytics callback: offer to send `screen_name` from there (the `adapty-integration` skill
-writes it, on a yes). A screen still on its default name (`Screen 1`) gives no label: offer
-descriptive names, which keep every `instanceId`. Only events with no `screen_name` yet (a flow
-published before the parameter existed) need a new publish: offer it then. Answers
-(`flow_user_input`) carry only `instanceId`, so for answers offer the rename. If it is *"give the
-screens readable"* (or descriptive, new) *"ids"*, that is the rename: run `references/rename-screens.py`, never a hand edit. Before its write, read the flow's
+writes it, on a yes). Answers (`flow_user_input`) carry only `instanceId`, so for answers offer
+the rename. If it is *"give the screens readable"* (or descriptive, new) *"ids"*, that is the rename: run `references/rename-screens.py`, never a hand edit. Before its write, read the flow's
 status in `flows get`: `draft` has no events to split; any other status puts the analytics split in
 the phase-5 ask. Element ids are never renamed to match
 ([transforms.md](references/transforms.md) decision 9).

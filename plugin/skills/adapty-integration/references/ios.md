@@ -260,7 +260,7 @@ https://adapty.io/docs/handle-paywall-actions.md
 
 **A custom action from 4.4 carries arguments:** match it as `case let .custom(id, _)` (or `.custom(id, arguments)`). A docs snippet written `case let .custom(id)` binds a tuple on 4.4, so comparing `id` to a string does not compile.
 
-**To open a flow on a named screen, or to learn which screen the user reached** (the custom action `adapty_screen_shown`, sent with no tap when "Send screen shown events" is on), read `https://adapty.io/docs/flow-start-screen.md` first.
+**To open a flow on a named screen, or to learn which screen the user reached**, read `https://adapty.io/docs/flow-start-screen.md` first. The app learns the screen in two ways, so offer both and let the user pick: the flow analytics callback reads `screen_name` from each `flow_screen_showed`, with no flow change, or the custom action `adapty_screen_shown`, sent with no tap once "Send screen shown events" is on in the flow.
 
 **v4 API names:** Flow Builder uses the new `getFlow` / `AdaptyFlow` / `AdaptyFlowController` / `.flow()` / `AdaptyFlowView` family. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are required for users migrating from Paywall Builder.
 
