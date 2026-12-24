@@ -1158,8 +1158,8 @@ app", only of the variable's type (String, Number, Boolean; a Number finite). An
 type is dropped with no error, and that variable keeps its Initial value. Text, conditions,
 visibility, formulas and the screen the flow opens on read the start value from the first frame,
 so the user never sees the fallback first. The name is the same contract as for an app message.
-An older SDK, Kotlin Multiplatform and Unity (their SDK 4.6.0 has no start payload), and a flow
-version published before the flow could read start values, keep the Initial values: publish the
+An older SDK, Kotlin Multiplatform (its SDK 4.6.0 has no start payload), and a flow version
+published before the flow could read start values, keep the Initial values: publish the
 flow again. Values that change while the flow is open still go by app message.
 
 **On app value moves the flow when the value arrives.** An interaction `{"trigger": "app-value",

@@ -1027,9 +1027,11 @@ def switch_rich(cases, default, *, locale='en'):
 # user sees until the app supplies one; the builder preview draws it too.
 #
 # It carries `appSet: true` (the builder's "Set by the app"), on a String, Number or Boolean. The
-# app sends the value while the flow is open, with `set_variables` (SDK 4.4+), and the flow treats
-# it as any variable: text, visibility, conditions and Set Variable read it, and an On app value
-# interaction (`on_app_value()`) runs when it arrives. An app-set String is also a custom tag in
+# app sends the value while the flow is open, with `set_variables` (SDK 4.4+), or as a start value
+# when it opens the flow (SDK 4.8+, there from the first frame), and the flow treats it as any
+# variable: text, visibility, conditions and Set Variable read it, and an On app value interaction
+# (`on_app_value()`) runs when it arrives; a start value fires one only on the screen the flow
+# opens on. An app-set String is also a custom tag in
 # text: the SDK tag resolver can fill it by name on any SDK, and its answer comes first.
 #
 # `external: true` is the legacy field of a custom tag. A String that carries it is app-set too,
@@ -1077,7 +1079,8 @@ def app_value(name, *, fallback, value_type='string', variable_id=None, descript
         fk.config(screens=[...], variables=[status])
 
     It is app-set (`appSet: true`, never the legacy `external`): a String, Number or Boolean that
-    the app can send while the flow is open, which text, conditions, Set Variable and
+    the app can send while the flow is open or pass as a start value when it opens the flow
+    (SDK 4.8+), which text, conditions, Set Variable and
     `on_app_value()` may read.
 
     `fallback` has no default on purpose: it is the Initial value, what every user sees until the
