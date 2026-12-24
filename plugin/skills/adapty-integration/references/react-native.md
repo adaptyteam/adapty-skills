@@ -379,6 +379,18 @@ curl -s https://adapty.io/docs/react-native-handle-paywall-actions.md
 
 **To open a flow on a named screen, or to learn which screen the user reached**, read `https://adapty.io/docs/flow-start-screen.md` first. The app learns the screen in two ways, so offer both and let the user pick: the flow analytics callback reads `screen_name` from each `flow_screen_showed`, with no flow change, or the custom action `adapty_screen_shown`, sent with no tap once "Send screen shown events" is on in the flow.
 
+**To give the flow values from its first frame** (SDK 4.8+), put them under `variables` in the same `startPayload`, beside an optional `screen_name`. Each key is the exact name of a variable marked "Set by the app" in the flow, each value a string, number or Boolean of that variable's type: the flow drops any other key or type with no error, and that variable keeps its Initial value. A start value fires an On app value route only on the screen the flow opens on, once after it appears; a value that changes later goes by app message while the flow is open (`https://adapty.io/docs/flow-app-values.md`). Take the names from the flow, never invent one. Pass it in the view parameters: the `params` prop of `AdaptyFlowView`, or the second argument of `createFlowView`. `AdaptyFlowView` compares `params` by value: a changed value in the `params` of a mounted view recreates the view and starts the flow again. So take the `startPayload` values once, when the flow loads, and keep them the same after the flow mounts (never from React state that changes later); send later changes by app message. Leave it out rather than pass `null`, which fails with `encodingFailed`:
+
+```typescript
+const view = await createFlowView(flow, {
+  // ...the params you already pass, such as preferredLocales
+  startPayload: {
+    variables: { user_name: user.firstName, is_premium: user.isPremium }, // your app's values, under the flow's names
+    // screen_name: 'Plans', // to open on a named screen
+  },
+});
+```
+
 **v4 API names:** Flow Builder uses the new `getFlow` / `AdaptyFlow` / `createFlowView` / `AdaptyFlowView` / `FlowEventHandlers` family. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are required for users migrating from Paywall Builder. `getFlow` takes no `locale` parameter — it **moves to `createFlowView`** as `{ locale }` in its params. `locale` is optional: omit it and the view renders in `en`, or in the flow's default localization if it has one — so a multi-locale app that never passes it silently ships English. Also, `hasViewConfiguration` was removed from the model in 4.0 and **restored on `AdaptyFlow` in 4.1**, which is what a fresh install now resolves — so the check is available; drop it only on a project pinned to 4.0.x. It is an alternative to catching, not a replacement: `createFlowView` still throws an `AdaptyError` for a flow with no view configuration on both versions. The lifecycle handlers `onPaywallShown` / `onPaywallClosed` are now `onAppeared` / `onDisappeared`, and `onRenderingFailed` is now `onError`; the other event handlers keep their v3 names, and products are still `AdaptyPaywallProduct`.
 
 **Fetch and display pattern:**

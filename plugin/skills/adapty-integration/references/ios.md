@@ -262,6 +262,17 @@ https://adapty.io/docs/handle-paywall-actions.md
 
 **To open a flow on a named screen, or to learn which screen the user reached**, read `https://adapty.io/docs/flow-start-screen.md` first. The app learns the screen in two ways, so offer both and let the user pick: the flow analytics callback reads `screen_name` from each `flow_screen_showed`, with no flow change, or the custom action `adapty_screen_shown`, sent with no tap once "Send screen shown events" is on in the flow.
 
+**To give the flow values from its first frame** (SDK 4.8+), put them under `variables` in the same `startPayload`, beside an optional `screen_name`. Each key is the exact name of a variable marked "Set by the app" in the flow, each value a string, number or Boolean of that variable's type: the flow drops any other key or type with no error, and that variable keeps its Initial value. A start value fires an On app value route only on the screen the flow opens on, once after it appears; a value that changes later goes by app message while the flow is open (`https://adapty.io/docs/flow-app-values.md`). Take the names from the flow, never invent one. The flow reads `startPayload` when `getFlowConfiguration` creates the configuration, so create it right before you present the flow:
+
+```swift
+let variables: [String: any Sendable] = ["user_name": user.firstName, "is_premium": user.isPremium] // your app's values, under the flow's names
+let flowConfiguration = try await AdaptyUI.getFlowConfiguration(
+    forFlow: flow,
+    preferredLocales: Locale.preferredLanguages,
+    startPayload: ["variables": variables] // add "screen_name": "Plans" to open on a named screen
+)
+```
+
 **v4 API names:** Flow Builder uses the new `getFlow` / `AdaptyFlow` / `AdaptyFlowController` / `.flow()` / `AdaptyFlowView` family. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are required for users migrating from Paywall Builder.
 
 **Required call signature** — always use the labeled parameter, and pass the user's languages to `getFlowConfiguration` as `preferredLocales` (not to `getFlow`). From 4.5 the older `locale:` form does not compile:

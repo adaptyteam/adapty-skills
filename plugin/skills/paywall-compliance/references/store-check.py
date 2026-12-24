@@ -1073,7 +1073,7 @@ def check_disclosure(config, catalog):
     dl = default_locale(config)
     selling = selling_screens(config)
     lifetime_only = {p['id'] for p in (catalog or [])
-                     if p.get('period') in ('lifetime', None)}
+                     if p.get('period') in ('lifetime', 'consumable', 'nonsubscriptions', None)}
     for s in config.get('screens') or []:
         if s['id'] not in selling:
             continue

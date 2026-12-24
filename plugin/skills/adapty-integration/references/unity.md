@@ -399,6 +399,19 @@ public class FlowPresenter : MonoBehaviour, IAdaptyFlowsEventsListener
 - **The Android system back button no longer closes a flow.** It arrives at `FlowViewDidPerformAction` as a `SystemBack` action and does nothing on its own. Give the user an explicit way out — a Close button in the flow, or dismiss on that action — or the flow is a dead end on Android.
 - **A view is single-use.** After `Dismiss` it is destroyed; call `CreateFlowView` again to show the flow a second time.
 
+**To give the flow values from its first frame** (SDK 4.8+), put them under `variables` in a start payload. Each key is the exact name of a variable marked "Set by the app" in the flow, each value a string, number or Boolean of that variable's type: the flow drops any other key or type with no error, and that variable keeps its Initial value. A start value fires an On app value route only on the screen the flow opens on, once after it appears; a value that changes later goes by app message while the flow is open (`https://adapty.io/docs/unity-flow-custom-tags.md`). Take the names from the flow, never invent one. Set it with `SetStartPayload` on the view parameters; the view reads it when `CreateFlowView` creates it, so a new value needs a new view:
+
+```csharp
+var parameters = new AdaptyUICreateFlowViewParameters()
+    .SetStartPayload(new Dictionary<string, object> {
+        { "variables", new Dictionary<string, object> {
+            { "user_name", user.FirstName }, { "is_premium", user.IsPremium } // your app's values, under the flow's names
+        } }
+    });
+// preferredLocales: the user's languages, or an empty array for the flow's default localization
+AdaptyUI.CreateFlowView(flow, preferredLocales, parameters, (view, viewError) => { /* as above */ });
+```
+
 **Checkpoint:** Flow appears on screen with configured products. Tapping a product triggers the sandbox purchase dialog. Tapping Close dismisses it, and on Android the back gesture behaves the way you decided above.
 
 **Gotcha:** Blank flow, or `GetFlow` returns an error → placement ID doesn't match the dashboard exactly (case-sensitive), or the placement has no audience assigned.
