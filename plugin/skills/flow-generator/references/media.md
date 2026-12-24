@@ -716,9 +716,13 @@ language then falls back to the empty default and shows no clip. So after their 
 does, ask the user to switch the builder to the default language and upload it there.
 
 **Weigh the clip, and say what to upload.** The upload is transcoded to HLS in up to three
-versions, 480, 720 and 1080 px on the shorter side, none larger than the upload. The player picks
-one by connection, so a phone on a good connection downloads the largest, which can weigh more
-than the file uploaded. The transcode drops transparency: a transparent WebM plays on an opaque
+versions, 480, 720 and 1080 px on the shorter side, none larger than the upload. On Android the player
+picks one by connection, so a phone on a good connection downloads the largest, which can weigh
+more than the file uploaded. On iOS the player starts on the 480 version and moves up only
+between segments of about 8 s, so the first 8 s, and the whole first play of a short clip, are at
+480. No setting changes this: tell a user who wants a sharp clip on iOS that the start is softer
+there. A clip starts downloading only when its screen first draws it, on both platforms, and
+nothing loads it earlier; until it plays, the poster (the still frame the upload made) shows. The transcode drops transparency: a transparent WebM plays on an opaque
 box, so ask for a clip whose background is the design's own. `weigh-config.py` weighs each
 version of a bound clip and flags a largest one of 5 MB or more. For a file the user has not
 uploaded yet: `stat -f%z clip.mp4` (macOS) or `stat -c%s clip.mp4` (Linux) for the bytes, and,

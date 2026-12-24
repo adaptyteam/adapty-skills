@@ -552,6 +552,21 @@ check('...asking for the billing period in the text',
 # period anywhere is one omission, and four identical rows would bury the report.
 check('one finding per screen, not per card', len(npd) == 1, str(npd))
 
+# SILENT: the same stripped screen when every catalog product is one-time. A coin pack is
+# a `consumable`; a one-time unlock can be `lifetime` or `nonsubscriptions`. None of them
+# has a billing period to disclose.
+for one_time in ('lifetime', 'consumable', 'nonsubscriptions'):
+    with tempfile.TemporaryDirectory() as tmp:
+        cat = json.load(open(CATALOG))
+        for p in cat:
+            p['period'] = one_time
+        cat_path = os.path.join(tmp, 'catalog.json')
+        json.dump(cat, open(cat_path, 'w'))
+        rc, findings = run(stripped, catalog=cat_path)
+    check(f'no-period-disclosed silent when every product is {one_time}',
+          not of(findings, 'no-period-disclosed'),
+          str(of(findings, 'no-period-disclosed')))
+
 # KNOWN LIMITATION (pinned, not desired behaviour -- accepted on review, not fixed).
 # `_billing_context` treats a bare "per <unit>" as a billing claim (it exists to keep
 # real cards like "12 mo • $79.99" recognised), so an ordinary feature bullet reading

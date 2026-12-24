@@ -331,7 +331,23 @@ Adapty.getFlow(AppConstants.PLACEMENT_ID) { result ->
 
 **Renamed callbacks:** the event listener is now `AdaptyFlowEventListener` (was `AdaptyUiEventListener`) — extend `AdaptyFlowDefaultEventListener` for no-op defaults. Its lifecycle callbacks `onPaywallShown` / `onPaywallClosed` are now `onFlowShown` / `onFlowClosed`, and `onRenderingError` is now `onError`. The other callbacks are unchanged, and products are still `AdaptyPaywallProduct`.
 
-**To open a flow on a named screen, or to learn which screen the user reached** (the custom action `adapty_screen_shown`, sent with no tap when "Send screen shown events" is on), read `https://adapty.io/docs/flow-start-screen.md` first.
+**To open a flow on a named screen, or to learn which screen the user reached**, read `https://adapty.io/docs/flow-start-screen.md` first. The app learns the screen in two ways, so offer both and let the user pick: the flow analytics callback reads `screen_name` from each `flow_screen_showed`, with no flow change, or the custom action `adapty_screen_shown`, sent with no tap once "Send screen shown events" is on in the flow.
+
+**To give the flow values from its first frame** (SDK 4.8+), put them under `variables` in the same `startPayload`, beside an optional `screen_name`. Each key is the exact name of a variable marked "Set by the app" in the flow, each value a string, number or Boolean of that variable's type: the flow drops any other key or type with no error, and that variable keeps its Initial value. A start value fires an On app value route only on the screen the flow opens on, once after it appears; a value that changes later goes by app message while the flow is open (`https://adapty.io/docs/flow-app-values.md`). Take the names from the flow, never invent one. The flow reads `startPayload` when `getFlowConfiguration` creates the configuration, so create it right before you present the flow:
+
+```kotlin
+val startPayload = mapOf(
+    "variables" to mapOf("user_name" to user.firstName, "is_premium" to user.isPremium), // your app's values, under the flow's names
+    // "screen_name" to "Plans", // to open on a named screen
+)
+AdaptyUI.getFlowConfiguration(
+    flow,
+    preferredLocales = LocaleListCompat.getAdjustedDefault().toLanguageTags().split(","),
+    startPayload = startPayload,
+) { configResult ->
+    // display the flow with configResult, as above
+}
+```
 
 **Checkpoint:** Flow appears on screen with configured products. Tapping a product triggers the Google Play sandbox purchase dialog.
 
