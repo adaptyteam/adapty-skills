@@ -2593,7 +2593,7 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
 
     # A right-to-left language mirrors the flow, but a text aligned `left` stays on the left in it.
     # A text with no `align`, on the element and on its preset, starts where the language starts.
-    RTL = {'ar', 'he', 'fa', 'ur', 'ps', 'yi', 'sd', 'ku', 'prs', 'dv', 'ckb', 'ug'}
+    RTL = {'ar', 'he', 'iw', 'fa', 'ur', 'ps', 'yi', 'ji', 'sd', 'ku', 'prs', 'dv', 'ckb', 'ug'}
     _locs = ((d.get('localization') or {}).get('locales') or d.get('locales') or [])
     _codes = [(l.get('code') if isinstance(l, dict) else l) for l in _locs]
     rtl = sorted({c for c in _codes if isinstance(c, str)
