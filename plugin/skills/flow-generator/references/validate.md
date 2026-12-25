@@ -53,14 +53,13 @@ Always use `--json`. Three shapes come back:
 {"valid": true,  "issues": [], "warnings": [{"severity": "warning", "code": "…",   // exit 0
                                              "path": "screens[…]…", "message": "…"}]}
 {"valid": false, "issues": [{"severity": "error", "code": "…",                     // exit 1
-                             "path": "screens[…]…", "message": "…"}], "warnings": []}
+                             "path": "screens[…]…", "message": "…"}], "warnings": […]}
 {"error": {"statusCode": 404, "message": "Flow does not exist."}}                  // exit 1 — no `valid` field
 ```
 
-**A refusal's `issues` mix warnings in with the errors**, often dozens of
-`… is not supported by the SDK transformer and will be ignored` ahead of the error that refused
-the flow. Read the entries whose `severity` is `error` for why it is not publishable; the
-warnings are properties the device will drop, and on `valid: true` they come in `warnings`.
+**`issues` holds only the errors that refuse the flow; everything else is in `warnings`**, on a
+refusal as on a pass. A warning never refuses: `… is not supported by the SDK transformer and will
+be ignored` is a property the device will drop, and the `schema_*` codes are below.
 
 **Exit 1 means "not publishable" *or* "the call failed", and only the JSON separates them.** A
 missing or wrong flow id, an expired token and a genuinely broken config all exit 1. Gate on the
@@ -78,7 +77,7 @@ Each entry carries its `code` and `path`; the path names the element, as in
 ## Schema findings
 
 `validate` checks the config **as you send it** against the Builder's schema of its own
-`schemaVersion`, and lists each mismatch in `warnings` (among `issues` on a refusal), code first:
+`schemaVersion`, and lists each mismatch in `warnings`, code first:
 
 | Code | `path` points at | The message names |
 |---|---|---|
@@ -210,7 +209,7 @@ A clean `validate` is a floor, not a proof. Every one of these passed with `vali
 | A purchase or restore inside an outcome, outcomes on a web purchase, a result the action never reports: compiled and never run | `references/verify-config.py` (warnings); an `onResult` that is not a map of lists is an error |
 | A permission request with no outcome actions, or with `granted` or `denied` and no `response`: the user stays on the screen ([trap 28](flow-schema.md#28-a-permission-request-leads-on-through-onresult--and-only-the-app-can-answer-it)) | `references/verify-config.py` (a warning); a `permission` the action does not know is an error |
 | A product id that does not exist in this app | nothing; no price on device and the purchase fails |
-| A property the device drops (`verticalAlign` and friends) | `validate` itself, as a `warning` with its path: in `warnings`, or among `issues` on a refusal |
+| A property the device drops (`verticalAlign` and friends) | `validate` itself, as a `warning` with its path in `warnings` |
 
 These are the reason the phase-5 device-preview callout stays load-bearing. In particular:
 

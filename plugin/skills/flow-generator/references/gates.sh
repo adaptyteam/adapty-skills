@@ -242,9 +242,8 @@ else
     printf '%s\n' "$raw"
   }
   # $1 = config file, $2 = the answer file -> the verdict on line 1, then the schema and warning
-  # lines. A refusal's `issues` mix warnings in with the errors, often dozens ahead of the one that
-  # refused the flow, so the verdict lists the errors alone. The schema findings (`schema_*`) are
-  # warnings too, never a refusal, and they get their own line.
+  # lines. The verdict lists the errors alone, by severity; the schema findings (`schema_*`) are
+  # warnings, never a refusal, and they get their own line.
   verdict_of() {
     run_validate "$1" > "$2"
     $PY - "$2" "$VERR" 2>/dev/null <<'PYEOF'
