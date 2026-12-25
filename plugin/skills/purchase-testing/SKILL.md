@@ -319,12 +319,17 @@ What each step means, so nobody stops early:
   in the analytics charts** — only in the Event Feed and on profiles — so a user who looks
   at the charts sees nothing and concludes it failed; say where to look. When the CLI has
   the `profiles` topic, you can check it yourself once the user gives the test user's
-  customer user ID, email or the purchase's store transaction ID:
+  customer user ID, the email the app saved to the profile (not the store account's), or
+  the purchase's store transaction ID (the `GPA.` order ID on Google Play):
   `$ADAPTY profiles search --app <APP_ID> --query <it>`, then
   `$ADAPTY profiles get --app <APP_ID> --profile <PROFILE_ID>` lists the access levels
-  (active while `expires_at` is empty or in the future) and the newest events. With no
-  match after ten minutes, it is the store connection as above; without the topic, this
-  step is the user's.
+  (`own`, `inherited` or `shared`; active while `expires_at` is empty or in the future)
+  and the newest events. A purchase event with the access level active is the pass. A
+  profile with no purchase event yet is not a fail inside the ten minutes: read it again.
+  An inherited level comes with no events of its own; that is still a pass.
+  No match is not the store connection: the ID may be mistyped, or the app never set
+  that customer user ID, so ask the user to open the Event Feed instead. Without the
+  topic, this step is the user's.
 - **Step 5: restore works on a clean install, and a renewal lands.** Delete the app,
   reinstall, same test account, run restore — the check nobody runs and Apple always
   does. Sandbox renews on a compressed clock, so a renewal costs minutes; the store
