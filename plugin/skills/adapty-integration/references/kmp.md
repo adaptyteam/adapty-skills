@@ -361,6 +361,8 @@ viewModelScope.launch {
 
 A flow view is single-use: after `dismiss()`, the view is destroyed — call `createFlowView` again to present the flow once more.
 
+**To open a flow on a named screen or give it values from its first frame** (SDK 4.8+), pass `startPayload` to `AdaptyUI.createFlowView`, `AdaptyUIFlowPlatformView` or `createNativeFlowView`. Read `https://adapty.io/docs/kmp-flow-custom-tags.md` for values and `https://adapty.io/docs/kmp-flow-start-screen.md` for a screen first.
+
 **Handle events:** all observer callbacks have default implementations in Kotlin — override only what you need. The v4 defaults differ from v3: the close button dismisses the view, but the Android system back button **keeps it open**, a successful purchase **does not auto-dismiss**, an error **dismisses** the view, and URLs open natively.
 
 ```kotlin
