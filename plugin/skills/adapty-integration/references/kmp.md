@@ -361,20 +361,7 @@ viewModelScope.launch {
 
 A flow view is single-use: after `dismiss()`, the view is destroyed — call `createFlowView` again to present the flow once more.
 
-**To open a flow on a named screen** (SDK 4.8+), pass `startPayload = mapOf("screen_name" to "<name>")`. Read `https://adapty.io/docs/kmp-flow-start-screen.md` first.
-
-**To give the flow values from its first frame** (SDK 4.8+), put them under `variables` in the same `startPayload`, beside an optional `screen_name`. Each key is the exact name of a variable marked "Set by the app" in the flow, and each value is a string, number or Boolean of that variable's type. The flow drops any other key or type with no error, and that variable keeps its Initial value. A start value fires an On app value route only on the screen the flow opens on, once after it appears. A value that changes later goes by app message while the flow is open (`https://adapty.io/docs/kmp-flow-custom-tags.md`). Take the names from the flow, never invent one. Pass `startPayload` to `AdaptyUI.createFlowView`, `AdaptyUIFlowPlatformView` or `createNativeFlowView`. Only JSON values go in: a `Double.NaN` or a `LocalDateTime` makes `createFlowView` return `WRONG_PARAMETER`, and the other two throw `IllegalArgumentException`. The flow reads it when the view is created, so build it right before you present the flow. In `AdaptyUIFlowPlatformView`, a changed `startPayload` creates a new view and starts the flow again, so read the values once each time the flow opens:
-
-```kotlin
-AdaptyUI.createFlowView(
-    flow = flow,
-    preferredLocales = getDeviceLanguages(), // your expect/actual function
-    startPayload = mapOf(
-        "variables" to mapOf("user_name" to user.firstName, "is_premium" to user.isPremium), // your app's values, under the flow's names
-        // "screen_name" to "Plans", // to open on a named screen
-    ),
-).onSuccess { view -> view.present() }
-```
+**To open a flow on a named screen or give it values from its first frame** (SDK 4.8+), pass `startPayload` to `AdaptyUI.createFlowView`, `AdaptyUIFlowPlatformView` or `createNativeFlowView`. Read `https://adapty.io/docs/kmp-flow-custom-tags.md` for values and `https://adapty.io/docs/kmp-flow-start-screen.md` for a screen first.
 
 **Handle events:** all observer callbacks have default implementations in Kotlin — override only what you need. The v4 defaults differ from v3: the close button dismisses the view, but the Android system back button **keeps it open**, a successful purchase **does not auto-dismiss**, an error **dismisses** the view, and URLs open natively.
 
