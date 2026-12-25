@@ -45,7 +45,9 @@ point, not the one you are publishing; the confirmation prompt goes to **stderr*
 non-TTY **without** `--yes` refuses with **exit 2** (`Re-run with --yes`) instead of hanging, so a
 headless run passes `--yes` only once the user has said yes in the conversation; a declined prompt
 exits **1** (`Cancelled, nothing was sent.`); and a flow with no config exits **1**
-with `Flow has no current version.`
+with `Flow has no current version.` **`Flow version is already published.`** means nothing changed since the
+last publish, even though the CLI adds "Publishing needs a flow with a valid config": the config is
+fine. Publish again only after a `flows config update`, which makes the new version.
 
 **After a publish, `flows config get` into `flow.working.json` before the next `config update`.**
 A publish whose flow uses custom fonts first saves the config with the app's current fonts

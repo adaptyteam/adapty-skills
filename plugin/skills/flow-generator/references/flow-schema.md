@@ -1170,8 +1170,11 @@ visibility, formulas and the screen the flow opens on read the start value from 
 so the user never sees the fallback first. The name is the same contract as for an app message.
 An SDK older than 4.8, on every platform, keeps the Initial values until an app message arrives.
 **A flow that already existed reads start
-values only after you publish a new version of it,** with no edit needed: say so whenever the
-user's flow was published before. Values that change while the flow is open still go by app
+values only after you publish a new version of it:** say so whenever the user's flow was published
+before. A publish needs a change since the last one: the dashboard keeps Publish to Live disabled
+until the flow is edited, and `flows publish` refuses with `Flow version is already published.` An
+edit the request already makes is enough; with none, a `flows config update` of the fetched config,
+unchanged, makes the new version. Values that change while the flow is open still go by app
 message.
 
 **On app value moves the flow when the value arrives.** An interaction `{"trigger": "app-value",
