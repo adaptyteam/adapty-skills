@@ -616,7 +616,10 @@ ratio. The video value is:
 `dark_source=` the dark file's record (`videoDark`). Bind the default locale only, as for an
 image ([flow-schema.md](flow-schema.md) trap 1), then run `localization.py catalog` over the
 document. Give the element a fixed height from the design all the same: the clip absorbs the
-mismatch (`cover` crops it, `fit` leaves bands). Render the screen after the bind to check the
+mismatch (`cover` crops it, `fit` leaves bands). Without one, a phone sizes the video from the
+clip. On a scrolling screen a `fill` height takes the clip's full height for the width, and the
+page scrolls where a render shrinks it to the space left. In a stack that hugs both its width and
+its height (an `absolute` stack with no opposite anchors on either axis does), the video takes no space at all. Render the screen after the bind to check the
 layout; that the clip plays is a device check, so say it was not checked on a device. Then weigh
 the config and [say the clip's weight](#weighing-a-config-before-a-write-or-a-publish).
 
