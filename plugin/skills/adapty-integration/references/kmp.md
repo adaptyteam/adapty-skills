@@ -396,6 +396,7 @@ val nativeView = AdaptyUI.createNativeFlowView(
     viewModelStoreOwner = activity,
     flow = flow,
     observer = myFlowObserver,
+    preferredLocales = getDeviceLanguages(), // required, as for createFlowView
 )
 // Embed nativeView.view in your layout
 ```
@@ -418,7 +419,19 @@ class MyFlowObserver: BaseFlowObserver {
     }
 }
 
-let nativeView = AdaptyUI.shared.createNativeFlowView(flow: flow, observer: MyFlowObserver())
+// Swift gets no Kotlin default arguments: pass every parameter, startPayload included (SDK 4.8+)
+let nativeView = AdaptyUI.shared.createNativeFlowView(
+    flow: flow,
+    observer: MyFlowObserver(),
+    preferredLocales: Locale.preferredLanguages,
+    localizationStrategy: AdaptyUILocalizationStrategy.companion.AUTO,
+    customLayoutId: nil,
+    customTags: nil,
+    customTimers: nil,
+    customAssets: nil,
+    productPurchaseParams: nil,
+    startPayload: nil
+)
 // nativeView.viewController is a UIViewController — add to SwiftUI or UIKit hierarchy
 ```
 
