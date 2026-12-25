@@ -325,7 +325,7 @@ https://adapty.io/docs/kmp-handling-events.md
 https://adapty.io/docs/kmp-handle-paywall-actions.md
 ```
 
-**v4 API names:** Flow Builder uses the new `getFlow` / `AdaptyFlow` / `createFlowView` / `AdaptyUIFlowView` / `AdaptyUIFlowsEventsObserver` family. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are required for users migrating from Paywall Builder. `getFlow` takes no `locale` — it **moves to `createFlowView`**. `locale` is optional: omit it and the view renders in `en`, or in the flow's default localization if it has one — so a multi-locale app that never passes it silently ships English. The observer registers via `setFlowsEventsObserver`, and `paywallViewDid*` callbacks become `flowViewDid*` — except `paywallViewDidFailRendering`, which becomes **`flowViewDidReceiveError`**, not `flowViewDidFailRendering`. Products are still `AdaptyPaywallProduct`.
+**v4 API names:** Flow Builder uses the new `getFlow` / `AdaptyFlow` / `createFlowView` / `AdaptyUIFlowView` / `AdaptyUIFlowsEventsObserver` family. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are required for users migrating from Paywall Builder. `getFlow` takes no locale. From 4.6 `createFlowView`, `createNativeFlowView` and `AdaptyUIFlowPlatformView` **require `preferredLocales`**: the user's languages in order of preference, or `emptyList()` for the flow's default localization. The `locale` overload of earlier 4.x releases is hidden and no longer compiles, and a hard-coded language ships that language to every user (`https://adapty.io/docs/kmp-localizations-and-locale-codes.md`, which also shows a `getDeviceLanguages()` for each platform). The observer registers via `setFlowsEventsObserver`, and `paywallViewDid*` callbacks become `flowViewDid*` — except `paywallViewDidFailRendering`, which becomes **`flowViewDidReceiveError`**, not `flowViewDidFailRendering`. Products are still `AdaptyPaywallProduct`.
 
 **Required call signature** — always use the named parameter:
 ```kotlin
@@ -342,7 +342,10 @@ Adapty.getFlow(AppConstants.PLACEMENT_ID)
 viewModelScope.launch {
     Adapty.getFlow(placementId = AppConstants.PLACEMENT_ID)
         .onSuccess { flow ->
-            AdaptyUI.createFlowView(flow = flow, locale = "en")
+            AdaptyUI.createFlowView(
+                flow = flow,
+                preferredLocales = getDeviceLanguages(), // your expect/actual function, e.g. listOf("pt-BR", "en")
+            )
                 .onSuccess { view ->
                     view.present()
                 }
@@ -393,6 +396,7 @@ val nativeView = AdaptyUI.createNativeFlowView(
     viewModelStoreOwner = activity,
     flow = flow,
     observer = myFlowObserver,
+    preferredLocales = getDeviceLanguages(), // required, as for createFlowView
 )
 // Embed nativeView.view in your layout
 ```
@@ -415,7 +419,19 @@ class MyFlowObserver: BaseFlowObserver {
     }
 }
 
-let nativeView = AdaptyUI.shared.createNativeFlowView(flow: flow, observer: MyFlowObserver())
+// Swift gets no Kotlin default arguments: pass every parameter, startPayload included (SDK 4.8+)
+let nativeView = AdaptyUI.shared.createNativeFlowView(
+    flow: flow,
+    observer: MyFlowObserver(),
+    preferredLocales: Locale.preferredLanguages,
+    localizationStrategy: AdaptyUILocalizationStrategy.companion.AUTO,
+    customLayoutId: nil,
+    customTags: nil,
+    customTimers: nil,
+    customAssets: nil,
+    productPurchaseParams: nil,
+    startPayload: nil
+)
 // nativeView.viewController is a UIViewController — add to SwiftUI or UIKit hierarchy
 ```
 

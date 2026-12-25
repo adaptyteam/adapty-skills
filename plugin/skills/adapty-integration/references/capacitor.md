@@ -329,7 +329,7 @@ const view = await createFlowView(flow, {
 });
 ```
 
-**v4 API names.** Flow Builder uses `getFlow` / `AdaptyFlow` / `createFlowView` / `FlowViewController` / `FlowEventHandlers`. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are needed for a user moving from Paywall Builder. `getPaywall` and `createPaywallView` do not exist on 4.x; they were removed, not deprecated. Two specific traps when porting v3 code: `getFlow` takes **no `locale`** (pass it to `createFlowView` instead), and the handler interface is `FlowEventHandlers`, with `onRenderingFailed` renamed to `onError`. `hasViewConfiguration` is still on `AdaptyFlow` — it is `true` when the flow carries a `flowVersionId` and a `uiSchema`, and `false` for a custom paywall you render yourself from `flow.remoteConfigs`. Products are still `AdaptyPaywallProduct` and `getPaywallProducts` keeps its name, now taking `{ flow }`.
+**v4 API names.** Flow Builder uses `getFlow` / `AdaptyFlow` / `createFlowView` / `FlowViewController` / `FlowEventHandlers`. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are needed for a user moving from Paywall Builder. `getPaywall` and `createPaywallView` do not exist on 4.x; they were removed, not deprecated. Two specific traps when porting v3 code: `getFlow` takes **no locale**, and from 4.6 `createFlowView` **requires `preferredLocales`**: the user's languages in order of preference, or `[]` for the flow's default localization (the single `locale` of earlier 4.x releases is gone, and a hard-coded language ships that language to every user: `https://adapty.io/docs/capacitor-localizations-and-locale-codes.md`); and the handler interface is `FlowEventHandlers`, with `onRenderingFailed` renamed to `onError`. `hasViewConfiguration` is still on `AdaptyFlow` — it is `true` when the flow carries a `flowVersionId` and a `uiSchema`, and `false` for a custom paywall you render yourself from `flow.remoteConfigs`. Products are still `AdaptyPaywallProduct` and `getPaywallProducts` keeps its name, now taking `{ flow }`.
 
 **Key flow:**
 
@@ -344,7 +344,8 @@ const flow = await adapty.getFlow({ placementId: PLACEMENT_ID });
 2. Create a view, register handlers, present it. `createFlowView` throws when the flow has no view configured, so there is nothing to check first — wrap the whole sequence:
 ```typescript
 try {
-  const view = await createFlowView(flow, { locale: 'en' });
+  // Required: the user's languages, e.g. ['pt-BR', 'en'], or [] for the flow's default localization
+  const view = await createFlowView(flow, { preferredLocales: [...navigator.languages] });
 
   // setEventHandlers resolves to an unsubscribe function — capture it if the view
   // outlives the screen that created it, otherwise dismiss() is enough.
