@@ -238,7 +238,7 @@ value format from here. Labels are the dashboard's.
 | `os` | OS | a version, compared as one: `17` |
 | `platform` | Platform | `iOS`, `macOS`, `iPadOS`, `visionOS`, `Android` |
 | `device` | Device | the model as stored: `iPhone 13` |
-| `store` | (store) | `app_store`, `play_store`, `stripe`, `paddle`, `adapty` |
+| `store` | (store) | `app_store`, `play_store`, `stripe`, `paddle`, `funnelfox-billing`, `adapty` |
 | `subscription_state` | Calculated subscription state | `subscribed`, `active_trial`, `auto_renew_off`, `subscription_cancelled`, `trial_cancelled`, `never_subscribed`, `billing_issue`, `grace_period` |
 | `paid_access_level` | Paid access level | the access level's **UUID** from `access-levels list`, never its name |
 | `subscription_product_id` | Subscription product | the Adapty product UUID from `products list` |

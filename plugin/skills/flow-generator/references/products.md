@@ -566,9 +566,9 @@ store IDs the user gave. When the product is not in the stores yet, offer to cre
 through `adapty-integration`, and bind it once `products list` shows it.
 
 The bindings: `--ios-product-id`, `--android-product-id`, `--android-base-plan-id`, and the
-**paired** `--stripe-product-id`/`--stripe-price-id` and
-`--paddle-product-id`/`--paddle-price-id`. Each of those two pairs requires its partner — one
-half alone is not a binding.
+**paired** `--stripe-product-id`/`--stripe-price-id`, `--paddle-product-id`/`--paddle-price-id`
+and `--funnelfox-billing-product-id`/`--funnelfox-billing-price-id`. Each of those three pairs
+requires its partner — one half alone is not a binding.
 
 **`--android-product-id` additionally requires `--android-base-plan-id` for subscriptions**,
 which `--help` presents as optional; the CLI refuses the create without it. So a subscription
@@ -581,9 +581,9 @@ in Play Console (a store permission), not a bad product ID; a `null` `store_stat
 create means the store connection or the store product is not there yet.
 
 **You cannot invent a store product id.** It has to match a real entry in App Store Connect,
-Play Console, Stripe or Paddle. A product bound to an id that exists in neither place is created
-successfully and then carries no price, so `prod_price_*` renders empty and a purchase cannot
-complete. So a `products create` is only ever offered with store ids the **user supplied** — ask
+Play Console, Stripe, Paddle or FunnelFox Billing. A product bound to an id that exists in neither
+place is created successfully and then carries no price, so `prod_price_*` renders empty and a
+purchase cannot complete. So a `products create` is only ever offered with store ids the **user supplied** — ask
 for them, and if the user has not got them yet, say the product cannot be created rather than
 guessing from a naming convention.
 
