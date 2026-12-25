@@ -266,7 +266,9 @@ one it shows that is not there:
   font, silently, when the file is not there — which is the normal state, since a font is not
   shipped by the flow ([flow-schema.md trap 8](flow-schema.md)). So a correct-looking heading in
   this render is not evidence about the face on a phone, and a font-carrying screen goes into the
-  handoff as a named device check.
+  handoff as a named device check. The face a phone draws instead measures differently, too: a
+  text that just fits on one line here can end in "…" on Android, which cuts every text at its
+  line limit with an ellipsis.
 
 - **Any device but the frames the page knows.** `--device` defaults to `iphone-14` (390×844).
   The ids the page knows:

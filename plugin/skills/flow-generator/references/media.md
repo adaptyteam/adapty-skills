@@ -389,7 +389,9 @@ taps of everything beside it ([flow-schema.md](flow-schema.md), trap 9).
 
 **A background video goes in the same slot.** `flowkit.video_fill(<record>)` makes the fill's
 `video` layer from the `flows media upload-video --json` record, flat like an image layer. The clip
-plays on a loop behind everything on the screen, and the buttons over it take taps.
+plays on a loop behind everything on the screen, and the buttons over it take taps. It covers
+its box as an image fill does, and iOS and Android both keep the middle of the clip; a render can
+show another part of it, so judge where a video's crop falls on a device.
 
 **An image fill covers its whole box and crops what does not fit.** It never leaves a gap, but
 the edges it cuts change with the screen's shape, and where the crop falls differs between iOS and
@@ -567,7 +569,8 @@ spacing bug rather than as an image, so prefer `cover` unless the whole asset mu
 ## Uploading a video
 
 Given a clip file (a path, as for an image: [Getting the file](#getting-the-file-the-upload-needs-a-file-not-a-picture)),
-upload it once and keep the `--json` record, exactly as for an image:
+upload it once and keep the `--json` record, as for an image. It has no `id`: a check that the
+upload worked reads its `video_url`.
 
 ```bash
 mkdir -p media
@@ -613,7 +616,10 @@ ratio. The video value is:
 `dark_source=` the dark file's record (`videoDark`). Bind the default locale only, as for an
 image ([flow-schema.md](flow-schema.md) trap 1), then run `localization.py catalog` over the
 document. Give the element a fixed height from the design all the same: the clip absorbs the
-mismatch (`cover` crops it, `fit` leaves bands). Render the screen after the bind to check the
+mismatch (`cover` crops it, `fit` leaves bands). Without one, a phone sizes the video from the
+clip. On a scrolling screen a `fill` height takes the clip's full height for the width, and the
+page scrolls where a render shrinks it to the space left. In a stack that hugs both its width and
+its height (an `absolute` stack with no opposite anchors on either axis does), the video takes no space at all. Render the screen after the bind to check the
 layout; that the clip plays is a device check, so say it was not checked on a device. Then weigh
 the config and [say the clip's weight](#weighing-a-config-before-a-write-or-a-publish).
 
