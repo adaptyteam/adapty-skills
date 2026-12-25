@@ -1174,8 +1174,8 @@ values only after you publish a new version of it:** say so whenever the user's 
 before. A publish needs a change since the last one: the dashboard keeps Publish to Live disabled
 until the flow is edited, and `flows publish` refuses with `Flow version is already published.` An
 edit the request already makes is enough; with none, a `flows config update` of the fetched config,
-unchanged, makes the new version. Values that change while the flow is open still go by app
-message.
+unchanged, makes the new version, and the publish ask names that save. Values that change while the
+flow is open still go by app message.
 
 **On app value moves the flow when the value arrives.** An interaction `{"trigger": "app-value",
 "variableId": "<app-set id>", "actions": [...]}` on an element of a **screen**
