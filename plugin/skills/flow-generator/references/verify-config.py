@@ -1240,7 +1240,13 @@ def iter_bound_images(d):
     what lets the walk cover the WHOLE document rather than `screens` alone -- which it has to,
     because an element inside `components` carries fills like any other -- without reporting
     `_meta.fonts[].url`, which is a url and is not an image.
+
+    Publishing fills a missing preview from the same URL in the same image entry. A distinct
+    preview stays. Only the checker's view gets the shared preview, never the draft.
     """
+    declared = [l.get('id') for l in _loc.locales(d) if isinstance(l, dict)]
+    default = _loc.default_locale(d)
+    order = [default] + [code for code in declared if code != default]
     for s in d.get('screens', []):
         for el in (s.get('elements', {}).get('map', {}) or {}).values():
             if el.get('type') != 'image':
@@ -1249,9 +1255,20 @@ def iter_bound_images(d):
             if not isinstance(content, dict):
                 continue
             vals = content.get('values') if content.get('_localizable') else {None: content}
-            for code, entry in (vals or {}).items():
-                if isinstance(entry, dict) and isinstance(entry.get('url'), str):
-                    yield (f"{el.get('id')}[{code}]" if code else str(el.get('id'))), entry
+            bound = {code: entry for code, entry in (vals or {}).items()
+                     if isinstance(entry, dict) and isinstance(entry.get('url'), str)}
+            previews = {}
+            for code in order:
+                if not isinstance(code, str):
+                    continue
+                entry = bound.get(code, {})
+                preview = entry.get('previewValue')
+                if isinstance(preview, str) and preview.strip():
+                    previews.setdefault(entry['url'], preview)
+            for code, entry in bound.items():
+                if entry['url'] in previews and not entry.get('previewValue'):
+                    entry = {**entry, 'previewValue': previews[entry['url']]}
+                yield (f"{el.get('id')}[{code}]" if code else str(el.get('id'))), entry
 
     def fills(node, where):
         if isinstance(node, dict):
@@ -1457,6 +1474,7 @@ def catalog_findings(raw):
                if is_text_tag(v) and v.get('id')}
     per_locale_tags = set()
     copies, copied_bytes = {}, 0
+    shared_preview = different_preview = False
     for lid in used:
         e = content.get(lid) or {}
         vals, kind = e.get('values') or {}, e.get('kind')
@@ -1471,11 +1489,23 @@ def catalog_findings(raw):
                             f', not under {dflt} — every locale without its own value falls back '
                             f'to {dflt}, so those locales show an empty {kind}. Bind the asset '
                             f'under {dflt} (flowkit.image(..., locale=<default locale>))')
-            for loc in others:
-                v = vals.get(loc)
-                if asset and isinstance(v, dict) and v.get(key) == asset:
-                    copies[loc] = copies.get(loc, 0) + 1
-                    copied_bytes += len(v.get('previewValue') or '')
+            if not asset:
+                continue
+            same = {l: vals[l] for l in others
+                    if isinstance(vals.get(l), dict) and vals[l].get(key) == asset}
+            # An image borrows the first preview for its URL, default first, then declared order.
+            preview = src.get('previewValue') or ''
+            if kind == 'image' and not preview:
+                preview = next((v['previewValue'] for v in same.values() if v.get('previewValue')), '')
+                shared_preview |= bool(preview)
+            for loc, v in same.items():
+                copies[loc] = copies.get(loc, 0) + 1
+                inline = v.get('previewValue') or ''
+                if kind == 'image' and inline in ('', preview):
+                    continue  # publishing omits this copy
+                if isinstance(inline, str):
+                    copied_bytes += len(inline)
+                different_preview |= inline != preview or v.get('previewUrl') != src.get('previewUrl')
             continue
         if _loc.is_empty(kind, src):
             if any(not _loc.is_empty(kind, vals.get(l)) for l in others):
@@ -1523,15 +1553,20 @@ def catalog_findings(raw):
                     f'to fill the gap')
     if copies:
         n = sum(copies.values())
-        weight = (f', about {copied_bytes // 1024} KB of duplicated previewValue'
+        weight = (f', about {copied_bytes // 1024} KB of extra preview data in the published config'
                   if copied_bytes >= 1024 else '')
+        advice = (f'Some copies have a different preview. Removing them switches those locales '
+                  f'to the {dflt} preview. Report them and ask first.' if different_preview else
+                  'Keep a per-locale media value only where that locale gets a DIFFERENT file. '
+                  'If this run wrote the copies, delete them. If they came with the fetched '
+                  'config, report them and ask.')
+        if shared_preview:
+            advice = f'Before removing copies, keep the shared preview under {dflt}. ' + advice
         warn.append(
             f'{n} image/video value(s) in {len(copies)} non-default locale(s) '
             f'({", ".join(sorted(copies))}) repeat the {dflt} asset{weight} — a locale with no '
-            f'media value already shows the {dflt} file, so each copy changes nothing on screen '
-            f'and adds its preview to the published config once per locale. Keep a per-locale '
-            f'media value only where that locale gets a DIFFERENT file. If this run wrote the '
-            f'copies, delete them; if they came with the fetched config, report them and ask')
+            f'media value already shows the {dflt} file. Each copy keeps the old file if you '
+            f'replace only the {dflt} file. {advice}')
     return bad, warn
 
 
