@@ -56,11 +56,10 @@ recover a value mints a *second* asset with a different id and URL, and leaves t
 where no CLI command can remove it. So when you bind an asset you uploaded earlier, read its
 three values out of its file. Looking one up later is a file read, not a command.
 
-**A response that hands you an id and a URL and no preview is not telling you the field is
-optional.** It is telling you that value was not kept for you. Bind the asset without it and the
-screen ships with a hole in it, exactly as if you had never had it — so treat a missing preview
-as a value to go and find ([When you have a URL and no preview](#when-you-have-a-url-and-no-preview)),
-never as a fact about the format.
+**A saved image entry can share a preview across locales.** For the same `url`, Adapty stores
+a matching `previewValue` once. Other locales can have just `id` and `url`. At publish time,
+Adapty fills in missing previews from that entry and keeps distinct previews. If no locale in
+the entry has a preview for that URL, [look for the preview](#when-you-have-a-url-and-no-preview).
 
 ### When the upload warns that an image is heavy
 
@@ -422,7 +421,7 @@ and a walker that expects a string there crashes.
 
 `Image` is `{id, url, previewValue?}`, and the third field is what the renderer paints **while
 the full asset downloads** — a tiny base64 thumbnail, blurred up to fill the box, so the screen
-is composed from the first frame. Leave it out and the renderer has nothing to paint, so it
+is composed from the first frame. Without a preview for that file, the renderer
 substitutes a **transparent 1×1**: the layout is right and the picture is a hole, for as long as
 the download takes. On a fast connection that is a blink. On a slow one it is the whole first
 impression of a paywall.
@@ -441,12 +440,10 @@ Bind it exactly as the upload returned it:
   as much — more visibly, since a background is usually the largest thing on the screen.
 - **Bind it once per asset, never once per locale.** An image element's catalog entry holds the
   default locale, plus a locale only when that locale gets a different file. Every other locale
-  already shows the default's file. Copying the `Image` into each locale repeats the preview in
-  the published config for every locale, which is how a flow of a few images grows to tens of
-  megabytes and times out at publish. See `flow-schema.md` trap 1.
-- **A config is where it is stored.** Because the whole `Image` is written into the flow, an
-  asset already bound somewhere carries its preview there, and that is what makes a lost one
-  recoverable — see below.
+  already shows the default file. If you replace only the default file, locales with a copy keep
+  the old file. See `flow-schema.md` trap 1.
+- **A config is where it is stored.** If a flow already uses the file, you can look up its
+  preview in that config by URL.
 
 ## When you have a URL and no preview
 
@@ -876,8 +873,8 @@ fonts yet and the user uploads them in the builder, with the link above.
 Run `python3 references/weigh-config.py draft.json` on the bytes you are about to write (`SKILL.md` phase 5).
 
 It asks the asset host for each file's size and pixel size (nothing is downloaded whole) and finds
-copies of the default's image in other locales. The config's own download is measured by the server
-at the publish ([publish.md](publish.md#running-flows-publish)), never here.
+copies of the default's file in other locales that add weight. The config's own download is
+measured by the server at the publish ([publish.md](publish.md#running-flows-publish)), never here.
 **Exit 1 fills the weight slot of the ask below** with the three sentences it prints under "Say
 this"; its details are for the user's questions and for the fixes. Exit 0 drops the slot. Files it
 lists as not measured get one more sentence: their size was not checked. **When you added a clip,
@@ -886,7 +883,8 @@ weight", also when nothing is heavy: "The clip weighs 640 KB on a phone." A clip
 line already names is not said twice. The weight never blocks a save: it is the user's call. On their yes to a fix, apply it
 to the draft, run phase 3's gates and the weigh again, and re-render a screen whose image changed:
 
-- **A copy of the default's image in another locale:** delete it. Nothing on screen changes
+- **A copy of the default file in another locale:** remove the copy. The locale then uses the
+  default file and its preview, which can differ from the locale's own preview
   ([flow-schema.md](flow-schema.md) trap 1).
 - **A heavy PNG or JPEG** (a heavy GIF is the builder's: its WebP would play one frame, so offer
   a `video` from an mp4 of it instead): download it, convert it, upload the WebP and rebind every place
