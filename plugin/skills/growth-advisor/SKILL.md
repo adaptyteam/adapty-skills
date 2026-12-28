@@ -141,7 +141,7 @@ the first two weeks of real users.
 | Creating a segment, or who sees what at a placement | `audiences`, on the user's yes |
 | Creating an offer or a trial in the store, or adding one the store has to a product | `adapty-integration`, invoked on the user's yes with the app, the product, the store, the offer type and terms, and the discount, regions and offer ID the user gave; in an A/B test, `references/levers.md`, "Pushing an offer to the store" |
 | Creating, starting, stopping or replacing an A/B test | `ab-tests`, on the user's yes, once "From hypothesis to A/B test" checks pass |
-| Messages on Apple's cancel screen (Retention Messaging): setup, messages, their numbers | This skill reads the status and the production list (`references/levers.md`, "Adapty features"); every write and draft: `retention-messaging`, invoked on the user's yes to the Next step |
+| Messages on Apple's cancel screen (Retention Messaging): setup, messages, their numbers | This skill reads the status and the production list (`references/levers.md`, "Adapty features"); their numbers for chosen days or by product, country or day: `retention-messaging`; every write and draft: `retention-messaging`, invoked on the user's yes to the Next step |
 | Refund Saver: on or off, what it saved, its win rate, the account's other apps | This skill reads them (`references/levers.md`, "Adapty features"); turning it on or off, preferences, consent, setup and troubleshooting: `refund-saver`, invoked on the user's yes to the Next step |
 | How the last days went against the app's normal level, a weekly report on it | `health-check` |
 | How a dashboard feature works | `adapty-docs` |
