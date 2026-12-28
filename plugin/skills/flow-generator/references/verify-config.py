@@ -1330,8 +1330,16 @@ def catalog_findings(raw):
 
     # 13 is a stored flow that the builder has not saved with the screen name rules yet: it
     # repairs the names on load, as `localization.py catalog` does.
-    if raw.get('schemaVersion') not in (_loc.CATALOG_VERSION, _loc.SCHEMA_VERSION):
-        bad.append(f'schemaVersion is {raw.get("schemaVersion")!r} on a catalogued document — '
+    # Above 14 is a builder newer than this skill: the transform service answers it valid, with
+    # `schema_not_checked` at `/schemaVersion`, and keeps the number.
+    v = raw.get('schemaVersion')
+    if isinstance(v, int) and not isinstance(v, bool) and v > _loc.SCHEMA_VERSION:
+        warn.append(f'schemaVersion {v} is newer than {_loc.SCHEMA_VERSION}, the version this skill '
+                    f'knows: keep the number as you read it. `flows config validate` answers '
+                    f'`schema_not_checked` for it and does not check the schema, so check what you '
+                    f'changed in a render')
+    elif v not in (_loc.CATALOG_VERSION, _loc.SCHEMA_VERSION):
+        bad.append(f'schemaVersion is {v!r} on a catalogued document — '
                    f'it must be the number {_loc.SCHEMA_VERSION}. A lower number makes the builder '
                    f're-run migrations over shapes it has already produced')
     # The top-level `locales`/`defaultLocale` are legacy fields the transform service does not read
@@ -1792,7 +1800,7 @@ def unnamed_labels(screens, reserved=frozenset()):
 
 
 def screen_name_findings(raw, bad, warn):
-    """The screen name rules of schemaVersion 14: the app opens a flow on a screen by its name, and
+    """The screen name rules of schemaVersion 14 and later: the app opens a flow on a screen by its name, and
     a flow with `screenShownAction: true` sends the custom action `adapty_screen_shown` on each
     screen show. In a version 14 document a refused name or that id is an error, because the
     publish refuses it in any flow; below 14 the builder renames the screen on load and the publish
@@ -1803,7 +1811,8 @@ def screen_name_findings(raw, bad, warn):
                    f'("Send screen shown events"), or left out; `flows config validate` refuses '
                    f'another value')
     screens = raw.get('screens') if isinstance(raw.get('screens'), list) else []
-    v14 = raw.get('schemaVersion') == _loc.SCHEMA_VERSION
+    _v = raw.get('schemaVersion')
+    v14 = isinstance(_v, int) and not isinstance(_v, bool) and _v >= _loc.SCHEMA_VERSION
     why = {'empty': 'it has no name', 'too_long': f'it is longer than '
            f'{_loc.SCREEN_NAME_MAX_LENGTH} characters', 'emoji': 'it has an emoji',
            'invisible': 'it has an invisible, control or line-break character'}

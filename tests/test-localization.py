@@ -238,6 +238,14 @@ d = copy.deepcopy(multi)
 d['schemaVersion'] = 12
 fires('a catalogued document stamped below 13', d, 'schemaVersion is 12')
 
+# Above the version this skill knows, the transform service answers valid with
+# `schema_not_checked`: the newer number is the builder's, kept as read.
+d = copy.deepcopy(multi)
+d['schemaVersion'] = L.SCHEMA_VERSION + 1
+fires('a catalogued document of a newer version is a warning', d, 'is newer than', level='warning')
+check('...and no error about its number', not any(
+    'schemaVersion' in l and 'ERROR' in l for l in verify(d).splitlines()), verify(d)[-400:])
+
 d = copy.deepcopy(multi)
 d['localization']['defaultLocale'] = 'xx'
 fires('a defaultLocale naming no declared locale id', d, 'not one of the declared')
