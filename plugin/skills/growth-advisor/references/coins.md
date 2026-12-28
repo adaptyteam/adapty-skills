@@ -27,9 +27,7 @@ coin amounts to test. A currency's mappings, one user's balance and the ledger r
    one `npx --yes adapty@beta … --help` try and no MCP tool: ask the user how many coins each
    product gives.
 3. **Coins per dollar** of each product: its coins over its price in the price CSV
-   (`pricing.md`, "Reading the app's prices"). For a subscription, count the coins of one paid
-   period: the coins at each payment plus the scheduled credits that fall in the period (about 4.3
-   weekly credits in a month, for example).
+   (`pricing.md`, "Reading the app's prices"), per paid period for a subscription.
 
 These reads change nothing. A mapping change is the `virtual-currencies` skill's, on the user's
 yes; never write one here.
