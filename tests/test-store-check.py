@@ -48,6 +48,41 @@ check('every report ends on the disclaimer and the one page to read next',
       DISCLAIMER in out and out.rstrip().endswith(
           'https://adapty.io/docs/prepare-your-app-for-store-review'), out[-300:])
 
+print('legal links are a subscription rule')
+MULTI = os.path.join(FIX, 'onboarding-multilocale.json')
+SOLD = sorted(set(json.loads(subprocess.run(
+    [sys.executable, '-B', '-c', 'import importlib.util,json,sys;'
+     's=importlib.util.spec_from_file_location("s",sys.argv[1]);m=importlib.util.module_from_spec(s);'
+     's.loader.exec_module(m);c=m.load_config(sys.argv[2]);'
+     'print(json.dumps([p for _,_,p in m.bound_products(c)]))', STORE, MULTI],
+    capture_output=True, text=True).stdout)))
+
+
+def checks_with(periods):
+    """The flow's findings with a catalog of its own bound products at these periods, in order."""
+    row = json.load(open(CATALOG))[0]
+    cat = [dict(row, id=pid, period=period) for pid, period in zip(SOLD, periods)]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, 'catalog.json')
+        json.dump(cat, open(path, 'w'))
+        _, out, _ = run(STORE, MULTI, '--catalog', path, '--json')
+    data = json.loads(out)
+    return {f['check'] for f in (data if isinstance(data, list) else data.get('findings', []))}
+
+
+check('the flow sells two products', len(SOLD) == 2, SOLD)
+for one_time in ('lifetime', 'consumable', 'nonsubscriptions'):
+    found = checks_with([one_time] * 2)
+    check(f'every product {one_time}: no Terms or Privacy link is asked for',
+          not found & {'no-terms-link', 'no-privacy-link'}, sorted(found))
+    check(f'...and Restore still is ({one_time})', 'no-restore' in found, sorted(found))
+found = checks_with(['lifetime', 'annual'])
+check('one subscription beside a one-time product still needs both links',
+      {'no-terms-link', 'no-privacy-link'} <= found, sorted(found))
+found = checks_with([None, None])
+check('an unknown period still needs both links',
+      {'no-terms-link', 'no-privacy-link'} <= found, sorted(found))
+
 rc, out, err = run(STORE, os.path.join(FIX, 'onboarding-permission-primer.json'), '--report')
 check('a clean flow says nothing is missing and still carries the disclaimer',
       out.startswith('**Nothing the stores require is missing, and nothing here has drawn')
