@@ -13,20 +13,21 @@
 days (renewals are not purchases here). An A/B test needs about 470 buyers per flow or paywall in each tested
 segment to show a 20% change; a tested segment (71-100, or 1-30) holds about 30% of them, and the segment holding 50
 keeps the original and is not tested. `segments` is the split to start with: two (71-100 and 1-70) under 3,134, three
-(71-100, 31-70, 1-30) from 3,134, when both tested segments reach their buyers in 30 days. `test_days` is the
-shortest test that gets there (30, 60 or 90). Under 1,045 (`enough` false, `test_days` null) not even 90 days does,
-and a split takes the user's explicit yes after a warning. More than three are not advised and take the explicit yes
-too: about 10,000 for five.
+(71-100, 31-70, 1-30) from 3,134, when both tested segments reach their buyers in 30 days, four (76-100, 51-75, 26-50,
+1-25) from 3,760, when its three tested quarters do. `test_days` is the shortest test that gets there (30, 60 or 90).
+Under 1,045 (`enough` false, `test_days` null) not even 90 days does, and a split takes the user's explicit yes after
+a warning. More than four are not advised and take the explicit yes too: about 10,000 for five.
 
 `segments` checks the intent segments the app already has: each one's range, move and copy, highest first, the
 `problems` that keep them from being priced together (overlap, a range outside 1-100), the `gaps` no segment covers,
 the `outside` users of a range who fail its segment's `conditions` (filters on other fields), and `needs_choice`, true when the user must choose which to use: a problem, fewer than two, or more
-than three (then `needs_explicit_yes` too); `needs_explicit_yes` is also true under 1,045 new subscriptions.
+than four (then `needs_explicit_yes` too); `needs_explicit_yes` is also true under 1,045 new subscriptions.
 
 `bands` gives the intent segments to create when the app has none: title, `filters` and description of each, highest
 first, with the move and whether it gets a copy; `--where 71-100=platform:IN:iOS` adds a condition to one band. The default is the split `volume` recommends: two (71-100
-and 1-70) under 3,134 new subscriptions, three (71-100, 31-70, 1-30) from 3,134; `--count 2` or `--count 3` gives those
-presets, another count splits 1-100 evenly. `needs_explicit_yes` is true past three segments or under 1,045 new
+and 1-70) under 3,134 new subscriptions, three (71-100, 31-70, 1-30) from 3,134, four (76-100, 51-75, 26-50, 1-25) from
+3,760; `--count 2`, `3` or `4` gives those presets, another count splits 1-100 evenly. `needs_explicit_yes` is true
+past four segments or under 1,045 new
 subscriptions (`too_few`).
 
 segments.json: a JSON array of `segments get --json` answers (the list has no filters), or a folder
@@ -65,9 +66,7 @@ import sys
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 SCORE_MIN, SCORE_MAX = 1, 100
-SLOPE = Decimal('0.6')
-MAX_MOVE = 30
-MIN_MOVE = 5
+NEAR_MOVE, FAR_MOVE = 20, 30   # next to the anchor, and every segment further out
 
 ZERO_DECIMAL_PLAY = frozenset({'BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'PYG', 'RWF', 'UGX', 'VND', 'VUV',
                                'XAF', 'XOF', 'XPF'})
@@ -81,11 +80,11 @@ HEADER = ['region_name', 'region_code', 'app_store_currency', 'app_store_request
 
 # -- the rules
 
-def move_for_range(lo: int, hi: int) -> int:
-    """0.6 x (midpoint - 50) percent, to the nearest 5, within +-30."""
-    raw = SLOPE * (Decimal(lo + hi) / 2 - 50)
-    move = int((raw / 5).quantize(Decimal(1), rounding='ROUND_HALF_UP')) * 5
-    return max(-MAX_MOVE, min(MAX_MOVE, move))
+def move_for_step(steps: int) -> int:
+    """A segment's move by its steps from the anchor (above positive): +-20% next to it, +-30% further out, 0 for it."""
+    if steps == 0:
+        return 0
+    return (NEAR_MOVE if abs(steps) == 1 else FAR_MOVE) * (1 if steps > 0 else -1)
 
 
 def pick_anchor(ranges: list[tuple[int, int]]) -> int:
@@ -278,8 +277,8 @@ def build_plan(segments: list[dict], products: list[tuple[str, str, list[dict]]]
 
     out = []
     for i, (seg, (lo, hi)) in enumerate(intent):
-        move = 0 if i == anchor else move_for_range(lo, hi)
-        copy = i != anchor and abs(move) >= MIN_MOVE
+        move = move_for_step(i - anchor)   # lowest first here, so a later segment is above the anchor
+        copy = i != anchor
         entry = {'id': _sid(seg), 'title': seg.get('title'), 'range': [lo, hi], 'conditions': conditions(seg),
                  'move': move if copy else 0,
                  'lever': None, 'annual_first': False, 'copy': copy, 'products': []}
@@ -447,18 +446,22 @@ def _keep_ladder(by_pid: dict[str, dict], periods: dict[str, str], move: int) ->
 # -- segments to create
 
 COUNT_MIN, COUNT_MAX = 2, 10
-MAX_ADVISED = 3
+MAX_ADVISED = 4
 BUYERS_PER_CELL = 470
 TESTED_SHARE = 0.30   # the users of 71-100 or 1-30, a tested segment's share of the placement's new subscriptions
 TEST_DAYS = (30, 60, 90)
 
 
-def needed(days: int) -> int:
-    """New subscriptions in 30 days for a 30% segment to reach both paywalls' buyers in a test of `days` days."""
-    return math.ceil(2 * BUYERS_PER_CELL * 30 / (TESTED_SHARE * days) - 1e-9)
+QUARTER_SHARE = 0.25  # a tested segment of four: 76-100, 51-75 or 1-25
+
+
+def needed(days: int, share: float = TESTED_SHARE) -> int:
+    """New subscriptions in 30 days for a segment of `share` to reach both paywalls' buyers in a test of `days` days."""
+    return math.ceil(2 * BUYERS_PER_CELL * 30 / (share * days) - 1e-9)
 
 
 SPLIT_MIN, THREE_MIN, FIVE_MIN = needed(TEST_DAYS[-1]), needed(TEST_DAYS[0]), 10000
+FOUR_MIN = needed(TEST_DAYS[0], QUARTER_SHARE)
 
 
 def enough(new_subscriptions: int) -> bool:
@@ -467,7 +470,9 @@ def enough(new_subscriptions: int) -> bool:
 
 
 def recommended_count(new_subscriptions: int) -> int:
-    """Three segments once both tested ones fit a 30-day test, two before that."""
+    """The largest split whose tests all fit 30 days: four, then three; two before that."""
+    if new_subscriptions >= FOUR_MIN:
+        return 4
     return 3 if new_subscriptions >= THREE_MIN else 2
 
 
@@ -479,12 +484,14 @@ def test_days(new_subscriptions: int) -> int | None:
 def volume(new_subscriptions: int) -> dict:
     return {'new_subscriptions': new_subscriptions, 'enough': enough(new_subscriptions),
             'segments': recommended_count(new_subscriptions), 'test_days': test_days(new_subscriptions),
-            'needed_to_split': SPLIT_MIN, 'needed_for_three': THREE_MIN, 'needed_for_five': FIVE_MIN,
+            'needed_to_split': SPLIT_MIN, 'needed_for_three': THREE_MIN, 'needed_for_four': FOUR_MIN,
+            'needed_for_five': FIVE_MIN,
             'buyers_per_paywall_per_segment': BUYERS_PER_CELL}
 
 
 PRESETS = [(71, 100), (31, 70), (1, 30)]
 TWO = [(71, 100), (1, 70)]
+FOUR = [(76, 100), (51, 75), (26, 50), (1, 25)]
 NAMES = {2: ['High', 'Medium & Low'], 3: ['High', 'Medium', 'Low'], 4: ['High', 'Medium-high', 'Medium-low', 'Low'],
          5: ['Very high', 'High', 'Medium', 'Low', 'Very low']}
 
@@ -549,14 +556,14 @@ def bands(ranges: list[tuple[int, int]], few: bool = False, where: dict | None =
     anchor = pick_anchor(ranges)
     out = []
     for i, (lo, hi) in enumerate(ranges):
-        move = 0 if i == anchor else move_for_range(lo, hi)
+        move = move_for_step(anchor - i)   # highest first here
         title = f'Intent: {names[i]}' if names else f'Intent: {lo}-{hi}'
         extra = where.get((lo, hi), [])
         if extra:
             title += ' · ' + ' · '.join(_label(x) for x in extra)
         out.append({'title': title, 'filters': [f'intent_index:BETWEEN:{lo},{hi}', *extra],
                     'description': f'Intent Index from {lo} to {hi}' + ''.join(f', {_words(x)}' for x in extra),
-                    'conditions': extra, 'move': move, 'copy': i != anchor and abs(move) >= MIN_MOVE})
+                    'conditions': extra, 'move': move, 'copy': i != anchor})
     outside = [f'{lo}-{hi} without {" and ".join(_words(c) for c in x)}' for (lo, hi), x in sorted(where.items(), reverse=True)]
     return {'segments': out, 'errors': [], 'outside': outside, 'too_few': few,
             'needs_explicit_yes': few or len(ranges) > MAX_ADVISED,
@@ -595,8 +602,7 @@ def review(segments: list[dict], few: bool = False) -> dict:
     if not problems and ranged:
         anchor = pick_anchor([tuple(f['range']) for f in ranged])
         for i, f in enumerate(ranged):
-            move = 0 if i == anchor else move_for_range(*f['range'])
-            f['move'], f['copy'] = move, i != anchor and abs(move) >= MIN_MOVE
+            f['move'], f['copy'] = move_for_step(i - anchor), i != anchor   # lowest first here
     count = len(found)
     outside = [f'{f["range"][0]}-{f["range"][1]} without {" and ".join(_words(c) for c in f["conditions"])}'
                for f in ranged if f['conditions']]
@@ -710,7 +716,7 @@ def cmd_volume(args) -> int:
 
 def cmd_bands(args) -> int:
     count = args.count or recommended_count(args.new_subscriptions)
-    presets = {2: TWO, 3: PRESETS}
+    presets = {2: TWO, 3: PRESETS, 4: FOUR}
     try:
         ranges = parse_ranges(args.ranges) if args.ranges else presets.get(count) or even_ranges(count)
         where = parse_where(args.where)

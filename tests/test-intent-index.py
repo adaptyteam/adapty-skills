@@ -88,14 +88,9 @@ def run(tmp, segments, products, extra=()):
 
 
 # -- unit
-check('move 81-100 is +25', prices.move_for_range(81, 100) == 25)
-check('move 61-80 is +10', prices.move_for_range(61, 80) == 10)
-check('move 41-60 is 0', prices.move_for_range(41, 60) == 0)
-check('move 21-40 is -10', prices.move_for_range(21, 40) == -10)
-check('move 1-20 is -25', prices.move_for_range(1, 20) == -25)
-check('move 71-100 is +20', prices.move_for_range(71, 100) == 20)
-check('move 1-30 is -20', prices.move_for_range(1, 30) == -20)
-check('move 1-1 clamps to -30', prices.move_for_range(1, 1) == -30)
+check('move: the anchor keeps the price', prices.move_for_step(0) == 0)
+check('move: next to the anchor is +-20', (prices.move_for_step(1), prices.move_for_step(-1)) == (20, -20))
+check('move: further out is +-30', [prices.move_for_step(n) for n in (2, 3, -2, -4)] == [30, 30, -30, -30])
 check('anchor holds 50', prices.pick_anchor([(1, 20), (21, 40), (41, 60), (61, 80), (81, 100)]) == 2)
 check('anchor nearest 50 when none holds it', prices.pick_anchor([(1, 30), (70, 100)]) == 0)
 check('weekly up to X.99', prices.snap(Decimal('22.49'), 'weekly', 'USD', 'app_store', up=True) == Decimal('22.99'))
@@ -180,7 +175,8 @@ with tempfile.TemporaryDirectory() as d:
     check('Medium makes no copy', by.get('s3', {}).get('copy') is False and not by.get('s3', {}).get('products'))
     check('Very high: no trial, annual first', by.get('s5', {}).get('annual_first') is True
           and all(p['trial'] == 'none' for p in by['s5']['products']))
-    check('High: keeps the trial', all(p['trial'] == 'keep' for p in by.get('s4', {}).get('products', [])))
+    check('High: +20, so no trial either', by.get('s4', {}).get('move') == 20
+          and all(p['trial'] == 'none' for p in by.get('s4', {}).get('products', [])))
 
     def rows(sid, pid, store='app_store'):
         for p in by[sid]['products']:
@@ -202,7 +198,7 @@ with tempfile.TemporaryDirectory() as d:
     check('Very low BR keeps ,90', vl['BR']['new'].endswith('.90'), vl['BR'])
     check('Very low IN keeps 99 ending', vl['IN']['new'] == '1499.00', vl['IN'])
     hi = rows('s4', 'a')
-    check('High annual below Very high annual', Decimal(hi['US']['new']) < Decimal(vh['US']['new']), (hi['US'], vh['US']))
+    check('High annual not above Very high annual', Decimal(hi['US']['new']) <= Decimal(vh['US']['new']), (hi['US'], vh['US']))
     check('Play rows present', bool(rows('s1', 'a', 'play_store')))
 
     # -- overlap
@@ -239,12 +235,12 @@ with tempfile.TemporaryDirectory() as d:
 
     # -- ladder: weekly raised so far that annual < 4x weekly
     code, plan = run(tmp, [segment('t', 'Top', 'BETWEEN', [81, 100]), segment('m', 'Mid', 'BETWEEN', [41, 60])],
-                     [('w', 'weekly', price_csv([('United States', 'US', 'USD', '14.99')])),
-                      ('a', 'annual', price_csv([('United States', 'US', 'USD', '59.99')]))])
+                     [('w', 'weekly', price_csv([('United States', 'US', 'USD', '14.49')])),
+                      ('a', 'annual', price_csv([('United States', 'US', 'USD', '57.99')]))])
     by = {s['id']: s for s in plan.get('segments', [])}
     new = {p['product_id']: Decimal(p['rows'][0]['new']) for p in by['t']['products']}
     check('ladder kept after the move', new['a'] >= 4 * new['w'], new)
-    check('ladder: weekly gave back, still raised', Decimal('14.99') < new['w'] < Decimal('18.99'), new)
+    check('ladder: weekly gave back, still raised', Decimal('14.49') < new['w'] < Decimal('17.99'), new)
     check('ladder: reason says so', any('ladder' in r['reason'] for p in by['t']['products'] for r in p['rows']))
 
     # -- ladder per pair: two weekly plans, two annual ones and a cheap offer's annual plan, as one flow sells them
@@ -317,12 +313,19 @@ check('bands default: the three presets, highest first',
 check('bands default: titles and descriptions', [b['title'] for b in d['segments']] == ['Intent: High', 'Intent: Medium', 'Intent: Low']
       and d['segments'][0]['description'] == 'Intent Index from 71 to 100')
 check('bands default: Medium makes no copy, no explicit yes', d['no_copy'] == ['Intent: Medium'] and d['needs_explicit_yes'] is False)
-check('bands 4: explicit yes past three', prices.bands(prices.even_ranges(4))['needs_explicit_yes'] is True)
+d4 = prices.bands(prices.FOUR)
+check('bands four: quarters, highest first, moves 30/20/0/-20, Medium-low the anchor',
+      [(b['title'], b['filters'][0], b['move'], b['copy']) for b in d4['segments']]
+      == [('Intent: High', 'intent_index:BETWEEN:76,100', 30, True),
+          ('Intent: Medium-high', 'intent_index:BETWEEN:51,75', 20, True),
+          ('Intent: Medium-low', 'intent_index:BETWEEN:26,50', 0, False),
+          ('Intent: Low', 'intent_index:BETWEEN:1,25', -20, True)] and d4['needs_explicit_yes'] is False, d4)
+check('bands 5: explicit yes past four', prices.bands(prices.even_ranges(5))['needs_explicit_yes'] is True)
 check('bands 3 with too few purchases: explicit yes', prices.bands(prices.PRESETS, True)['needs_explicit_yes'] is True)
 check('volume: enough from 1045',
       [prices.enough(n) for n in (0, 1044, 1045, 20000)] == [False, False, True, True])
-check('volume: two segments under 3134, three from it',
-      [prices.volume(n)['segments'] for n in (100, 3133, 3134)] == [2, 2, 3])
+check('volume: two segments under 3134, three from it, four from 3760',
+      [prices.volume(n)['segments'] for n in (100, 3133, 3134, 3759, 3760)] == [2, 2, 3, 3, 4])
 check('volume: the shortest test that reaches the buyers',
       [prices.volume(n)['test_days'] for n in (1044, 1045, 1566, 1567, 3133, 3134)] == [None, 90, 90, 60, 60, 30])
 d2 = prices.bands(prices.TWO)
@@ -349,12 +352,12 @@ check('bands CLI 2000: two, 71-100 and 1-70, no explicit yes',
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '2000', '--count', '3'], capture_output=True, text=True)
 check('bands CLI 2000 --count 3: the three presets', p.returncode == 0 and len(json.loads(p.stdout)['segments']) == 3, p.stdout)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '4000'], capture_output=True, text=True)
-check('bands CLI 4000: the three presets, no explicit yes',
-      p.returncode == 0 and len(json.loads(p.stdout)['segments']) == 3 and not json.loads(p.stdout)['needs_explicit_yes'], p.stdout)
+check('bands CLI 4000: the four presets, no explicit yes',
+      p.returncode == 0 and len(json.loads(p.stdout)['segments']) == 4 and not json.loads(p.stdout)['needs_explicit_yes'], p.stdout)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000', '--count', '2'], capture_output=True, text=True)
 check('bands CLI 6000 --count 2: the two presets', p.returncode == 0 and json.loads(p.stdout)['segments'][1]['filters'] == ['intent_index:BETWEEN:1,70'], p.stdout)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000'], capture_output=True, text=True)
-check('bands CLI 6000: the presets by default', p.returncode == 0 and json.loads(p.stdout)['segments'][1]['filters'] == ['intent_index:BETWEEN:31,70'], p.stderr)
+check('bands CLI 6000: the four presets by default', p.returncode == 0 and json.loads(p.stdout)['segments'][1]['filters'] == ['intent_index:BETWEEN:51,75'], p.stderr)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000', '--count', '3'], capture_output=True, text=True)
 check('bands --count 3: the presets', p.returncode == 0 and json.loads(p.stdout)['segments'][1]['filters'] == ['intent_index:BETWEEN:31,70'], p.stderr)
 p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000', '--ranges', '1-40,30-100'], capture_output=True, text=True)
@@ -376,7 +379,7 @@ for bad in ('platform:IN:iOS', '71-100=intent_index:>=:90', '71-100=platform'):
         check(f'--where {bad}: refused', False)
     except ValueError:
         check(f'--where {bad}: refused', True)
-p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '6000', '--where', '71-100=platform:IN:iOS',
+p = subprocess.run([sys.executable, str(SCRIPT), 'bands', '--new-subscriptions', '3200', '--where', '71-100=platform:IN:iOS',
                     '--where', '71-100=store_country:IN:US'], capture_output=True, text=True)
 check('bands CLI two --where on one band: both filters, exit 0',
       p.returncode == 0 and json.loads(p.stdout)['segments'][0]['filters'][1:] == ['platform:IN:iOS', 'store_country:IN:US'], p.stdout + p.stderr)
