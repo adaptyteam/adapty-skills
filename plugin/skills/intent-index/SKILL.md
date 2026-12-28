@@ -15,16 +15,18 @@ paywall views and purchases has no scores at all. Segments read it through the f
 **The placement's purchases are read before any split:** its new subscriptions in the last 30 days
 (not its `purchases`, which count renewals), through `prices.py volume`, which also says how many
 segments to start with and how long a test in them runs. Under 1,045, a test may never get enough
-buyers even in 90 days: say so and split only on an explicit yes. More than three segments are not
+buyers even in 90 days: say so and split only on an explicit yes. More than four segments are not
 advised (about 10,000 for five) and take the cost block and an explicit yes.
 
 The intent segments are the app's own, listed on the Intent Index tab of the dashboard's Segments
 page. **When the app has none, this skill creates them first:** two by default (**Intent: High**
 71–100, **Intent: Medium & Low** 1–70), and three (**Intent: High** 71–100, **Intent: Medium**
 31–70, **Intent: Low** 1–30) once the placement has 3,134 new subscriptions in 30 days, enough for a
-test in High and in Low to finish in a month; or the count or ranges the user names. It
+test in High and in Low to finish in a month, and four (**Intent: High** 76–100, **Intent:
+Medium-high** 51–75, **Intent: Medium-low** 26–50, **Intent: Low** 1–25) from 3,760, when a test in
+each tested quarter does; or the count or ranges the user names. It
 uses the ones the app already has; when they cannot be priced as they are (overlapping, only one,
-or more than three), the user chooses which to use or to make new ones. **A segment can also ask
+or more than four), the user chooses which to use or to make new ones. **A segment can also ask
 something besides its score** when the user says so ("High only on iOS"), or when the app's segment
 already does: it keeps its range and prices, and the users of its range who fail that condition see
 the original.
@@ -219,9 +221,10 @@ filters), or only the ones the user chose in [Intent segments](references/run.md
 already has an introductory offer ([Read](references/run.md#read), step 5). It keeps the segments
 with an `intent_index` filter and gives each one:
 
-- **the move:** 0.6 × (the range's midpoint − 50)%, to the nearest 5%, at most ±30%. The two
-  default ones come out at High +20% and Medium & Low the anchor; the three at High +20%, Medium the
-  anchor, Low −20%;
+- **the move,** by the segment's place from the anchor (the range holding 50): ±20% next to it,
+  ±30% further out. The two default ones come out at High +20% and Medium & Low the anchor; the
+  three at High +20%, Medium the anchor, Low −20%; the four at High +30%, Medium-high +20%,
+  Medium-low the anchor, Low −20%;
 - **each price,** in each country and store, from the price buyers pay now, landed on the store's
   price grid, with the plan ladder kept. **A move applies in every country,** from that country's
   own price: the Intent Index already counts the user's country, so a raising segment holds the
@@ -237,7 +240,7 @@ with an `intent_index` filter and gives each one:
   plan's first renewal under the market's): `--no-trials` gives those products the lower price
   instead. Otherwise whether free trials suit the app is the user's call: when the plan adds one
   (`new_trials`), the plan card asks, and on a no `--no-trials` does the same;
-- **`copy: false`** for the anchor and for a move under 5%: that segment keeps the original.
+- **`copy: false`** for the anchor: it keeps the original.
 
 It exits 1 with `errors` when the ranges overlap, leave 1–100, or the app has no intent segment:
 say the error to the user and create nothing. The user may change a row of the plan card; then
@@ -249,6 +252,9 @@ Every write here is live for real users or permanent in a store, so it runs only
 yes to the block that names it:
 
 1. **The pick** (above) chooses what to price; it writes nothing.
+   **New intent segments** (when the app has none) get their own block and yes, which creates the
+   segments only. The plan card comes after, from the segments as created: never in the same
+   message.
 2. **The plan card:** every segment, its range and any condition, the move, the price now → new in the main market
    for each plan, the trial; then the products, copies and audiences it means; and, when the plan
    adds a free trial, whether trials suit the app (or, on low retention, why it adds none). One yes covers the
