@@ -283,12 +283,15 @@ Three rules follow, and the last is the one that costs work:
   `predeclare()` without listing the products twice:
 
   ```python
-  scr = fk.screen('scr_x', nodes, selectable_groups=[{'id': 'plans', 'type': 'product'}])
+  scr = fk.screen('scr_x', nodes, caption='Plans',
+                  selectable_groups=[{'id': 'plans', 'type': 'product'}])
   meta = fk.predeclare('scr_x', scr['products'])
   ```
 
   A registry assembled by hand from memory is how a binding goes missing, and nothing downstream
-  reports it: the screen renders, and the product it forgot is simply not declared.
+  reports it: the screen renders, and the product it forgot is simply not declared. A product the
+  screen only reads (a crossed-out price of a second product) has no binding to walk: name it in
+  `fk.screen(..., read_products=['<id>'])`, or its price draws as the raw token.
 - **Never write `"products": []`.** An existing array is authoritative — *"Existing arrays are
   authoritative: sanitize invalid entries and deduplicate exact pairs, but never rebuild them from
   references"* — and migration 012 skips any screen that already has the key, *"including an
@@ -537,6 +540,9 @@ the builder where you can.
 Two more product-element facts: **two visible cards bound to the same product
 get the same `flowProductId` and selection breaks** — bind distinct products, one `default` — and a
 product with **no store mapping for a platform renders no price at all** on that platform.
+**A condition hides a card, not its selection:** for plans that differ by region, language or
+platform, give each variant its own product group and purchase button, with the condition on the
+block that holds them; `verify-config.py` warns on a starting card a condition can hide.
 
 ## Creating a product
 
@@ -550,7 +556,7 @@ $ADAPTY products create --app <UUID> --access-level-id <UUID> \
 ```
 
 `--period` takes exactly one of: `weekly`, `monthly`, `two_months`, `trimonthly`, `semiannual`,
-`annual`, `lifetime`.
+`annual`, `lifetime`, `consumable`.
 
 **Store bindings are optional to the CLI and required here.** Without one the CLI creates a
 product that exists in Adapty only: nothing can buy it until a `products push` creates it in App
@@ -560,9 +566,9 @@ store IDs the user gave. When the product is not in the stores yet, offer to cre
 through `adapty-integration`, and bind it once `products list` shows it.
 
 The bindings: `--ios-product-id`, `--android-product-id`, `--android-base-plan-id`, and the
-**paired** `--stripe-product-id`/`--stripe-price-id` and
-`--paddle-product-id`/`--paddle-price-id`. Each of those two pairs requires its partner — one
-half alone is not a binding.
+**paired** `--stripe-product-id`/`--stripe-price-id`, `--paddle-product-id`/`--paddle-price-id`
+and `--funnelfox-billing-product-id`/`--funnelfox-billing-price-id`. Each of those three pairs
+requires its partner — one half alone is not a binding.
 
 **`--android-product-id` additionally requires `--android-base-plan-id` for subscriptions**,
 which `--help` presents as optional; the CLI refuses the create without it. So a subscription
@@ -575,9 +581,9 @@ in Play Console (a store permission), not a bad product ID; a `null` `store_stat
 create means the store connection or the store product is not there yet.
 
 **You cannot invent a store product id.** It has to match a real entry in App Store Connect,
-Play Console, Stripe or Paddle. A product bound to an id that exists in neither place is created
-successfully and then carries no price, so `prod_price_*` renders empty and a purchase cannot
-complete. So a `products create` is only ever offered with store ids the **user supplied** — ask
+Play Console, Stripe, Paddle or FunnelFox Billing. A product bound to an id that exists in neither
+place is created successfully and then carries no price, so `prod_price_*` renders empty and a
+purchase cannot complete. So a `products create` is only ever offered with store ids the **user supplied** — ask
 for them, and if the user has not got them yet, say the product cannot be created rather than
 guessing from a naming convention.
 

@@ -11,18 +11,21 @@ first: no keyword that is `blocked` or `needs_user_input` is launched. Commands 
 ## Keyword autopilot launch
 
 Enroll the cleared keywords, each with the user's own target: a whole ad group or campaign in one
-call, or a single keyword.
+call, a list of keywords in one call, or a single keyword.
 
 ### Required inputs
 
-- The scope: the ad group or campaign UUID, or for single keywords each keyword's id from
-  `asa keywords list` (the targeting keyword id, not an autopilot id), with text, campaign, country,
-  current bid and status.
+- The scope: the ad group or campaign UUID, or for single keywords and for a list each keyword's id
+  from `asa keywords list` (the targeting keyword id, not an autopilot id), with text, campaign,
+  country, current bid and status.
 - The target cost per paying user for each keyword, in the account currency, named (`asa orgs list`):
   the user's own number, or the one offered by `asa budget-autopilot candidates` and confirmed
   (`references/autopilot-readiness.md`, `## Choosing the target`). Never a number of yours.
-- Optionally a bid cap, the user's number, same currency. Only a single `enroll` takes a cap; the
-  ad group and campaign call always uses the computed one.
+- A bid cap, the user's number, same currency: optional for a keyword on its own country data,
+  required for one that does not (`### Bid and cap`). A single `enroll` and each keyword of a
+  list take one; the ad group and campaign call always uses the computed one, as does a listed
+  keyword without a cap that stands on its own country data. A listed keyword may also carry a
+  target of its own; one without it takes the target of the call.
 - The user's answer on who owns bids and statuses from now on, and on rule automations touching the
   same ad groups.
 - For a keyword not active in an enabled campaign: the user's acceptance that it waits as
@@ -71,17 +74,26 @@ Adapty side only. Unenrolled keywords do not count, but enrolling one again take
 
 - Read the cap first: `asa keyword-autopilot eligibility` with the target returns `default_cap` per
   keyword; show it. A different cap is only the user's number.
+- `economics_source` in the same answer says where each keyword's numbers come from
+  (`references/asa-management.md`, **Economics source**). `country` takes the computed cap. A
+  keyword on `app_average` is enrolled only with a cap (`--cap`; in a list, the item's `cap`), and
+  `default_cap` is then the recommended one.
+- A pair of conversion shares for the country (install-to-trial and trial-to-paid) plus a cap
+  enrolls a keyword on those numbers, also one that `eligibility` answers `economics_unavailable`:
+  single `enroll` with `--cr2-prior`, `--cr3-country` and `--cap` (MCP `cr2_prior`, `cr3_country`,
+  `cap`), or one list with the pair for every keyword of it and a cap per keyword.
 - A new keyword's `suggested_start_bid` is 55 % of `default_cap`: a hint; enrolling writes no bid.
   If the user wants it, it is a separate bid change with its own yes (`asa keywords update`).
 - A bid above the cap: read `avg_cpt` (`asa metrics --entity keyword`) and say which case applies,
   with numbers, as in `references/autopilot-readiness.md`, `## Choosing the target` (**Bid cap**).
   Enrolling itself changes nothing. Offer: connect as is, raise the target or set a cap of their own
-  (single `enroll`), or leave the keyword out.
+  (single `enroll`, or a list), or leave the keyword out.
 
 ### Proposal
 
-For an ad group or campaign, one block: name, country, how many keywords, the target and currency,
-the company limit with free places, and which keywords will not fit. Then one row per keyword you can
+For an ad group, campaign or list, one block: name (for a list, which keywords carry a cap or a
+target of their own), country, how many keywords, the target and currency, the company limit with
+free places, and which keywords will not fit. Then one row per keyword you can
 name (all in a single-keyword launch, the ones with a bid above the cap in a large set):
 
 - text and id, campaign, country; current bid and status, with currency;
@@ -95,17 +107,23 @@ name (all in a single-keyword launch, the ones with a bid above the cap in a lar
   them, a keyword it paused stays paused, the original bid is not restored. Name the previous bid so
   the user can set it by hand. Enrolling again restarts the test.
 
-State how many keywords the confirmation covers: for an ad group or campaign, the whole scope. Name
-no batch size; start with one ad group, read the result, then take the next. Keywords chosen from
-`eligibility`: give the count, let the user choose all or a part.
+State how many keywords the confirmation covers: for an ad group, campaign or list, the whole
+scope. Name no batch size; start with one ad group, read the result, then take the next. Keywords
+chosen from `eligibility`: give the count, let the user choose all or a part.
 
 ### Execute and verify
 
 1. An explicit yes for exactly this scope, targets and caps.
 2. **Prefer bulk enroll by ad group** (`asa keyword-autopilot bulk-enroll --ad-group <uuid>
    --target-cpp <n>`, or `--campaign`), never keyword by keyword; one keyword goes through
-   `enroll`. MCP: `asa_keyword_autopilot_bulk_enroll` with `ad_group_id` or `campaign_id` (exactly
-   one) and `wait_seconds`. The writes share one request budget; if it runs out, wait, do not loop.
+   `enroll`. MCP: `asa_keyword_autopilot_bulk_enroll` with `ad_group_id`, `campaign_id` or
+   `keywords` (exactly one) and `wait_seconds`. A list carries a cap or a target per keyword:
+   `--keywords-file <file>` (`-` reads stdin) with `--target-cpp <n>`, a JSON array of 1 to 200
+   items `{"targeting_keyword_internal_id": "<uuid>", "cap": "<amount>", "target_cpp": "<amount>"}`
+   (`cap` and `target_cpp` optional, no keyword twice); MCP `keywords` with the same fields.
+   `country` and `aggressiveness` apply to the whole list. An ad group or campaign skips keywords
+   of countries without own data as `cap_required`; a list takes them with a cap each. The writes
+   share one request budget; if it runs out, wait, do not loop.
 3. The call starts a background operation and normally waits. If it stops waiting the operation keeps
    running: read it with `asa keyword-autopilot bulk-status`. An operation unfinished 90 minutes after
    creation reads as `failed`, so read `failed` again before calling it a failure. The same key and
@@ -119,7 +137,8 @@ no batch size; start with one ad group, read the result, then take the next. Key
 5. A refusal is an answer; never work around it.
 
 Reasons a keyword is refused or skipped (the strings of `eligibility` and of `bulk-status`; a single
-`enroll` refuses with the same meaning). Give the reason, what the user can do, what fits instead:
+`enroll` refuses with the same meaning; without a cap it answers 422
+`enrollment_cap_required_error`). Give the reason, what the user can do, what fits instead:
 
 | Reason | The user hears | They can |
 |---|---|---|
@@ -129,11 +148,12 @@ Reasons a keyword is refused or skipped (the strings of `eligibility` and of `bu
 | `company_limit_reached` | The places are full (printed limit and connected count) | Free places, or ask Adapty to raise the limit |
 | `country_required` | The campaign has no country | Name it; it applies to every keyword of the call |
 | `app_not_linked` | The app is not linked to Adapty data | Check the app is connected in Adapty |
-| `economics_unavailable` | Fewer than 50 installs in the country over 180 days (all sources), or no funnel data | Take countries where data exists; a target or cap does not help |
+| `economics_unavailable` | Neither the country (50 installs over 180 days, all sources, and a funnel with no empty step) nor the app's all-country average has enough data | Take countries where data exists, or enroll with the user's own pair of conversion shares and a cap (`### Bid and cap`) |
+| `cap_required` (`bulk-enroll` only) | The keyword stands on the app's average or on the stated shares and has no cap of its own | A list with a cap per keyword, the user's numbers (`### Bid and cap`) |
 | `autopilot_disabled` | The keyword part is off for the company | Switching on is its own write and yes |
 | `already_enrolled` | Already connected | Nothing; changes go through `references/autopilot-tuning.md` |
-| `paused_in_apple` (ad group or campaign call only) | Paused in Apple Ads, left out | Activate it in Apple Ads, then connect |
-| `not_found` | Unknown, deleted, not theirs, or too new to have synced | Check the id; retry later with a fresh key |
+| `paused_in_apple` (`bulk-enroll` only) | Paused in Apple Ads, left out | Activate it in Apple Ads, then connect |
+| `not_found` | Unknown, deleted, not theirs, or too new to have synced; a wrong id in a list is counted here, not refused | Check the id; retry later with a fresh key |
 
 Other answers: 409 already enrolled; 403 no write access to the organization; 429 request budget out
 (wait for `Retry-After`, never loop). A different target or cap is not a retry: it goes through
@@ -222,8 +242,10 @@ only as an option, with `cpp` next to it.
 
 ### Not connected
 
-`enrolled: false`: `update` and `set-target` are refused. Connect with `asa budget-autopilot enroll`
-after the checks above and a yes: one write, always Preview, on. Already connected: it changes
+`enrolled: false`: `update` is refused. `set-target` and `reset-target` work without the budget part
+while the company has a keyword enrolled in the keyword autopilot, and connect nothing; with neither
+they answer 404. Connect with `asa budget-autopilot enroll` after the checks above and a yes: one
+write, always Preview, on. Already connected: it changes
 nothing and says so. Read `status` back; campaigns are picked at the next weekly run. Going Live
 stays separate.
 

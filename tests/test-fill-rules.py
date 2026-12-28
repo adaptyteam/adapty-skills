@@ -76,7 +76,7 @@ def tab_bar():
 def build(rules_for, **screen_kw):
     tb = tab_bar()
     ids = fk.option_ids(tb, 'period')
-    scr = fk.screen('scr_main', [tb], fill_=fk.fill('bg'), fill_rules=rules_for(ids),
+    scr = fk.screen('scr_main', [tb], caption='scr_main', fill_=fk.fill('bg'), fill_rules=rules_for(ids),
                     selectable_groups=[{'id': 'period', 'type': 'single_choice'}], **screen_kw)
     return ids, fk.config(screens=[scr], colors=COLORS, typography=[('body', 'Body', 16, 'regular')])
 
@@ -132,11 +132,11 @@ check('an empty fill raises',
       'is not a fill' in message(lambda: fk.fill_rule(
           fk.eq(fk.ref('period.selectedOptionId'), 'a'), [])))
 check('rules with no Otherwise raise', 'Otherwise' in message(lambda: fk.screen(
-    's', label('x'), fill_rules=yearly_card(['a', 'b']))))
+    's', label('x'), caption='s', fill_rules=yearly_card(['a', 'b']))))
 check('a transition with no rules raises', 'only with fill_rules' in message(lambda: fk.screen(
-    's', label('x'), fill_=fk.fill('bg'), fill_transition_=fk.fill_transition())))
+    's', label('x'), caption='s', fill_=fk.fill('bg'), fill_transition_=fk.fill_transition())))
 check('a rule that is not a fill_rule() result raises', 'not a fill_rule' in message(
-    lambda: fk.screen('s', label('x'), fill_=fk.fill('bg'), fill_rules=[{'fill': []}])))
+    lambda: fk.screen('s', label('x'), caption='s', fill_=fk.fill('bg'), fill_rules=[{'fill': []}])))
 for bad, words in (((), {'kind': 'slide'}), ((), {'duration': 300.5}),
                    ((), {'duration': 60001}), ((), {'easing': 'ease'})):
     kind = words.pop('kind', 'fade')
@@ -146,7 +146,7 @@ other_state = fk.fill_rule(fk.eq({'type': 'elementState', 'elementId': 'el_elsew
                                  'selected'), fk.fill('card'))
 check('an element state of another screen raises',
       'unknown_element_state_ref' in message(lambda: fk.screen(
-          's', label('x'), fill_=fk.fill('bg'), fill_rules=[other_state])))
+          's', label('x'), caption='s', fill_=fk.fill('bg'), fill_rules=[other_state])))
 check('a rule variable that resolves to nothing raises in config()',
       'resolve to nothing' in message(lambda: build(lambda ids: [fk.fill_rule(
           fk.eq(fk.ref('nope.selectedOptionId'), 'a'), fk.fill('card'))])))

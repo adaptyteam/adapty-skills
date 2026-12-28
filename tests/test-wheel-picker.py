@@ -65,7 +65,7 @@ def wheel(**kw):
 def config(*nodes):
     gate = fk.text(fk.rich('Heavy'), color_id='ink',
                    visibility=fk.when(fk.eq(fk.ref('weight.value'), fk.lit(100))))
-    screen = fk.screen('scr_weight', [*nodes, gate], fill_=fk.fill('bg'))
+    screen = fk.screen('scr_weight', [*nodes, gate], caption='scr_weight', fill_=fk.fill('bg'))
     return fk.config(screens=[screen], colors=COLORS, typography=TYPO)
 
 
@@ -130,6 +130,24 @@ raises('flowkit refuses rich text as the unit', lambda: wheel(unit=fk.rich('kg')
 raises('flowkit refuses an undeclared preset', lambda: config(wheel(preset='display')),
        'display')
 
+# ---- flowkit: the stepper display
+check('flowkit writes no display for a wheel', 'display' not in p, json.dumps(p))
+sp = wheel(display='stepper', min=0, max=14, default=3, unit=None,
+           button_size=40, button_color_id='ink', icon_color_id='bg')['props']
+check('flowkit writes the stepper props',
+      (sp['display'], sp['buttonSize'], sp['buttonColor'], sp['iconColor'])
+      == ('stepper', 40, fk.color('ink'), fk.color('bg')), json.dumps(sp))
+bare = wheel(display='stepper')['props']
+check('flowkit leaves the stepper defaults unwritten',
+      not {'buttonSize', 'buttonColor', 'iconColor'} & set(bare), json.dumps(bare))
+raises('flowkit refuses an unknown display', lambda: wheel(display='slider'), "'wheel' or 'stepper'")
+raises('flowkit refuses stepper props on a wheel', lambda: wheel(button_color_id='ink'),
+       "only display='stepper'")
+raises('flowkit refuses a button size of 0', lambda: wheel(display='stepper', button_size=0),
+       'above 0')
+raises('flowkit refuses an off-grid stepper range', lambda: wheel(display='stepper', step=0.1,
+       min=0, max=2, default=0.3), 'Step 0.1 → 0.25')
+
 # ---- verifier
 result = verify(cfg)
 check('verifier is clean on a flowkit wheel',
@@ -142,6 +160,18 @@ wheels(bad)[0]['props'].update({'min': 35.5, 'step': 1})
 out = verify(bad).stdout
 check('verifier warns wheel_range_adjusted with the numbers to write',
       'wheel_range_adjusted' in out and 'Min 35.5 → 36' in out and 'min 36' in out, out)
+
+stepper_cfg = config(wheel(display='stepper', button_color_id='ink', icon_color_id='bg'))
+result = verify(stepper_cfg)
+check('verifier is clean on a flowkit stepper', result.returncode == 0
+      and 'buttonColor' not in result.stdout and 'iconColor' not in result.stdout,
+      result.stdout + result.stderr)
+gradient_button = copy.deepcopy(stepper_cfg)
+wheels(gradient_button)[0]['props']['buttonColor'] = {
+    'type': 'gradient', 'angle': 0, 'stops': [{'color': fk.color('ink'), 'position': 0},
+                                              {'color': fk.color('bg'), 'position': 1}]}
+out = verify(gradient_button).stdout
+check('verifier refuses a gradient stepper button', 'buttonColor' in out and 'gradient' in out, out)
 
 nameless = copy.deepcopy(cfg)
 wheels(nameless)[0]['props'].pop('customId')

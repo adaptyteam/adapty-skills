@@ -258,7 +258,7 @@ it. Write it in English, in this shape: the shape to follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature health-check --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context '<health|check|other>'
+    --context '<health|check|other> question'
   ```
 
 - **Tell the user in one line, after Next steps, only when the command printed `Feedback sent.`**:

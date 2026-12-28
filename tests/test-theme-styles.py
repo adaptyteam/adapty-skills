@@ -289,7 +289,7 @@ silent('input border on one gradient layer (the service accepts one)',
 
 print('flowkit.config()')
 card = fk.stack([fk.text(fk.rich('Hi'), preset='h1', color_id='ink')], fill_=fk.fill('card'))
-scr = [fk.screen('scr_main', [card], fill_=fk.fill('bg'))]
+scr = [fk.screen('scr_main', [card], caption='scr_main', fill_=fk.fill('bg'))]
 TYPO = [('h1', 'H1', 28, 'bold')]
 INK = ('ink', 'Ink', '#111114', '#F5F5F7')
 
@@ -308,7 +308,7 @@ silent('flowkit-built stack', built)
 DARK_URL = 'https://public-media.adapty.io/x-dark.png'
 lit = fk.config(screens=[fk.screen('scr_main', [fk.image(URL, preview='UklGRg==', media_id=1,
                                                          dark=DARK_URL, dark_preview='UklGRg==',
-                                                         dark_media_id=2)])],
+                                                         dark_media_id=2)], caption='scr_main')],
                 typography=TYPO, colors=[INK])
 props = next(e for e in lit['screens'][0]['elements']['map'].values() if e['type'] == 'image')['props']
 dark_entry = lit['localization']['content'].get((props.get('imageDark') or {}).get('_lid'), {})

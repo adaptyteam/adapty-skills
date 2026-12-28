@@ -41,7 +41,7 @@ def findings(doc):
 
 
 def build(nodes):
-    return f.config(screens=[f.screen('scr_a', nodes)])
+    return f.config(screens=[f.screen('scr_a', nodes, caption='scr_a')])
 
 
 # --- the search an agent runs -----------------------------------------------------------------

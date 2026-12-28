@@ -100,11 +100,16 @@ Use the growth-advisor skill, "Recurring checks". This run starts with nobody wa
 
 List the live A/B tests of the Adapty app "<APP NAME>" (app id <APP_ID>): ab-tests list --state
 live, once with --type flow and once with --type paywall. For each, read ab-tests metrics total and
-hypotheses by-ab-test.
+hypotheses by-ab-test. That list leaves out the tests across several placements: read them with
+cross-ab-tests list --state live, once per type too, after the probe in the ab-tests skill's "Tests
+across several placements".
 
 Report one block per test, the ones ready to decide first: its name and placement, days run,
 each arm's purchases against about 200, and whether a leader has settled by the ab-tests skill's
-"Results and the leader". Name no leader that has not settled. No live test: say so in one line.
+"Results and the leader". Name no leader that has not settled. Then one line per test across
+several placements: its name, its placements, days run, and that its results are in the dashboard.
+No live test in either list: say so in one line. When this CLI cannot read the tests across several
+placements, say that in one line, and never that none run.
 End with Next steps: for each test ready to decide, "Stop <name> and keep <the leader>?".
 <DESTINATION>
 

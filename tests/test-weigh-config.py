@@ -10,6 +10,8 @@ this suite starts, so nothing reaches the network.
                both versions and timing the slow link by the smallest
             -- the default's image copied into other locales
             -- a three-sentence summary: what is heavy, what it does, what I can do
+    CLIP    -- the weight of a light clip, and of an HLS clip by its largest version; not said
+               twice when the clip is heavy; no number when it is unreachable
     SILENT  -- every real export, offline
             -- a config over 1 MB and an image with its own file in three locales: the config's
                own download is the server's to measure, read by `live` after a publish
@@ -38,7 +40,7 @@ MIB = 1024 * 1024
 SIZES = {'/big.png': 1536 * 1024, '/small.png': 20 * 1024, '/es.png': 20 * 1024,
          '/fr.png': 20 * 1024, '/de.png': 20 * 1024, '/700k.png': 700 * 1024,
          '/900k.png': 900 * 1024, '/edge.png': MIB, '/over.png': MIB + 1,
-         '/under.mp4': 5 * MIB - 1, '/at.mp4': 5 * MIB,
+         '/light.mp4': 640 * 1024, '/under.mp4': 5 * MIB - 1, '/at.mp4': 5 * MIB,
          # HLS versions as the video host serves them: an init segment and media segments
          '/hls/v/1/init.mp4': 3000, '/hls/v/1/seg-1.m4s': 600 * 1024,
          '/hls/v/2/init.mp4': 3000, '/hls/v/2/seg-1.m4s': 2 * MIB - 3000,
@@ -49,6 +51,8 @@ MASTER = '#EXTM3U\n' + ''.join(
     f'#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION={w}x{h}\nv/{n}/media.m3u8\n'
     for n, w, h in ((1, 480, 854), (2, 720, 1280), (3, 1080, 1920)))
 PLAYLISTS = {'/hls/master.m3u8': MASTER,
+             '/light/master.m3u8': '#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=480x854\n'
+                                   '../hls/v/1/media.m3u8\n',
              '/under/master.m3u8': '#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=480x854\n'
                                    '../hls/v/1/media.m3u8\n#EXT-X-STREAM-INF:RESOLUTION=720x1280'
                                    '\n../hls/v/4/media.m3u8\n'}
@@ -139,19 +143,40 @@ check('FIRES on an image stored at 1 048 577 bytes', code == 1 and '1.0 MB PNG' 
 video = lambda path: flow({'en': {'videoUrl': HOST + path}}, kind='video')
 # both clips are over the 3 MB a user downloads in all, so only the file's own line tells
 code, out = weigh(video('/under.mp4'))
-check('SILENT on a video one byte under 5 MiB', 'The video on' not in out, out)
+check('SILENT on a video one byte under 5 MiB', 'The video on Welcome is a' not in out, out)
 code, out = weigh(video('/at.mp4'))
 check('FIRES on a video stored at 5 MiB', code == 1 and 'The video on Welcome is a 5.0 MB' in out,
       out)
 code, out = weigh(video('/under/master.m3u8'))
 check('SILENT on an HLS video whose largest version is one byte under 5 MiB',
-      'The video on' not in out, out)
+      'The video on Welcome is a' not in out, out)
 code, out = weigh(video('/hls/master.m3u8'))
 check('FIRES on an HLS video whose largest version is 5 MiB, weighed by its segments',
       code == 1 and 'The video on Welcome is a 5.0 MB download at its 1080 px version' in out, out)
 check('NAMES the version a slow connection gets', 'its 480 px version, 603 KB' in out, out)
 check('TIMES the slow link by the smallest version', 'for about 3 s' in out and 'about 3 s on a slow' in out, out)
 check('ASKS for a smaller upload, not a codec', 'about 720 px' in out and 'H.264' not in out, out)
+
+# the clip's own weight, for the reply that adds it: never an exit code, never said twice
+CLIP = 'Clip weight, to say in the reply that adds the clip:\n'
+code, out = weigh(video('/light.mp4'))
+check('CLIP: a light clip is named with its weight, exit 0, no time',
+      code == 0 and CLIP + 'The video on Welcome weighs 640 KB on a phone.\n' in out
+      and 'slow' not in out, out)
+code, out = weigh(video('/light/master.m3u8'))
+check('CLIP: an HLS clip weighs its largest version, init segment included',
+      code == 0 and 'weighs 603 KB on a phone.' in out, out)
+code, out = weigh(video('/at.mp4'))
+check('CLIP: a heavy clip the Load time line names is not said twice',
+      code == 1 and 'is a 5.0 MB' in out and 'Clip weight' not in out, out)
+code, out = weigh(video('/gone/master.m3u8'))
+check('CLIP: an unreachable clip gets no number, exit 0',
+      code == 0 and 'could not be measured: give the size of the file' in out
+      and 'weighs' not in out and 'Not measured' in out, out)
+code, out = weigh(flow({'en': img('/small.png')}))
+check('CLIP: silent without a clip', 'Clip weight' not in out, out)
+code, out = weigh(video('/light.mp4'), '--offline')
+check('CLIP: silent offline', code == 0 and 'Clip weight' not in out, out)
 
 code, out = weigh(flow({'en': img('/big.png')}))
 check('FIRES on a 1.5 MB image', code == 1 and '1.5 MB PNG' in out, out)

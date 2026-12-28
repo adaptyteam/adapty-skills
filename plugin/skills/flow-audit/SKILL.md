@@ -195,8 +195,9 @@ status}` — not a bare config. Every check in Phase 4 wants the bare config, so
 `config` before running anything. **Keep the envelope**, and not only for `updated_at`:
 when the last publish failed it also carries `publication_status`, `transform_error` and
 `publication_error`, which is the only place in this audit the *reason* for a
-`publication_failed` status appears. `products list --json` returns `{"data": [...]}`; the
-audit script accepts either that wrapper or a bare array.
+`publication_failed` status appears. A `layouts_count` over 1 in it means layouts this audit
+does not see ([What you cannot check](#what-you-cannot-check)). `products list --json` returns
+`{"data": [...]}`; the audit script accepts either that wrapper or a bare array.
 
 The catalog fetch happens **before** the checks run, in this same phase, because every
 product finding in Phase 4 is a comparison against it — a bound product absent from the
@@ -237,20 +238,21 @@ xargs -P 8 -I{} sh -c "$ADAPTY placements get {} --app $APP --json > placements/
   < placement-ids.txt
 python3 -c "import glob, json; json.dump([json.load(open(f)) for f in \
 glob.glob('placements/*.json')], open('placements.json', 'w'))"
-python3 -c "import json; print('\n'.join(sorted({a['ab_test_id'] for p in \
-json.load(open('placements.json')) for a in p.get('audiences') or [] if a.get('ab_test_id')})))" \
-  > ab-test-ids.txt
+python3 -c "import json; print('\n'.join(sorted({('cross-' if 'cross' in a.get('content_type', '') \
+else '') + 'ab-tests ' + a['ab_test_id'] for p in json.load(open('placements.json')) \
+for a in p.get('audiences') or [] if a.get('ab_test_id')})))" > ab-test-ids.txt
 mkdir -p ab-tests
-xargs -P 8 -I{} sh -c "$ADAPTY ab-tests get {} --app $APP --json > ab-tests/{}.json" \
-  < ab-test-ids.txt
+xargs -P 8 -I{} sh -c "set -- {}; $ADAPTY \$1 get \$2 --app $APP --json > ab-tests/\$2.json \
+|| rm ab-tests/\$2.json" < ab-test-ids.txt
 python3 -c "import glob, json; json.dump([d for f in glob.glob('ab-tests/*.json') \
 for d in [json.load(open(f))] if isinstance(d, dict) and d.get('ab_test_id')], \
 open('ab-tests.json', 'w'))"
 ```
 
-A placement that runs an A/B test shows the test's variants, which only `ab-tests get` lists.
-A test it cannot read (a shared test, or a CLI without `ab-tests`) is left out, and the audit
-then asks the user to check that placement instead of saying no placement shows the flow.
+A placement that runs an A/B test shows the test's variants, which only `ab-tests get` lists, or
+`cross-ab-tests get` for one test across several placements. A test it cannot read (a CLI without
+`ab-tests` or `cross-ab-tests`) is left out, and the audit then asks the user to check that
+placement instead of saying no placement shows the flow.
 
 Then read which languages the app's **other published flows** offer, so the audit can say
 when this one lacks a language the rest of the app speaks:
@@ -342,9 +344,9 @@ otherwise drop `--fonts`; the script then reads the names saved with the flow, w
 older, and its findings say so. Never publish to refresh that copy: the audit runs before a
 release.
 
-A block that turns between a column and a row on a wide screen (an adaptive container) is laid
-out by the app's Adapty SDK, and an older one lays it out differently or shows the phone layout,
-with nothing warning. If the user has said which SDK version the app ships, add
+Some of what a flow draws needs a newer Adapty SDK (a block that turns between a column and a row
+on a wide screen, a faded image or video, gradient text, a custom element), and an older one
+shows something else, with nothing warning. If the user has said which SDK version the app ships, add
 `--sdk ios=<version>,android=<version>` (either half alone is fine): a version too old for the
 flow becomes a `risk`. Don't ask for it just for this; without `--sdk` the report puts the
 versions in its check-it-yourself list.
@@ -515,8 +517,8 @@ shape, not words to copy:
 **What happens next** is printed whenever at least one finding fired. It routes every
 numbered finding by who acts on it, pointing back at numbers and never restating a
 finding: **Answer these first** (a question whose answer can turn it into a blocker —
-"do you ship on Android?"), **I can fix …** (a flow edit, a placement, or anything else
-this run can hand on), **… are yours to do in the Adapty dashboard**, and **… optional**
+"do you ship on Android?"), **I can fix …** (a flow edit, a placement, a store ID on a product,
+or anything else this run can hand on), **… are yours to do in the Adapty dashboard**, and **… optional**
 (a risk nobody has to act on). A group with no members prints nothing, and when every
 finding is one this run can fix, the offer says "I can fix all of these". **Check these
 yourself** prints only once nothing blocks, and every line there says where to look,
@@ -542,6 +544,12 @@ user how to check it themselves.
   placements show this flow and whether they are switched on (Phase 3); it cannot see
   the app's code. If a placement shows the flow, say which, and that the app has to
   fetch it by that ID.
+- **The flow's other layouts.** `config` holds the default layout only. With a
+  `layouts_count` over 1, the flow also has layouts for other devices (Tablet, a phone
+  size, one platform), and each is what its devices show, an iPad in App Review included.
+  Name them (`flows layouts list`; over MCP `flows_draft_query`) as not checked, so the
+  verdict reads **Almost ready**, and tell the user to open each in the Flow Builder and
+  check its purchase, restore and legal links and its prices there.
 - **What a custom action does.** The audit lists every custom action ID and asks; it
   never assumes one asks for a permission or signs anyone in. Until the user answers,
   the verdict cannot read **Ready to publish**, and the store-review checks that depend
@@ -570,7 +578,9 @@ and point it at the findings by number — "fix blockers 1 and 2" is enough cont
 `flow-generator` re-fetches the flow itself rather than trusting this run's copy. It
 owns the backup, `diff-config.py`, `--expected-updated-at`, the approval gate with a
 before/after render, and the actual `flows config update` call. For "no placement shows
-this flow", its phase 6 attaches one once the flow is published. If `flow-generator` is
+this flow", its phase 6 attaches one once the flow is published. A store ID the user sends
+for a product (`product-store-gap`, `play-base-plan-missing`) goes to `adapty-integration`
+instead, which asks for its own yes before the write. If `flow-generator` is
 not installed, say what to change instead and give the user the builder link.
 
 ## Feedback note

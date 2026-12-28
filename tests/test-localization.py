@@ -3,15 +3,16 @@
 
 Repo-only. Four things are pinned here, and each is a way the port could be wrong quietly:
 
-  1. `catalog()` matches the builder's own migration 013 BYTE FOR BYTE, key order and warnings
-     included, on every case in `tests/localization-oracle/`. Every case runs on one document,
+  1. `catalog()` matches the builder's own migrations 013 and 014 BYTE FOR BYTE, key order and
+     warnings included, on every case in `tests/localization-oracle/`. Every case runs on one document,
      `base-input.json`; a case file holds only its locale fields (`locales`, `defaultLocale`,
      `localization`), the output the real TypeScript step produced, and its warnings. They cover conditional text with a
      matching and a mismatched locale, orphan locales, alerts nested in a conditional action,
      components, an existing catalog beside inline values, no declared locales, `locales` that
      is not an array, and a `defaultLocale` that is a locale CODE. A port that is merely
      plausible would drift from the builder on exactly these.
-  2. It is idempotent: the tracked corpus (every fixture is stored v13) comes back unchanged.
+  2. It is idempotent: the tracked corpus (every fixture is stored v13) comes back unchanged
+     apart from the version, because every stored screen name is already valid and unique.
   3. `resolve()` is a read view that cannot be mistaken for stored data: no `_lid` anywhere in
      it, no catalog left in it, and resolving it again changes nothing.
   4. The shipped copies (flow-generator, flow-audit, paywall-compliance) are byte-identical, so a
@@ -79,7 +80,10 @@ for path in corpus:
         # is pinned in the next section, so it is not an idempotence case.
         continue
     out, w = L.catalog(doc)
-    check(f'{os.path.basename(path)} comes back unchanged', out == doc and not w)
+    # Every stored screen already has a valid unique name, so migration 014 changes only the
+    # version number.
+    check(f'{os.path.basename(path)} comes back unchanged apart from schemaVersion 14',
+          out == dict(doc, schemaVersion=L.SCHEMA_VERSION) and not w)
 
 print('\ncatalog() refuses what it cannot convert')
 for label, doc in (('schemaVersion 10', {'schemaVersion': 10, 'screens': []}),

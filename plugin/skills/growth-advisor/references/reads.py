@@ -90,7 +90,7 @@ def argv(adapty):
     cache and pay its start-up on every call. A form that does not resolve stays as given."""
     if adapty in _ARGV:
         return _ARGV[adapty]
-    words = shlex.split(adapty)
+    words = [w.strip('"') for w in shlex.split(adapty, posix=os.name != 'nt')]  # posix=False keeps a Windows path's backslashes
     spec = next((w for w in words[1:] if not w.startswith('-')), None)
     npx = bool(words) and os.path.basename(words[0]) in ('npx', 'npx.cmd')
     if words:
@@ -1314,7 +1314,7 @@ def audit(a):
         print(f"   placement {p.get('title')!r} id {p.get('id')}"
               f"{'' if p.get('is_active', True) else ' (inactive)'}")
         auds[p.get('id')] = print_audiences(a.adapty, a.app, p.get('id'), names, top_codes, seg_cache)
-    tests = ab_tests(a, names, auds, cap=40) or []
+    tests = (ab_tests(a, names, auds, cap=40) or []) + cross_ab_tests(a, names)
     flows_reach(a, names, lists['flows'], auds, tests)
     paywalls_reach(a, names, lists['paywalls'], auds, tests)
     split_money(R('1. revenue by payment: Activation is first payments, Renewal N the later ones',
@@ -1605,7 +1605,8 @@ def history_args(a, pid, kind, tests):
 
 
 def arm_numbers(r):
-    return {'purchases': r.get('purchases'), 'views': r.get('views'), 'p2bb': r.get('probability')}
+    return {'purchases': r.get('purchases'), 'views': r.get('views'), 'p2bb': r.get('probability'),
+            'viewers': r.get('unique_profiles_views', r.get('views')), 'why': r.get('probability_reason')}
 
 
 def test_metrics(a, tests):
@@ -1650,34 +1651,86 @@ def around(tree, x):
     return None, None, None, False
 
 
+# P2BB's `probability_reason` codes (null while P2BB is a number). Every arm null: the first that holds names the
+# cause; an arm without views beside arms with a P2BB is left out of the comparison. An unknown code gets NO_REASON.
+REASONS = ('no_views', 'payers_exceed_viewers', 'other_arm_payers_exceed_viewers', 'one_viewed_arm', 'calculation_failed')
+NO_REASON = 'the API gave a reason this read does not know'
+
+
+def not_computed(rows, label):
+    """Why P2BB is empty on every arm: from `probability_reason` when the API sends it, else guessed from the counts
+    (an older API): fewer than two arms with viewers, an arm with more payers than viewers, or no number from the
+    model. Payers are never more than purchases, so the guess names the second only where purchases outnumber viewers."""
+    codes = [r.get('why') for r in rows]
+    viewers = [r.get('viewers') or 0 for r in rows]
+    seen = [r for r, v in zip(rows, viewers) if v]
+    one = (f"only {label(seen[0]['id'])} had viewers" if len(seen) == 1 else 'only one arm had viewers') + \
+        ', and P2BB needs two arms with viewers'
+    if any(codes):
+        code = next((c for c in REASONS if c in codes), None)
+        over = next((r for r in rows if r.get('why') == 'payers_exceed_viewers'), None)
+        return {'no_views': 'no arm had viewers', 'one_viewed_arm': one, 'calculation_failed': 'the model gave no number',
+                'payers_exceed_viewers': f"{label(over['id']) if over else 'an arm'} has more payers than viewers "
+                                         '(purchases came in where no view was logged)'}.get(
+            'payers_exceed_viewers' if code == 'other_arm_payers_exceed_viewers' else code, NO_REASON)
+    buys = [r.get('purchases') or 0 for r in rows]
+    over = next((r for r, b, v in zip(rows, buys, viewers) if b > v), None)
+    if over:
+        more = (f"{label(over['id'])} has {'purchases and no viewers' if not over.get('viewers') else 'more purchases than viewers'}"
+                ' (purchases came in where no view was logged)')
+    if len(seen) < 2:
+        return ('no arm had viewers' if not seen else one) + (f'; {more}' if over else '')
+    return f'{more}, or the model gave no number' if over else 'the model gave no number'
+
+
+def left_out(r, label):
+    """An arm with P2BB empty beside arms that have one: it is left out of the comparison, not a failed test."""
+    if r.get('why') == 'arm_without_views' or (not r.get('why') and not r.get('viewers')):
+        return f"{label(r['id'])} had no viewers, so P2BB compares only the other arms"
+    cause = {'calculation_failed': ' (the model gave no number for it)'}.get(r.get('why'), '')
+    return f"{label(r['id'])} has no P2BB{cause}, so P2BB compares only the other arms"
+
+
 def outcome(days, rows, ids, kept, before, label, missing):
-    """A finished test's OUTCOME word and its sentence. The first that holds: too short; no numbers; P2BB not
-    computed (the ab-tests skill's "Results and the leader", 1-3); an arm under ENOUGH purchases; a tie at the top;
-    a leader under CLEAR (not settled); then the leader against what the audience showed before the test and what
-    it kept. The leader is the arm with the highest P2BB above 0."""
+    """A finished test's OUTCOME word and its sentence. The first that holds: too short; an arm's numbers not read;
+    P2BB not computed (the ab-tests skill's "Results and the leader", 1-4); an arm under ENOUGH purchases; a tie at
+    the top; a leader under CLEAR (not settled); then the leader against what the audience showed before the test
+    and what it kept. The leader is the arm with the highest P2BB above 0. A read arm with P2BB null is the API's
+    "not computed", never a failed read: a read that failed leaves the arm without numbers. P2BB null on some arms
+    only leaves them out of the comparison: the rest is decided on the arms that have one, and an arm left out with
+    viewers (P2BB failed for it) makes any lead not settled."""
     if days < 7:
         return 'SHORT', f'not a result: it ran {days} days, under a week'
-    p = [r.get('p2bb') for r in rows]
-    if not rows or any(v is None for v in p):
-        return 'NOT READ', f'its arms\' P2BB was not read: {missing}; the dashboard\'s test page has it'
-    buys, views = [r.get('purchases') or 0 for r in rows], [r.get('views') or 0 for r in rows]
-    if not any(p):
+    if not rows or not all(r.get('read') for r in rows):
+        return 'NOT READ', f'its arms\' numbers were not read: {missing}; the dashboard\'s test page has them'
+    buys = [r.get('purchases') or 0 for r in rows]
+    if all(r.get('p2bb') is None for r in rows):
+        return 'NOT COMPUTED', f'not a result: P2BB was not computed: {not_computed(rows, label)}'
+    out = [r for r in rows if r.get('p2bb') is None]
+    rows = [r for r in rows if r.get('p2bb') is not None]
+    p = [r['p2bb'] for r in rows]
+    note = ''.join(f'; {left_out(r, label)}' for r in out)
+    if not any(p):  # an older API's "not computed"; a computed P2BB adds up to 100 over the arms
         return 'NOT COMPUTED', 'not a result: P2BB is 0 on every arm, so it was not computed'
     if not any(buys) and len(set(p)) == 1:
         return 'NOT COMPUTED', 'not a result: no arm had a purchase'
-    if not any(views):
-        return 'NOT COMPUTED', 'not a result: no arm had views'
-    few = min(rows, key=lambda r: r.get('purchases') or 0)
+    few = min(out + rows, key=lambda r: r.get('purchases') or 0)
     if (few.get('purchases') or 0) < ENOUGH:
-        return 'FEW', (f"not a result: {label(few['id'])} had {num(few.get('purchases') or 0)} purchases, under about "
-                       f'{ENOUGH} in each arm')
+        lone = few in out and not few.get('viewers')
+        return 'FEW', (f"not a result: {label(few['id'])} had {'no viewers and ' if lone else ''}"
+                       f"{num(few.get('purchases') or 0)} purchases, under about {ENOUGH} in each arm"
+                       + ('; P2BB compares only the other arms' if lone else note))
     top = max(p)
+    if any(r.get('viewers') for r in out):
+        lead = f'the arms compared are level at P2BB {top:.0f}%' if p.count(top) > 1 else \
+            f'{label(rows[p.index(top)]["id"])} is ahead at P2BB {top:.0f}%'
+        return 'NOT SETTLED', f'not settled: {lead}{note}; it rules nothing out'
     if p.count(top) > 1:
-        return 'EVEN', f'no clear difference: the arms are level at P2BB {top:.0f}%; it counts as a loss for the change'
+        return 'EVEN', f'no clear difference: the arms are level at P2BB {top:.0f}%{note}; it counts as a loss for the change'
     ahead = rows[p.index(top)]['id']
     if top < CLEAR:
-        return 'NOT SETTLED', f'not settled: {label(ahead)} is ahead at P2BB {top:.0f}%; it rules nothing out'
-    said = f'{label(ahead)} came out ahead (P2BB {top:.0f}%)'
+        return 'NOT SETTLED', f'not settled: {label(ahead)} is ahead at P2BB {top:.0f}%{note}; it rules nothing out'
+    said = f'{label(ahead)} came out ahead (P2BB {top:.0f}%{note})'
     if kept is None:
         return 'AHEAD', f'{said}; which arm the audience kept is not in the data'
     if kept != ahead:
@@ -1718,8 +1771,14 @@ def past_test(x, arms, days, kept_now, tree, metrics, label):
                                             if 'product_id' in p and p.get('title')}),
              'plans': {p.get('product_set') for p in nodes(tarms.get(cid) or {})
                        if 'product_id' in p and p.get('product_set') in PLAN_DAYS}}
-        src = read.get(cid) or (arm_numbers(tarms[cid]) if flow and cid in tarms else {})
-        r.update({k: src.get(k) for k in ('purchases', 'views', 'p2bb')})
+        # read: the arm's P2BB was read, a number or null; a tree node without `probability` carries none
+        if cid in read:
+            src, got = read[cid], True
+        elif flow and cid in tarms:
+            src, got = arm_numbers(tarms[cid]), 'probability' in tarms[cid]
+        else:
+            src, got = {}, False
+        r.update({k: src.get(k) for k in ('purchases', 'views', 'viewers', 'p2bb', 'why')}, read=got)
         rows.append(r)
 
     def shown(n):
@@ -1742,11 +1801,16 @@ def past_test(x, arms, days, kept_now, tree, metrics, label):
             kept = of(after) if of(after) in ids and not test_of(after) else None
     kind, products = what_changed(rows, label)
     print(f'      {products}')
-    if any(r.get('p2bb') is not None for r in rows):
-        print('      arms over the test\'s life: ' + '; '.join(
-            f"{label(r['id'])} purchases {num(r.get('purchases') or 0)}, P2BB {r.get('p2bb') or 0:.0f}%" for r in rows))
-    missing = ('the placement\'s metrics did not carry it' if flow else 'a paywall test\'s needs a CLI with '
-               '`ab-tests metrics`' if metrics is None else '`ab-tests metrics list` did not return this test')
+    def arm_said(r):
+        if not r['read']:
+            return f"{label(r['id'])} not read"
+        p2bb = 'P2BB not computed' if r.get('p2bb') is None else f"P2BB {r['p2bb']:.0f}%"
+        return f"{label(r['id'])} purchases {num(r.get('purchases') or 0)}, {p2bb}"
+    if any(r['read'] for r in rows):
+        print('      arms over the test\'s life: ' + '; '.join(arm_said(r) for r in rows))
+    missing = ('the placement\'s metrics did not carry them' if flow else 'a paywall test\'s need a CLI with '
+               '`ab-tests metrics`' if metrics is None else '`ab-tests metrics list` did not return every arm' if read
+               else '`ab-tests metrics list` did not return this test')
     word, sentence = outcome(days, rows, ids, kept, before_id, label, missing)
     print(f'      OUTCOME {word}: {sentence}')
     plan_length_note(x, rows, word, label)
@@ -1789,8 +1853,8 @@ def ab_tests(a, names, auds, pid=None, cap=None):
     its arms, and what that audience shows now. A finished test also says what its audience showed before and
     right after it, what the arms differ in, each arm's purchases and P2BB, and its OUTCOME."""
     where = f' on {names.get(pid, pid)}' if pid else ''
-    print(f'\n## A/B tests{where}, paywall and flow, every state (tests across placements and onboarding tests '
-          'are not listed)')
+    print(f'\n## A/B tests{where}, paywall and flow, every state (tests across placements are listed after '
+          'these, onboarding tests nowhere)')
     print('   A finished test ends on an OUTCOME; diagnosis.md, "Past tests", says what each means for '
           'the reply. Never call an arm "won": only the user names a winner. A live test\'s result is read with '
           '`ab-tests metrics total` through the ab-tests skill.')
@@ -1883,6 +1947,50 @@ def ab_tests(a, names, auds, pid=None, cap=None):
     if len(shown) < len(tests):
         print(f'   {len(tests) - len(shown)} more not shown: the oldest, and drafts')
     history_summary(seen)
+    return tests
+
+
+def cross_ab_tests(a, names, pid=None, cap=40):
+    """Every test across several placements, or those of one placement, in every state: what each variant shows on
+    each placement. No result: the CLI has none for these tests. Its arms come back under `_arms`, as ab_tests() does."""
+    print('\n## A/B tests across several placements, paywall and flow, every state')
+    if not has(a.adapty, ['cross-ab-tests', 'list']):
+        print('   NOT READ: this CLI cannot list them. Name a running one from the audiences above, and never write '
+              'that no such test ran')
+        return []
+    print('   The CLI has no results for these tests, so a finished one is NOT READ; the dashboard has them')
+    tests, failed = [], len(FAILED)
+    for ty in ('paywall', 'flow'):
+        tests += every_page(a.adapty, a.app, 'cross-ab-tests', ['--type', ty] + (['--placement', pid] if pid else []))
+    if len(FAILED) > failed:
+        print('   FAILED: the list could not be read; never write that no such test ran')
+    elif not tests:
+        print('   none listed')
+    tests.sort(key=lambda x: x.get('started_at') or '', reverse=True)
+    tests.sort(key=lambda x: {'live': 0, 'draft': 2}.get(x.get('state'), 1))
+    shown = tests[:cap]
+    prefetch(a.adapty, [['cross-ab-tests', 'get', x.get('ab_test_id'), '--app', a.app] for x in shown])
+    for x in shown:
+        segs = x.get('segment_ids')
+        aud = ' + '.join(str(names.get(s, s)) for s in segs) if segs else ('All users' if segs == [] else 'no audience')
+        start, stop = (x.get('started_at') or '')[:10], (x.get('stopped_at') or '')[:10]
+        when = f"{start}..{stop or 'now'}" if start else 'never started'
+        places = ', '.join(repr(p.get('title')) for p in x.get('placements') or [])
+        print(f"   {x.get('state', ''):9} {x.get('type', ''):7} {x.get('title')!r} on {places} / {aud}: {when}")
+        body, err = cli(a.adapty, ['cross-ab-tests', 'get', x.get('ab_test_id'), '--app', a.app])
+        if err:
+            FAILED.append(f"cross-ab-tests get {x.get('title')}: {err}")
+            continue
+        x['_arms'] = []
+        for v in body.get('variants') or []:
+            arms = (v.get('paywalls') or []) + (v.get('flows') or [])
+            x['_arms'] += arms
+            print(f"      {v.get('title')!r} {v.get('weight')}%: " + ', '.join(
+                f"{r.get('placement_title')!r} shows {r.get('paywall_title') or r.get('flow_name')!r}" for r in arms))
+        if start and x.get('state') != 'live':
+            print("      OUTCOME NOT READ: no command reads its results; the dashboard's test page has them")
+    if len(shown) < len(tests):
+        print(f'   {len(tests) - len(shown)} more not shown: the oldest, and drafts')
     return tests
 
 
@@ -2098,6 +2206,7 @@ def placement(a, pid, names):
           'Past tests are in "A/B tests" below.')
     aud = print_audiences(a.adapty, a.app, pid, names)
     tests = ab_tests(a, names, {pid: aud}, pid=pid) or []
+    cross_ab_tests(a, names, pid=pid)
     kind = ('flow' if any(x.get('flow_id') or str(x.get('content_type') or '').startswith('flow') for x in aud) else
             'paywall' if any(x.get('paywall_id') or x.get('content_type') in ('paywall', 'ab_test', 'cross_ab_test')
                              for x in aud) else None)

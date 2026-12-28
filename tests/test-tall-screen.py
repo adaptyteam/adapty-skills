@@ -51,7 +51,7 @@ def bar():
 def doc(nodes, **kw):
     kw.setdefault('scrollable', True)
     kw.setdefault('fill_', fk.fill(hexval='#FFFFFF'))
-    return fk.config(screens=[fk.screen('s', nodes, **kw)],
+    return fk.config(screens=[fk.screen('s', nodes, caption='s', **kw)],
                      colors=[('ink', 'Ink', '#1A1A1A', '#1A1A1A')],
                      typography=[('body', 'Body', 16, 'regular')])
 

@@ -111,7 +111,7 @@ TYPO = [('body', 'Body', 16, 'regular')]
 
 def build(parts, variables, extra=()):
     nodes = [fk.text(fk.rich(*parts), color_id='ink')] + list(extra)
-    return fk.config(screens=[fk.screen('scr_main', nodes, fill_=fk.fill('bg'))], colors=COLORS,
+    return fk.config(screens=[fk.screen('scr_main', nodes, caption='scr_main', fill_=fk.fill('bg'))], colors=COLORS,
                      typography=TYPO, variables=variables)
 
 
@@ -146,13 +146,13 @@ def app_set_cases():
           fk.on_app_value(status, with_fallback)['actions'] == [with_fallback])
 
     def screens(route_var=status, extra=(), nodes_extra=(), way_on=True):
-        done = fk.screen('scr_done', [fk.text(fk.rich('Done'), color_id='ink')],
+        done = fk.screen('scr_done', [fk.text(fk.rich('Done'), color_id='ink')], caption='scr_done',
                          fill_=fk.fill('bg'))
         route = fk.on_app_value(route_var, fk.conditional_action(
             [(fk.eq(fk.ref(status['id']), 'created'), [fk.navigate('scr_done')])]))
         not_now = [fk.stack([], actions=[fk.close()])] if way_on else []
         wait = fk.screen('scr_wait', [fk.text(fk.rich('Status: ', fk.Var(status)),
-                                              color_id='ink')] + list(nodes_extra) + not_now,
+                                              color_id='ink')] + list(nodes_extra) + not_now, caption='scr_wait',
                          fill_=fk.fill('bg'), on_app_value=[route, *extra])
         return [wait, done]
 
@@ -440,7 +440,7 @@ def main():
     check('a legacy tag in conditional text builds',
           bool(fk.config(screens=[fk.screen('scr_main', [fk.text(fk.switch_rich(
               [(fk.eq(fk.ref(name['id']), 'Max'), ['Hey Max'])], default=['Hi']),
-              color_id='ink')], fill_=fk.fill('bg'))], colors=COLORS, typography=TYPO,
+              color_id='ink')], caption='scr_main', fill_=fk.fill('bg'))], colors=COLORS, typography=TYPO,
               variables=[name])))
     check('a legacy tag in an alert builds: the alert reads its current value',
           bool(build(['x'], [name], [fk.stack([], actions=[
@@ -604,6 +604,21 @@ def main():
     text_values(price)['sr'][0]['content'][1]['attrs']['variableId'] = 'p1.prod_price'
     check('a locale whose price differs is still an error',
           any('variable nodes differ' in l for l in all_lines(price)))
+    # Each variable node resolves from its own id, so a translation may order the price and the
+    # period its own way; the same variables in another order are no error, a missing one is.
+    def two_vars(order):
+        node = lambda i: {'type': 'variable', 'attrs': {'variableId': i}}
+        return [{'type': 'paragraph', 'content': [node(order[0]),
+                 {'type': 'text', 'text': ' / ', 'attrs': {}}, node(order[1])]}]
+    swapped = copy.deepcopy(per)
+    text_values(swapped)['en'] = two_vars(['p1.prod_price', 'p1.prod_billing_period'])
+    text_values(swapped)['sr'] = two_vars(['p1.prod_billing_period', 'p1.prod_price'])
+    check('the same variables in another word order are not an error',
+          not any('variable nodes differ' in l for l in all_lines(swapped)), all_lines(swapped))
+    one = copy.deepcopy(swapped)
+    text_values(one)['sr'][0]['content'] = text_values(one)['sr'][0]['content'][:1]
+    check('...but a locale that drops one of them still is',
+          any('variable nodes differ' in l for l in all_lines(one)))
 
     app_set_cases()
     product_text_cases()

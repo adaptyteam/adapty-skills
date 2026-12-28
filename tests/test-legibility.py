@@ -168,8 +168,42 @@ fires('the v9 object fill form, not just the v10 array',
            text_color=hexc('#FEFEFE'), tokens=PLAIN),
       'light mode')
 
+# The selected look: a card's `propsByState.selected` fill and its text's own selected colour.
+# The dark variant of the selected fill left equal to the light one turns the selected card's
+# text near-white on a light card in dark mode only, and only while it is selected.
+def selected(doc, card_fill, text_color):
+    d = copy.deepcopy(doc)
+    m = d['screens'][0]['elements']['map']
+    m['el_card']['propsByState'] = {'selected': {'fill': card_fill}}
+    m['el_txt']['propsByState'] = {'selected': {'color': text_color}}
+    return d
+
+
+SEL = DUAL + [{'id': 'accent', 'light': {'hex': '#FFE8D6'}, 'dark': {'hex': '#FFE8D6'}}]
+SEL_DONE = DUAL + [{'id': 'accent', 'light': {'hex': '#FFE8D6'}, 'dark': {'hex': '#3A2414'}}]
+fires('a selected card whose dark fill was left equal to its light one',
+      selected(flow(screen_fill=colorfill(tok('paper')), card_fill=colorfill(tok('paper')),
+                    text_color=tok('ink'), tokens=SEL),
+               colorfill(tok('accent')), tok('ink')),
+      'dark mode, in its selected look')
+
 # ------------------------------------------------------------------------------- SILENT
 print('\nSILENT where a finding would be noise:')
+
+silent('a selected card with a finished dark variant',
+       selected(flow(screen_fill=colorfill(tok('paper')), card_fill=colorfill(tok('paper')),
+                     text_color=tok('ink'), tokens=SEL_DONE),
+                colorfill(tok('accent')), tok('ink')))
+
+_same = selected(flow(screen_fill=colorfill(hexc('#FFFFFF')), card_fill=colorfill(hexc('#FFFFFF')),
+                      text_color=hexc('#FFFFFF'), tokens=PLAIN),
+                 colorfill(hexc('#FFFFFF')), hexc('#FFFFFF'))
+_hits = run(_same)
+if _hits and not any('selected look' in h for h in _hits):
+    print('  ok    a selected look equal to the base one is not reported a second time')
+else:
+    fails.append(f'selected look equal to base: expected the base finding once, got {_hits!r}')
+    print('  FAIL  a selected look equal to the base one is not reported a second time')
 
 silent('a deliberate amber accent on a light card (1.89) is a design choice, not a defect',
        flow(screen_fill=colorfill(hexc('#F4F6FA')), card_fill=None,

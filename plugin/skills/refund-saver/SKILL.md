@@ -310,7 +310,7 @@ to copy:
   ```bash
   $ADAPTY feedback --feature refund-saver --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context '<on|off|update|profile update>'
+    --context 'Refund Saver <on|off|update|profile update>'
   ```
 
 - **Tell the user in one line, in the same reply, only when the command printed `Feedback sent.`**:

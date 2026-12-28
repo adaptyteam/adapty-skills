@@ -285,8 +285,8 @@ bar = fk.tabs([fk.tab([label('Monthly')], monthly_panel, default=True),
 monthly_id, yearly_id = fk.option_ids(bar, 'period')
 yearly_bg = fk.fill_rule(fk.eq(fk.ref('period.selectedOptionId'), yearly_id),
                          fk.image_fill(yearly_url, preview=yearly_preview, media_id=yearly_media_id))
-fk.screen('scr_paywall', [bar, ...], fill_=fk.image_fill(monthly_url, preview=monthly_preview,
-                                                       media_id=monthly_media_id),
+fk.screen('scr_paywall', [bar, ...], caption='Paywall',
+          fill_=fk.image_fill(monthly_url, preview=monthly_preview, media_id=monthly_media_id),
           fill_rules=[yearly_bg], fill_transition_=fk.fill_transition('fade', duration=300),
           selectable_groups=[{'id': 'period', 'type': 'single_choice'}, ...])
 ```
@@ -314,6 +314,11 @@ wired to `props.progressBar`, so it silently ships a dead indicator — the same
 [fake carousel](#a-carousel--the-real-carousel-element-never-a-static-card-with-dots) and the fake
 footer. If step dots are what the design shows, that is still this component, not a row of dot
 stacks — but only the linear shape below has been verified on a device. `verify-config.py` warns on the dot-row shape.
+
+**It sits above the screen.** A device draws the bar above the screen's content at full width,
+wherever the screen's reference to it is; only the preview draws a reference nested in a row or a
+card in place. Keep the reference where `screen(..., progress_bar=...)` puts it, at the top of the
+screen; `verify-config.py` warns on a nested one.
 
 **One bar per flow.** `components` holds a single progress bar, and every screen that shows it
 points at the same segment. It advances on its own as the user moves through the screens that
@@ -526,7 +531,7 @@ result = fk.screen('scr_result', [
     fk.text(fk.rich('Your BMI is ', fk.Var(bmi))),
     fk.text(fk.rich('Reach your goal by ', fk.Var(goal))),
     fk.text('Above the healthy range', visibility=fk.when(fk.gt(fk.ref(bmi['id']), 25))),
-])
+], caption='Result')
 doc = fk.config(screens=[result], variables=[bmi, goal], typography=[...])
 ```
 
@@ -967,7 +972,7 @@ fk.screen('scr_paywall', [
     fk.image(url, media_id=mid, preview=pv, fit='cover', height='fill'),   # takes the surplus
     content,                                                               # hugs
     fk.stack([cta, legal_row], gap=12),                                    # the bar, in flow
-], scrollable=True)
+], caption='Paywall', scrollable=True)
 ```
 
 On a short phone it runs the other way: the fill-height block gives up height first, and the
@@ -1001,6 +1006,37 @@ refuses the pair and `verify-config.py` warns on it.
 `DEVICE=iphone-se-3` (375×667) on `references/shoot.sh`. `verify-config.py` warns when nothing
 on a screen takes the surplus, and when a spread is set across a list of rows.
 
+### A readable column on a tablet: a capped fill width
+
+Content that must not stretch across an iPad, while the phone stays as it is, needs no second
+layout: give the column `width: {"type": "fill", "max": N}`, `flowkit.stack(..., max_w=N)`. On a
+screen narrower than N the column is the full width, as before; on a wider one it is N wide. Pick
+N over 440, the widest phone, so no phone changes: about 560 for text, up to 720 for cards. All
+three parts are needed:
+
+| Part | Without it |
+| :--- | :--- |
+| `max_w=N` on the stack that holds the content (and one on the bar's content, if the bar should not stretch either) | the content stretches |
+| its parent centres it: `align_h='center'` on that stack, or `screen(..., align_h='center')` for a root child; a `footer` centres already | on a wide screen the column sits at the left |
+| at least one child with a plain `fill` width (a text is `fill` unless told otherwise) | Android draws the column as wide as its content; iOS and the preview draw it N wide, so no render shows it |
+
+```python
+content = fk.stack([title, rows], gap=30, max_w=560, padding=fk.pad(84, 38, 38, 24))
+bar = fk.footer([fk.stack([cta], max_w=560)], fill_=fk.fill('bg'))   # cta: a fill-width button
+fk.screen('scr_welcome', [content, bar], align_h='center')
+```
+
+To cap a button itself rather than a stack around it, give its label `width: fill` with `align:
+center`. In a fetched config, write the width by hand and set the parent's `layout.alignH` to
+`center`; a `hug` or fixed-width sibling then moves to the middle too, so when it must stay where
+it is, put the column in a centring stack of its own. `flowkit` refuses a missing part, and
+`verify-config.py` warns on one.
+
+The iOS behaviour is device-checked; the Android behaviour comes from the SDK's source, so tell the
+user to look at the screen on an Android tablet. Render it with `DEVICE=ipad-pro-13` (also
+`ORIENTATION=landscape`) and `DEVICE=iphone-17`. When the sizes or the order must differ on a
+tablet as well, that is a layout of its own ([layouts.md](layouts.md#a-tablet-layout)).
+
 ### A bar that stays at the bottom: use `footer`
 
 `footer` is a real element type, and it is the one thing on this page you do **not** build out of
@@ -1020,9 +1056,8 @@ It is the only component in that catalog carrying an `insertion_policy` (`screen
 props are the plain container set — `position: relative`, `width: fill`, `height: hug`, padding,
 and **an opaque `fill`**. `flowkit.footer([...])` emits it.
 
-**On a screen with a footer, keep the screen's `layout.alignV` at `start`.** `center` or `end`
-pins the content against an estimated footer height; on iOS a taller real footer then covers the
-content, and a button under it takes no taps.
+**On a screen with a footer, keep the screen's `layout.alignV` at `start`** (`verify-config.py`
+warns on `center` and `end`, which a taller real footer covers on a device).
 
 **One screen rendered eight ways**, changing a single thing at a time
 (content 14x80pt against a 900px viewport, so an in-flow bar sits below the fold):
@@ -1127,6 +1162,8 @@ close button, a corner badge — and the fallback if a device shows the `footer`
 [Layout discipline](#layout-discipline-the-support-channel-keeps-re-learning).
 
 `fixed` with `left`/`right`/`bottom` plus `width: auto` is the docked-CTA pattern (trap 9).
+An element anchored left and right is inset by `left` and `right`, never by a side margin:
+`flowkit` refuses one and `verify-config.py` warns on it.
 
 ```json
 {"id": "el_…", "type": "stack", "caption": "Button",
@@ -1568,8 +1605,11 @@ that is not at the root, and refuses two.
   | `width` fill, `height` fixed | exactly that height, top-aligned; the rest of the band shows the screen fill |
   | `width` fill, `height` hug | its natural height if that fits the band, cropped to the band if it is taller. The call is made from the image's **`previewValue`**; without one the image is treated as fitting, so a tall image letterboxes instead of cropping. Carry the preview ([`media.md`](media.md)) |
 
-- **A fade over the hero: a fill layer, or an overlay pinned to the band's bottom.** All three
-  draw in the render: a gradient layer above the image in the screen `fill` (its stops span the
+- **A fade over the hero: the image's own `fade`, a fill layer, or an overlay pinned to the band's
+  bottom.** A hero `image` or `video` element fades into the screen fill with
+  `fade=media_fade('bottom', <length>)` on SDK 4.4+, and shows whole on an older one
+  ([flow-schema.md](flow-schema.md#a-media-fade-an-image-or-a-video-melts-into-what-is-behind-it)).
+  The other three draw in the render: a gradient layer above the image in the screen `fill` (its stops span the
   whole screen, so the band shows only their top part); a cover `stack` at `height` fill whose
   `fill` is the image plus the gradient; and an `absolute` stack at `bottom: 0, left: 0, right: 0`,
   `width` auto, fixed height, listed before or after the image — that last one also drew on a

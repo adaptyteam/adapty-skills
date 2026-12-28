@@ -6,6 +6,7 @@ find a `.cmd` without the shell. `shutil.which` does. These tests stand in a
 OS when a script runs the bare word.
 """
 import importlib.util
+import os
 import pathlib
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPTS = {
     'reads': ROOT / 'plugin' / 'skills' / 'growth-advisor' / 'references' / 'reads.py',
     'migrate': ROOT / 'plugin' / 'skills' / 'migrate-placements' / 'references' / 'migrate.py',
+    'health': ROOT / 'plugin' / 'skills' / 'health-check' / 'references' / 'health.py',
 }
 
 failures = []
@@ -71,6 +73,25 @@ try:
     migrate.cli_json('adapty', ['placements', 'list'])
     check('migrate.py: a bare `adapty` runs the shim that PATH resolves',
           calls and calls[-1][0] == SHIMS['adapty'], str(calls[-1:]))
+
+    # A full Windows path in $ADAPTY keeps its backslashes: a POSIX split would start `C:npmadapty.cmd`.
+    win = r'C:\Users\me\AppData\Roaming\npm\adapty.cmd'
+    health = load('health')
+    real_name = os.name
+    os.name = 'nt'
+    try:
+        calls.clear()
+        reads.run_read(win, ['apps', 'list'])
+        check('reads.py: a Windows path in $ADAPTY keeps its backslashes',
+              calls and calls[-1][0] == win, str(calls[-1:]))
+        calls.clear()
+        migrate.cli_json(f'"{win}"', ['placements', 'list'])
+        check('migrate.py: a quoted Windows path in $ADAPTY runs as that path',
+              calls and calls[-1][0] == win, str(calls[-1:]))
+        check('health.py: a Windows path in $ADAPTY keeps its backslashes',
+              health.argv(win)[:1] == [win], str(health.argv(win)))
+    finally:
+        os.name = real_name
 finally:
     shutil.which, subprocess.run = real_which, real_run
 

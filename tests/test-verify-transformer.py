@@ -515,7 +515,7 @@ def plan_screen(branch_parts):
                         group_id='plans', default=(p == _P1)) for p in (_P1, _P2)]
     price = fk.text(fk.switch_rich([(fk.eq(fk.ref('plans.selectedProduct'), _P1), branch_parts)],
                                    default=['Pick a plan']), color_id='ink')
-    scr = fk.screen('scr_pay', [fk.stack(cards, gap=8), price], fill_=fk.fill(hexval='#FFFFFF'),
+    scr = fk.screen('scr_pay', [fk.stack(cards, gap=8), price], caption='scr_pay', fill_=fk.fill(hexval='#FFFFFF'),
                     selectable_groups=[{'id': 'plans', 'type': 'product'}])
     return fk.config(screens=[scr], colors=[('ink', 'Ink', '#111111', '#111111')],
                      typography=[('body', 'Body', 16, 'regular')],

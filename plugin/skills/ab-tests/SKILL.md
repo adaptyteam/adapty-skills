@@ -1,6 +1,6 @@
 ---
 name: ab-tests
-description: Use when a user wants to run, check or end a regular A/B test of paywalls or flows through the Adapty CLI — plan it, create the draft, change it, start it, read its results, stop it with a winner, replace a running test with a changed one, archive it, or see which tests an app has. Triggers on "run an A/B test of these two paywalls", "test my new flow against the old one", "split traffic 50/50", "start the test", "stop the test, B wins", "end this experiment", "change the weights of my test", "which tests are running", "archive the old tests", "should I stop this test", "how did the test go", "who is ahead".
+description: Use when a user wants to run, check or end a regular A/B test of paywalls or flows through the Adapty CLI — plan it, create the draft, change it, start it, read its results, stop it with a winner, replace a running test with a changed one, archive it, or see which tests an app has, tests across several placements included. Triggers on "run an A/B test of these two paywalls", "test my new flow against the old one", "split traffic 50/50", "start the test", "stop the test, B wins", "end this experiment", "change the weights of my test", "which tests are running", "archive the old tests", "should I stop this test", "how did the test go", "who is ahead".
 ---
 
 # A/B tests: plan, start, stop, replace
@@ -23,10 +23,12 @@ It does not own:
   ("A new placement"); a test on it reaches no user until the app fetches it.
 - **Onboarding tests** — not in the CLI. The user reads them in the dashboard:
   https://adapty.io/docs/add-audience-paywall-ab-test.
-- **One test across several placements** (a Crossplacement test) — neither the CLI nor the MCP server can make one:
-  `ab-tests create` takes one placement, and a placement write keeps crossplacement entries as
-  stored. Say so when asked, and send the user to the dashboard, where a second placement makes
-  the test one: https://adapty.io/docs/run_stop_ab_tests.
+- **Changing one test across several placements** (a Crossplacement test) — you read it
+  ("Tests across several placements"), the dashboard changes it. To create, start or stop one, send
+  the user there: https://adapty.io/docs/run_stop_ab_tests; its results are in the dashboard too:
+  https://adapty.io/docs/results-and-metrics. In the
+  dashboard, a test with a second placement is a test across placements. `ab-tests create` takes
+  one placement, and a placement write keeps crossplacement entries as stored.
 - **Which test to run, and what to test after a stop** → `growth-advisor`. When it hands a test
   over, its brief settles the plan; read each id again before the draft.
 - **Apple Search Ads product-page tests** → `ads-manager`.
@@ -40,7 +42,7 @@ It does not own:
 - **A fixed block where a decision is made (the effect card), one line otherwise.** Say each thing
   once.
 - **Bold the one thing that cannot be undone,** at most once per block.
-- **Be honest about scope:** say what you did not read (shared tests, a period of the results) and how the
+- **Be honest about scope:** say what you did not read (onboarding tests, a period of the results) and how the
   user can check.
 - Full, clickable links. A docs page is read as its `.md` URL; the user gets the same URL without `.md`. Reply in the user's language; the dashboard's own words stay ("Modify" is
   `replace`).
@@ -211,6 +213,25 @@ own text. These come back often:
 | `AB Test to stop must be live.` | a stop or replace of a test that is not live | say so; a new test is the way |
 | `Live Ab Test can not be deleted.` | an archive of a live test | stop it first (a stop has its own card) |
 
+## Tests across several placements
+
+`ab-tests list` leaves these tests out. When the user asks which tests run, or a placement shows a
+`cross_ab_test` or `flow_cross_ab_test` entry, read them too:
+
+- `cross-ab-tests list`: one type per call, with the flags of `ab-tests list` (flow tests unless
+  `--type paywall`, so ask for both): each test with its state, `placements` and `variants` (title, weight).
+- `cross-ab-tests get <id>`: what each variant shows on each placement (`variants[].paywalls` or
+  `variants[].flows`, one entry per placement). It takes the `ab_test_id` of the placement entry
+  and no `--type`.
+
+No command reads the results of such a test, `ab-tests metrics` included: never offer them. Say that
+its results are in the dashboard (https://adapty.io/docs/results-and-metrics), and its stop and its
+changes too (https://adapty.io/docs/run_stop_ab_tests).
+
+Probe `$ADAPTY cross-ab-tests --help` first. If it reports no such topic, try
+`npx --yes adapty@beta cross-ab-tests --help` once; if that fails too, say this CLI cannot read
+tests across placements yet, and never that none run.
+
 ## The effect card: before start, stop, replace, archive
 
 1. **Read the test:** `ab-tests get <id> --json`. For a start, stop or replace also read the
@@ -228,6 +249,7 @@ own text. These come back often:
    > - Stops: the Monthly paywall stops for German users; the test "Old test" running there
    >   becomes completed.
    > - Moves: German users who also match "Premium users" go into the test.
+   > - Blocks: "Spring offer" cannot stop with a winner in the dashboard while this test runs.
    > - **Cannot be undone.** Stopping it later does not bring back what it replaced.
    >
    > Start it?
@@ -237,8 +259,9 @@ own text. These come back often:
    - **Start.** The audience is the placement row with the same segment (`[]` is the default row).
      A segment with no row gets a new row at the top, so users of this segment who match another
      audience move into the test: name those audiences. A row that holds a test ends that test: it
-     becomes completed. A row that holds a shared test (`cross_ab_test`,
-     `flow_cross_ab_test`) is not yours: send the user to the dashboard.
+     becomes completed. A shared-test row (`cross_ab_test`, `flow_cross_ab_test`) is not
+     yours and never the row you start on; when one has this test's segment, the card gets the
+     Blocks line: that test cannot stop with a winner while this one runs.
    - **Stop.** Say which content the audience shows afterwards (the winner, the other content, or
      nothing: its row leaves the placement and its users get the next audience they match). The
      test becomes completed and **does not run again**.
@@ -274,12 +297,13 @@ flow test when it is a number. What each number means and when it is not compute
 The leader is the first of these that holds, from the lifetime P2BB of the arms in `total` or
 `list`:
 
-1. P2BB 0 on every arm: "P2BB is not computed". No arm.
-2. No `purchases` on any arm and the same P2BB on every arm: "not computed: no purchase". No arm.
-3. No `views` on any arm, whatever the P2BB: "not computed: no views". No arm.
-4. Paywall test: the arm with the highest P2BB above 0, said as the arm the dashboard highlights.
+1. No `views` on any arm (P2BB is empty then): "not computed: no views". No arm.
+2. P2BB empty (`null`) on every arm: "P2BB is not computed". No arm.
+3. P2BB 0 on every arm: "P2BB is not computed". No arm.
+4. No `purchases` on any arm and the same P2BB on every arm: "not computed: no purchase". No arm.
+5. Paywall test: the arm with the highest P2BB above 0, said as the arm the dashboard highlights.
    A tie above 0: the arms are level and the dashboard preselects the first arm of the total.
-5. Flow test: the arm with a strict top P2BB above 0, said the same way. A tie: the arms are level,
+6. Flow test: the arm with a strict top P2BB above 0, said the same way. A tie: the arms are level,
    no arm.
 
 The leader is not a winner. Take it only from `total` or `list`, never from the P2BB of a period
@@ -505,7 +529,7 @@ follow, not words to copy:
   turn or a workaround; `negative`, this skill or the CLI is what stopped you. Neutral and negative
   notes add "Got in the way:": the command and its error, or the step of this skill that was
   missing, never a value.
-- **`--context` carries the command, never an id**: `create`. A note with no test names what was
+- **`--context` carries the command, never an id**: `A/B test create`. A note with no test names what was
   attempted: `create a paywall test`. Adapty knows the account from the sign-in.
 - **Write the note into the command in single quotes**, never from a file or a script, so anyone
   reviewing the call can read what goes out. Inside single quotes the shell runs nothing, so drop
@@ -514,7 +538,7 @@ follow, not words to copy:
   ```bash
   $ADAPTY feedback --feature ab-tests --sentiment <positive|neutral|negative> \
     --message '<the note>' \
-    --context '<create|start|replace>'
+    --context 'A/B test <create|start|replace>'
   ```
 
 - **Tell the user in one line, in the same reply, only when the command printed `Feedback sent.`**:

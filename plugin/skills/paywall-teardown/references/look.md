@@ -22,8 +22,8 @@ of [Inventing the look](#inventing-the-look-when-the-app-has-none)), that all us
 colours, type and corners, each written as the four answers in
 [Inventing the paywall's layout](#inventing-the-paywalls-layout); drop the most obvious; roll
 among the three left with the command in
-[Inventing the look](#inventing-the-look-when-the-app-has-none). Name the one you built and offer
-the other two, plus the standard layout as a test arm (step 6).
+[Inventing the look](#inventing-the-look-when-the-app-has-none). Name the one you built and
+close the reply as step 6 says.
 
 **Invent the whole look only when the app has no design you can see**: a new app, nothing in the
 session, nothing given. Say in the reply that you chose the look because there was nothing to
@@ -61,8 +61,28 @@ No photo is not a reason for a plain screen. The builder draws all of this:
   (20–28) read friendly and soft. Pick the scale on purpose and keep it to the three values in
   [One design system](#one-design-system-for-the-whole-flow).
 
-An empty image box is not a design. When you have no asset, design the space with the above
-instead, and name what a real image would add in the asks.
+An empty image box is not a design: fill the space with a picture you draw (below), or with the
+above when you cannot draw one, and name what a real image would add in the asks.
+
+### Draw the picture
+
+**When you can write an image file and open it to look at it, the concept's focal element is an
+original picture you make for this app,** in the app's own style when it has one. A card of sample
+data or one big number on a flat colour is not a picture. Use an image generation tool if you have
+one, else code: SVG or canvas in a headless browser, or Python. The picture is:
+
+- **one large subject from the concept,** simple enough to read at a glance: in code, an object or a
+  place, not a person, whose face and limbs come out wrong. Never another brand's character or
+  artwork, and no words or prices in it;
+- **finished:** one light direction, soft shadows and a material you can name (wool, enamel,
+  paper), or a strictly flat style with a few exact shapes. Open the file at the size it ships and
+  fix what looks like clip art. If it still does after three tries, drop it and build the concept
+  from type and shapes;
+- **one place across a flow:** when several screens carry pictures, draw them as views of the same
+  place, with the same ground, horizon and light, and let the moment or the object in it change
+  from screen to screen;
+- **uploaded and named in the reply as your drawing** (`flow-generator`'s `references/media.md`,
+  "If you do rasterize").
 
 ## Inventing the look when the app has none
 
@@ -112,8 +132,11 @@ several concepts of your own, drawn from this app's world, then a roll among the
    `python3 -c "import random; print(random.random() < 0.5)"`. True: set that hero in a two-stop
    gradient of two colours already in the concept's palette, the one gradient text on the screen
    (`flow-generator`'s `references/flow-schema.md`, "Gradient text"). False: keep it solid.
-6. **In the reply, name the concept in one plain line and list the other two in one line each**, as
-   looks you can rebuild it in. Then offer the standard layout — the obvious concept you dropped
+6. **In the reply, name the concept in one plain line, then close on one offer.** When a still
+   picture you drew is on the screen, it is the offer to animate it (`flow-generator`'s
+   `SKILL.md`, "What you print"), and the other two concepts and the standard layout stay out of
+   the reply. With no such picture, list the other two in one line each, as looks you can rebuild it
+   in, and offer the standard layout — the obvious concept you dropped
    (see [Inventing the paywall's layout](#inventing-the-paywalls-layout), rule 3) — as the version
    to A/B test against: it is what most top apps use, nobody has shown the invented look sells
    better, and a test is how the user finds out. On a yes, build it in the same design system as
@@ -142,13 +165,10 @@ Then hold the set to three rules:
 1. **Any two concepts differ in both the top half and where the plans live.** Two that differ
    only in how the benefits are drawn are the same concept.
 2. **At least one concept is a scene from the app's world**: its character, its currency or its
-   core loop, built from what the builder draws — icons on shapes, stacks, gradients, big type
-   ([What you can make without a single asset](#what-you-can-make-without-a-single-asset)). When
-   the app has a character, that concept shows it as one real illustration at a real size —
-   never an icon on a coloured circle, which reads as clip art. With no file of the character,
-   draw it and upload it (`flow-generator`'s `references/media.md`, the draw-and-upload ladder)
-   on a run nobody can answer, or ask for the file when someone can; say in the reply that it is
-   a stand-in and ask for the real art.
+   core loop, as [a picture you draw](#draw-the-picture). When the app has a character, that
+   concept shows it as one real illustration at a real size — never an icon on a coloured circle,
+   which reads as clip art. With no file of the character, ask for it when someone can answer;
+   otherwise draw a stand-in, say so in the reply and ask for the real art.
 3. **The obvious concept is a structure, not a name.** A concept is the obvious one when its top
    half is a heading or statement (with or without an icon or badge above it), its value is a
    block under that, and its plans sit inline under the value — whatever it is called and however
@@ -159,8 +179,8 @@ Then hold the set to three rules:
    sells, not evidence that it sells better or worse, and a concept made of those parts in a new colour or
    style is the obvious one too. Check all four concepts against this before you drop one; every
    concept that matches it is dropped, and you write a new one in its place until three are left
-   that do not. It is dropped from the build, not from the reply: offer it as the version to A/B
-   test against ([Inventing the look](#inventing-the-look-when-the-app-has-none), step 6).
+   that do not. [Inventing the look](#inventing-the-look-when-the-app-has-none), step 6, says when
+   the reply offers it as the version to A/B test against.
 
 **How to build a scene.** A scene is not a card with a grid in it; a grid in a box is the obvious
 structure in costume. Four things make it a scene, and none of them is an arrangement:

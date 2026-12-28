@@ -124,6 +124,8 @@ shots=""; n=0; done_ids=""; CHILD=""
 finish() {  # $1 = exit code
   local rc="${1:-0}" old_ifs="$IFS"
   if [ "$n" -eq 0 ]; then echo "shoot: nothing rendered" >&2; exit "${1:-1}"; fi
+  # The moment phase 4's native check is due is the last look before the ask, so the cue rides here.
+  echo; echo "Once these look right, and before the ask: one native check of each screen you built or whose layout you changed, with native-check.sh (SKILL.md, The native check)."
   if [ "$n" -eq 1 ]; then
     echo; echo "LOOK AT: ${shots#"$NL"}"
   else

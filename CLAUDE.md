@@ -25,6 +25,7 @@ Gemini CLI), all shipped in one plugin, `adapty-skills`:
 | `flow-generator` | Reads, transforms, builds and writes Flow Builder configs; attaches a published flow to a placement |
 | `growth-advisor` | Reads the app's subscription numbers through the read-only `analytics` topic and its prices through `product-prices`, and returns hypotheses to A/B test |
 | `health-check` | How the last days went against the app's own normal level, also as a check that runs on a schedule |
+| `intent-index` | Gives each Intent Index segment its own prices: a copy of the flow or paywall the user picks per segment, with copied products, live on its audience or A/B tested first |
 | `migrate-placements` | Moves an app from paywall placements to flow placements, by creating new ones; deletes an old one only when the user explicitly asks |
 | `onboarding-teardown` | Growth hypotheses for an onboarding sequence; touches nothing |
 | `paywall-compliance` | Read-only: would the App Store or Google Play reject this paywall or onboarding, or a regulator object, from a flow, screenshots or the app's code; `flow-audit` runs its checker |
@@ -162,7 +163,10 @@ template, not the rule.
 - **When a fact or a capability is superseded, grep every skill's `SKILL.md` and references, and
   `component-catalog.json`, for the old rule in the same change;** a new capability also greps for
   the sentences that called it impossible (`no`, `cannot`, `not readable` near its key words). A
-  workflow that does the job the old way changes too, or routes to the skill that now does it.
+  workflow that does the job the old way changes too, or routes to the skill that now does it; so
+  does each check in any skill that reads the key the new one overrides (`font.size` for a run's
+  own `size`), and each skill whose description claims the user's words for the new thing ("stop
+  the test" for a new kind of test).
 - **Commit with explicit paths during test rounds,** never `git add -A`.
 - **An agent's report is not an artifact:** score the files it wrote.
 
@@ -190,7 +194,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 
 ### `ab-tests`
 
-- **Every command, flag and output field comes from `src/cli/commands/ab-tests/*` in `adapty-cli`,** not from help text. Older CLI releases have no `ab-tests` commands; the skill checks `ab-tests --help`, never a version number.
+- **Every command, flag and output field comes from `src/cli/commands/ab-tests/*` and `src/cli/commands/cross-ab-tests/*` in `adapty-cli`,** not from help text. Older CLI releases have no `ab-tests` or `cross-ab-tests` commands; the skill checks their `--help`, never a version number.
 - **Start, stop, replace and archive run only after the user's yes to the exact effect:** who sees what from when, what stops, what cannot be undone; then `--yes`. The CLI asks only at a terminal and refuses with exit 6 elsewhere, so the skill's card is the confirmation. An unattended run never does these four.
 - **Read the test and the placement before each of the four; read the placement again just before a start, stop or replace.** Changed since the user saw it: a new card, a new question.
 - **Never start a test that is not a draft** (the server refuses it); offer a new test (`get`, then `create`), or `replace` for a live one.
@@ -218,7 +222,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **A new platform** needs `references/<platform>.md` and a published `<platform>-llms-full.txt`; **a new migration source** needs `references/migration-<source>.md` and a spine detection row.
 - **Every "no Adapty equivalent" claim carries its own `llms.txt` grep** (or a page re-read for model limits) and says a hit means report the equivalent.
 - **SDK timings and failure modes come from SDK source at a pinned release tag;** re-read it when touching them. Take RevenueCat URLs from its `llms.txt`.
-- **The store product ID is a slot in the `products create` template:** a store-less product succeeds and only a `products push` completes it, so it is created on the push path alone, after the store connection check.
+- **The store product ID is a slot in the `products create` template:** a store-less product succeeds and only a `products push` or a `products store-products upsert` with real IDs completes it, so it is created on the push path alone, after the store connection check. Each `products store-products` upsert or delete runs only after the user's explicit yes to its effect in a later turn (a request that already names the exact ID is not the yes), and a link with the same IDs is never repeated: the upsert rewrites it and clears what the request leaves out.
 
 ### `adapty-mail`
 
@@ -228,7 +232,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 
 ### `ads-manager`
 
-- **Verify against `src/commands/asa/<topic>/<command>.ts`,** pin the commit, and detect drift by diffing flag sets and descriptions per command, not the file list.
+- **Verify against `src/commands/asa/<topic>/<command>.ts`, or the `src/cli/commands/asa/...` file it re-exports,** pin the commit, and detect drift by diffing flag sets and descriptions per command, not the file list.
 - **A rationalization-table row needs a byte-exact quote from a real run.**
 - **Keep the slots unguessable:** `--idempotency-key <key>` and `--<filter-from-that-list-s-matrix-row>` stay as they are.
 - **`SKILL.md` links into `asa-management.md` and `asa-metrics.md` by exact heading;** don't rename those headings.
@@ -256,7 +260,8 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **Don't split `flow-schema.md` or `patterns.md`** (tried and reverted). Keep `patterns.md`'s skeleton order, `footer` first.
 - **When guidance prescribes a shape, make `flowkit.py` emit and guard it;** agents build what the helper exposes.
   A new builder element, variant or prop ships with its helper and its `## Vocabulary` row in the same change,
-  and its round builds it from words alone, with no reference. Keep design opinions out of `flowkit.py`.
+  and, when an older SDK draws it differently, its row in flow-audit's `SDK_FLOORS`; its round builds it
+  from words alone, with no reference. Keep design opinions out of `flowkit.py`.
 - **`component-catalog.json` templates carry no sample prices, trials, bound ids or baked selected looks;** keep `tests/test-catalog-premades.py` green.
 - **Calibrate every checker change:** silent on every real export in `tests/fixtures*`, firing on injected defects, each mechanism negative-tested. Never edit a fixture to quiet a check.
 - **Trust order: `flows config validate`, then a real export, then the schema.** A shape no export shows needs a device check.
@@ -295,7 +300,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 - **Their `references/patterns.md` files came from the growth team and are edited here like any reference.** Never name a company.
 - **Onboarding owns the sequence and the seam; paywall owns the screen.** Don't duplicate rows.
 - **No interview inside a build:** called from `flow-generator`, answer from the brief, config and catalog, and batch the rest.
-- **Choose skeletons and archetypes by observable prerequisites,** disclose the choice, and never fake a missing prerequisite (an offer, an asset, a personalized result). A flow cannot request a permission.
+- **Choose skeletons and archetypes by observable prerequisites,** disclose the choice, and never fake a missing prerequisite (an offer, an asset, a personalized result). A flow asks for a permission with the Request permission action; the app still answers it.
 - **Design mode is entered only when no design reference was given;** a given reference outranks the library; findings on your own draft are fixed, not reported.
 - **Looks follow `look.md`:** the app's design first; with a brand invent only the layout; with none, invent from a random starting point and roll by command. Never put a test fixture's own nouns in shipped examples.
 

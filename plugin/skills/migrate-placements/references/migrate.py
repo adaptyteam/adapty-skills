@@ -679,10 +679,11 @@ def cli_json(adapty, args):
     `[...]`, `"hello"` or `null` parses perfectly and then dies on `.get`
     with an `AttributeError` two frames away from the cause.
     """
+    import os
     import shlex
     import shutil
     import subprocess
-    cmd = shlex.split(adapty) + list(args) + ['--json']
+    cmd = [w.strip('"') for w in shlex.split(adapty, posix=os.name != 'nt')] + list(args) + ['--json']
     cmd[0] = shutil.which(cmd[0]) or cmd[0]  # Windows: `adapty` and `npx` are .cmd shims
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:

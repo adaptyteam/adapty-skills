@@ -28,6 +28,16 @@ IDs whose `arguments` the app reads. On a yes:
    strings formatted for display under their exact names, and null for a tag the app does not
    know, so a sent value can show. A phrase the app passes needs a version in every locale the
    Flow ships. Where one is missing, let the Flow use its fallback.
+   A value the app already holds when it opens the flow goes in as a start value on SDK 4.8+,
+   so the first screen shows it from its first frame: `{"variables": {"<name>": <value>}}` in the
+   start payload of the flow configuration call, beside `screen_name` when the app opens a named
+   screen
+   ([trap 25](flow-schema.md#25-a-value-only-the-app-knows-is-an-app-set-variable)). Take the
+   platform's parameter from
+   [Open a flow on a specific screen](https://adapty.io/docs/flow-start-screen.md) and its
+   platform page, and build the payload right before the flow opens. A value that changes while
+   the flow is open, or that an On app value route on a later screen waits for, goes by app
+   message.
 5. **Build if the project lets you,** and show the diff in one line per file.
 
 Keep the change to that call site and what it needs — a helper beside it, the strings it reads.

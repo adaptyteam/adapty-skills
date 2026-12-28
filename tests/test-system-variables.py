@@ -90,7 +90,7 @@ TYPO = [('body', 'Body', 16, 'regular')]
 def build(condition, variables=()):
     node = fk.text(fk.rich('Manage your subscription in App Store settings'), color_id='ink',
                    visibility=fk.when(condition))
-    return fk.config(screens=[fk.screen('scr_main', [node], fill_=fk.fill('bg'))],
+    return fk.config(screens=[fk.screen('scr_main', [node], caption='scr_main', fill_=fk.fill('bg'))],
                      colors=COLORS, typography=TYPO, variables=list(variables))
 
 

@@ -2,7 +2,7 @@
 
 Repo-only. Runs the shipped script as a subprocess. Built on the real VPN timer export, whose hero
 is an absolute image 242pt wide with a hug height: that one must stay silent. Growing it to a
-full-screen background, or past the screen's width, must fire.
+full-screen background must fire; only widening it past the screen must not.
 """
 import copy, glob, json, os, subprocess, sys, tempfile
 
@@ -46,7 +46,7 @@ check('POINTS AT the screen fill for an image', "screen's `fill`" in out, out[:3
 wide = copy.deepcopy(BASE)
 hero(wide)['width'] = {'type': 'fixed', 'value': 520}
 out = run(wide)
-check('FIRES: wider than the screen, whatever the height', 'widens the screen' in out, out[:300])
+check('SILENT: wider than the screen with a hug height (clipped at the edge)', MSG not in out, out[:300])
 
 fixed = copy.deepcopy(full)
 hero(fixed)['position']['type'] = 'fixed'

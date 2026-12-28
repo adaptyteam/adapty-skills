@@ -72,6 +72,24 @@ env = {'config': copy.deepcopy(D), 'remote_configs': [], 'status': 'draft',
        'updated_at': 1756000000}
 case('silent: envelope against its own bare config', env, D, 0, 0, 0, 0)
 
+# A screen's background image the builder stored as a catalog ref: the ref never changes, only
+# its entry does, so the diff has to read the fill through the catalog like an element.
+def with_fill_ref(cfg, values):
+    c = copy.deepcopy(cfg)
+    c['localization']['content']['lc_bg'] = {'kind': 'image', 'values': values}
+    c['screens'][0]['props']['fill'][0]['image'] = {'_lid': 'lc_bg'}
+    return c
+
+
+IMG_A = {'id': '1', 'url': 'https://example.invalid/a.png'}
+IMG_B = {'id': '2', 'url': 'https://example.invalid/b.png'}
+fill_a = with_fill_ref(D, {'en': IMG_A})
+case('silent: a screen fill ref against itself', fill_a, fill_a, 0, 0, 0, 0)
+case('changed: the image behind a screen fill ref', fill_a,
+     with_fill_ref(D, {'en': IMG_B}), 0, 0, 1, 0)
+case('removed: a locale of a screen fill ref', with_fill_ref(D, {'en': IMG_A, 'fr': IMG_B}),
+     fill_a, 1, 1, 0, 0)
+
 # Key order INSIDE an object, which is a different mechanism from collection order above: this
 # one is `canon`'s sorted keys, that one is identity-based addressing. Both need their own case,
 # because breaking either leaves the other's case passing.

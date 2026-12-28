@@ -531,6 +531,53 @@ await browser.close()
                   res.get('scroller') == {'client': 844, 'scroll': 1000}, r.stdout)
             check('blank: text means drawn, a plain block means blank',
                   res.get('blank') is False and res.get('blank2') is True, r.stdout)
+
+        # A background image is waited on like an <img>; one still loading when the wait runs out
+        # is counted, so the script can say the shot may draw it missing.
+        class Slow(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                time.sleep(float(self.path.strip('/').split('.')[0]) / 1000)
+                body = open(os.path.join(tmp, 'bg.png'), 'rb').read()
+                self.send_response(200); self.send_header('Content-Type', 'image/png')
+                self.send_header('Content-Length', str(len(body))); self.end_headers()
+                self.wfile.write(body)
+            def log_message(self, *a): pass
+        png(os.path.join(tmp, 'bg.png'))
+        slow = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Slow)
+        threading.Thread(target=slow.serve_forever, daemon=True).start()
+        base = f'http://127.0.0.1:{slow.server_address[1]}'
+        probe2 = os.path.join(tmp, 'probe-assets.mjs')
+        with open(probe2, 'w') as fh:
+            fh.write(f'''
+import {{createRequire}} from 'node:module'
+const mod = await import({json.dumps('file://' + PW)})
+let chromium
+for (const n of ['playwright', 'playwright-core']) {{ try {{ chromium = createRequire(process.cwd() + '/x.js')(n).chromium; break }} catch {{}} }}
+let browser
+for (const p of mod.browserCandidates()) {{ try {{ browser = await chromium.launch({{executablePath: p}}); break }} catch {{}} }}
+if (!browser) {{ try {{ browser = await chromium.launch() }} catch {{ console.log('NO-BROWSER'); process.exit(0) }} }}
+const page = await browser.newPage()
+const shape = (ms) => `<div data-screen-content style="width:390px;height:844px;background-image:linear-gradient(#000,#fff),url({base}/${{ms}}.png)"></div>`
+await page.setContent(shape(600), {{waitUntil: 'commit'}})
+const t0 = Date.now()
+const waited = await page.evaluate(mod.pageWaitForAssets, ['[data-screen-content]', 5000])
+const took = Date.now() - t0
+await page.setContent(shape(4000), {{waitUntil: 'commit'}})
+const late = await page.evaluate(mod.pageWaitForAssets, ['[data-screen-content]', 300])
+console.log(JSON.stringify({{waited, took, late}}))
+await browser.close()
+''')
+        r = run([node, probe2], cwd=pw_dir, timeout=120)
+        slow.shutdown()
+        if 'NO-BROWSER' not in r.stdout:
+            try:
+                res = json.loads(r.stdout.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                res = {}
+            check('a CSS background image is waited for, not only <img>',
+                  res.get('waited') == 0 and res.get('took', 0) >= 400, r.stdout + r.stderr)
+            check('a background image still loading when the wait runs out is counted',
+                  res.get('late') == 1, r.stdout + r.stderr)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

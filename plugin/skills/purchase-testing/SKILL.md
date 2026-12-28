@@ -16,7 +16,7 @@ expensive ones involve a human clicking through a store console. So this skill c
 everything it can reach itself, first, and only then asks anyone to open a browser.
 
 **This skill does not connect stores and does not write code.** Creating store products,
-uploading an App Store In-App Purchase Key, setting up a Google Play service account and
+correcting a product's store ID in Adapty, uploading an App Store In-App Purchase Key, setting up a Google Play service account and
 RTDN, and writing the SDK calls all belong to `adapty-integration` (the keys and the
 notifications also to `store-connection`). When a check here
 lands on one of those, offer the outcome ("I can add the code that closes the paywall
@@ -283,7 +283,7 @@ per message.
 | 1. Checked from here | you | the preflight, including the store identity | — |
 | 2. Set up the test account and the phone | the user | the store reference's setup | about 5 minutes |
 | 3. Buy | the user | open the paywall, buy, read the purchase sheet | a minute |
-| 4. Confirm it reached Adapty | the user | [Event Feed](https://app.adapty.io/event-feed), then the user's profile | up to 10 minutes |
+| 4. Confirm it reached Adapty | you, with an ID from the user; else the user | [Event Feed](https://app.adapty.io/event-feed), then the user's profile | up to 10 minutes |
 | 5. Restore, then a renewal | the user | restore on a clean install; wait for one renewal | 5–10 minutes |
 
 The steps for each store live in its reference — follow the one for the platform under
@@ -317,8 +317,19 @@ What each step means, so nobody stops early:
   profiles: https://app.adapty.io/profiles/users). Slower than that, or absent, is the
   store connection and routes to `adapty-integration`. **Sandbox purchases never appear
   in the analytics charts** — only in the Event Feed and on profiles — so a user who looks
-  at the charts sees nothing and concludes it failed; say where to look. The CLI cannot
-  read events or profiles, so this step is always the user's.
+  at the charts sees nothing and concludes it failed; say where to look. When the CLI has
+  the `profiles` topic, you can check it yourself once the user gives the test user's
+  customer user ID, the email the app saved to the profile (not the store account's), or
+  the purchase's store transaction ID (the `GPA.` order ID on Google Play):
+  `$ADAPTY profiles search --app <APP_ID> --query <it>`, then
+  `$ADAPTY profiles get --app <APP_ID> --profile <PROFILE_ID>` lists the access levels
+  (`own`, `inherited` or `shared`; active while `expires_at` is empty or in the future)
+  and the newest events. A purchase event with the access level active is the pass. A
+  profile with no purchase event yet is not a fail inside the ten minutes: read it again.
+  An inherited level comes with no events of its own; that is still a pass.
+  No match is not the store connection: the ID may be mistyped, or the app never set
+  that customer user ID, so ask the user to open the Event Feed instead. Without the
+  topic, this step is the user's.
 - **Step 5: restore works on a clean install, and a renewal lands.** Delete the app,
   reinstall, same test account, run restore — the check nobody runs and Apple always
   does. Sandbox renews on a compressed clock, so a renewal costs minutes; the store
@@ -349,7 +360,7 @@ the layer faster than any single symptom.
 | What you see | Layer | Read it as |
 |---|---|---|
 | Paywall never appears, no error | 1 or 2 | Placement inactive, empty audiences, an unpublished flow, or a placement ID that differs by case — Phase 1 finds all four |
-| Paywall appears, prices missing or empty | 1 or 4 | Product IDs disagree between Adapty and the store console, or the store product is not active |
+| Paywall appears, prices missing or empty | 1 or 4 | Product IDs disagree between Adapty and the store console (when Adapty's is the wrong one, offer to correct it, naming the product and both IDs), the store product is not active, or, on the App Store, the Paid Apps Agreement, bank account or tax forms are not yet Active: [InvalidProductIdentifiers](https://adapty.io/docs/InvalidProductIdentifiers.md) |
 | Old design on the phone, new one in the builder | 1 | Unpublished flow changes — the placement serves the last published version |
 | Purchase sheet never opens | 5 | Phone or account state: wrong sandbox account, tester not opted in, app not installed from the store |
 | Purchase completes, nothing unlocks | 1 or 2 | The product's access level is not the one the app checks, or the app never reads it |
@@ -380,7 +391,8 @@ check each one:
 - **Whether the store console matches.** `products list` tells you what Adapty believes
   the store ID is. Only the console tells you whether a product with that ID exists,
   is priced, and is active — name the ID and where to look it up.
-- **Events and profiles.** The CLI has no command for either; step 4 is the user's.
+- **Events and profiles without an ID.** `profiles search` matches only an exact ID or
+  email, so without one from the user, step 4 is the user's.
 - **The store connection itself.** Check 1 sees only the bundle ID. When the CLI has the
   `stores` topic, `$ADAPTY stores status --app <APP_ID>` shows whether
   the In-App Purchase key (App Store) or the service account key and its topic (Google Play)

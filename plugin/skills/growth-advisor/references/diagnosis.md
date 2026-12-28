@@ -271,6 +271,8 @@ purchases and P2BB, and an OUTCOME line ("Past tests" below).
 $ADAPTY ab-tests list --app <APP_ID> --type paywall --page-size 100 --json
 # One test's arms and their weights
 $ADAPTY ab-tests get <AB_TEST_ID> --app <APP_ID> --json
+# Tests across several placements, one type per call; `get` shows what each variant shows on each placement
+$ADAPTY cross-ab-tests list --app <APP_ID> --type paywall --page-size 100 --json
 # Finished tests over their whole life, each arm with purchases and P2BB, one type per call
 $ADAPTY ab-tests metrics list --app <APP_ID> --type paywall --ids <AB_TEST_ID>,<AB_TEST_ID> --json
 # What each audience showed and when, every test among it: a flow placement over its whole life
@@ -288,7 +290,7 @@ $ADAPTY analytics chart --app <APP_ID> --chart subscriptions_new --date-from $FR
 | What you see | What it means |
 |---|---|
 | A test in the A/B test list | A test they ran, with its dates and arms. A finished one ends on an OUTCOME ("Past tests" below); "won" is the user's word only. |
-| Two paywalls or flows selling on one placement in the same weeks, then one stops | The test the list shows there then: name it. With none listed, a test across placements or a change of audiences: say what sold when, never that a test ran. The one still selling is the one they kept. |
+| Two paywalls or flows selling on one placement in the same weeks, then one stops | The test the list shows there then: name it. With none listed there or among the tests across placements, a change of audiences: say what sold when, never that a test ran. The one still selling is the one they kept. |
 | One paywall stops and another starts the same week | A change they made and kept. |
 | A paywall or flow on no placement | The audit's paywalls and flows tables say whether users ever saw it. With viewers it ran and was dropped, and its name often says what it tried; with none it never reached users. |
 | A placement, paywall, flow or product whose name names a change ("No Free Trial", "Exit Offer Test", "ex-Winback", "Weekly Trial And Yearly") | That change was tried, whatever its numbers. Say "it looks like you tested X; what came out?", never that it was never tried. |
@@ -323,8 +325,10 @@ and what the tests say together.
 
 ### Past tests
 
-`reads.py` gives each finished test one OUTCOME, the first that holds: under a week (SHORT); no
-P2BB read (NOT READ); P2BB not computed (NOT COMPUTED); an arm under about 200 purchases (FEW);
+`reads.py` gives each finished test one OUTCOME, the first that holds: under a week (SHORT); an
+arm's numbers not read (NOT READ); P2BB not computed, which the read gives as P2BB empty on every
+arm (no views on any arm among its causes), 0 on every arm, or the same P2BB on every arm with no
+purchase (NOT COMPUTED); an arm under about 200 purchases (FEW);
 a tie at the top (EVEN); a leader under 95% P2BB (NOT SETTLED); then the leader, set against what
 the audience saw before the test and what it showed right after. The leader is the arm that the
 `ab-tests` skill names ("Results and the leader"); the 95% bar is this skill's own line for a lead

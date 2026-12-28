@@ -248,6 +248,14 @@ published text. Below them publishing, `flows config validate` and the device al
 Without `--sdk`, a flow with an adaptive container gets one check-it-yourself line with the
 versions for each platform it ships on, from the same constants, and no finding.
 
+Other kinds an older SDK draws differently are rows of `SDK_FLOORS`: what the kind is, its floor
+per platform and what an older app shows. A builder feature an older SDK draws differently adds
+its row there, with the floor flow-generator's reference gives it.
+
+| Check | Severity | Why | Calibration |
+| :--- | :--- | :--- | :--- |
+| `drawn-by-newer-sdk` — `--sdk` names a version below the `SDK_FLOORS` floor of a kind the flow draws: an `image` or `video` with a `fade` publishing draws, a `text` whose own `color` is a gradient (not under an `sdk.version` visibility, its own or an ancestor's: the flow already gives an older SDK its copy), a `custom-element`. One finding per platform naming each kind by screen; skipped for a platform `--stores` leaves out. Without `--sdk`, one check-it-yourself line with the floors | risk | the screen works, only that part looks different until the app updates; never a blocker or a question, so it does not move the verdict | **silent** on every tracked fixture at SDK 1.0.0 (none has these kinds), at iOS 4.4.0 / Android 4.8.1, on a fade publishing skips (an unknown edge, length 0 or `true`, a bare string), and on gradient text under an `sdk.version` visibility. **fires** on each kind injected into `onboarding-permission-primer.json` alone and all four together at iOS 4.3.2 and Android 4.3.0 |
+
 ### Traps — Layout
 
 | Trap | What would have shipped |

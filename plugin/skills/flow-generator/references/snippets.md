@@ -14,7 +14,8 @@ icons). That is what this file covers.
 
 **A copy inside one flow is in scope too:** a header onto other screens, a second copy of a
 screen. `graft` gives every copied element a fresh id and a copied screen a fresh screen id
-(`scr_x` becomes `scr_x_2`), which a hand copy gets wrong. Extract to a scratch file under
+(`scr_x` becomes `scr_x_2`) and a taken screen name the next free number (`Plans` becomes
+`Plans 2`, never `Plans copy`), which a hand copy gets wrong. Extract to a scratch file under
 `$TMPDIR`, not the snippets folder: the user asked for a copy, not a saved snippet.
 
 Out of scope: anything the four existing transforms already do. Adding a locale, rewriting

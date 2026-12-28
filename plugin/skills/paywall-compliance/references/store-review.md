@@ -378,7 +378,8 @@ own message rather than asserting the screen *has* no disclosure.
 term appears anywhere in that screen's text. Reuses `period_terms` inverted, so it
 inherits that function's billing-context guard — the one that took four measured false
 positives to get right ("Weekly progress reports" reading as a weekly billing claim).
-Products that are lifetime-only in the catalog are exempt (`bound <= lifetime_only`,
+A screen whose products are all one-time in the catalog (`lifetime`, `consumable`,
+`nonsubscriptions`) is exempt (`bound <= lifetime_only`,
 guarded by `if bound and` so an empty set cannot skip a screen).
 
 **Why `risk`.** A factual absence, but only in the default locale's `props.content` —
@@ -633,6 +634,7 @@ Stated plainly, because each is a thing a reader could otherwise assume is cover
 - **Prominence reads type size and weight, and nothing else.** Not colour, not position,
   not container. "Clearly and conspicuously" is therefore only **partly** measured, which
   is the direct reason both prominence checks are `risk` rather than blockers.
+  A run's own `attrs.size` outranks the element's size, per locale.
 - **A theme preset that names no size resolves to `0`**, which makes both prominence
   comparisons fall through rather than fire. Deliberate direction of error.
 - **Nothing here sees a render.** No screenshot, no device. An obscured close button, a

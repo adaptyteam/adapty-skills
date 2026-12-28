@@ -129,7 +129,7 @@ def main():
     # A guard inside screen() raising here is a FAILING row, not a reason to end the run and
     # leave everything below it unreported.
     try:
-        screen = fk.screen('scr_pay', nodes, scrollable=True,
+        screen = fk.screen('scr_pay', nodes, caption='scr_pay', scrollable=True,
                            selectable_groups=[{'id': 'plans', 'type': 'product'}])
     except Exception as exc:                                    # noqa: BLE001
         screen = {'products': [f'screen() refused: {exc}']}
