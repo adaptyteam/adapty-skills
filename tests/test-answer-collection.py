@@ -66,7 +66,7 @@ def build(collect=False, picker_analytics=None):
     picker = fk.number_picker('workouts', min=0, max=14, step=1, default=3, color_id='ink',
                               analytics=picker_analytics)
     screen = fk.screen('scr_q', [fk.text(fk.rich('How many?'), color_id='ink'), picker],
-                       fill_=fk.fill('bg'))
+                       caption='Quiz', fill_=fk.fill('bg'))
     return fk.config(screens=[screen], colors=COLORS, typography=TYPO, collect_answers=collect)
 
 
