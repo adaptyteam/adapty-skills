@@ -252,6 +252,9 @@ Every write here is live for real users or permanent in a store, so it runs only
 yes to the block that names it:
 
 1. **The pick** (above) chooses what to price; it writes nothing.
+   **New intent segments** (when the app has none) get their own block and yes, which creates the
+   segments only. The plan card comes after, from the segments as created: never in the same
+   message.
 2. **The plan card:** every segment, its range and any condition, the move, the price now → new in the main market
    for each plan, the trial; then the products, copies and audiences it means; and, when the plan
    adds a free trial, whether trials suit the app (or, on low retention, why it adds none). One yes covers the

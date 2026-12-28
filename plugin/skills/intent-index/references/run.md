@@ -122,7 +122,8 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    highest first, its move and whether it gets a copy; an `errors`
    answer (overlap, outside 1–100, fewer than 2 or more than 10) is said and nothing is created.
    Show the segments in one block, with each line of `outside` ("71–100 on another platform sees the
-   original"), and ask for a yes, then create them in that order and read them as in step 1.
+   original"), and ask for a yes to the segments alone (no prices yet: the plan card comes after
+   they exist), then create them in that order and read them as in step 1.
 
    **`needs_explicit_yes` (more than four segments, or `too_few`):** with `too_few` the yes from
    [The placement's purchases](#read) already covers it. More than four: say what it costs first, then ask for a
