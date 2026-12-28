@@ -313,7 +313,8 @@ def build_plan(segments: list[dict], products: list[tuple[str, str, list[dict]]]
             key = json.dumps([[p['product_id'], p['trial']] + [[r['country'], r['store'], r['new']] for r in p['rows']]
                               for p in e['products']])
             if key in same:
-                notes.append(f'"{e["title"]}" gets the same prices as "{same[key]}".')
+                notes.append(f'"{e["title"]}" gets the same prices as "{same[key]}": on the store price grids '
+                             'the two steps land on one point, so at these prices they do not differ.')
             same.setdefault(key, e['title'])
     new_trials = any(p['trial'] in ('3d', '7d') for e in out for p in e['products'])
     return {'anchor': _sid(intent[anchor][0]), 'segments': out, 'new_trials': new_trials, 'errors': [], 'notes': notes}

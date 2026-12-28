@@ -174,9 +174,11 @@ the most revenue; the US when you cannot tell). Also say:
   answer it. On no trials, run `plan` again with `--no-trials` (those products get the lower price
   instead, a new weekly plan comes without a trial) and show the new card;
 - a row `prices.py` explains as "kept" (no grid point within the cap, or the plan ladder);
-- two segments with the same new price for a plan: the store's price grid landed +20% and +30% on
-  one point. Say so in one line and keep both prices; the user may name other prices for one row,
-  and you suggest none;
+- two segments with the same new price for a plan: expected, not a problem to solve. The store's
+  price grid landed +20% and +30% on one point, so at this price the two steps do not differ. Say
+  so in one line ("at these prices High and Medium-high come out the same: the top two steps do
+  not differ here") and keep both prices, with no other prices of your own and no offer to change
+  them;
 - any `notes` (a store with no prices: no store connection, so no copy is sold there).
 
 On a yes, keep `plan.json`: every later step reads it.
