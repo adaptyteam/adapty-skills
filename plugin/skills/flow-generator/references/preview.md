@@ -77,6 +77,9 @@ quits without a file,
 
 **A slow host makes a screen take minutes on either route** (the page, not your config). So:
 
+- **One call renders the screens you list, in one language and one appearance;** with no screen
+  ids it renders the default screen only. Each call starts its own browser, so run the calls for
+  another language, appearance or set of sample values one after another, not side by side.
 - **Run a batch of three or more screens in the background and wait for it.** Each screen prints
   `[i/n] <screen>` as it starts and its path when it lands.
 - **`TIME_LIMIT` (seconds, default 300) stops the run before a tool timeout does.** It names the

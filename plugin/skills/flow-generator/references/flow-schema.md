@@ -817,8 +817,9 @@ element takes its parent's full width starting at the `left` offset and runs pas
 to `auto` and refuses `fill` and `fixed_w`; `verify-config.py` warns on either.
 
 **An `absolute` element paints over every `relative` sibling, wherever either one is listed, and a
-`zIndex` on a `relative` element does nothing** (preview render; no device run). So never raise a
-`relative` element's `zIndex` to put text over a fade, a hero image or a scrim; `verify-config.py`
+`zIndex` on a `relative` element does nothing**, on a device too: publishing puts every `absolute`
+element in its parent's overlay layer, which both SDKs draw above the parent's in-flow content. So
+never raise a `relative` element's `zIndex` to put text over a fade, a hero image or a scrim; `verify-config.py`
 warns on one. Put the text inside the overlay (the fade as a container, content aligned to its
 end), or make the fade a fill layer of the hero's container so there is no overlay element. A
 small control pinned to a corner, such as a close X, is `absolute` and listed after the overlay.
@@ -868,7 +869,7 @@ the shape, it is the vocabulary:
 | `distribution` | `{"type": "gap", "gap": N}` **or** `{"type": "space-between"}` / `"space-around"` / `"space-evenly"` — the spread forms carry **no** `gap` key |
 | `alignH` / `alignV` | `start`, `center`, `end` |
 | `direction` | `vertical`, `horizontal`, **`free`** |
-| `clipContent` | boolean, optional |
+| `clipContent` | boolean, optional. Unset, a device clips an element's in-flow content to the shape of its fill or border, while the preview draws what sticks out; `false` lets it draw outside. Its `absolute` children are not clipped unless it is `true`, which clips them in the preview too |
 | `rtl` | ignored: the publish warns `unsupported_layout_setting` and drops it. Right-to-left is per language: the publish marks the `ar`, `he`, `iw`, `fa`, `ur`, `ps`, `yi`, `ji`, `sd`, `ku`, `prs`, `dv`, `ckb` and `ug` locales right-to-left (`iw` and `ji` are the older codes of Hebrew and Yiddish), and the device mirrors the whole flow in that language. A text with no `align`, on the element and on its preset, starts where the language starts, wrapped lines included; `left` and `right` stay on that side in every language, so a text that should start with the language carries no `align` (`verify-config.py` warns on `left` in a flow with a right-to-left locale). The direction is set at publish: a published flow keeps it until it is published again |
 
 **A spread distribution with a plain `fill` child** (no `min`/`max`, always visible) hands that
@@ -896,8 +897,11 @@ arithmetic entirely.
 **A spread mode needs free space, and a vertical scrollable screen has it.** The transform service
 gives such a screen's content a minimum height of one viewport on the device, so a root spread
 works with `scrollable: true`, and the screen still scrolls when its content is taller than the
-phone. Prefer that to `scrollable: false`, which **clips** taller content. An inner stack needs a
-`fill` or `fixed` height before its own spread does anything.
+phone. Prefer that to `scrollable: false`, which **clips** taller content. With a `footer`, both
+SDKs add a blank space as tall as the footer under that content, so on a phone the screen scrolls
+by the footer's height even when everything fits, where the preview shows no scroll; that is how
+the device works, not a defect in the config. An inner stack needs a `fill` or `fixed` height
+before its own spread does anything.
 
 **A spread leaves the surplus as empty space at its seam.** On a screen with a hero, give the
 surplus to the hero instead: [patterns.md → A tall phone's extra height goes to the

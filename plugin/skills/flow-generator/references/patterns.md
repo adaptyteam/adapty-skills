@@ -940,6 +940,10 @@ schema plus the render checks above rather than read off builder output.
   for example a comparison table whose highlighted column is one fill spanning rows of different
   heights. Give every row a fixed height, and paint the column as one cell per row with the same
   `fill` and width, the first and last cells carrying the column's top and bottom corner radius.
+- **Text grows with the phone's text size on Android, not on iOS.** Android scales every font
+  size with the system setting; iOS and the preview draw the size the config gives. Neither SDK
+  has a switch. Leave text boxes `hug` in height; a fixed-height box or a row of
+  fixed buttons around text is a device check on Android at the largest text size.
 
 ### A tappable button
 
