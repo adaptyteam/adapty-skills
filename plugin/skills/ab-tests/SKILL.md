@@ -184,7 +184,7 @@ Every command takes `--app <id>`, the **Adapty** app UUID from `$ADAPTY apps lis
 | `ab-tests replace <id>` | `--title`, `--goal`, `--placement` (required), exactly one of `--paywalls` / `--flows` with the same number of arms as the live test, `--yes`; no audience flag |
 | `ab-tests archive <id>` | `--yes` (an archived test cannot be archived again) |
 | `flows get <id>` | `status`: `draft`, `dirty`, `publishing`, `published` or `publication_failed` (`flows list` may leave it out) |
-| `paywalls create` | `--title`, `--products '[{"product_id":"<id>"}, …]'` in display order; a paywall with no design of its own |
+| `paywalls create` | `--title`, `--products '[{"product_id":"<id>"}, …]'` in display order, `--label <label>` (optional: the group of copies); a paywall with no design of its own |
 | `placements create` | `--title`, `--developer-id`, `--audiences '<json>'` ("A new placement") |
 
 Arms are a JSON array: `[{"paywall_id":"<id>","weight":50,"title":"A"}, …]`, or the same with
@@ -425,7 +425,10 @@ linked, `hypotheses unlink <id>` and then `hypotheses dismiss <id> --reason "<th
    and weight, 50/50 for two); the placement; the audience (All users or one segment); a goal in a
    line. Take content ids from `paywalls list --page-size 100` or `flows list`, and the placement
    from `placements list --page-size 100 --json` (it gives only the id, title and developer ID, and
-   may show whether it is live). A paywall test belongs on a paywall placement and a flow test on
+   may show whether it is live). Copies of one paywall or flow often share a label (its `label` in
+   the list): `paywalls list --page-size 100 --label <label>` or `flows list --label <label>` gives
+   the copies of that group. When `--help` has no `--label`, or the list says the filter was not
+   applied, find them by name. A paywall test belongs on a paywall placement and a flow test on
    a flow placement: read `placements get` for the `content_type` of its audiences; on a mismatch say so
    and ask. Then check that each piece exists, and make what is missing:
    - **A flow arm:** `flows get <id> --json` shows `status` `published` (`flows list` may leave
@@ -434,8 +437,9 @@ linked, `hypotheses unlink <id>` and then `hypotheses dismiss <id> --reason "<th
      not usable; the flow goes back to `flow-generator`.
    - **A paywall arm that does not exist yet,** when it differs only in its products: take the
      product ids from `products list --page-size 100 --json`, only products the user named, then on
-     their yes run `paywalls create --app <app> --title "<title>" --products
-     '[{"product_id":"<id>"}, …]' --json`. No user sees it until the test starts. A new product is made in the store
+     their yes run `paywalls create --app <app> --title "<title>" --label <label> --products
+     '[{"product_id":"<id>"}, …]' --json`, with the label of arm A (leave `--label` out when arm A
+     has none). No user sees it until the test starts. A new product is made in the store
      first, then added to Adapty: say so and wait. A paywall with a new design is the user's to
      make in the dashboard or the app's code: say which and wait. A custom paywall arm (no Paywall
      Builder design) also needs the app to log each view, or the test has no view counts: route that

@@ -356,10 +356,10 @@ and Chrome or Edge, themselves; set `PYTHON=` or `CHROME=` only when they say th
 $ADAPTY auth login                                             # code + link, waits; run it as phase 1 says
 $ADAPTY apps list --json                                       # to get <APP_UUID>
 
-$ADAPTY flows list   --app <APP_UUID> [--page N] [--page-size N]    # page-size max 100
-$ADAPTY flows create --app <APP_UUID> --name <name>            # row only; always `draft`; a flow with no source
-$ADAPTY flows duplicate <FLOW_ID> --app <APP_UUID> [--version <FLOW_VERSION_ID>] --json  # copy to "<name>_copy", one draft
-$ADAPTY flows duplicate <FLOW_ID> --app <APP_UUID> --to-app <TARGET_APP_UUID> --json  # same name, one draft in another app: history.md
+$ADAPTY flows list   --app <APP_UUID> [--page N] [--page-size N] [--label <label>]  # page-size max 100; --label: one group (Labels)
+$ADAPTY flows create --app <APP_UUID> --name <name> [--label <label>]  # row only; always `draft`; a flow with no source
+$ADAPTY flows duplicate <FLOW_ID> --app <APP_UUID> [--version <FLOW_VERSION_ID>] --json  # copy to "<name>_copy", one draft; keeps the label
+$ADAPTY flows duplicate <FLOW_ID> --app <APP_UUID> --to-app <TARGET_APP_UUID> --json  # same name, one draft in another app, keeps the label: history.md
 $ADAPTY flows get    <FLOW_ID> --app <APP_UUID>        # the row: name, status, live version; never the config
 $ADAPTY flows archive <FLOW_ID> --app <APP_UUID> --yes        # a delete: only on the user's yes (Safety)
 $ADAPTY flows restore <FLOW_ID> --app <APP_UUID> --json       # out of the archive, asks nothing: history.md
@@ -377,7 +377,7 @@ $ADAPTY flows layouts add     <FLOW_ID> --app <APP_UUID> --device phone|tablet|c
 $ADAPTY flows layouts delete  <FLOW_ID> <LAYOUT_ID> --app <APP_UUID> [--yes]   # a delete: only on the user's yes
 $ADAPTY flows media upload    <IMAGE_FILE> --app <APP_UUID> --json  # PNG/JPEG/WEBP, ≤ 20 MiB; no SVG, GIF or HEIC
 $ADAPTY flows media upload-video <VIDEO_FILE> --app <APP_UUID> --json  # mp4/webm, ≤ 30 s, ≥ 640 px each side
-$ADAPTY flows update  --app <APP_UUID> <FLOW_ID> --name <name>      # --name required; a `Method "PUT" not allowed`: rename in the builder
+$ADAPTY flows update  --app <APP_UUID> <FLOW_ID> [--name <name>] [--label <label|null>]  # one or both; null removes the label; a `Method "PUT" not allowed`: rename in the builder
 $ADAPTY flows publish --app <APP_UUID> <FLOW_ID> [--yes]            # async; poll with flows get
 
 $ADAPTY fonts list    --app <APP_UUID> --json                       # the app's font families and their faces
@@ -387,6 +387,13 @@ $ADAPTY fonts faces update <FACE_ID> --app <APP_UUID> [--weight N --italic true|
 
 Declare a command unavailable only after its `--help` says so *and* one `npx --yes adapty@beta`
 attempt lacks it too — never from a version number you read somewhere.
+
+**Labels.** A label groups the copies of one flow, such as the arms of an A/B test or a version for
+each audience: one label for each flow, 1 to 32 Latin letters, digits, `.`, `-` or `_`, stored in
+lower case. `flows list --label <label>` finds the copies of a group, archived ones too; a duplicate
+keeps the label of its source; set, change or remove a label only on the user's word. Over MCP,
+`remove_label` removes it. When `--help` has no `--label`, or the list says the filter was not
+applied, find the copies by name and say that this CLI or server cannot use labels yet.
 
 **`flows media upload` works in production**, so an image the user *handed you a file for* is
 yours to place, not a user ask. Its limits, the `--json` record file to keep, the three values it
