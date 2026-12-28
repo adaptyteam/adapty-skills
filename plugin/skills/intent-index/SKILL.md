@@ -240,7 +240,7 @@ with an `intent_index` filter and gives each one:
   plan's first renewal under the market's): `--no-trials` gives those products the lower price
   instead. Otherwise whether free trials suit the app is the user's call: when the plan adds one
   (`new_trials`), the plan card asks, and on a no `--no-trials` does the same;
-- **`copy: false`** for the anchor and for a move under 5%: that segment keeps the original.
+- **`copy: false`** for the anchor: it keeps the original.
 
 It exits 1 with `errors` when the ranges overlap, leave 1–100, or the app has no intent segment:
 say the error to the user and create nothing. The user may change a row of the plan card; then

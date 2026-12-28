@@ -135,17 +135,17 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
       month;
    2. each segment with a copy adds its new and copied products to store review and a copy of the
       flow or paywall to keep in step with the original;
-   3. neighbouring segments get prices close together; a segment `bands` lists under `no_copy`
-      keeps the original.
+   3. every segment past the one next to the anchor moves 30%, so those get the same prices as
+      their neighbour; a segment `bands` lists under `no_copy` keeps the original.
 
    Shape (the form, not words to copy):
 
    > You asked for 6 intent segments. That costs:
    > 1. `main_paywall` had 6,200 new subscriptions last month; split six ways, a test in each segment may never reach the buyers it needs;
    > 2. 5 of them get a copy: 10 new products in store review, 5 copies of Main paywall to keep up;
-   > 3. 51–67 moves by only 5%, close to its neighbour.
+   > 3. 84–100 and 68–83 both move +30%: the same prices for two segments.
    >
-   > **Create 6 segments?** Or the default three.
+   > **Create 6 segments?** Or the default four.
 
 4. **The app has no Intent Index:** a segment write fails with `segment_intent_index_unavailable`.
    The CLI lists no profile fields, so this error is the only sign. Say that Intent Index is not on
