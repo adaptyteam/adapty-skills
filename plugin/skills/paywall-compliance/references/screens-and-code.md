@@ -18,6 +18,9 @@ a restore in Settings does not count for the paywall, but a shared footer view d
 ## Required mechanisms — blockers
 
 A selling screen without one of these is rejected. Say "will be rejected", with the guideline.
+The two legal links are a subscription rule: a screen that sells only one-time purchases (a
+lifetime unlock, a non-consumable, a coin pack) needs neither. It still
+needs Restore and a way out.
 
 | Rule | In a screenshot | In code | Fix |
 |---|---|---|---|

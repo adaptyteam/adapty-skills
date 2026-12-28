@@ -154,6 +154,10 @@ with tempfile.TemporaryDirectory() as tmp:
              'screenShownAction is'),
             ('v14 screenShownAction null', ON(doc(14, screen('a', 'Intro')), None), 'ERROR',
              'screenShownAction is'),
+            ('v15 two screens named Intro: a newer version keeps the rules',
+             doc(15, screen('a', 'Intro'), screen('b', 'Intro')), 'ERROR', 'duplicate_screen_name'),
+            ('v15 valid unique names', doc(15, screen('a', 'Intro'), screen('b', 'Plans')),
+             None, ''),
             ('v13 a screen with no name', doc(13, screen('a')), 'warning', "to 'Screen 1'"),
             ('v13 the reserved action id', doc(13, screen('a', 'Intro', [RESERVED])), 'warning',
              'adapty_screen_shown')):
