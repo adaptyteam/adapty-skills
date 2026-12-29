@@ -83,7 +83,7 @@ because the write sends both: the one the user does not change goes back as read
 yes to the card (both values, before and after):
 
 ```bash
-$ADAPTY stores funnelfox-billing checkout-settings set --app <APP_ID> --template <TEMPLATE> --app-return-url "<URL>" --yes   # --no-app-return-url removes the button
+$ADAPTY stores funnelfox-billing set --app <APP_ID> --template <TEMPLATE> --app-return-url "<URL>" --yes   # --no-app-return-url removes the button
 ```
 
 Over MCP: `stores_funnelfox_billing_checkout_settings_set` with both values (`app_return_url`
