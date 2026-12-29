@@ -263,7 +263,9 @@ about the plan. "No", silence or a change of plan: send nothing.
   approves it subscribers see the last approved version;** a name, the products or an offer change
   at once, with no review, so a new offer with a new text can show next to the old text until then;
   an inactive message stays inactive (its activation is a card of its own); a change made in the
-  dashboard between my read and my write can be lost.
+  dashboard between my read and my write can be lost. Where `messages update --help` or its
+  confirmation says a name alone goes to review or an edit brings an inactive message back, this
+  card is right (the server and the docs agree with it): say only what the card says.
 - **Activate or deactivate.** Card: activation shows the message to subscribers after Apple's
   approval (approved languages do not wait again); deactivation stops future shows and does not
   undo past ones. In both environments. With audiences on, when `messages get`
