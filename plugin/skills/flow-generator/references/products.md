@@ -562,15 +562,12 @@ $ADAPTY products create --app <UUID> --access-level-id <UUID> \
 product that exists in Adapty only: nothing can buy it until a `products push` creates it in App
 Store Connect, Google Play or FunnelFox Billing, and that push (its USD price, review screenshot
 and store connection) is `adapty-integration`'s path C. So a create from this skill always carries real
-store IDs, picked by the user from the store's list:
+store IDs, picked by the user from
 `$ADAPTY stores catalog --app <UUID> --store <app_store|play_store|funnelfox-billing> --period <value> --json`
-(over MCP the tool `store_catalog_list`) lists that store's products of the period, each with its
-`store_product_id` and, where the store needs it, `base_plan_id` or `price_id`. Never offer a
-FunnelFox Billing item with `linked_in_other_app` true: the link is refused. Ask for the IDs only
-when the list cannot give them (`missing_store_credentials`, `app_store_connect_unauthorized`, the
-product is not in it, the command is missing); `funnelfox_billing_not_connected` means the user connects it in the
-dashboard, App settings → FunnelFox Billing. When the product is not in the stores yet, offer to
-create it there through `adapty-integration`, and bind it once `products list` shows it.
+(over MCP `store_catalog_list`), never a FunnelFox Billing item with `linked_in_other_app` true,
+and asked for only when the list cannot give them (`funnelfox_billing_not_connected`: the user
+connects it in the dashboard, App settings → FunnelFox Billing). When the product is not in the
+stores yet, offer to create it there through `adapty-integration`, and bind it once `products list` shows it.
 
 The bindings: `--ios-product-id`, `--android-product-id`, `--android-base-plan-id`, and the
 **paired** `--stripe-product-id`/`--stripe-price-id`, `--paddle-product-id`/`--paddle-price-id`
