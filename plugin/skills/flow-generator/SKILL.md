@@ -398,8 +398,7 @@ step, offer one label for the source and its copies, so they are easy to find la
 from the test or the group in the label form (lower case, `-` for each space, at most 32), for
 example `annual-price-test`. On a yes, `flows update --app <APP_UUID> <SOURCE_ID> --label <label>` before the
 duplicate, which then keeps it (an earlier copy gets its own `flows update --label`). Over MCP,
-`label` sets it and `remove_label` removes it. When `--help` has no `--label`, or the CLI warns that the list is not
-filtered by `--label`, find the copies by name and say that this CLI or server cannot use labels yet.
+`label` sets it and `remove_label` removes it. When `--help` has no `--label`, find the copies by name and say that this CLI cannot use labels yet.
 
 **`flows media upload` works in production**, so an image the user *handed you a file for* is
 yours to place, not a user ask. Its limits, the `--json` record file to keep, the three values it

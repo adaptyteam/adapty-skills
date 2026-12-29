@@ -428,8 +428,7 @@ linked, `hypotheses unlink <id>` and then `hypotheses dismiss <id> --reason "<th
    from `placements list --page-size 100 --json` (it gives only the id, title and developer ID, and
    may show whether it is live). Copies of one paywall or flow often share a label (its `label` in
    the list): `paywalls list --page-size 100 --label <label>` or `flows list --label <label>` gives
-   the copies of that group. When `--help` has no `--label`, or the CLI warns that the list is not
-   filtered by `--label`, find them by name. A paywall test belongs on a paywall placement and a flow test on
+   the copies of that group. When `--help` has no `--label`, find them by name. A paywall test belongs on a paywall placement and a flow test on
    a flow placement: read `placements get` for the `content_type` of its audiences; on a mismatch say so
    and ask. Then check that each piece exists, and make what is missing:
    - **A flow arm:** `flows get <id> --json` shows `status` `published` (`flows list` may leave
