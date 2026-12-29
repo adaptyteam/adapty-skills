@@ -44,7 +44,8 @@ segments.
 
 **When the copies are ready, the placement card asks how they reach users:** live now, each
 segment's audience showing its copy, or an A/B test first in each segment, its copy against the
-original. The user picks; neither is the default.
+original. The user picks; neither is the default, and an answer that picks neither ("yes", "go
+on") gets the question again.
 
 It does not own:
 

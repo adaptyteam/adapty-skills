@@ -307,6 +307,10 @@ user confirmed active). Until then, stop here and report what is waiting.
 
    When the placement has other audiences (not the default), the card also asks where the intent
    audiences go, above or below them, naming each and what it shows.
+
+   **Only an answer that picks one goes on.** One that picks neither ("yes", "go on", a yes to the
+   prices) gets the same question again: nothing is written and nothing goes to `ab-tests`, not
+   even a draft.
 4. **Live now:** on a yes, `audiences` writes it, with every other entry passed back as read.
 5. **A/B test first:** on a yes, invoke `ab-tests` with one test per segment that has a copy:
    placement, segment, arms (the original and the copy, flows or paywalls as the placement holds),
