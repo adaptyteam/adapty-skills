@@ -45,23 +45,26 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    subscriptions only: the placement's `purchases` metric counts renewals too. Then
    `python3 references/prices.py volume --new-subscriptions <N>`; `bands` and `segments` take the
    same `--new-subscriptions <N>`.
-   - **`enough` true (1,045 or more):** go on. `segments` is the split to start with (two under
-     3,134, three from 3,134, four from 3,760), and `test_days` how long an A/B test of it runs (30, 60 or 90 days);
-     the placement card says it when the user weighs a test.
-   - **`enough` false (under 1,045):** before any write, say how many new subscriptions it had and
-     why that is few: an A/B test needs about 470 buyers for each flow or paywall in the tested
-     segment to show a 20% change, and Intent: High holds about 30% of them, so even a 90-day test
-     may never show a result. Ask for an explicit yes to split it anyway; an answer that is not a
-     yes to that gets the question again, and an unattended run stops here.
+   - **`enough` true (80 or more):** go on. `segments` is the split to start with (two under
+     2,473, three from 2,473), and `test` how an A/B test in it ends; the placement card says it
+     when the user weighs a test. A test ends when one pricing leads in revenue per viewer with a
+     `chance` of 90% or 80%, after at least 14 days, and within `days` (30 or 60). With `small` true
+     (under 272) the test runs up to 60 days for a 50-buyer read, and when nothing leads by then the
+     new prices stay (`if_no_leader`): a raise that loses no revenue is kept.
+   - **`enough` false (under 80):** before any write, say how many new subscriptions it had and
+     why that is few: Intent: High holds about 63% of the buyers, and at this volume even a small
+     test would not get 50 buyers per flow or paywall in 60 days. Ask for an explicit yes to split
+     it anyway; an answer that is not a yes to that gets the question again, and an unattended run
+     stops here.
 
    Shape for few purchases (the form, not words to copy):
 
-   > `main_paywall` had 840 new subscriptions in the last 30 days. Dynamic pricing needs about
-   > 1,050: an A/B test in the high-intent segment needs about 470 buyers per paywall to show a 20%
-   > change, and at 840 a month it would not get them even in 90 days.
+   > `main_paywall` had 60 new subscriptions in the last 30 days. Dynamic pricing needs about 80:
+   > at 60 a month, a test in the high-intent segment would not get 50 buyers per paywall even in
+   > 60 days.
    >
    > **Split it into two segments anyway?** Or I wait, and you ask me again when it gets about
-   > 1,050 a month.
+   > 80 a month.
 7. **How well the app keeps subscribers,** read when `plan` gives `new_trials` true: `analytics
    conversion --conversion paid-2period --date-from <first day of the month 24 months ago>
    --date-to <last day of the month 13 months ago> --granularity month --group-by duration --json
@@ -112,9 +115,9 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    > I change none of your segments.
 3. **None:** create them first, through `audiences` for the segments only (no placement write).
    `python3 references/prices.py bands --new-subscriptions <N>` gives the default split (two,
-   71–100 and 1–70, under 3,134 new subscriptions; three, 71–100, 31–70 and 1–30, from 3,134; four,
-   76–100, 51–75, 26–50 and 1–25, from 3,760);
-   `--count N` when the user names a number, `--ranges 1-30,31-70,71-100` when they name ranges, and
+   71–100 and 1–70, under 2,473 new subscriptions; three, 76–100, 51–75 and 1–50, from 2,473);
+   `--count N` when the user names a number (`--count 4` the quarters, with Low), `--ranges
+   71-100,31-70,1-30` when they name ranges (these three are High, Medium and Low), and
    `--where <lo-hi>=<field>:<OPERATOR>:<values>` for each condition the user puts on one segment
    ("High only on iOS": `--where 71-100=platform:IN:iOS`), field and values from the field table in
    `audiences`. `iOS` leaves out iPads: Adapty records them as `iPadOS`, as it does `macOS` and
@@ -125,15 +128,17 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    original"), and ask for a yes to the segments alone (no prices yet: the plan card comes after
    they exist), then create them in that order and read them as in step 1.
 
-   **`needs_explicit_yes` (more than four segments, or `too_few`):** with `too_few` the yes from
-   [The placement's purchases](#read) already covers it. More than four: say what it costs first, then ask for a
+   **`needs_explicit_yes` (more than four segments, `too_few`, or a segment in `slow`):** with
+   `too_few` the yes from
+   [The placement's purchases](#read) already covers it. A segment in `slow` (most often Low)
+   holds too few buyers for even a 60-day test: say so by name, then ask for a yes to it. More than
+   four: say what it costs first, then ask for a
    yes to that number. An answer that does not say yes to it ("go ahead", "ok, what's next") is
    answered with the same question, and an unattended run creates nothing. The costs, in the
    user's words:
 
    1. each segment gets a smaller share of the buyers, so an A/B test in each one may never reach
-      about 470 buyers per flow or paywall; five segments need about 10,000 new subscriptions a
-      month;
+      the buyers it needs; five segments need about 8,600 new subscriptions a month;
    2. each segment with a copy adds its new and copied products to store review and a copy of the
       flow or paywall to keep in step with the original;
    3. every segment past the one next to the anchor moves 30%, so those get the same prices as
@@ -146,7 +151,7 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    > 2. 5 of them get a copy: 10 new products in store review, 5 copies of Main paywall to keep up;
    > 3. 84–100 and 68–83 both move +30%: the same prices for two segments.
    >
-   > **Create 6 segments?** Or the default four.
+   > **Create 6 segments?** Or the default three.
 
 4. **The app has no Intent Index:** a segment write fails with `segment_intent_index_unavailable`.
    The CLI lists no profile fields, so this error is the only sign. Say that Intent Index is not on
@@ -295,7 +300,9 @@ user confirmed active). Until then, stop here and report what is waiting.
    the users of a segment's range who fail its condition (High on Android when High is iOS only).
    - **Live now:** each intent audience shows its copy, for every user in it, from the write.
    - **A/B test first:** each intent audience runs a test, its copy against the original, 50/50;
-     the copy goes live in a segment only when the user picks it as the winner.
+     the copy goes live in a segment only when the user picks it as the winner. The card says when
+     each test ends, from that segment's `test` in `bands` or `review`: the chance, at least 14
+     days, the most days, and for a small test that the new prices stay when nothing leads.
 
    When the placement has other audiences (not the default), the card also asks where the intent
    audiences go, above or below them, naming each and what it shows.
@@ -313,7 +320,8 @@ Shape of the choice (the form, not words to copy):
 > 1. **Live now:** Intent: High sees its copy ($59.99 a year), and Intent: Low its own ($5.99 a
 >    week, 7 days free on the annual plan), from now on.
 > 2. **A/B test first:** in each of those two segments, half see the copy and half see Main
->    paywall, until you pick a winner.
+>    paywall. A test ends when one leads in revenue per viewer with an 80% chance, after at least
+>    14 days and at most 60; if nothing leads by then, the new prices stay.
 >
 > Medium and everyone without a score keep Main paywall either way.
 

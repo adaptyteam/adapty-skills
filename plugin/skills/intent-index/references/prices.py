@@ -9,26 +9,33 @@
   prices.py segments --segments <segments/ or segments.json> --new-subscriptions N
   prices.py retention --conversion <paid-2period.json> --region <region> [--category <category>] --start direct|'after trial'
 
-`volume` says whether the placement's purchases are enough to split it: N is its new subscriptions in the last 30
-days (renewals are not purchases here). An A/B test needs about 470 buyers per flow or paywall in each tested
-segment to show a 20% change; a tested segment (71-100, or 1-30) holds about 30% of them, and the segment holding 50
-keeps the original and is not tested. `segments` is the split to start with: two (71-100 and 1-70) under 3,134, three
-(71-100, 31-70, 1-30) from 3,134, when both tested segments reach their buyers in 30 days, four (76-100, 51-75, 26-50,
-1-25) from 3,760, when its three tested quarters do. `test_days` is the shortest test that gets there (30, 60 or 90).
-Under 1,045 (`enough` false, `test_days` null) not even 90 days does, and a split takes the user's explicit yes after
-a warning. More than four are not advised and take the explicit yes too: about 10,000 for five.
+`volume` says how to split a placement and how its A/B test ends. N is its new subscriptions in the last 30 days
+(renewals are not purchases here). Buyers are not spread evenly over the scores: the top of the Intent Index holds most
+of them (71-100: 63%, 76-100: 58%, 51-75: 22%, 1-30: 5%; `buyer_share`, the smaller of two apps' measured curves). A
+test calls a 20% lead in revenue per viewer with 171 buyers per flow or paywall at an 80% chance (P2BB), 272 at 90%.
+`test` is the test of the recommended split's thinnest raised segment: `chance` 90 when it gets there in 30 days (864
+new subscriptions for two segments), else 80 in 30 days (543), else 80 in up to 60 days (272); below that a `small`
+test: 80% or 60 days, and when nothing leads by then the segment keeps the new prices (`if_no_leader`). Every test runs
+at least 14 days (`min_days`). `segments` is two (71-100 and 1-70) under 2,473 new subscriptions, three (76-100, 51-75,
+1-50: High +30%, Medium-high +20%, the rest the original) from 2,473, when both raised segments reach a 90% call in a
+month. Four and a Low segment (below the anchor) are never advised: a Low test needs about 20 times High's buyers.
+Under 80 (`enough` false) not even a small test gets 50 buyers per arm in 60 days, and a split takes the user's
+explicit yes after a warning.
 
-`segments` checks the intent segments the app already has: each one's range, move and copy, highest first, the
-`problems` that keep them from being priced together (overlap, a range outside 1-100), the `gaps` no segment covers,
-the `outside` users of a range who fail its segment's `conditions` (filters on other fields), and `needs_choice`, true when the user must choose which to use: a problem, fewer than two, or more
-than four (then `needs_explicit_yes` too); `needs_explicit_yes` is also true under 1,045 new subscriptions.
+`segments` checks the intent segments the app already has: each one's range, move and copy, highest first, with each
+copied segment's `buyer_share` and `test`; the `problems` that keep them from being priced together (overlap, a range
+outside 1-100), the `gaps` no segment covers, the `outside` users of a range who fail its segment's `conditions`
+(filters on other fields), `slow`, the copied segments whose test does not get 50 buyers per arm in 60 days, and
+`needs_choice`, true when the user must choose which to use: a problem, fewer than two, or more than four (then
+`needs_explicit_yes` too); `needs_explicit_yes` is also true under 80 new subscriptions or with a `slow` segment.
 
 `bands` gives the intent segments to create when the app has none: title, `filters` and description of each, highest
-first, with the move and whether it gets a copy; `--where 71-100=platform:IN:iOS` adds a condition to one band. The default is the split `volume` recommends: two (71-100
-and 1-70) under 3,134 new subscriptions, three (71-100, 31-70, 1-30) from 3,134, four (76-100, 51-75, 26-50, 1-25) from
-3,760; `--count 2`, `3` or `4` gives those presets, another count splits 1-100 evenly. `needs_explicit_yes` is true
-past four segments or under 1,045 new
-subscriptions (`too_few`).
+first, with the move, whether it gets a copy and, for a copy, its `buyer_share` and `test`; `--where
+71-100=platform:IN:iOS` adds a condition to one band. The default is the split `volume` recommends; `--count 2` or `3`
+gives those presets, `--count 4` the quarters (76-100, 51-75, 26-50, 1-25), another count splits 1-100 evenly, and
+`--ranges 71-100,31-70,1-30` the split with a Low segment. `below_anchor` names the segments that get a cheaper way in
+(only when the user asks for them), `slow` those whose test does not get 50 buyers per arm in 60 days.
+`needs_explicit_yes` is true past four segments, with a `slow` segment, or under 80 new subscriptions (`too_few`).
 
 segments.json: a JSON array of `segments get --json` answers (the list has no filters), or a folder
 holding one answer per file. Segments without a
@@ -448,53 +455,103 @@ def _keep_ladder(by_pid: dict[str, dict], periods: dict[str, str], move: int) ->
 
 COUNT_MIN, COUNT_MAX = 2, 10
 MAX_ADVISED = 4
-BUYERS_PER_CELL = 470
-TESTED_SHARE = 0.30   # the users of 71-100 or 1-30, a tested segment's share of the placement's new subscriptions
-TEST_DAYS = (30, 60, 90)
+# Buyers per flow or paywall for a test to call a 20% lead in revenue per viewer at that chance (P2BB), with 80% power.
+BUYERS_FOR = {80: 171, 90: 272}
+MIN_DAYS = 14          # a test runs at least two weeks, whatever the chance, so the weekly cycle is in it
+MAX_DAYS = 60          # the longest test this skill plans
+SMALL_BUYERS = 50      # buyers per flow or paywall a small test still needs in MAX_DAYS
+# Conversion by viewer percentile in two apps' Intent Index tables (p10, p25, p50, p75, p90, p99): the shape of how
+# buyers spread over the scores. A range's buyer share is the smaller of the two, so a plan errs towards a longer test.
+REFERENCE_CURVES = (
+    ((10, 0.24), (25, 0.53), (50, 1.22), (75, 2.90), (90, 5.77), (99, 9.16)),
+    ((10, 0.46), (25, 0.88), (50, 1.53), (75, 2.75), (90, 5.14), (99, 10.06)),
+)
 
 
-QUARTER_SHARE = 0.25  # a tested segment of four: 76-100, 51-75 or 1-25
+def _curve_share(points: tuple, lo: int, hi: int) -> float:
+    pts = ((0, points[0][1]), *points, (100, points[-1][1]))
+
+    def rate(p: float) -> float:
+        for (a, x), (b, y) in zip(pts, pts[1:]):
+            if a <= p <= b:
+                return math.exp(math.log(x) + (p - a) / (b - a) * (math.log(y) - math.log(x)))
+        return pts[-1][1]
+
+    cells = [rate((i + 0.5) / 10) for i in range(1000)]   # 0.1-point cells over 0-100
+    return sum(cells[(lo - 1) * 10:hi * 10]) / sum(cells)
 
 
-def needed(days: int, share: float = TESTED_SHARE) -> int:
-    """New subscriptions in 30 days for a segment of `share` to reach both paywalls' buyers in a test of `days` days."""
-    return math.ceil(2 * BUYERS_PER_CELL * 30 / (share * days) - 1e-9)
+def buyer_share(lo: int, hi: int) -> float:
+    """The share of the placement's buyers whose Intent Index is in lo-hi (rounded down to a percent)."""
+    return math.floor(100 * min(_curve_share(c, lo, hi) for c in REFERENCE_CURVES)) / 100
 
 
-SPLIT_MIN, THREE_MIN, FIVE_MIN = needed(TEST_DAYS[-1]), needed(TEST_DAYS[0]), 10000
-FOUR_MIN = needed(TEST_DAYS[0], QUARTER_SHARE)
+def days_to(buyers: int, share: float, new_subscriptions: int) -> float:
+    """Days for a segment holding `share` of the buyers to bring `buyers` to each of its two flows or paywalls."""
+    if new_subscriptions <= 0 or share <= 0:
+        return math.inf
+    return 2 * buyers * 30 / (share * new_subscriptions)
+
+
+def needed(days: int, share: float, buyers: int) -> int:
+    """New subscriptions in 30 days for a segment holding `share` of the buyers to reach `buyers` per arm in `days`."""
+    return math.ceil(2 * buyers * 30 / (share * days) - 1e-9)
+
+
+def test_for(share: float, new_subscriptions: int) -> dict:
+    """How an A/B test of one segment ends: the chance its leader needs (P2BB), the days it is planned for, and for a
+    small test what stays when nothing leads by then. `small` false and `too_few` true when even a small test does
+    not reach SMALL_BUYERS per arm in MAX_DAYS."""
+    for chance in (90, 80):
+        if days_to(BUYERS_FOR[chance], share, new_subscriptions) <= 30:
+            return {'chance': chance, 'days': 30, 'small': False, 'if_no_leader': None, 'too_few': False}
+    if days_to(BUYERS_FOR[80], share, new_subscriptions) <= MAX_DAYS:
+        return {'chance': 80, 'days': MAX_DAYS, 'small': False, 'if_no_leader': None, 'too_few': False}
+    few = days_to(SMALL_BUYERS, share, new_subscriptions) > MAX_DAYS
+    return {'chance': 80, 'days': MAX_DAYS, 'small': True, 'if_no_leader': 'new prices', 'too_few': few}
+
+
+TWO = [(71, 100), (1, 70)]
+THREE = [(76, 100), (51, 75), (1, 50)]
+WITH_LOW = [(71, 100), (31, 70), (1, 30)]
+FOUR = [(76, 100), (51, 75), (26, 50), (1, 25)]
+NAMES = {2: ['High', 'Medium & Low'], 3: ['High', 'Medium-high', 'Medium & Low'],
+         4: ['High', 'Medium-high', 'Medium-low', 'Low'], 5: ['Very high', 'High', 'Medium', 'Low', 'Very low']}
+LOW_NAMES = ['High', 'Medium', 'Low']   # WITH_LOW, only when the user asks for a Low segment
+
+SPLIT_MIN = needed(MAX_DAYS, buyer_share(*TWO[0]), SMALL_BUYERS)
+MONTH_80 = needed(30, buyer_share(*TWO[0]), BUYERS_FOR[80])
+MONTH_90 = needed(30, buyer_share(*TWO[0]), BUYERS_FOR[90])
+TWO_MONTHS_80 = needed(MAX_DAYS, buyer_share(*TWO[0]), BUYERS_FOR[80])
+THREE_MIN = needed(30, min(buyer_share(*r) for r in THREE[:2]), BUYERS_FOR[90])
 
 
 def enough(new_subscriptions: int) -> bool:
-    """A placement with this many new subscriptions in 30 days can be split without a warning."""
+    """A placement with this many new subscriptions in 30 days can be split without a warning: even a small test of
+    High reaches SMALL_BUYERS per arm in MAX_DAYS."""
     return new_subscriptions >= SPLIT_MIN
 
 
 def recommended_count(new_subscriptions: int) -> int:
-    """The largest split whose tests all fit 30 days: four, then three; two before that."""
-    if new_subscriptions >= FOUR_MIN:
-        return 4
+    """Three (High, Medium-high, Medium & Low) once both raised segments reach a 90% call in a month; two before that.
+    Four and a Low segment are never advised: a Low test needs far more buyers than the app has."""
     return 3 if new_subscriptions >= THREE_MIN else 2
 
 
-def test_days(new_subscriptions: int) -> int | None:
-    """The shortest test of the recommended split that reaches its buyers; None when even 90 days does not."""
-    return next((d for d in TEST_DAYS if new_subscriptions >= needed(d)), None)
+def preset(count: int) -> list[tuple[int, int]] | None:
+    return {2: TWO, 3: THREE, 4: FOUR}.get(count)
 
 
 def volume(new_subscriptions: int) -> dict:
-    return {'new_subscriptions': new_subscriptions, 'enough': enough(new_subscriptions),
-            'segments': recommended_count(new_subscriptions), 'test_days': test_days(new_subscriptions),
-            'needed_to_split': SPLIT_MIN, 'needed_for_three': THREE_MIN, 'needed_for_four': FOUR_MIN,
-            'needed_for_five': FIVE_MIN,
-            'buyers_per_paywall_per_segment': BUYERS_PER_CELL}
-
-
-PRESETS = [(71, 100), (31, 70), (1, 30)]
-TWO = [(71, 100), (1, 70)]
-FOUR = [(76, 100), (51, 75), (26, 50), (1, 25)]
-NAMES = {2: ['High', 'Medium & Low'], 3: ['High', 'Medium', 'Low'], 4: ['High', 'Medium-high', 'Medium-low', 'Low'],
-         5: ['Very high', 'High', 'Medium', 'Low', 'Very low']}
+    count = recommended_count(new_subscriptions)
+    ranges = preset(count)
+    tested = [r for i, r in enumerate(ranges) if i != pick_anchor(ranges)]
+    share = min(buyer_share(*r) for r in tested)
+    return {'new_subscriptions': new_subscriptions, 'enough': enough(new_subscriptions), 'segments': count,
+            'test': test_for(share, new_subscriptions), 'min_days': MIN_DAYS,
+            'buyer_share': {f'{lo}-{hi}': buyer_share(lo, hi) for lo, hi in ranges},
+            'needed_to_split': SPLIT_MIN, 'needed_for_month_80': MONTH_80, 'needed_for_month_90': MONTH_90,
+            'needed_for_three': THREE_MIN, 'buyers_per_arm': BUYERS_FOR}
 
 
 def even_ranges(count: int) -> list[tuple[int, int]]:
@@ -539,7 +596,17 @@ def _label(filt: str) -> str:
     return vals.replace(',', ', ') if op.upper() == 'IN' and vals else f'{field} {op} {vals}'.strip()
 
 
-def bands(ranges: list[tuple[int, int]], few: bool = False, where: dict | None = None) -> dict:
+def _tested(lo: int, hi: int, new_subscriptions: int | None) -> dict:
+    """A copied segment's buyer share and, with the placement's new subscriptions, how its test ends."""
+    share = buyer_share(lo, hi)
+    out = {'buyer_share': share}
+    if new_subscriptions is not None:
+        out['test'] = test_for(share, new_subscriptions)
+    return out
+
+
+def bands(ranges: list[tuple[int, int]], new_subscriptions: int | None = None, where: dict | None = None) -> dict:
+    few = new_subscriptions is not None and not enough(new_subscriptions)
     where = where or {}
     errors = [f'--where {lo}-{hi}: no segment has that range.' for lo, hi in where if (lo, hi) not in ranges]
     if not COUNT_MIN <= len(ranges) <= COUNT_MAX:
@@ -553,7 +620,7 @@ def bands(ranges: list[tuple[int, int]], few: bool = False, where: dict | None =
             errors.append(f'{alo}-{ahi} and {blo}-{bhi} overlap.')
     if errors:
         return {'segments': [], 'errors': errors}
-    names = NAMES.get(len(ranges))
+    names = LOW_NAMES if ranges == WITH_LOW else NAMES.get(len(ranges))
     anchor = pick_anchor(ranges)
     out = []
     for i, (lo, hi) in enumerate(ranges):
@@ -564,15 +631,19 @@ def bands(ranges: list[tuple[int, int]], few: bool = False, where: dict | None =
             title += ' · ' + ' · '.join(_label(x) for x in extra)
         out.append({'title': title, 'filters': [f'intent_index:BETWEEN:{lo},{hi}', *extra],
                     'description': f'Intent Index from {lo} to {hi}' + ''.join(f', {_words(x)}' for x in extra),
-                    'conditions': extra, 'move': move, 'copy': i != anchor})
+                    'conditions': extra, 'move': move, 'copy': i != anchor,
+                    **(_tested(lo, hi, new_subscriptions) if i != anchor else {})})
     outside = [f'{lo}-{hi} without {" and ".join(_words(c) for c in x)}' for (lo, hi), x in sorted(where.items(), reverse=True)]
-    return {'segments': out, 'errors': [], 'outside': outside, 'too_few': few,
-            'needs_explicit_yes': few or len(ranges) > MAX_ADVISED,
+    slow = [b['title'] for b in out if b.get('test', {}).get('too_few')]
+    below = [b['title'] for i, b in enumerate(out) if i > anchor]
+    return {'segments': out, 'errors': [], 'outside': outside, 'too_few': few, 'slow': slow, 'below_anchor': below,
+            'needs_explicit_yes': few or bool(slow) or len(ranges) > MAX_ADVISED,
             'copies': sum(1 for b in out if b['copy']), 'no_copy': [b['title'] for b in out if not b['copy']]}
 
 
-def review(segments: list[dict], few: bool = False) -> dict:
+def review(segments: list[dict], new_subscriptions: int | None = None) -> dict:
     """The app's own intent segments: can they be priced as they are, or must the user choose?"""
+    few = new_subscriptions is not None and not enough(new_subscriptions)
     problems, found = [], []
     for seg in segments:
         try:
@@ -604,14 +675,17 @@ def review(segments: list[dict], few: bool = False) -> dict:
         anchor = pick_anchor([tuple(f['range']) for f in ranged])
         for i, f in enumerate(ranged):
             f['move'], f['copy'] = move_for_step(i - anchor), i != anchor   # lowest first here
+            if f['copy']:
+                f.update(_tested(*f['range'], new_subscriptions))
     count = len(found)
     outside = [f'{f["range"][0]}-{f["range"][1]} without {" and ".join(_words(c) for c in f["conditions"])}'
                for f in ranged if f['conditions']]
     return {'segments': sorted(found, key=lambda f: f['range'] or [0, 0], reverse=True), 'count': count,
             'problems': problems, 'gaps': gaps if ranged else [], 'outside': outside,
-            'too_few': few,
+            'too_few': few, 'slow': [f['title'] for f in ranged if f.get('test', {}).get('too_few')],
             'needs_choice': bool(problems) or count < COUNT_MIN or count > MAX_ADVISED,
-            'needs_explicit_yes': few or count > MAX_ADVISED}
+            'needs_explicit_yes': few or count > MAX_ADVISED
+                                  or any(f.get('test', {}).get('too_few') for f in ranged)}
 
 
 # -- commands
@@ -717,21 +791,19 @@ def cmd_volume(args) -> int:
 
 def cmd_bands(args) -> int:
     count = args.count or recommended_count(args.new_subscriptions)
-    presets = {2: TWO, 3: PRESETS, 4: FOUR}
     try:
-        ranges = parse_ranges(args.ranges) if args.ranges else presets.get(count) or even_ranges(count)
+        ranges = parse_ranges(args.ranges) if args.ranges else preset(count) or even_ranges(count)
         where = parse_where(args.where)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
-    result = bands(ranges, not enough(args.new_subscriptions), where)
+    result = bands(ranges, args.new_subscriptions, where)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 1 if result['errors'] else 0
 
 
 def cmd_segments(args) -> int:
-    few = not enough(args.new_subscriptions)
-    print(json.dumps(review(read_segments(args.segments), few), ensure_ascii=False, indent=2))
+    print(json.dumps(review(read_segments(args.segments), args.new_subscriptions), ensure_ascii=False, indent=2))
     return 0
 
 
