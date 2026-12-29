@@ -1004,7 +1004,7 @@ sits on the bottom edge of a tall phone with no `footer`.
 **Never pair a fill-height root child with a `footer`.** On a device the fill child is sized as
 if the footer were not there, so the footer covers the plans until the user scrolls. The preview
 reserves the footer and draws it correctly, so no render can show you this. `flowkit.screen()`
-refuses the pair and `verify-config.py` warns on it.
+and `verify-config.py` both refuse the pair.
 
 **Render both ends before you hand the screen over:** `DEVICE=google-pixel-9` (412×924) and
 `DEVICE=iphone-se-3` (375×667) on `references/shoot.sh`. `verify-config.py` warns when nothing

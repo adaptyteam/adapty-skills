@@ -623,6 +623,10 @@ its height (an `absolute` stack with no opposite anchors on either axis does), t
 layout; that the clip plays is a device check, so say it was not checked on a device. Then weigh
 the config and [say the clip's weight](#weighing-a-config-before-a-write-or-a-publish).
 
+**A video plays without sound,** on both platforms: the SDKs mute every flow video, and the
+element has no sound setting yet. Say that a flow cannot play music or a voice-over yet, and that
+for now it would take the app's own code.
+
 **Two `video` elements with the same file share one player on iOS:** each time either one appears the clip restarts from the start, and when one leaves the screen the other pauses. Two different files play on their own on both platforms.
 
 ### Drawing a loop
