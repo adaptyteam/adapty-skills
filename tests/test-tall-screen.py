@@ -138,6 +138,15 @@ s['map'][s['hierarchy']['children'][-1]['id']]['type'] = 'footer'
 s['map'][s['hierarchy']['children'][-1]['id']]['props']['fill'] = fk.fill(hexval='#FFFFFF')
 out = run(d)
 check('FIRES: footer beside a fill-height hero', out.count(COVER) == 1, out[:400])
+with tempfile.TemporaryDirectory() as tmp:
+    cur, base = os.path.join(tmp, 'draft.json'), os.path.join(tmp, 'fetched.json')
+    for p in (cur, base):
+        json.dump(d, open(p, 'w'))
+    r = subprocess.run([sys.executable, VERIFY, cur], capture_output=True, text=True)
+    check('REFUSES: footer beside a fill-height hero exits 1', r.returncode == 1, r.stdout[:400])
+    r = subprocess.run([sys.executable, VERIFY, '--baseline', base, cur], capture_output=True, text=True)
+    check('ALREADY IN: the same pair in the fetched flow does not block an edit',
+          r.returncode == 0 and 'ALREADY IN' in r.stdout, r.stdout[:600])
 out = run(doc([hero(), content(), fk.footer([cta()], fill_=fk.fill(hexval='#FFFFFF'))]))
 check('SILENT: footer beside a fixed-height hero', COVER not in out, out[:400])
 

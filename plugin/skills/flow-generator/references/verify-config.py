@@ -3633,15 +3633,17 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
                             f'scrolling content — the content will show through the bar')
             # DEVICE-CONFIRMED: beside a footer, a fill-height root child is sized as if the
             # footer were not there, so the footer covers the content under it until the user
-            # scrolls. The preview reserves the footer and draws it correctly.
+            # scrolls. The preview reserves the footer and draws it correctly, so no render shows
+            # it before a publish: an error, as `flowkit.screen()` refuses the same pair. A flow
+            # that already had it is listed under ALREADY IN against its `--baseline`.
             fills = [c['id'] for c in s['elements']['hierarchy'].get('children') or []
                      if ((m.get(c['id'], {}).get('props') or {}).get('height') or {}).get('type') == 'fill']
             if fills:
-                warn.append(f'screen {s["id"]}: footer {k} beside the fill-height root child '
-                            f'{fills[0]} — on a device the fill child ignores the footer, so the '
-                            f'footer covers the content under it until the user scrolls (the '
-                            f'preview cannot show this). Keep the fill and put the bar in flow as '
-                            f'the last root child, or keep the footer and drop the fill')
+                bad.append(f'screen {s["id"]}: footer {k} beside the fill-height root child '
+                           f'{fills[0]} — on a device the fill child ignores the footer, so the '
+                           f'footer covers the content under it until the user scrolls (the '
+                           f'preview cannot show this). Keep the fill and put the bar in flow as '
+                           f'the last root child, or keep the footer and drop the fill')
             pos = ((m[k].get('props') or {}).get('position') or {}).get('type')
             if pos and pos != 'relative':
                 warn.append(f'screen {s["id"]}: footer {k} is positioned {pos!r} — a footer is '
