@@ -39,7 +39,7 @@ Every skill below is part of the `adapty-skills` plugin. Install the plugin once
 | [`audiences`](#targeting-who-sees-what) | Shows different paywalls or flows to different users at one placement — by country, app version, revenue, a custom attribute — creating or reusing the segment and adding it without changing what anyone else sees | Adapty CLI |
 | [`intent-index`](#dynamic-pricing-by-intent-index) | Gives each Intent Index segment its own prices: a copy of the flow or paywall you pick per segment, higher prices for high-intent users and a cheaper way in for low-intent ones (a weekly plan, a free trial or a lower price), live on that segment's audience or A/B tested first | Adapty CLI |
 | [`ab-tests`](#running-an-ab-test) | Runs a paywall or flow A/B test from the first draft to the stop: creates it, starts it, reads its results, stops it with a winner, replaces a running test with a changed one, archives old ones — and shows you exactly who sees what before every step that cannot be undone | Adapty CLI |
-| [`retention-messaging`](#keeping-subscribers-on-apples-cancel-screen) | Runs Apple Retention Messaging: checks the setup, gives Apple Adapty's URL, runs Apple's performance test, creates and edits the messages subscribers see when they cancel, starts and stops them, and reads how each one keeps subscribers | Adapty CLI or the Adapty MCP server, Apple's approval |
+| [`retention-messaging`](#keeping-subscribers-on-apples-cancel-screen) | Runs Apple Retention Messaging: checks the setup, gives Apple Adapty's URL, runs Apple's performance test, creates and edits the messages subscribers see when they cancel, starts and stops them, chooses which subscribers see which message, runs A/B tests of them, and reads or exports how each one keeps subscribers, by product, country or day | Adapty CLI or the Adapty MCP server, Apple's approval |
 | [`refund-saver`](#disputing-unfair-refunds) | Runs Refund Saver, which answers the App Store's and Google Play's refund requests for you: checks each store is set up, turns it on or off, sets the refund preference of each store or one user and the consent policy, and finds out why it does not turn on or answers nothing | Adapty CLI or the Adapty MCP server, the Refund Saver add-on |
 | [`store-connection`](#connecting-the-stores) | Connects your app to the App Store and Google Play: tells you where each key is in App Store Connect, Google Cloud and Play Console, writes each key to Adapty from its file without reading it, gives you the notification URL and the Play Console topic, and sends a test notification to prove Adapty gets the store's messages | Adapty CLI only |
 | [`virtual-currencies`](#running-virtual-currencies) | Reads and changes your virtual currencies: how many coins each product gives, a new currency, its name and description, a product added, changed or removed — each change shown as before and after for your yes — the coin ledger: the transactions of the app or of one user, a user's balances, and why a user has the coins they have — and corrects one user's balance by hand, shown as before and after for your yes | Adapty CLI or the Adapty MCP server |
@@ -364,7 +364,7 @@ Segments built from Apple Search Ads campaigns come from `ads-manager`, which ha
 
 ## Dynamic pricing by Intent Index
 
-Adapty ranks every user from 1 to 100 by how likely they are to buy, against the app's other paywall viewers: the Intent Index. Your intent segments cover ranges of it and appear on the Intent Index tab of the Segments page. When the app has none, the skill creates two first (High 71–100, Medium & Low 1–70), three (High 71–100, Medium 31–70, Low 1–30) once the placement has about 3,100 new subscriptions a month, or as many as you ask for. Under about 1,050 new subscriptions on the placement in the last 30 days, or past three segments, it warns that a test in each segment may not get enough buyers and goes on only on your yes. Ask for dynamic pricing, and each segment gets its own prices.
+Adapty ranks every user from 1 to 100 by how likely they are to buy, against the app's other paywall viewers: the Intent Index. Your intent segments cover ranges of it and appear on the Intent Index tab of the Segments page. When the app has none, the skill creates two first (High 71–100, Medium & Low 1–70), three (High 71–100, Medium 31–70, Low 1–30) once the placement has about 3,100 new subscriptions a month, four (High 76–100, Medium-high 51–75, Medium-low 26–50, Low 1–25) from about 3,800, or as many as you ask for. Under about 1,050 new subscriptions on the placement in the last 30 days, or past four segments, it warns that a test in each segment may not get enough buyers and goes on only on your yes. Ask for dynamic pricing, and each segment gets its own prices.
 
 ```
 /intent-index
@@ -394,7 +394,25 @@ Show subscribers who cancel a message that keeps them
 
 It reads the setup first and tells you the next step: the App Store keys, Apple's approval of your app (it gives you Adapty's URL for Apple's form), Adapty's URL in Apple for sandbox, Apple's performance test, then production. Then it creates the default message, then promo ones with an offer or a plan switch, picks only products a message can take, writes each language, and reads how each message does: shown, retained and saved users, the rates and saved revenue. An edit changes only what you name.
 
-**Every write waits for your yes,** in sandbox and in production alike: creating a message, an edit (each one goes back to Apple's review), starting or stopping a message, and giving Apple Adapty's URL. Replacing a URL another server set in Apple takes a yes of its own. Header images and bullet icons go up only through the CLI; with only the MCP server, it gives you the command or the dashboard step.
+It also decides who sees which message, and tests one message against another:
+
+```
+Remind subscribers on a free trial about offline mode when they cancel
+Move the Trial users audience to the top
+Test the discount against the reminder for my paying subscribers
+```
+
+It shows the current and the new order before it saves one, creates a test as a draft and asks again before the start, and shows the results before a stop. You pick the winner.
+
+Ask for the numbers of any days in the last six months, by message, product, country or day, in the chat or as a CSV file:
+
+```
+How did my retention messages do last week, by product and country?
+```
+
+This report only reads, so it needs no setup check and no yes.
+
+**Every write waits for your yes,** in sandbox and in production alike: creating a message, an edit (each one goes back to Apple's review), starting or stopping a message, every change of an audience, their order or a test, and giving Apple Adapty's URL. Replacing a URL another server set in Apple takes a yes of its own. Header images and bullet icons go up only through the CLI; with only the MCP server, it gives you the command or the dashboard step.
 
 ## Disputing unfair refunds
 
@@ -501,7 +519,7 @@ A flow asks for a permission with the builder's Request permission action, after
 - **Scheduled checks only read.** `health-check` sets up a task only after your yes, and its runs read until you answer a report; whatever you then ask for keeps its usual confirmation.
 - **Growth plans change a live placement only on your yes.** `growth-advisor` reads your numbers, saves a placement before changing it, and names any A/B test running there, which the change keeps as it is.
 - **Email reaches real people only on your yes.** `adapty-mail` shows every flow change — what is added, moved or removed — and waits for your yes before saving, launching or ending an A/B test, or deleting anything.
-- **Retention messages change only on your yes.** `retention-messaging` shows what each create, edit, start or stop does on Apple's cancel screen and runs it only after your yes, in sandbox and production.
+- **Retention messages change only on your yes.** `retention-messaging` shows what each create, edit, start or stop, and each change of an audience or a test, does on Apple's cancel screen and runs it only after your yes, in sandbox and production.
 - **Refund Saver changes only on your yes.** `refund-saver` says what turning it on or off, or a preference or consent change, does in each store and runs it only after your yes.
 - **Coin mappings and balances change only on your yes.** `virtual-currencies` shows each product's coins before and after, that a new currency is for good, and a user's balance before and after a correction, and writes only after your yes.
 - **Store keys change only on your yes.** `store-connection` passes each key file by its path, never reads or prints it, and asks again before it replaces a stored key, which cannot be restored.

@@ -21,6 +21,10 @@ It does not own:
   top (Workflow, step 4).
 - **The app code that fetches a new placement** → `adapty-integration`. You create the placement
   ("A new placement"); a test on it reaches no user until the app fetches it.
+- **Tests of retention messages** (Apple's cancel screen) → `retention-messaging`. When neither
+  `ab-tests list` nor `cross-ab-tests list` shows the test the user names, read
+  `$ADAPTY retention-messaging ab-tests list --app <id> --mode production`, then `--mode sandbox`,
+  before you say it does not exist.
 - **Onboarding tests** — not in the CLI. The user reads them in the dashboard:
   https://adapty.io/docs/add-audience-paywall-ab-test.
 - **Changing one test across several placements** (a Crossplacement test) — you read it

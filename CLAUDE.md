@@ -32,7 +32,7 @@ Gemini CLI), all shipped in one plugin, `adapty-skills`:
 | `paywall-teardown` | Conversion hypotheses for a paywall screen; touches nothing |
 | `purchase-testing` | The first sandbox purchase and every failed one |
 | `refund-saver` | Runs Refund Saver through the CLI's `refund-saver` topic or its MCP tools: store readiness, the switch, store and per-user preferences, consent policy, troubleshooting |
-| `retention-messaging` | Runs Apple Retention Messaging through the CLI's `retention-messaging` topic or its MCP tools: setup status, URL and performance test, messages, their status and numbers |
+| `retention-messaging` | Runs Apple Retention Messaging through the CLI's `retention-messaging` topic or its MCP tools: setup status, URL and performance test, messages, their status and numbers, audiences and A/B tests of an audience |
 | `store-connection` | Connects an app to the App Store and Google Play through the CLI's `stores` topic only: status, keys by file path, notification URL and topic, key check, test notification |
 | `virtual-currencies` | Runs virtual currencies through the CLI's `virtual-currencies` topic or its MCP tools: currencies, product mappings, the coin ledger, a user's balances and a manual correction of one user's balance |
 
@@ -323,8 +323,11 @@ Standing rules only. The evidence for each is in the PR that set it.
 ### `retention-messaging`
 
 - **Every write runs only after the user's yes to its card:** create and status change in both Apple environments, the edit card says each edit goes back to Apple's review, and replacing another URL in Apple is its own yes and `--replace-other-url`. Reads take no yes on either path: the CLI and MCP reads have the same side effects as opening the dashboard page.
+- **An audience or test write has its own card, a Draft test too,** built from a read right before it. The list `version` of that read is the write's token: a version conflict is a new read, a new card and a new yes. A yes to a Draft never starts it.
+- **The user picks the winner of a test;** the skill shows the results by variant and asks.
 - **Only the CLI uploads images and adds bullet points;** with MCP only the skill names the CLI command or the dashboard and does not run it.
 - **Never repeat a create whose answer was lost;** find the candidates by name and read each by id.
+- **A question about numbers is `report` alone,** with no setup status, message list or yes before it; `messages list` gives only the 12-month totals. An empty rate is "not known yet", never 0%, and a stopped report never runs again unchanged.
 - **Commands and flags come from `src/cli/commands/retention-messaging/**` in `adapty-cli`, the change-file keys from `src/sdk/adapty/retention-messaging/change.ts`, the MCP parameters from the `retention_messaging_*` tools (`message_type` for `--type`);** the skill names only the flags it needs and sends the rest to `--help`.
 - **The server owns the list of retention message locale codes;** the skill gives the code shape and the refusal, never a copy of the list.
 

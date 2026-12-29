@@ -314,7 +314,7 @@ curl -s https://adapty.io/docs/unity-handling-events.md
 curl -s https://adapty.io/docs/unity-handle-paywall-actions.md
 ```
 
-**v4 API names.** Flow Builder uses `GetFlow` / `AdaptyFlow` / `AdaptyUI.CreateFlowView` / `AdaptyUIFlowView` / `IAdaptyFlowsEventsListener`. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are needed for a user moving from Paywall Builder. There is no `GetPaywall`, no `AdaptyUI.CreatePaywallView` and no `AdaptyUIPaywallView` on 4.x; they were removed rather than deprecated, so v3 code does not compile. The `locale` parameter is **removed outright** on Unity — the locale resolves automatically on render, and `CreateFlowView` takes none either. (Unity differs here from React Native, KMP and Capacitor, where the locale moves to `CreateFlowView`.) Listener callbacks are renamed `PaywallView...` → `FlowView...`, `PaywallViewDidFailRendering` → `FlowViewDidReceiveError`, and products are still `AdaptyPaywallProduct`.
+**v4 API names.** Flow Builder uses `GetFlow` / `AdaptyFlow` / `AdaptyUI.CreateFlowView` / `AdaptyUIFlowView` / `IAdaptyFlowsEventsListener`. The same APIs also render existing Paywall Builder paywalls — no dashboard changes are needed for a user moving from Paywall Builder. There is no `GetPaywall`, no `AdaptyUI.CreatePaywallView` and no `AdaptyUIPaywallView` on 4.x; they were removed rather than deprecated, so v3 code does not compile. `GetFlow` takes no locale. From 4.6 `CreateFlowView` **requires `preferredLocales`**: the user's languages in order of preference, as an `IReadOnlyList<string>` (an array, a `List<string>`, a LINQ query with `.ToList()`), or an empty array for the flow's default localization. The overloads without it and `SetLocale` are retired with a compile error, and a hard-coded language ships that language to every user. The SDK doesn't read the device languages and Unity has no ordered list of them, so the app writes its own `GetUserLanguages()` (`https://adapty.io/docs/unity-localizations-and-locale-codes.md`). Listener callbacks are renamed `PaywallView...` → `FlowView...`, `PaywallViewDidFailRendering` → `FlowViewDidReceiveError`, and products are still `AdaptyPaywallProduct`.
 
 **Key implementation pattern:**
 
@@ -339,7 +339,8 @@ public class FlowPresenter : MonoBehaviour, IAdaptyFlowsEventsListener
                 return;
             }
 
-            AdaptyUI.CreateFlowView(flow, (view, viewError) =>
+            var preferredLocales = GetUserLanguages(); // your function, e.g. new[] { "pt-BR", "en" }
+            AdaptyUI.CreateFlowView(flow, preferredLocales, (view, viewError) =>
             {
                 if (viewError != null)
                 {

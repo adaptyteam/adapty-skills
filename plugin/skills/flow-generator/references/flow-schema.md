@@ -817,8 +817,9 @@ element takes its parent's full width starting at the `left` offset and runs pas
 to `auto` and refuses `fill` and `fixed_w`; `verify-config.py` warns on either.
 
 **An `absolute` element paints over every `relative` sibling, wherever either one is listed, and a
-`zIndex` on a `relative` element does nothing** (preview render; no device run). So never raise a
-`relative` element's `zIndex` to put text over a fade, a hero image or a scrim; `verify-config.py`
+`zIndex` on a `relative` element does nothing**, on a device too: publishing puts every `absolute`
+element in its parent's overlay layer, which both SDKs draw above the parent's in-flow content. So
+never raise a `relative` element's `zIndex` to put text over a fade, a hero image or a scrim; `verify-config.py`
 warns on one. Put the text inside the overlay (the fade as a container, content aligned to its
 end), or make the fade a fill layer of the hero's container so there is no overlay element. A
 small control pinned to a corner, such as a close X, is `absolute` and listed after the overlay.
@@ -868,8 +869,8 @@ the shape, it is the vocabulary:
 | `distribution` | `{"type": "gap", "gap": N}` **or** `{"type": "space-between"}` / `"space-around"` / `"space-evenly"` — the spread forms carry **no** `gap` key |
 | `alignH` / `alignV` | `start`, `center`, `end` |
 | `direction` | `vertical`, `horizontal`, **`free`** |
-| `clipContent` | boolean, optional |
-| `rtl` | ignored: the publish warns `unsupported_layout_setting` and drops it. Right-to-left is per language: the publish marks the `ar`, `he`, `iw`, `fa`, `ur`, `ps`, `yi`, `ji`, `sd`, `ku`, `prs`, `dv`, `ckb` and `ug` locales right-to-left (`iw` and `ji` are the older codes of Hebrew and Yiddish), and the device mirrors the whole flow in that language. A text with no `align`, on the element and on its preset, starts where the language starts, wrapped lines included; `left` and `right` stay on that side in every language, so a text that should start with the language carries no `align` (`verify-config.py` warns on `left` in a flow with a right-to-left locale). The direction is set at publish: a published flow keeps it until it is published again |
+| `clipContent` | boolean, optional. Unset, a device clips an element's in-flow content to the shape of its fill or border, while the preview draws what sticks out; `false` lets it draw outside. Its `absolute` children are not clipped unless it is `true`, which clips them in the preview too |
+| `rtl` | ignored: the publish warns `unsupported_layout_setting` and drops it. Right-to-left is per language: the publish marks the `ar`, `arz`, `he`, `iw`, `fa`, `ur`, `ps`, `yi`, `ji`, `sd`, `ku`, `prs`, `dv`, `ckb` and `ug` locales right-to-left (`arz` is Egyptian Arabic, a language code of its own; `iw` and `ji` are the older codes of Hebrew and Yiddish), and the device mirrors the whole flow in that language. A text with no `align`, on the element and on its preset, starts where the language starts, wrapped lines included; `left` and `right` stay on that side in every language, so a text that should start with the language carries no `align` (`verify-config.py` warns on `left` in a flow with a right-to-left locale). The direction is set at publish: a published flow keeps it until it is published again |
 
 **A spread distribution with a plain `fill` child** (no `min`/`max`, always visible) hands that
 child all the free space, as the builder canvas does: publishing drops the spacers. A fill child
@@ -896,8 +897,11 @@ arithmetic entirely.
 **A spread mode needs free space, and a vertical scrollable screen has it.** The transform service
 gives such a screen's content a minimum height of one viewport on the device, so a root spread
 works with `scrollable: true`, and the screen still scrolls when its content is taller than the
-phone. Prefer that to `scrollable: false`, which **clips** taller content. An inner stack needs a
-`fill` or `fixed` height before its own spread does anything.
+phone. Prefer that to `scrollable: false`, which **clips** taller content. With a `footer`, both
+SDKs add a blank space as tall as the footer under that content, so on a phone the screen scrolls
+by the footer's height even when everything fits, where the preview shows no scroll; that is how
+the device works, not a defect in the config. An inner stack needs a `fill` or `fixed` height
+before its own spread does anything.
 
 **A spread leaves the surplus as empty space at its seam.** On a screen with a hero, give the
 surplus to the hero instead: [patterns.md → A tall phone's extra height goes to the
@@ -2765,6 +2769,37 @@ height or age. iOS draws its system wheel, Android five 40 pt rows (SDK 4.0.0+).
   (the default, or one a Set variable action or the app wrote), once per value: when the screen
   is left, or before a Close, purchase or custom action on its screen. A wheel hidden at that moment, by its own or a parent's `visibility`, sends nothing.
 
+## Quiz answers in Adapty analytics: `analytics.collectAnswers`
+
+The app always receives the answers (`flow_user_input`, [7b](#7b-the-id-analytics-sees-is-customid-and-leaving-it-blank-is-silent)).
+Collecting them is a separate, flow-wide switch: Adapty then stores each answer with the user's
+profile and shows it in Adapty analytics. The Flow Builder calls it **Collect answers for
+analytics** (Flow settings › Analytics, and the publish dialog).
+
+- **Off unless the config root has `"analytics": {"collectAnswers": true}`.** Absent, `false` or
+  any other shape (a string `"true"`, a non-object) is off. **Never turn it on unless the user
+  asks for it in this conversation**, and never carry it into a new flow from a template or
+  another flow: collecting answers is personal data the app's privacy disclosures must cover.
+  `flowkit.config(collect_answers=True)` writes it for a new flow; in a fetched config set the
+  root key and leave the rest as read. Turning it off is removing the key or `false`.
+- **Collection starts with the next published version**, so a config update alone collects
+  nothing until the flow is published.
+- **Questions** are single choice, multi choice and toggle groups and Number Pickers that
+  `flow_user_input` reports (7b's customId rules decide). Text, email, phone, password and number
+  fields, date and time pickers, product groups, tab bars and anything inside a global component
+  are never collected. A question id is the group id or the picker's `customId`; one used on two
+  screens, or a picker `customId` equal to a group id, is collected on neither.
+- **Per question:** `"analytics": {"track": false}` on the `selectableGroups[]` entry or in the
+  Number Picker's props leaves that question out (absent means collected).
+  `"analytics": {"title": "…"}` names it in the answers report: 1–120 characters, no leading or
+  trailing space; absent, the report shows its id. `flowkit.question_analytics(track=, title=)`
+  builds the object and guards the title.
+- **When you turn it on, the reply says so and hands the disclosure check to the user**, in one
+  line after what changed (its shape, not words to copy: *"Answers to <questions> now go to Adapty
+  analytics from the next published version. **Check that your privacy policy and your App Store
+  privacy details and Google Play data safety form cover these answers before you publish.**"*).
+  When the user asks to collect answers and it is already on, say so and give the same line.
+
 ## Vocabulary
 
 The union observed across the three exports, with provenance so a later reader can tell an
@@ -2844,6 +2879,7 @@ style error: you will search for an element type that does not exist, or invent 
 | a divider, a rule | A `divider` element exists. Both real exports instead use a `stack` with `height: {type: "fixed", value: 1}` and a `fill` — either is valid; prefer whichever the input already uses. |
 | a calculated number or date — a BMI, a score, a price per day, "8 weeks from today", the trial's end, an age threshold | A `formula` variable shown through a rich-text `variable` node, and compared in conditions with `<` / `>`: trap 27. `flowkit.formula()` |
 | a weight, height or age question, a number wheel, "pick a number" | A `wheel-range-picker` (`flowkit.number_picker()`): [A number wheel](#a-number-wheel-wheel-range-picker). |
+| collect the quiz answers, see the answers in Adapty analytics or in the answers report, stop collecting one question | The flow root's `analytics.collectAnswers` and a question's `analytics.track` / `title`, only on the user's own ask: [Quiz answers in Adapty analytics](#quiz-answers-in-adapty-analytics-analyticscollectanswers). The answers reaching the app is a different thing that needs no switch: [7b](#7b-the-id-analytics-sees-is-customid-and-leaving-it-blank-is-silent). |
 | a stepper, a counter, − and + buttons around a number | The same `wheel-range-picker` with `display: "stepper"` (`flowkit.number_picker(display='stepper')`): [A number wheel](#a-number-wheel-wheel-range-picker), "Stepper". Never two buttons with Set variable actions: a number variable sends no answer to the app. |
 | a text field, email, phone, a date picker | `text-input`, or one of `email-input`, `password-input`, `number-input`, `phone-input`, `date-picker`, `time-picker`, `date-time-picker`. Its `customId` becomes the variable `<customId>.value`. A date or time picker has no default: the wheel opens on today (within its min and max), but the answer stays empty and nothing is reported until the user moves it, so a formula or condition on it needs the empty case. **An input has no text colour**: no such prop on any input, on `font` or on a `theme.typography` entry, and none in any export (only `clearButtonColor` and `passwordIconColor` exist). The renderer picks it: the preview draws the placeholder in a fixed 38% black whatever the fill, and on a device typed text on a dark fill could not be seen in light mode, in dark mode, or with the screen's `statusBarTheme` set to dark: it is drawn dark whatever you set. So a dark field is never readable; keep the field's fill light and carry a dark design in the screen and the border. `font` is optional (the builder's own input templates carry none); a `font.preset` must be a `theme.typography` id of this file, or `validate` refuses it (trap 3). |
 | a price | Never literal text. A rich-text `variable` node — see invariant 5 for the two forms. |

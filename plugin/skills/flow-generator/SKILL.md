@@ -1016,10 +1016,10 @@ ADAPTY="$ADAPTY" BASELINE=flow.backup.json KEEP=kept.txt references/gates.sh dra
 `--remote-configs` is refused (exit 2). `[]` deletes them all, so it is for a flow that has none.
 Each entry is `{"locale", "data"}`, and `data` is the JSON as a string: a new one is
 `[{"locale": "en", "data": "{\"flag\": true}"}]` (`jq -cn --arg d '<json>' '[{locale: "en", data: $d}]'`).
-An older CLI gets a 400 on `remote_configs` instead (`is required: a write replaces the stored list`, or
-`Field required`):
-**never answer it with `[]`** — update the CLI, re-resolve `$ADAPTY`, run `flows config get`, and
-send its `remote_configs`.
+An older CLI, or an MCP call without `remote_configs`, gets a 400 instead (`is required: a write
+replaces the stored list`, or `Field required`). **On a new flow, whose `config get` answers 404,
+resend with `[]`.** On any other flow **never answer it with `[]`** — update the CLI and re-resolve
+`$ADAPTY` (over MCP, skip this), run `flows config get`, and send its `remote_configs`.
 Each entry is `{locale, data}`, and `data` is a JSON **string**, not an object; an object is
 refused with `400 Input should be a valid string`, so encode a new one with jq's `tojson`.
 

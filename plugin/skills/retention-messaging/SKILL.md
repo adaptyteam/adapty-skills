@@ -1,6 +1,6 @@
 ---
 name: retention-messaging
-description: Use when a user wants to keep iOS subscribers on Apple's Cancel Subscription screen with Adapty Retention Messaging — check whether it is set up, give Apple Adapty's URL, run Apple's performance test, create or edit default and promo messages, activate or deactivate one, read how each message performs, or meet a message locked by an A/B test of an audience. Triggers on "keep subscribers who cancel", "show a message on the cancel screen", "set up retention messaging", "is retention messaging on", "create a retention message", "add a German translation to my retention message", "deactivate this message", "how are my retention messages doing", "save rate", "saved revenue", "A/B test my retention messages", "used in A/B test".
+description: Use when a user wants to keep iOS subscribers on Apple's Cancel Subscription screen with Adapty Retention Messaging — check or finish its setup, create, edit, activate or deactivate default, promo and realtime text messages, choose which subscribers see which message (audiences and their order), A/B test the messages of an audience, or read and export how messages perform by message, product, country or day. Triggers on "keep subscribers who cancel", "show a message on the cancel screen", "set up retention messaging", "is retention messaging on", "create a retention message", "add a German translation to my retention message", "deactivate this message", "who sees this retention message", "show it only to trial users", "move this retention audience up", "A/B test my retention messages", "stop the retention test", "used in A/B test", "how are my retention messages doing", "export my retention messages to CSV", "save rate", "saved revenue".
 ---
 
 # Retention Messaging: Apple's cancel screen
@@ -9,20 +9,22 @@ Apple shows a subscriber a message on the iOS Cancel Subscription screen, right 
 confirm, and Adapty answers Apple with the message for that product and language. This skill
 runs the feature through the CLI's `retention-messaging` topic or the Adapty MCP tools
 `retention_messaging_*`: the setup status, Adapty's URL and Apple's performance test, then
-messages (create, edit, activate, deactivate) and their numbers. **A message reaches real
-subscribers once Apple approves it.** Every write runs only after the user's yes to its effect.
+messages (create, edit, activate, deactivate), the audiences that decide who sees them, A/B tests of
+an audience, and the numbers. **A message reaches real subscribers once Apple approves it.** Every
+write runs only after the user's yes to its effect.
 
-Sandbox and production are Apple's two environments: each has its own URL and its own messages,
-and every write needs a yes in both. How each step works in the dashboard:
+Sandbox and production are Apple's two environments: each has its own URL, messages, audiences
+and tests, and every write needs a yes in both. How each step works in the dashboard:
 https://adapty.io/docs/retention-messaging
 
-**Audiences decide who sees which promo.** Each environment has one ordered list of audiences, on
-the dashboard's Audiences page of Retention Messaging; an audience is Everyone or one or more
-segments, with one message. When a subscriber cancels, the first audience whose segments match them
-and whose message covers the product answers; below the list, the Fallback answers with the
-product's default message. So a product can carry several promo messages, each shown through its
-own audience. The dashboard also has a third type, the realtime text (a title and a body, no
-offer), shown only through an audience.
+**Audiences decide who sees which promo or realtime text.** Each environment has one ordered list of
+audiences; an audience is Everyone or one or more segments, with one message. When a subscriber
+cancels, the first audience whose segments match them and whose message covers the product answers;
+below the list, the Fallback answers with the product's default message. So a product can carry
+several promo messages, each shown through its own audience. A realtime text (a title and a body, no
+offer; an image and bullet points if wanted) is shown only through an audience. **Before you read or
+change an audience, choose who sees a new message, or touch a test, open
+[references/audiences.md](references/audiences.md).**
 
 An app can still be on the old rules: `products suggest` marks a promo's product `used` or
 `no_default_message`, or a write is refused with `retention_default_message_missing` (a promo on a
@@ -33,13 +35,12 @@ puts a second active promo on a product, or a promo on a product with no default
 activation of another message can move the app onto audiences: each active promo then gets an
 Everyone audience, so who sees what stays the same. Read `products suggest` again after it.
 
-**An A/B test of an audience locks its messages while it is Live.** A test splits one audience's
-subscribers between 2 to 4 variants: promo messages or realtime texts the audience can show (never
-a default), or "Without this audience". No read shows which messages a test uses. A write to such a
-message is refused with `retention_ab_test_locked` (CLI exit 4, the same code from a tool), and
-nothing changes; the text names the test: "Used in A/B test «Spring offers». Stop the test to
-change it." Tell the user the test's name and where to end it: `references/messages.md`, "Refusals
-the server sends". A create is never refused for a test, and a Draft test locks nothing.
+**An A/B test of an audience locks its messages while it is Live.** A write to such a message is
+refused with `retention_ab_test_locked` (CLI exit 4, the same code from a tool), and nothing
+changes; the text names the test: "Used in A/B test «Spring offers». Stop the test to change it."
+Tell the user the test's name and offer to stop it (`references/audiences.md`, "A/B tests of an
+audience"). `ab_tests` in `messages get` lists the tests of a message. A create is never refused for a
+test, and a Draft test locks nothing.
 
 It does not own:
 
@@ -50,27 +51,12 @@ It does not own:
   for a plan switch is made in App Store Connect and added to Adapty first.
 - **Whether to use it at all, and which products need it** → `growth-advisor`.
 - **Deleting a message:** there is no delete. Deactivate it instead.
-- **Audiences, their order, Show to and realtime texts:** dashboard only. Audiences and their
-  order are on the Audiences page; Show to is set on the create page of a new promo or realtime
-  text; a realtime text is made from Create message on the Messages page.
-  The CLI and the tools see only default and promo messages; their list and reads leave realtime
-  texts out. **The segment an audience needs is checked here:** look for it in `segments list
-  --page-size 100`. A missing one: offer to create it, and on a yes invoke `audiences` for the
-  segment only, saying it is for a Retention Messaging audience (Who hides a segment that filters
-  on the subscription product, its expiration date, the paid access level or a virtual currency
-  balance). Then the user picks it under Who on the Audiences page, or Show to on a new message.
-  Both also list templates, such as In free trial: name one that fits, since the user can pick it
-  instead of a new segment.
-- **A/B tests of messages:** dashboard only; the CLI and the tools have no test commands. The user
-  creates one from New A/B test on Retention Messaging's A/B tests page, edits, starts or stops it
-  from the test's row menu there (Edit, Start A/B test, Stop A/B test), and reads each variant's
-  numbers and P2BB on the audience's A/B test results tab:
-  https://adapty.io/docs/retention-messaging-ab-tests. **Before sending the user there, read each
-  message they name (`messages get`):** Start A/B test stays disabled unless every one is `live`
-  and has no change waiting for Apple (one missing from the environment's
-  `messages list --status ready` has one). A change to retry, resubmit or discard is a write this
-  skill offers with its card; a change in Apple's review waits for it. While a test is Live, its audience's conditions and message
-  cannot change and the audience cannot be deleted; the segments' own filters still can.
+- **The segment an audience needs:** look for it in `segments list --page-size 100`. A missing one:
+  offer to create it, and on a yes invoke `audiences` for the segment only, saying it is for a
+  Retention Messaging audience (which refuses a segment that filters on the subscription product, its
+  expiration date, the paid access level or a virtual currency balance). Name a template that fits
+  instead: `free_trial`, `paying` or `new_users:<days>`.
+- **A/B tests of paywalls and flows** → `ab-tests`.
 
 ## How you sound
 
@@ -195,11 +181,13 @@ version: no "up to date", no version number. A new shell does not keep `$ADAPTY`
 when the user limits your reads or asks you to change nothing:** they read and update only the CLI
 tool on this computer, never the user's Adapty data.
 
-Then probe `$ADAPTY retention-messaging setup-status --help`. If it reports no such topic, try
-`npx --yes adapty@beta retention-messaging setup-status --help` once (use that form if it works).
-If that fails too, say the CLI does not support Retention Messaging yet and offer MCP when it is
-ready, else the dashboard. Do not compare version numbers. `--yes` on `npx` is required: without
-it `npx` waits for a confirmation nobody gives. In `zsh`, run `setopt shwordsplit` before using a
+Then probe `$ADAPTY retention-messaging setup-status --help`, or `$ADAPTY retention-messaging report
+--help` for a question about numbers, or `$ADAPTY retention-messaging audiences --help` for
+audiences, Show to, a realtime text or a test. If it reports no such command, try the same probe once with
+`npx --yes adapty@beta` in place of `$ADAPTY` (use that form if it works). If that fails too, say
+the CLI does not support Retention Messaging yet (or only that part of it) and offer MCP when it is
+ready, else the dashboard; for the report first read `references/messages.md`, "The report". Do not
+compare version numbers. `--yes` on `npx` is required: without it `npx` waits for a confirmation nobody gives. In `zsh`, run `setopt shwordsplit` before using a
 multi-word `$ADAPTY`. Write a literal `adapty` in a command you show the user.
 
 Every command takes `--app <id>`, the Adapty app UUID from `$ADAPTY apps list`. Read with
@@ -212,7 +200,8 @@ and `--active`/`--inactive` is `enabled` `true`/`false`.
 | `realtime-url get` | `realtime_url_get` | Adapty's URL for Apple, one for both environments | no |
 | `realtime-url configure --mode <m>` | `realtime_url_configure` | gives Apple Adapty's URL for that environment | yes card |
 | `performance-test start` | `performance_test_start` | Apple's test, sandbox only | no |
-| `messages list --mode <m>` | `messages_list` | the messages of one environment with their numbers | no |
+| `report --mode <m> --date-from <day> --date-to <day> [--group-by <split>]` | `report` | the numbers of a period, by message, product, country or day | no |
+| `messages list --mode <m>` | `messages_list` | the messages of one environment, with their last 12 months in total | no |
 | `messages get <id>` | `messages_get` | one message whole | no |
 | `messages create --mode <m> --file <json> [--image <png>]` | `messages_create` | a new message, sent to Apple's review | yes card, both environments |
 | `messages update <id> [--file <json>] [flags]` | `messages_update` | changes only what is named | yes card |
@@ -222,6 +211,11 @@ and `--active`/`--inactive` is `enabled` `true`/`false`.
 | `messages resubmit <id>` | `messages_resubmit` | sends again what Apple rejected, unchanged | yes card, both environments |
 | `messages discard-locale <id> <locale>` | `messages_discard_locale` | drops a language's edit; its live text comes back | yes card, both environments |
 | `messages discard-images <id>` | `messages_discard_images` | drops the image edits; the live images come back | yes card, both environments |
+| `audiences list --mode <m>` | `audiences_list` | who sees which message, top first, and the list's version | no |
+| `audiences create`, `update`, `order`, `delete` | `audiences_create`, `_update`, `_order`, `_delete` | changes who sees what, at once | yes card each, both environments |
+| `ab-tests list --mode <m>`, `get <id>`, `results <id>` | `ab_tests_list`, `_get`, `_results` | an audience's tests, one test, its variants' numbers | no |
+| `ab-tests create`, `update <id>`, `delete <id>` | `ab_tests_create`, `_update`, `_delete` | a Draft test, which subscribers do not see | yes card each, both environments |
+| `ab-tests start <id>`, `stop <id>` | `ab_tests_start`, `_stop` | splits the audience; ends the split for good | yes card each, both environments |
 | `products suggest --mode <m> --type <t>` | `products_suggest` | products a message can take | no |
 | `promo-offers suggest <product_id>` | `promo_offers_suggest` | a product's promotional offers | no |
 | `plan-switches suggest <product_id>` | `plan_switches_suggest` | plans a product can switch to | no |
@@ -249,7 +243,8 @@ about the plan. "No", silence or a change of plan: send nothing.
 - **Reads need no yes,** over the CLI and over MCP. A status read saves the result of Apple's
   test (while `sandbox.probe_error` is set, it returns the stored test status and does not ask
   Apple), and a list or message read saves Apple's review results, as the dashboard does when it
-  opens the page; that can start showing a message the user and Apple already approved.
+  opens the page; that can start showing a message the user and Apple already approved. The
+  `report` has no such effect: it asks Apple nothing and changes nothing.
 - **A read limit the user sets wins.** When the user names what you may read, read only that; any
   other read is a Next step that waits for their yes.
 - **Give Apple the URL.** Card: Apple sends this environment's cancel-screen requests to Adapty;
@@ -259,21 +254,26 @@ about the plan. "No", silence or a change of plan: send nothing.
   to it pass `--replace-other-url` (MCP `replace_other_url: true`); `--yes` alone does not
   replace it, and the CLI exits 6 or the tool refuses with the same warning.
 - **Create.** Card: the message goes to Apple's review now; once approved, subscribers who cancel
-  the named products see it (in sandbox, sandbox testers). In both environments. A promo card adds:
-  **it answers for everyone on these products whom no audience above it catches; when the
-  dashboard shows an Audiences page, it sits there at the bottom, just above the Fallback,** and the
-  user can move it or narrow it to segments there. Say this again after the create.
+  the named products see it (in sandbox, sandbox testers). In both environments. A promo or realtime
+  text card adds **who sees it** (`references/audiences.md`, "Show to"): the group the user named, or,
+  when they named none, everyone on these products whom no audience above it catches, from the bottom
+  of the audience list; with audiences off (`audiences list`, `enabled` `false`), everyone on these
+  products, with no word of a list. Say this again after the create.
 - **Edit.** Card: **every edit, a name alone too, sends the message to Apple's review again**; an
   inactive message starts showing again once Apple approves it; a change made in the dashboard
   between my read and my write can be lost.
 - **Activate or deactivate.** Card: activation shows the message to subscribers after Apple's
   approval (approved languages do not wait again); deactivation stops future shows and does not
-  undo past ones. In both environments. A promo card adds: **when the dashboard shows an
-  Audiences page and the promo has no audience there, it gets one for Everyone at the bottom, just
-  above the Fallback,** so it answers for everyone on its products whom no audience above catches.
+  undo past ones. In both environments. With audiences on, when `messages get`
+  shows no `audiences`, the card adds: **a promo gets one for Everyone at the bottom, just above the
+  Fallback,** so it answers for everyone on its products whom no audience above catches; a realtime
+  text gets none, so nobody sees it until an audience uses it.
 - **Fix a message: retry, resubmit or a discard.** One card per action and message, in both
   environments. Retry and resubmit send the same content again, so Apple can reject it again; a
   discard brings back the live version and **cannot be undone**.
+- **Audiences and A/B tests.** One card per write, a Draft too, with the lines of
+  `references/audiences.md`; above all the order, a delete, a start and a stop. The CLI does not ask
+  before a Draft write, so your card is the only question.
 
 Example of a card's shape, not words to copy:
 
@@ -285,16 +285,18 @@ Example of a card's shape, not words to copy:
 
 A promo card adds its audience line inside the card:
 
-> - **Who sees it: everyone on Annual whom no audience above catches; when your dashboard shows an
->   Audiences page, it sits there at the bottom, just above the Fallback.**
+> - **Who sees it: everyone on Annual whom no audience above catches (bottom of the audience list).**
 
-Then run the command, with `--yes` on a command that takes it (`performance-test start` takes
-none and asks nothing), or call the tool, and read the result back.
+Then run the command, with `--yes` on a command that takes it (`performance-test start` and the
+Draft writes take none and ask nothing), or call the tool, and read the result back.
 **An unattended run never writes** (a scheduled run, a script, no user to answer): it reads, then
 stops and reports the card and the command for the user to run, written with a literal `adapty`
 and **without** `--yes`.
 
 ## Workflow
+
+**A question about numbers, or an export of them, is step 4 alone:** no setup status, no message
+list and no yes before it.
 
 1. **Read the setup status** first (`setup-status`) and lead with what it means:
    - `credentials` `missing`: the App Store setup comes first: `store-connection` writes it
@@ -345,9 +347,10 @@ and **without** `--yes`.
    App Store Connect API key is set
    (https://adapty.io/docs/troubleshoot-app-store-integration#products-dont-appear-or-show-no-app-store-status). Write the English texts and each language yourself, within the
    limits. Choose the title position now: it cannot change later.
-4. **Read the numbers:** `messages list --mode production` (every number covers the last
-   12 months). Say what each number means once, from `references/messages.md`,
-   "The numbers".
+4. **Read the numbers:** open `references/messages.md`, "The report", and run `report` for the
+   days and the split the user asked for, production unless they say sandbox. No days named: the
+   last 30, and say so. It goes back six months; only for the last 12 months in total read
+   `messages list`. Say what each number means once, from "The numbers" in the same file.
 5. **Edit:** name only what changes; everything else stays. Deleting a language, a bullet point,
    a product or the image is only an explicit remove field. A new bullet point needs its text in
    every language of the message.
@@ -362,6 +365,7 @@ and **without** `--yes`.
    nothing and is no error, so compare the statuses before you report a result. When
    `messages list --help` shows no `--status`, or the tools have no `messages_retry`, send the
    user to the dashboard.
+8. **Who sees what, and A/B tests:** follow `references/audiences.md`.
 
 ## A lost answer
 
@@ -373,7 +377,8 @@ exact name as `Message name:`, `message_name` in `--json`; every page up to
 **Show each candidate (name, state, texts, products) and ask which one, if any, is the user's;
 never pick one yourself.** A name match, no match and a `retention_product_claimed` refusal prove
 nothing. A new create is the user's new decision with its own card. After a lost edit or fix, read the
-message by id and check it.
+message by id and check it. After a lost audience or test write, read `audiences list`, `ab-tests list`
+or `ab-tests get` and look for the change itself; a higher list version alone proves nothing.
 
 ## Never
 
@@ -381,6 +386,8 @@ message by id and check it.
 - **Never start Apple's test while one runs,** and never retry a refused write with changed values
   to get it through: say the server's reason in plain words (`references/messages.md`, "Refusals
   the server sends") and ask.
+- **Never choose the winner of a test,** and never send an audience write with a newer list version
+  than the one behind the card the user said yes to.
 - **Never guess an id or a field:** take each from a read, a suggest command or `--help`.
 
 ## Feedback note
@@ -397,7 +404,7 @@ shape to follow, not words to copy:
 > production. Got in the way: retention-messaging messages set-status failed with http_500
 > (request id req_7f3a9c), and this skill does not say whether a retry is safe.
 
-- **Message is its kind in a few generic words:** default or promo, offer or plan switch, how many
+- **Message is its kind in a few generic words:** default, promo or realtime text, offer or plan switch, how many
   bullet points and languages. **Source** is `growth-advisor`, `own data`, `other` with a few
   generic words, or `not given`; never ask for it. **Did** names the write and the environment.
 - **No value and no name from the account or the user's business:** no message text, product,

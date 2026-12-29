@@ -318,7 +318,13 @@ def _reaches(edges, start, targets):
     return None
 
 
-def check_compliance(config):
+# Periods a product has when nothing renews. App Store 3.1.2's links to the Terms of Use and the
+# Privacy Policy are a subscription rule ("Apps offering auto-renewable subscriptions must
+# include ..."), so a screen that sells only these needs neither. An unknown period is not one.
+ONE_TIME_PERIODS = ('lifetime', 'consumable', 'nonsubscriptions')
+
+
+def check_compliance(config, catalog=None):
     out = []
     # `no-escape-in-flow` applies to ANY flow, selling or not -- a non-paywall
     # onboarding flow with no way off is exactly the case this check exists to name,
@@ -362,11 +368,14 @@ def check_compliance(config):
     # question that names the urls actually found and asks the human to confirm.
     links = openurl_links(config)
     urls = [u for u, _ in links]
+    one_time = {p['id'] for p in (catalog or []) if p.get('period') in ONE_TIME_PERIODS}
+    sold = {pid for sid, _, pid in bound_products(config) if sid in selling}
+    legal_rules = (() if sold and sold <= one_time else (
+        (TERMS_URL_WORDS, TERMS_LABEL_WORDS, 'no-terms-link', 'Terms of Use'),
+        (PRIVACY_URL_WORDS, PRIVACY_LABEL_WORDS, 'no-privacy-link', 'Privacy Policy')))
     url_token_sets = [_url_tokens(u) for u in urls]
     label_token_sets = [set(re.split(r'[^a-z0-9]+', lb.lower())) for _, lb in links]
-    for words, label_words, name, label in (
-            (TERMS_URL_WORDS, TERMS_LABEL_WORDS, 'no-terms-link', 'Terms of Use'),
-            (PRIVACY_URL_WORDS, PRIVACY_LABEL_WORDS, 'no-privacy-link', 'Privacy Policy')):
+    for words, label_words, name, label in legal_rules:
         if not urls:
             out.append(finding(
                 'blocker', 'compliance', name,
@@ -1900,7 +1909,7 @@ def store_check(config, catalog=None, stores=None, answers=None):
     """Every store check, in the order `flow-audit` has always printed them: the required
     mechanisms first, then the paywall shapes, then the onboarding around it."""
     findings = []
-    findings += check_compliance(config)
+    findings += check_compliance(config, catalog)
     findings += check_price_prominence(config, catalog)
     findings += check_trial_toggle(config, stores)
     findings += check_disclosure(config, catalog)

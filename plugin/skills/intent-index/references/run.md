@@ -46,7 +46,7 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    `python3 references/prices.py volume --new-subscriptions <N>`; `bands` and `segments` take the
    same `--new-subscriptions <N>`.
    - **`enough` true (1,045 or more):** go on. `segments` is the split to start with (two under
-     3,134, three from 3,134), and `test_days` how long an A/B test of it runs (30, 60 or 90 days);
+     3,134, three from 3,134, four from 3,760), and `test_days` how long an A/B test of it runs (30, 60 or 90 days);
      the placement card says it when the user weighs a test.
    - **`enough` false (under 1,045):** before any write, say how many new subscriptions it had and
      why that is few: an A/B test needs about 470 buyers for each flow or paywall in the tested
@@ -82,10 +82,10 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    command per segment; `prices.py` reads the folder and keeps those with an `intent_index` filter.
 2. **The app has some:** `python3 references/prices.py segments --segments segments/
    --new-subscriptions <N>`. `needs_choice` false: use them as they are. True (a range overlaps
-   another, only one, or more than three): show them in one block, highest first,
+   another, only one, or more than four): show them in one block, highest first,
    each with its range, what is wrong (`problems`, or the count), and ask which to use:
 
-   1. **all of them,** only when `problems` is empty; more than three takes the cost block and the
+   1. **all of them,** only when `problems` is empty; more than four takes the cost block and the
       explicit yes below;
    2. **some of them,** the ones the user names: copy their files to a new folder, run `segments`
       on it again, and use that folder from here on;
@@ -112,7 +112,8 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    > I change none of your segments.
 3. **None:** create them first, through `audiences` for the segments only (no placement write).
    `python3 references/prices.py bands --new-subscriptions <N>` gives the default split (two,
-   71–100 and 1–70, under 3,134 new subscriptions; three, 71–100, 31–70 and 1–30, from 3,134);
+   71–100 and 1–70, under 3,134 new subscriptions; three, 71–100, 31–70 and 1–30, from 3,134; four,
+   76–100, 51–75, 26–50 and 1–25, from 3,760);
    `--count N` when the user names a number, `--ranges 1-30,31-70,71-100` when they name ranges, and
    `--where <lo-hi>=<field>:<OPERATOR>:<values>` for each condition the user puts on one segment
    ("High only on iOS": `--where 71-100=platform:IN:iOS`), field and values from the field table in
@@ -121,10 +122,11 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
    highest first, its move and whether it gets a copy; an `errors`
    answer (overlap, outside 1–100, fewer than 2 or more than 10) is said and nothing is created.
    Show the segments in one block, with each line of `outside` ("71–100 on another platform sees the
-   original"), and ask for a yes, then create them in that order and read them as in step 1.
+   original"), and ask for a yes to the segments alone (no prices yet: the plan card comes after
+   they exist), then create them in that order and read them as in step 1.
 
-   **`needs_explicit_yes` (more than three segments, or `too_few`):** with `too_few` the yes from
-   [The placement's purchases](#read) already covers it. More than three: say what it costs first, then ask for a
+   **`needs_explicit_yes` (more than four segments, or `too_few`):** with `too_few` the yes from
+   [The placement's purchases](#read) already covers it. More than four: say what it costs first, then ask for a
    yes to that number. An answer that does not say yes to it ("go ahead", "ok, what's next") is
    answered with the same question, and an unattended run creates nothing. The costs, in the
    user's words:
@@ -134,17 +136,17 @@ Every command goes through `$ADAPTY` with `--app <APP_ID>`. Files go in a tempor
       month;
    2. each segment with a copy adds its new and copied products to store review and a copy of the
       flow or paywall to keep in step with the original;
-   3. neighbouring segments get prices close together; a segment `bands` lists under `no_copy`
-      keeps the original.
+   3. every segment past the one next to the anchor moves 30%, so those get the same prices as
+      their neighbour; a segment `bands` lists under `no_copy` keeps the original.
 
    Shape (the form, not words to copy):
 
    > You asked for 6 intent segments. That costs:
    > 1. `main_paywall` had 6,200 new subscriptions last month; split six ways, a test in each segment may never reach the buyers it needs;
    > 2. 5 of them get a copy: 10 new products in store review, 5 copies of Main paywall to keep up;
-   > 3. 51–67 moves by only 5%, close to its neighbour.
+   > 3. 84–100 and 68–83 both move +30%: the same prices for two segments.
    >
-   > **Create 6 segments?** Or the default three.
+   > **Create 6 segments?** Or the default four.
 
 4. **The app has no Intent Index:** a segment write fails with `segment_intent_index_unavailable`.
    The CLI lists no profile fields, so this error is the only sign. Say that Intent Index is not on
@@ -172,6 +174,11 @@ the most revenue; the US when you cannot tell). Also say:
   answer it. On no trials, run `plan` again with `--no-trials` (those products get the lower price
   instead, a new weekly plan comes without a trial) and show the new card;
 - a row `prices.py` explains as "kept" (no grid point within the cap, or the plan ladder);
+- two segments with the same new price for a plan: expected, not a problem to solve. The store's
+  price grid landed +20% and +30% on one point, so at this price the two steps do not differ. Say
+  so in one line ("at these prices High and Medium-high come out the same: the top two steps do
+  not differ here") and keep both prices, with no other prices of your own and no offer to change
+  them;
 - any `notes` (a store with no prices: no store connection, so no copy is sold there).
 
 On a yes, keep `plan.json`: every later step reads it.
