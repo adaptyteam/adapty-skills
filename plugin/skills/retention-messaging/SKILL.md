@@ -344,13 +344,11 @@ list and no yes before it.
 3. **Create the default message first, then promo ones.** The default is the product's Fallback,
    what a subscriber sees when no audience answers. A promo message links a promotional
    offer or a plan switch to each product (`promo-offers suggest`, `plan-switches suggest`); it has
-   no image and no bullet points. **A discount on another plan is a promotional offer of that plan;**
-   a plan switch gives that plan at its regular price. `promo-offers suggest` for the plan the
-   subscriber cancels lists it too (10 rows by default; `--search` takes the other plan's title): pass
-   its `product_store_id`, and name both plans and the offer in the card. No offer on the plan to
-   discount: offer to create the promotional offer in the App Store and on that product, previewed
-   before anything is pushed, or to add one the store already has; on a yes invoke `adapty-integration`, then suggest again. Only the canceled plan's
-   own offers, though the other plan has one in Adapty, or an empty plan list: the other
+   no image and no bullet points. A discount on another plan is
+   an offer of that plan: pass its `product_store_id`. No offer on the plan to discount: offer to create
+   the promotional offer in the App Store and on that product, previewed before anything is pushed, or to
+   add one the store already has; on a yes invoke `adapty-integration`, then suggest again. An empty plan
+   list, or no offers of a plan that has one: the other
    products of the subscription group are added to Adapty, each with an App Store status, and the
    App Store Connect API key is set
    (https://adapty.io/docs/troubleshoot-app-store-integration#products-dont-appear-or-show-no-app-store-status). Write the English texts and each language yourself, within the
