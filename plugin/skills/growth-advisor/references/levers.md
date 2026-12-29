@@ -439,7 +439,9 @@ The step names what the reads show and offers the next step as an outcome, then 
 which; an environment with a `probe_error` is instead a key Apple rejects (`key_rejected`), no
 Apple access (`no_access`), or a failed Apple check to read again later, named for that
 environment), no message in production (`meta.exists` false), or the messages' numbers (the save rate and
-saved revenue of the live ones, said the way the dashboard does). The item follows `SKILL.md`,
+saved revenue of the live ones, said the way the dashboard does; with live messages and a weak save
+rate, the step can be an A/B test of a promo or realtime text against the audience's message, which
+`retention-messaging` creates and starts, each with its card). The item follows `SKILL.md`,
 "How you write a reply". Example of the shape, not words to copy:
 
 > Me: on your yes, I set up a message on Apple's cancel screen: voluntary cancellations lead your
