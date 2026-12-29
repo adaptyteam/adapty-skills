@@ -268,13 +268,15 @@ title>", swap each product with `copy: true` for that segment's copy (and its of
 weekly plan when the segment has one, as a plan of its own before the longer ones with its offer
 and the selected plan unchanged, and when the segment's `annual_first` is true make the annual plan
 the one selected first and drop the trial line from the screen; then validate and publish. The copy keeps the design, copy and screens of the
-original, so it is always a `flows duplicate`, never a `flows create`: when the duplicate fails,
-stop there and report it.
+original, label included, so it is always a `flows duplicate`, never a `flows create`: when the
+duplicate fails, stop there and report it.
 
 **A `custom` paywall:** from the original's `paywalls get --json`, `paywalls create --title
 "<paywall title> · <segment title>" --products '<the original's list, each product_id swapped for
 its copy and offer_id for the copy's offer or null>' --remote-configs '<the original's
-remote_configs as read>' --json`, plus `--screenshot-id` and `--web-purchase-url` as read. The new
+remote_configs as read>' --json`, plus `--screenshot-id` and `--web-purchase-url` as read, and
+`--label` with the original's `label`, so the copies stay in its group (leave `--label` out when
+the original has none or `paywalls create --help` has no `--label`). The new
 weekly plan goes in `--products` before the longer plans. When `annual_first` is true, the annual
 product goes first in `--products` (the list is the display order). Products, offers and remote configs are what the copy carries; **the screen is the app's
 own code**, so the copy looks like the original only when that code draws the paywall's products
