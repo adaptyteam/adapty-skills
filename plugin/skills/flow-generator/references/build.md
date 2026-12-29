@@ -113,10 +113,12 @@ step silently:
    card (a trial, an intro or promo price) is bound by its `id` from `product-offers list`, and an
    App Store trial by no offer at all
    ([products.md → Where offer ids come from](products.md#where-offer-ids-come-from)).
-2. Only if nothing fits: ask for their **store product ids** (App Store product id; Google
-   product id **plus base plan id** for subscriptions) — this skill creates a product only with
-   them, since one with no binding sells nothing until a push creates it in the store
-   (`adapty-integration`, path C), so asking later just stalls the create.
+2. Only if nothing fits: their **store product ids**, picked with them from the store's list
+   ([products.md → Creating a product](products.md#creating-a-product)), and asked for (App Store
+   product id; Google product id **plus base plan id** for subscriptions) only when the list cannot
+   give them — this skill creates a product only with them, since one with no binding sells
+   nothing until a push creates it in the store (`adapty-integration`, path C), so asking later just
+   stalls the create.
 3. Only then `products create`, behind its own confirmation gate
    ([products.md → Creating a product](products.md)).
 

@@ -560,10 +560,17 @@ $ADAPTY products create --app <UUID> --access-level-id <UUID> \
 
 **Store bindings are optional to the CLI and required here.** Without one the CLI creates a
 product that exists in Adapty only: nothing can buy it until a `products push` creates it in App
-Store Connect or Google Play, and that push (its USD price, review screenshot and store
-connection) is `adapty-integration`'s path C. So a create from this skill always carries the
-store IDs the user gave. When the product is not in the stores yet, offer to create it there
-through `adapty-integration`, and bind it once `products list` shows it.
+Store Connect, Google Play or FunnelFox Billing, and that push (its USD price, review screenshot
+and store connection) is `adapty-integration`'s path C. So a create from this skill always carries real
+store IDs, picked by the user from the store's list:
+`$ADAPTY stores catalog --app <UUID> --store <app_store|play_store|funnelfox-billing> --period <value> --json`
+(over MCP the tool `store_catalog_list`) lists that store's products of the period, each with its
+`store_product_id` and, where the store needs it, `base_plan_id` or `price_id`. Never offer a
+FunnelFox Billing item with `linked_in_other_app` true: the link is refused. Ask for the IDs only
+when the list cannot give them (`missing_store_credentials`, `app_store_connect_unauthorized`, the
+product is not in it, the command is missing); `funnelfox_billing_not_connected` means the user connects it in the
+dashboard, App settings → FunnelFox Billing. When the product is not in the stores yet, offer to
+create it there through `adapty-integration`, and bind it once `products list` shows it.
 
 The bindings: `--ios-product-id`, `--android-product-id`, `--android-base-plan-id`, and the
 **paired** `--stripe-product-id`/`--stripe-price-id`, `--paddle-product-id`/`--paddle-price-id`
@@ -583,14 +590,14 @@ create means the store connection or the store product is not there yet.
 **You cannot invent a store product id.** It has to match a real entry in App Store Connect,
 Play Console, Stripe, Paddle or FunnelFox Billing. A product bound to an id that exists in neither
 place is created successfully and then carries no price, so `prod_price_*` renders empty and a
-purchase cannot complete. So a `products create` is only ever offered with store ids the **user supplied** — ask
-for them, and if the user has not got them yet, say the product cannot be created rather than
+purchase cannot complete. So a `products create` is only ever offered with store ids the **user picked from
+the store's list or supplied**, and if neither gives one, say the product cannot be created rather than
 guessing from a naming convention.
 
 ### `products create` writes to a live dashboard — confirm first, in writing
 
-Reads take **no** confirmation — run `apps list`, `access-levels list`, `products list` and
-`products get` freely; they are how you fill the slots below.
+Reads take **no** confirmation — run `apps list`, `access-levels list`, `products list`,
+`products get` and `stores catalog` freely; they are how you fill the slots below.
 
 `products create` is the one command here that changes the user's account. Before you run it,
 the conversation must already contain, as a message you sent:
