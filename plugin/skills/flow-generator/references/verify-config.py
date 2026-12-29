@@ -1890,7 +1890,10 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
     for s in d.get('screens', []):
         for k, e in s['elements']['map'].items():
             if k != e.get('id'):
-                bad.append(f'map key {k} != element id {e.get("id")}')
+                bad.append(f'map key {k} != element id {e.get("id")} — the Flow Builder and the '
+                           f'publish rename one to the other, and the checks below resolve '
+                           f'targets by key. Make them one: keep the id that actions and '
+                           f'conditions name')
         ids, refs = set(s['elements']['map']), []
         def h(n):
             if n.get('id') != 'root' and n.get('type') != 'global':
