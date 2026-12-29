@@ -392,8 +392,9 @@ attempt lacks it too — never from a version number you read somewhere.
 each audience: one label for each flow, 1 to 32 Latin letters, digits, `.`, `-` or `_`, stored in
 lower case. `flows list --label <label>` finds the copies of a group, archived ones too; a duplicate
 keeps the label of its source; set, change or remove a label only on the user's word. **A
-duplicate for an A/B test or an audience, of a flow with no label:** once, with the other
-questions of that step, offer one label for the source and its copies, so they are easy to find later, made
+duplicate for an A/B test or an audience, of a flow with no label:** once (never after the user's
+no, also one given to the skill that asked for the duplicate), with the other questions of that
+step, offer one label for the source and its copies, so they are easy to find later, made
 from the test or the group in the label form (lower case, `-` for each space, at most 32), for
 example `annual-price-test`. On a yes, `flows update --app <APP_UUID> <SOURCE_ID> --label <label>` before the
 duplicate, which then keeps it (an earlier copy gets its own `flows update --label`). Over MCP,

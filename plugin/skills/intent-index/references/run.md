@@ -276,7 +276,8 @@ and the selected plan unchanged, and when the segment's `annual_first` is true m
 the one selected first and drop the trial line from the screen; then validate and publish. The copy keeps the design, copy and screens of the
 original, label included, so it is always a `flows duplicate`, never a `flows create`: when the
 duplicate fails, stop there and report it. After a yes to the label on the plan card, the request
-starts with `flows update --label <label>` on the original, so each duplicate keeps it.
+starts with `flows update --label <label>` on the original, so each duplicate keeps it. After a no,
+the request says that the user declined a label, so `flow-generator` does not ask again.
 
 **A `custom` paywall:** from the original's `paywalls get --json`, `paywalls create --title
 "<paywall title> · <segment title>" --products '<the original's list, each product_id swapped for

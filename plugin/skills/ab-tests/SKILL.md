@@ -445,12 +445,15 @@ linked, `hypotheses unlink <id>` and then `hypotheses dismiss <id> --reason "<th
      easy to find later, made from the test's title in the label form (lower case, `-` for each
      space, only Latin letters, digits, `.`, `-` and `_`, at most 32), for example
      `annual-price-test`. On a yes, first `paywalls update <arm A> --app <app> --label <label>`,
-     then the create with `--label <label>`; on a no, the create has no `--label`. Over MCP:
-     `paywalls_update` with every field of `paywalls_get` as read and `label`, then
-     `paywalls_create` with `label`. A new product is made in the store
-     first, then added to Adapty: say so and wait. A paywall with a new design is the user's to
-     make in the dashboard or the app's code: say which and wait. A custom paywall arm (no Paywall
-     Builder design) also needs the app to log each view, or the test has no view counts: route that
+     then the create with `--label <label>`; on a no, the create has no `--label`. Over MCP,
+     `paywalls_update` replaces the whole paywall and can take the builder layout off devices: label
+     arm A with it only when `paywalls_get` shows `kind` `custom` or `use_paywall_builder_v4` true
+     (`paywalls_update` with every field of `paywalls_get` as read and `label`). Otherwise label only
+     the copy (`paywalls_create` with `label`) and tell the user to set the label of arm A in the
+     dashboard or with the CLI (`paywalls update <id> --label <label>` changes only the label). A new
+     product is made in the store first, then added to Adapty: say so and wait. A paywall with a
+     new design is the user's to make in the dashboard or the app's code: say which and wait. A
+     custom paywall arm (no Paywall Builder design) also needs the app to log each view, or the test has no view counts: route that
      to `adapty-integration`, which adds the view logging.
    - **A placement that does not exist:** "A new placement".
    - **A segment:** `segments list --page-size 100`. None matches → invoke `audiences` for the
