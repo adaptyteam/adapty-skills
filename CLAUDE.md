@@ -322,7 +322,7 @@ Standing rules only. The evidence for each is in the PR that set it.
 
 ### `retention-messaging`
 
-- **Every write runs only after the user's yes to its card:** create and status change in both Apple environments, the edit card says each edit goes back to Apple's review, and replacing another URL in Apple is its own yes and `--replace-other-url`. Reads take no yes on either path: the CLI and MCP reads have the same side effects as opening the dashboard page.
+- **Every write runs only after the user's yes to its card:** create and status change in both Apple environments, the edit card says that only a new text or image goes back to Apple's review and that an edit leaves an inactive message inactive, and replacing another URL in Apple is its own yes and `--replace-other-url`. Reads take no yes on either path: the CLI and MCP reads have the same side effects as opening the dashboard page.
 - **An audience or test write has its own card, a Draft test too,** built from a read right before it. The list `version` of that read is the write's token: a version conflict is a new read, a new card and a new yes. A yes to a Draft never starts it.
 - **The user picks the winner of a test;** the skill shows the results by variant and asks.
 - **Only the CLI uploads images and adds bullet points;** with MCP only the skill names the CLI command or the dashboard and does not run it.

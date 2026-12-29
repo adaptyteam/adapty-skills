@@ -259,9 +259,13 @@ about the plan. "No", silence or a change of plan: send nothing.
   when they named none, everyone on these products whom no audience above it catches, from the bottom
   of the audience list; with audiences off (`audiences list`, `enabled` `false`), everyone on these
   products, with no word of a list. Say this again after the create.
-- **Edit.** Card: **every edit, a name alone too, sends the message to Apple's review again**; an
-  inactive message starts showing again once Apple approves it; a change made in the dashboard
-  between my read and my write can be lost.
+- **Edit.** Card: **a new text, bullet point or image goes to Apple's review, and until Apple
+  approves it subscribers see the last approved version;** a name, the products or an offer change
+  at once, with no review, so a new offer with a new text can show next to the old text until then;
+  an inactive message stays inactive (its activation is a card of its own); a change made in the
+  dashboard between my read and my write can be lost. Where `messages update --help` or its
+  confirmation says a name alone goes to review or an edit brings an inactive message back, this
+  card is right (the server and the docs agree with it): say only what the card says.
 - **Activate or deactivate.** Card: activation shows the message to subscribers after Apple's
   approval (approved languages do not wait again); deactivation stops future shows and does not
   undo past ones. In both environments. With audiences on, when `messages get`

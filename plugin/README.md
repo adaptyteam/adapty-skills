@@ -412,7 +412,7 @@ How did my retention messages do last week, by product and country?
 
 This report only reads, so it needs no setup check and no yes.
 
-**Every write waits for your yes,** in sandbox and in production alike: creating a message, an edit (each one goes back to Apple's review), starting or stopping a message, every change of an audience, their order or a test, and giving Apple Adapty's URL. Replacing a URL another server set in Apple takes a yes of its own. Header images and bullet icons go up only through the CLI; with only the MCP server, it gives you the command or the dashboard step.
+**Every write waits for your yes,** in sandbox and in production alike: creating a message, an edit (a new text or image goes back to Apple's review), starting or stopping a message, every change of an audience, their order or a test, and giving Apple Adapty's URL. Replacing a URL another server set in Apple takes a yes of its own. Header images and bullet icons go up only through the CLI; with only the MCP server, it gives you the command or the dashboard step.
 
 ## Disputing unfair refunds
 
