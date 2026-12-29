@@ -301,8 +301,9 @@ user confirmed active). Until then, stop here and report what is waiting.
    - **Live now:** each intent audience shows its copy, for every user in it, from the write.
    - **A/B test first:** each intent audience runs a test, its copy against the original, 50/50;
      the copy goes live in a segment only when the user picks it as the winner. The card says when
-     each test ends, from that segment's `test` in `bands` or `review`: the chance, at least 14
-     days, the most days, and for a small test that the new prices stay when nothing leads.
+     each test ends, from that segment's `test` in `prices.py bands` or `prices.py segments`: the
+     chance, at least 14 days, the most days, and for a small test that the new prices stay when
+     nothing leads.
 
    When the placement has other audiences (not the default), the card also asks where the intent
    audiences go, above or below them, naming each and what it shows.
