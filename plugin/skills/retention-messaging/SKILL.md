@@ -217,7 +217,7 @@ and `--active`/`--inactive` is `enabled` `true`/`false`.
 | `ab-tests create`, `update <id>`, `delete <id>` | `ab_tests_create`, `_update`, `_delete` | a Draft test, which subscribers do not see | yes card each, both environments |
 | `ab-tests start <id>`, `stop <id>` | `ab_tests_start`, `_stop` | splits the audience; ends the split for good | yes card each, both environments |
 | `products suggest --mode <m> --type <t>` | `products_suggest` | products a message can take | no |
-| `promo-offers suggest <product_id>` | `promo_offers_suggest` | a product's promotional offers | no |
+| `promo-offers suggest <product_id>` | `promo_offers_suggest` | the promotional offers of a product and of the others in its subscription group, each with its product | no |
 | `plan-switches suggest <product_id>` | `plan_switches_suggest` | plans a product can switch to | no |
 
 The body and change files, the limits, the image rules, the numbers and the server's refusals:
@@ -308,8 +308,8 @@ list and no yes before it.
      settings → iOS SDK. Name every field the feature uses, since
      the status shows only the first: the Bundle ID and the In-App Purchase key (connection and
      upload), the Apple App ID (Adapty's answer to Apple), the key under App Store promotional
-     offers (signs a promo message's offer) and the App Store Connect API key (lists the plans for
-     a plan switch): https://adapty.io/docs/retention-messaging-setup#before-you-begin
+     offers (signs a promo message's offer) and the App Store Connect API key (finds the other
+     plans of a subscription group, for a plan switch or a discount on another plan): https://adapty.io/docs/retention-messaging-setup#before-you-begin
    - `sandbox.probe_error`: **stop setup on this response**, even if the stored test status is
      `passed`. Follow only the matching guidance:
      - `key_rejected`: Apple rejected the In-App Purchase key. The user rechecks the key ID,
@@ -344,9 +344,13 @@ list and no yes before it.
 3. **Create the default message first, then promo ones.** The default is the product's Fallback,
    what a subscriber sees when no audience answers. A promo message links a promotional
    offer or a plan switch to each product (`promo-offers suggest`, `plan-switches suggest`); it has
-   no image and no bullet points. An empty offer list: offer to create the promotional offer in
-   the App Store and on the product, previewed before anything is pushed, or to add one the store
-   already has; on a yes invoke `adapty-integration`, then suggest again. An empty plan list: the other
+   no image and no bullet points. **A discount on another plan is a promotional offer of that plan;**
+   a plan switch gives that plan at its regular price. `promo-offers suggest` for the plan the
+   subscriber cancels lists it too (10 rows by default; `--search` takes the other plan's title): pass
+   its `product_store_id`, and name both plans and the offer in the card. No offer on the plan to
+   discount: offer to create the promotional offer in the App Store and on that product, previewed
+   before anything is pushed, or to add one the store already has; on a yes invoke `adapty-integration`, then suggest again. Only the canceled plan's
+   own offers, though the other plan has one in Adapty, or an empty plan list: the other
    products of the subscription group are added to Adapty, each with an App Store status, and the
    App Store Connect API key is set
    (https://adapty.io/docs/troubleshoot-app-store-integration#products-dont-appear-or-show-no-app-store-status). Write the English texts and each language yourself, within the
