@@ -14,17 +14,21 @@ paywall views and purchases has no scores at all. Segments read it through the f
 
 **The placement's purchases are read before any split:** its new subscriptions in the last 30 days
 (not its `purchases`, which count renewals), through `prices.py volume`, which also says how many
-segments to start with and how long a test in them runs. Under 1,045, a test may never get enough
-buyers even in 90 days: say so and split only on an explicit yes. More than four segments are not
-advised (about 10,000 for five) and take the cost block and an explicit yes.
+segments to start with and how a test in them runs. Buyers are not spread evenly over the score:
+Intent: High 71–100 holds about 63% of them, 1–30 about 5%, and `volume` sizes every test by the
+segment's own share. Under 80, even a small test may not get 50 buyers per flow or paywall in 60
+days: say so and split only on an explicit yes. More than four segments are not advised (about 8,600
+for five) and take the cost block and an explicit yes.
 
 The intent segments are the app's own, listed on the Intent Index tab of the dashboard's Segments
 page. **When the app has none, this skill creates them first:** two by default (**Intent: High**
-71–100, **Intent: Medium & Low** 1–70), and three (**Intent: High** 71–100, **Intent: Medium**
-31–70, **Intent: Low** 1–30) once the placement has 3,134 new subscriptions in 30 days, enough for a
-test in High and in Low to finish in a month, and four (**Intent: High** 76–100, **Intent:
-Medium-high** 51–75, **Intent: Medium-low** 26–50, **Intent: Low** 1–25) from 3,760, when a test in
-each tested quarter does; or the count or ranges the user names. It
+71–100, **Intent: Medium & Low** 1–70), and three (**Intent: High** 76–100, **Intent: Medium-high**
+51–75, **Intent: Medium & Low** 1–50) once the placement has 2,473 new subscriptions in 30 days,
+enough for a test in Medium-high to finish in a month. A low-intent segment holds so few buyers that
+its test rarely finishes, so it is made only when the user asks: four (**Intent: High** 76–100,
+**Intent: Medium-high** 51–75, **Intent: Medium-low** 26–50, **Intent: Low** 1–25) on `--count 4`,
+or **Intent: High** 71–100, **Intent: Medium** 31–70, **Intent: Low** 1–30 on those ranges; or the
+count or ranges the user names. It
 uses the ones the app already has; when they cannot be priced as they are (overlapping, only one,
 or more than four), the user chooses which to use or to make new ones. **A segment can also ask
 something besides its score** when the user says so ("High only on iOS"), or when the app's segment
@@ -40,7 +44,8 @@ segments.
 
 **When the copies are ready, the placement card asks how they reach users:** live now, each
 segment's audience showing its copy, or an A/B test first in each segment, its copy against the
-original. The user picks; neither is the default.
+original. The user picks; neither is the default, and an answer that picks neither ("yes", "go
+on") gets the question again.
 
 It does not own:
 
@@ -223,8 +228,9 @@ with an `intent_index` filter and gives each one:
 
 - **the move,** by the segment's place from the anchor (the range holding 50): ±20% next to it,
   ±30% further out. The two default ones come out at High +20% and Medium & Low the anchor; the
-  three at High +20%, Medium the anchor, Low −20%; the four at High +30%, Medium-high +20%,
-  Medium-low the anchor, Low −20%;
+  three at High +30%, Medium-high +20%, Medium & Low the anchor; the four at High +30%, Medium-high
+  +20%, Medium-low the anchor, Low −20%; High, Medium and Low at High +20%, Medium the anchor, Low
+  −20%;
 - **each price,** in each country and store, from the price buyers pay now, landed on the store's
   price grid, with the plan ladder kept. **A move applies in every country,** from that country's
   own price: the Intent Index already counts the user's country, so a raising segment holds the
@@ -317,7 +323,7 @@ A run that stops while the stores review the products picks up in a later run at
 - Never change the original flow or paywall, its products or their prices.
 - Never change, merge or delete the user's intent segments; when they do not fit, the user picks
   some of them or new ones are made next to them.
-- Never split a placement with fewer than 1,045 new subscriptions in 30 days without the user's explicit yes (`prices.py volume`).
+- Never split a placement with fewer than 80 new subscriptions in 30 days without the user's explicit yes (`prices.py volume`).
 - Never build anything when the app has no Intent Index (`segment_intent_index_unavailable`).
 - Never write the placement before every copy is `approved` in every store it was pushed to.
 - Never create a product, a copy or a segment a second time: find it by name first.
