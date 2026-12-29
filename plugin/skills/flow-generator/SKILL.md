@@ -391,8 +391,13 @@ attempt lacks it too — never from a version number you read somewhere.
 **Labels.** A label groups the copies of one flow, such as the arms of an A/B test or a version for
 each audience: one label for each flow, 1 to 32 Latin letters, digits, `.`, `-` or `_`, stored in
 lower case. `flows list --label <label>` finds the copies of a group, archived ones too; a duplicate
-keeps the label of its source; set, change or remove a label only on the user's word. Over MCP,
-`remove_label` removes it. When `--help` has no `--label`, or the CLI warns that the list is not
+keeps the label of its source; set, change or remove a label only on the user's word. **A
+duplicate for an A/B test or an audience, of a flow with no label:** once, with the other
+questions of that step, offer one label for the source and its copies, so they are easy to find later, made
+from the test or the group in the label form (lower case, `-` for each space, at most 32), for
+example `annual-price-test`. On a yes, `flows update --app <APP_UUID> <SOURCE_ID> --label <label>` before the
+duplicate, which then keeps it (an earlier copy gets its own `flows update --label`). Over MCP,
+`label` sets it and `remove_label` removes it. When `--help` has no `--label`, or the CLI warns that the list is not
 filtered by `--label`, find the copies by name and say that this CLI or server cannot use labels yet.
 
 **`flows media upload` works in production**, so an image the user *handed you a file for* is

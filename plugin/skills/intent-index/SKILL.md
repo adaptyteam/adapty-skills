@@ -257,7 +257,8 @@ yes to the block that names it:
    message.
 2. **The plan card:** every segment, its range and any condition, the move, the price now → new in the main market
    for each plan, the trial; then the products, copies and audiences it means; and, when the plan
-   adds a free trial, whether trials suit the app (or, on low retention, why it adds none). One yes covers the
+   adds a free trial, whether trials suit the app (or, on low retention, why it adds none); when the
+   original has no label, whether to give it and its copies one. One yes covers the
    product creates, the price saves and the copies.
 3. **The ID card:** what is permanent: the new store product IDs, the App Store group and each
    Google Play trial's offer ID. Its yes is the `--yes` of the push.
@@ -314,7 +315,7 @@ A run that stops while the stores review the products picks up in a later run at
 ## Never
 
 - Never pick the flow or paywall yourself; the user picks or confirms it.
-- Never change the original flow or paywall, its products or their prices.
+- Never change the original flow or paywall, its products or their prices; only its label, on a yes to that question of the plan card.
 - Never change, merge or delete the user's intent segments; when they do not fit, the user picks
   some of them or new ones are made next to them.
 - Never split a placement with fewer than 1,045 new subscriptions in 30 days without the user's explicit yes (`prices.py volume`).

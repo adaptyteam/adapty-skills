@@ -179,7 +179,13 @@ the most revenue; the US when you cannot tell). Also say:
   so in one line ("at these prices High and Medium-high come out the same: the top two steps do
   not differ here") and keep both prices, with no other prices of your own and no offer to change
   them;
-- any `notes` (a store with no prices: no store connection, so no copy is sold there).
+- any `notes` (a store with no prices: no store connection, so no copy is sold there);
+- **the original has no `label`** (in its `flows get` or `paywalls get --json`; leave this out
+  when `--help` of `flows update` or `paywalls update` has no `--label`): one question on the card
+  offers one label for the original and its copies, so they are easy to find later, made from the
+  original's name in the label form (lower case, `-` for each space, only Latin letters, digits,
+  `.`, `-` and `_`, at most 32), for example `main-paywall-intent`. Only a yes to it sets the
+  label ([Copies](#copies)). An original with a label needs no question: its copies keep it.
 
 On a yes, keep `plan.json`: every later step reads it.
 
@@ -269,14 +275,18 @@ weekly plan when the segment has one, as a plan of its own before the longer one
 and the selected plan unchanged, and when the segment's `annual_first` is true make the annual plan
 the one selected first and drop the trial line from the screen; then validate and publish. The copy keeps the design, copy and screens of the
 original, label included, so it is always a `flows duplicate`, never a `flows create`: when the
-duplicate fails, stop there and report it.
+duplicate fails, stop there and report it. After a yes to the label on the plan card, the request
+starts with `flows update --label <label>` on the original, so each duplicate keeps it.
 
 **A `custom` paywall:** from the original's `paywalls get --json`, `paywalls create --title
 "<paywall title> · <segment title>" --products '<the original's list, each product_id swapped for
 its copy and offer_id for the copy's offer or null>' --remote-configs '<the original's
 remote_configs as read>' --json`, plus `--screenshot-id` and `--web-purchase-url` as read, and
 `--label` with the original's `label`, so the copies stay in its group (leave `--label` out when
-the original has none or `paywalls create --help` has no `--label`). The new
+the original has none or `paywalls create --help` has no `--label`). After a yes to the label on
+the plan card, first `paywalls update <original> --label <label>` (the label alone: nothing else
+of the original changes), then each create with that `--label`. Over MCP, `paywalls_update` with
+every field of `paywalls_get` as read and `label`, and `label` on `paywalls_create`. The new
 weekly plan goes in `--products` before the longer plans. When `annual_first` is true, the annual
 product goes first in `--products` (the list is the display order). Products, offers and remote configs are what the copy carries; **the screen is the app's
 own code**, so the copy looks like the original only when that code draws the paywall's products

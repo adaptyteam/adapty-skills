@@ -185,6 +185,7 @@ Every command takes `--app <id>`, the **Adapty** app UUID from `$ADAPTY apps lis
 | `ab-tests archive <id>` | `--yes` (an archived test cannot be archived again) |
 | `flows get <id>` | `status`: `draft`, `dirty`, `publishing`, `published` or `publication_failed` (`flows list` may leave it out) |
 | `paywalls create` | `--title`, `--products '[{"product_id":"<id>"}, …]'` in display order, `--label <label>` (optional: the group of copies); a paywall with no design of its own |
+| `paywalls update <id>` | `--label <label>` alone: only the label changes (the label of arm A, on the user's yes) |
 | `placements create` | `--title`, `--developer-id`, `--audiences '<json>'` ("A new placement") |
 
 Arms are a JSON array: `[{"paywall_id":"<id>","weight":50,"title":"A"}, …]`, or the same with
@@ -438,8 +439,15 @@ linked, `hypotheses unlink <id>` and then `hypotheses dismiss <id> --reason "<th
    - **A paywall arm that does not exist yet,** when it differs only in its products: take the
      product ids from `products list --page-size 100 --json`, only products the user named, then on
      their yes run `paywalls create --app <app> --title "<title>" --label <label> --products
-     '[{"product_id":"<id>"}, …]' --json`, with the label of arm A (leave `--label` out when arm A
-     has none or `paywalls create --help` has no `--label`). No user sees it until the test starts. A new product is made in the store
+     '[{"product_id":"<id>"}, …]' --json`, with the label of arm A (leave `--label` out when
+     `paywalls create --help` has no `--label`). No user sees it until the test starts. **Arm A
+     has no label:** in the same question, offer one label for arm A and the copy, so the copies are
+     easy to find later, made from the test's title in the label form (lower case, `-` for each
+     space, only Latin letters, digits, `.`, `-` and `_`, at most 32), for example
+     `annual-price-test`. On a yes, first `paywalls update <arm A> --app <app> --label <label>`,
+     then the create with `--label <label>`; on a no, the create has no `--label`. Over MCP:
+     `paywalls_update` with every field of `paywalls_get` as read and `label`, then
+     `paywalls_create` with `label`. A new product is made in the store
      first, then added to Adapty: say so and wait. A paywall with a new design is the user's to
      make in the dashboard or the app's code: say which and wait. A custom paywall arm (no Paywall
      Builder design) also needs the app to log each view, or the test has no view counts: route that
