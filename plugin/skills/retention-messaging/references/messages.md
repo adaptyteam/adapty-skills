@@ -5,12 +5,15 @@ the yes rules are in `SKILL.md`.
 
 ## A message
 
-`messages get` returns `data`: `message_id`, `name`, `type` (`default` or `promo`), `state`
+`messages get` returns `data`: `message_id`, `name`, `type` (`default`, `promo` or `realtime`), `state`
 (`in_review`, `live`, `rejected`, `inactive`), `title`, `body`, `image` (`url`, `file_name`,
 `alt_text`, or `null`), `header_position` (`above_body` or `above_image`), `products[]` (`id`,
 `store_id`, `title`, `period`, `association`: `type` `promo_offer` or `plan_switch`, `id`,
 `store_id`, `title`, or `null`), `bullet_points[]` (`bullet_id`, `image`, `alt_text`, `text`),
-`localizations[]` (`locale`, `title`, `body`, `status`, `bullet_points[]` with `text`).
+`localizations[]` (`locale`, `title`, `body`, `status`, `bullet_points[]` with `text`), `audiences[]`
+(`audience_id`, `title`: the ones that show it) and `ab_tests[]` (`ab_test_id`, `name`, `status`: its
+Draft and Live tests). `pending_changes` counts the edits not live yet (`in_review`, `rejected`,
+`send_failed`); a message with one can still be `live` and `ready`.
 
 `title`, `body` and the bullet texts are the English (`en-US`) source; `localizations` never holds
 `en-US`. A message has no environment field: `--mode` is asked only where the server needs it.
@@ -23,24 +26,25 @@ turned down at least one language or image; the choices are in `SKILL.md`, Workf
 
 - `name`, `title`, `body` required. `title` up to 66 characters, `body` up to 144, `alt_text` up
   to 150, a bullet text 1–66 after trimming spaces. Every language has the same limits.
-- Up to 5 bullet points, default messages only. Each language has a text for every bullet point.
+- Up to 5 bullet points, not on a promo. Each language has a text for every bullet point.
 - `locale` is an App Store Connect locale code, exact case. Most languages are the language code
   alone (`ru`, `ja`, `it`, `ko`, `pl`, `sv`); a region or a script is part of the code only when
   App Store Connect lists it (`de-DE`, `pt-BR`, `en-GB`, `zh-Hant`). The full list is Apple's
   [locale shortcode table](https://developer.apple.com/documentation/appstoreconnectapi/managing-metadata-in-your-app-by-using-locale-shortcodes).
   No repeat, never `en-US`. The server refuses any other code: "A refused locale" below.
-- Header image (default messages only): PNG, 3840 px wide, 160–2160 px tall, no transparency, up
+- Header image (not on a promo): PNG, 3840 px wide, 160–2160 px tall, no transparency, up
   to 10 MB. Bullet icon: PNG, 1024 × 1024 px, no transparency, up to 10 MB. The CLI checks each
   file before it asks or sends anything; a bad file, damaged PNG data too, is exit 2 naming the file and the rule.
-- A default message takes no offer; a promo message links one offer or plan switch to each
+- A default message and a realtime text take no offer; a promo message links one offer or plan switch to each
   product and takes no image and no bullet points. `header_position` and `type` never change.
-- A product is in at most one active default message; any number of promo messages can share it,
-  and their audiences' order decides which one a subscriber sees. An app still on the old rules:
+- A product is in at most one active default message; any number of promo messages and realtime
+  texts can share it, and their audiences' order decides which one a subscriber sees. An app still on the old rules:
   `SKILL.md`.
 
 ## Create: the CLI file
 
-`messages create --app <app> --mode <sandbox|production> --file <message.json> [--image <header.png>] --yes`.
+`messages create --app <app> --mode <sandbox|production> --file <message.json> [--image <header.png>] --yes`,
+and for a promo or a realtime text who sees it: `references/audiences.md`, "Show to".
 The file is the message body; a bullet point names its icon with `image_path` (relative to the
 file's folder), never `image_index`:
 
@@ -112,8 +116,8 @@ The fields below mean the same in `messages list` and in the report ("The report
 gives them for the days you choose. `messages list` returns `data[]` with `message_id`, `name`,
 `type`, `state`, `products_count`, `started_at`, and six numbers over the last 12 months, plus `meta.pagination` (`page`,
 `pages`, `count`) and `meta.exists` (whether the environment has any message at all, filters
-aside). An Adapty test message and the realtime texts are never in the list; a realtime text's
-numbers are in the report and on the dashboard's Messages page.
+aside). Each row also has `audiences[]` and `ab_tests[]`, as in `messages get`. An Adapty
+test message is never in the list.
 
 | Field | Dashboard column | What it is |
 |---|---|---|
@@ -128,8 +132,7 @@ In the list, rates have one decimal and are `0.0` when nothing is counted yet. S
 retained is normal: a saved subscriber whose next payment has not come is not retained yet. A default message
 often shows fewer views than an Everyone promo on the same product, because it is the Fallback; a promo with
 few or no views can sit below an audience that answers first. The numbers of a message that is an A/B
-test variant include its views in the test; the variants' comparison is on the audience's A/B test
-results tab. The
+test variant include its views in the test; the variants' comparison is `ab-tests results`. The
 dashboard table counts the period selected above it (Last 30 days by default), so its numbers
 can differ from the list's. More:
 https://adapty.io/docs/retention-messaging-analytics
@@ -182,6 +185,8 @@ parts of the period one after another and add up their rows, and tell the user w
 
 ## Refusals the server sends
 
+Refusals of an audience, Show to or a test: `references/audiences.md`, "Refusals".
+
 | `error_code` | It means | You do |
 |---|---|---|
 | `app_store_credentials_missing` | no App Store keys | the dashboard's App Store setup first |
@@ -198,8 +203,8 @@ parts of the period one after another and add up their rows, and tell the user w
 | `retention_message_invalid_status_transition` | activate a message that is not inactive, or deactivate one that is not live | read its state; say so |
 | `retention_bullets_not_allowed`, `retention_image_not_allowed` | bullets or an image on a promo | drop them |
 | `retention_default_association_invalid`, `retention_promo_association_invalid`, `retention_message_type_immutable` | the wrong link for the type | fix the links |
-| `retention_message_not_found` | no such message in this app, or a realtime text; in a report, no such message in this environment | take the id from the list, or from a report by message; a realtime text is the dashboard's |
-| `retention_ab_test_locked` | the message is a variant of a Live A/B test, named in the text; an edit, a status change, a retry, a resubmit or a discard | name the test; on Retention Messaging's A/B tests page, the test's row menu has Stop A/B test, which ends it, asks which variant the audience shows from then on and cannot be undone (https://adapty.io/docs/retention-messaging-ab-tests#stop-the-test-and-select-a-winner; on the Messages page, the message's A/B test icon names the test and opens its audience). To keep the test but stop that audience answering: Pause audience on the audience's page (its subscribers go on to the next audience or the default). After the stop, offer the write again with its card; a refusal that names another test means a second Live test also uses the message |
+| `retention_message_not_found` | no such message in this app; in a report, no such message in this environment | take the id from the list, or from a report by message |
+| `retention_ab_test_locked` | a Live A/B test, named in the text, uses the message; an edit, a status change, a retry, a resubmit or a discard | name the test and offer to stop it: `references/audiences.md`, "A/B tests of an audience". A pause of its audience does not unlock it. After the stop, offer the write again with its card |
 | `retention_report_busy`, `throttled` | other reports run, or too many requests | wait the seconds it names, then once more |
 | `retention_report_timeout`, `retention_report_too_large` | the report was stopped; no data came | fewer splits or a shorter period; never the same report again |
 | `permission_denied` | not the user's app, or a read-only MCP sign-in | another app, or sign in with write access |

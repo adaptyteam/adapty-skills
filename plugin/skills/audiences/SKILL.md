@@ -16,6 +16,10 @@ This skill owns segments and audiences. It does not own:
 - **The paywall or flow itself** → `flow-generator` builds and publishes it. An audience can only
   point at content that exists, and a flow only once it is `published`.
 - **Moving paywall placements to flows** → `migrate-placements`.
+- **Who sees which retention message on Apple's cancel screen** → `retention-messaging`: its
+  audiences have an order and a pause and sit on no placement. When no placement has the audience the
+  user names, read `$ADAPTY retention-messaging audiences list --app <id> --mode production`, then
+  `--mode sandbox`, before you say it does not exist.
 - **Segments built from Apple Search Ads campaigns, ad groups or keywords** → `ads-manager`,
   workflow 13 (`asa segments create` resolves the Apple ids and keeps the dashboard's naming).
   Come back here to route the segment it returns.
@@ -217,9 +221,9 @@ A segment that a Retention Messaging audience uses cannot get `subscription_prod
 `subscription_expiration_date`, `subscription_expiration_date_relative`, `paid_access_level` or a
 `virtual_currency_balance__<code>` filter: `segments update` is refused with
 `segment_field_blocked_by_retention_audiences`, and the message names those audiences. Do not
-retry: offer a new segment with the filter, or the user first moves those audiences to another
-segment on Retention Messaging's Audiences page (Edit; disabled while that audience has a Live A/B
-test, so the test is stopped first).
+retry: offer a new segment with the filter, or, on the user's yes, invoke
+`retention-messaging` to move those audiences to another segment first (an audience with a Live A/B
+test is locked until the test stops).
 
 ## Field names and values come from this table, never from a guess
 
