@@ -71,6 +71,8 @@ const RETRY_TIMEOUT_MS = 60_000
 const IMAGE_WAIT_MS = 10_000
 // Messages the page draws INSTEAD of a screen when the request itself is wrong. A retry cannot
 // change these, so they fail at once.
+// Network errors that mean the host is not reachable from here at all, as opposed to slow.
+const UNREACHABLE_ERRORS = /net::ERR_(TUNNEL_CONNECTION_FAILED|PROXY_[A-Z_]+|NAME_NOT_RESOLVED|CONNECTION_REFUSED|ADDRESS_UNREACHABLE|INTERNET_DISCONNECTED|BLOCKED_[A-Z_]+)/
 const FINAL_PAGE_MESSAGES = [/Unknown device "/, /No screen "/, /Flow has no screens/, /Config must be a flow/]
 // The review size is fixed: iphone-14 is 390x844 points, so 3x is 1170x2532, one of Apple's sizes.
 const REVIEW = {device: 'iphone-14', height: 2532, orientation: 'portrait', scale: 3, width: 1170}
@@ -542,10 +544,21 @@ async function renderScreen(context, {appUrl, args, payloadBuffer, configName, s
   page.setDefaultTimeout(timeout)
   try {
     // `load` is the wrong signal: it can hang long past the point where the screen is drawn.
+    // A host this session cannot reach fails the same way on every screen and on the retry, so
+    // it is final, and it says where to look instead of drawing the blocker's error page.
+    const blocked = `this session cannot reach ${new URL(appUrl).host}, which is how a sandbox, a proxy or ` +
+      'a network allowlist that blocks it answers. Allow that host for the render, or render where it is reachable'
+    let response
     try {
-      await page.goto(url, {timeout, waitUntil: 'domcontentloaded'})
+      response = await page.goto(url, {timeout, waitUntil: 'domcontentloaded'})
     } catch (error) {
-      throw new RenderError(`could not open ${appUrl} (${brief(error)})`)
+      const unreachable = UNREACHABLE_ERRORS.test(brief(error))
+      throw new RenderError(`could not open ${appUrl} (${brief(error)})${unreachable ? `: ${blocked}` : ''}`,
+        {final: unreachable})
+    }
+    const status = response?.status() ?? 0
+    if (status >= 400) {
+      throw new RenderError(`${appUrl} answered HTTP ${status} instead of the preview page: ${blocked}`, {final: true})
     }
 
     try {

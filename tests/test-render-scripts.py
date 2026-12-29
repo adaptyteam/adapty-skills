@@ -359,6 +359,25 @@ try:
           len(look) == 1 and look[0].endswith('.png')
           and os.path.isfile(look[0][len('LOOK AT: '):]), text)
 
+    # A blocker answering for the host (a sandbox's or a proxy's 403): the probe stops the run
+    # before the browser screenshots the blocker's page into a valid PNG.
+    class Deny(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(403); self.send_header('Content-Length', '0'); self.end_headers()
+        def log_message(self, *a): pass
+    deny = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Deny)
+    threading.Thread(target=deny.serve_forever, daemon=True).start()
+    deny_adapty = os.path.join(bin_dir, 'adapty-denied')
+    with open(deny_adapty, 'w') as fh:
+        fh.write(f'#!/bin/bash\necho "http://127.0.0.1:{deny.server_address[1]}/flow-preview?screen=x#config=x"\n')
+    os.chmod(deny_adapty, 0o755)
+    out, p = shoot(ok_browser, ['scr_a'], {'ADAPTY': deny_adapty})
+    text = p.communicate(timeout=60)[0]
+    check('a 403 from a blocker: named as an unreachable host, nothing rendered',
+          p.returncode == 1 and 'unreachable from here (HTTP 403)' in text
+          and not glob.glob(os.path.join(out, '*.png')), text)
+    deny.shutdown()
+
     spaced = os.path.join(tmp, 'My Flows', 'out dir')
     os.makedirs(spaced)
     _, p = shoot(ok_browser, ['scr_a', 'scr_b'], {'OUT': spaced})
@@ -578,6 +597,34 @@ await browser.close()
                   res.get('waited') == 0 and res.get('took', 0) >= 400, r.stdout + r.stderr)
             check('a background image still loading when the wait runs out is counted',
                   res.get('late') == 1, r.stdout + r.stderr)
+
+        # A host this session cannot reach: a blocker's error page (an HTTP error) and a refused
+        # connection are both final, say the host is blocked, and never wait for the retry.
+        class Blocker(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = b'<html><body>Forbidden by the proxy</body></html>'
+                self.send_response(403); self.send_header('Content-Type', 'text/html')
+                self.send_header('Content-Length', str(len(body))); self.end_headers()
+                self.wfile.write(body)
+            def log_message(self, *a): pass
+        blocker = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Blocker)
+        threading.Thread(target=blocker.serve_forever, daemon=True).start()
+        closed = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Blocker)
+        closed_port = closed.server_address[1]
+        closed.server_close()
+        for name, url in (('an HTTP 403 from a blocker', f'http://127.0.0.1:{blocker.server_address[1]}'),
+                          ('a refused connection', f'http://127.0.0.1:{closed_port}')):
+            t0 = time.time()
+            r = run([node, PW, '--config', os.path.join(FIX, 'tabs-paywall.json'),
+                     '--out', os.path.join(tmp, 'blocked.png'), '--app-url', url], timeout=120)
+            text = r.stdout + r.stderr
+            if 'Could not start a browser' in text:
+                print('  skip  no Chromium-based browser could be launched')
+                break
+            check(f'{name}: not rendered, named as a blocked host, no retry',
+                  r.returncode != 0 and 'cannot reach 127.0.0.1' in text and 'retrying' not in text
+                  and time.time() - t0 < 30, text[-600:])
+        blocker.shutdown()
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
