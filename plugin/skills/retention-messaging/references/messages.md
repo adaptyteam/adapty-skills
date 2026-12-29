@@ -170,7 +170,9 @@ fields of "The numbers", plus `churned`, `pending` and `matured` (views older th
   revenue only after adding.
 - **Realtime texts count in every split** (`message_type` `realtime`). Split by message, every
   message of the environment is there: one with no views is a row of zeros with an empty product,
-  country and day. An empty `data[]` means no views in these days.
+  country and day. An empty `data[]` means no views in these days. Then read `setup-status` once
+  (a read, no yes): with no keys, no Apple approval or production not pointing at Adapty, say that
+  this is why and offer the setup (`SKILL.md`, Workflow step 1), not the empty numbers.
 - **`Unknown` is a view with no known country.** The country comes from the subscriber's purchases,
   so it can be wrong for someone who changed their store country.
 - **`message_status` is the state Adapty last saved,** and `message_started_at` can be later than the
