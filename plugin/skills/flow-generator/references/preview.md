@@ -438,9 +438,13 @@ rule in SKILL.md; this is how to read what comes back.
 **Compare the three as one look, element by element:** what is cut off, wraps to another line,
 sits elsewhere, has another size or gap, or is missing. The phone sizes need not be the same, so
 judge proportions and what fits, not pixels; a line that wraps on one phone only is a finding when
-it leaves the layout uneven. Three things always differ and are never a finding:
+it leaves the layout uneven. These always differ and are never a finding:
 
 - **products and prices**, which are placeholders on a native render;
+- **app-set values:** a native render takes no preview values (neither the config's
+  `previewValues` nor `SAMPLES`), so each app-set variable shows its Initial value, and an element
+  shown only for a value the app sends is missing there. To see that look natively, order the
+  render from a copy whose Initial value is that value; leave the condition as it is;
 - **the status bar and the home indicator**, which only a device draws;
 - **what moves**: a transition, a timer, an animation, a branch. A render is one still frame;
   those stay a check in the Adapty app on a phone ([the device-preview QR](#offering-the-device-preview-qr)).

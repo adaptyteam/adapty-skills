@@ -412,12 +412,17 @@ probe_host() {  # $1 = any URL on the host
   probed=1
   command -v curl >/dev/null 2>&1 || return 0
   origin=$(printf '%s' "$1" | sed -E 's#^(https?://[^/]+).*#\1#')
-  if ! curl -s -o /dev/null -m 10 "$origin"; then
-    echo "shoot: the render host $origin is unreachable from here." >&2
-    echo "       The browser would screenshot its own error page into a valid PNG, which is how a" >&2
-    echo "       broken network gets reported as a broken config. Fix the network, then retry." >&2
-    exit 1
-  fi
+  # A 403 or 407 here is a sandbox, a proxy or an allowlist answering for the host: the host
+  # itself answers the probe with a page.
+  code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$origin") || code=000
+  case "$code" in 000|403|407)
+    why=""; [ "$code" = 000 ] || why=" (HTTP $code)"
+    echo "shoot: the render host $origin is unreachable from here$why." >&2
+    echo "       A sandbox, a proxy or a network allowlist that blocks it answers this way: allow" >&2
+    echo "       that host for the render, or render where it is reachable. The browser would" >&2
+    echo "       screenshot the error page into a valid PNG, so nothing is rendered." >&2
+    exit 1 ;;
+  esac
   host_ok=1
 }
 
