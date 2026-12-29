@@ -392,8 +392,8 @@ attempt lacks it too — never from a version number you read somewhere.
 each audience: one label for each flow, 1 to 32 Latin letters, digits, `.`, `-` or `_`, stored in
 lower case. `flows list --label <label>` finds the copies of a group, archived ones too; a duplicate
 keeps the label of its source; set, change or remove a label only on the user's word. Over MCP,
-`remove_label` removes it. When `--help` has no `--label`, or the list says the filter was not
-applied, find the copies by name and say that this CLI or server cannot use labels yet.
+`remove_label` removes it. When `--help` has no `--label`, or the CLI warns that the list is not
+filtered by `--label`, find the copies by name and say that this CLI or server cannot use labels yet.
 
 **`flows media upload` works in production**, so an image the user *handed you a file for* is
 yours to place, not a user ask. Its limits, the `--json` record file to keep, the three values it
