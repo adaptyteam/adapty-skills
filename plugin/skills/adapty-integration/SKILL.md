@@ -567,7 +567,7 @@ $ADAPTY products create \
 
 Repeat for each product to create.
 
-**FunnelFox Billing (web).** When the app also sells through FunnelFox Billing (the user says so, or `products list` shows a `funnelfox-billing` store product), link or create those products with `references/funnelfox-billing.md`: it reads the connection first, which only the dashboard makes.
+**FunnelFox Billing (web).** When the app also sells through FunnelFox Billing (the user says so, or `products list` shows a `funnelfox-billing` store product), link or create those products, or set its web checkout's template and "Back to the app" link, with `references/funnelfox-billing.md`: it reads the connection first, which only the dashboard makes.
 
 When a product gives the user coins (gems, credits: a coin pack, or a subscription that credits
 coins each period), Adapty credits them only once the product is mapped to a virtual currency. A

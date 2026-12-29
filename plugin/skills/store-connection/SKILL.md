@@ -114,7 +114,7 @@ flags from the command's `--help`.
 
 | Command | Does | Yes |
 |---|---|---|
-| `stores status` | each store: bundle ID, the IDs of each key and whether it is set, the notification URL, the topic and whether it is created, the last notification; `notifications.url` of each store is the App Store notification URL and the Google push URL; `funnelfox_billing.connected`: whether FunnelFox Billing is connected, which only the dashboard does (App settings → FunnelFox Billing) | no |
+| `stores status` | each store: bundle ID, the IDs of each key and whether it is set, the notification URL, the topic and whether it is created, the last notification; `notifications.url` of each store is the App Store notification URL and the Google push URL; `funnelfox_billing.connected`: whether FunnelFox Billing is connected, which only the dashboard does (App settings → FunnelFox Billing), and `checkout_settings`, its web checkout's template and "Back to the app" link (set by `adapty-integration`) | no |
 | `apps update <app> --apple-bundle-id <id>` or `--google-bundle-id <id>` | the bundle ID (package name) of a store | yes card |
 | `stores app-store set --apple-app-id <id>` | the Apple App ID | yes card |
 | `stores app-store set --in-app-purchase-key-file <path> --in-app-purchase-issuer-id <id> --in-app-purchase-key-id <id>` | the In-App Purchase key; Adapty also fills the promotional offers key with it when the app has none or one that holds the old or the new In-App Purchase key | yes card |

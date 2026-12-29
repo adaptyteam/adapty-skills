@@ -72,6 +72,26 @@ the same yes. If `$ADAPTY products push --help` does not take `funnelfox-billing
 `npx --yes adapty@beta products push --help`; with neither, the user creates the price point in
 FunnelFox Billing and you link it.
 
+## Checkout settings
+
+Two settings of the app's web checkout, set together, connected or not: the template (the
+layout: `express`, the default, `wallet-first`, `tiles` or `classic`, which keeps its own colors;
+only a checkout on Primer shows it, Stripe and Adyen look the same whatever it is) and the "Back
+to the app" link, a URL scheme (`myapp://checkout`) or universal link of the app; none removes the
+button. Read the current ones first, `funnelfox_billing.checkout_settings` in `stores status`,
+because the write sends both: the one the user does not change goes back as read. On the user's
+yes to the card (both values, before and after):
+
+```bash
+$ADAPTY stores funnelfox-billing checkout-settings set --app <APP_ID> --template <TEMPLATE> --app-return-url "<URL>" --yes   # --no-app-return-url removes the button
+```
+
+Over MCP: `stores_funnelfox_billing_checkout_settings_set` with both values (`app_return_url`
+null removes the button). A link with no `<scheme>://`, an `http`, `ws` or `file` scheme or an
+empty one is refused on `app_return_url`. The checkout shows the change up to a minute later.
+A CLI whose `--help` and one `npx --yes adapty@beta` try lack the command cannot set them yet: say
+so.
+
 ## Refusals
 
 Linking a pair (a create, an upsert or a push) checks it in the production organization and
