@@ -9,7 +9,8 @@ the yes rules are in `SKILL.md`.
 (`in_review`, `live`, `rejected`, `inactive`), `title`, `body`, `image` (`url`, `file_name`,
 `alt_text`, or `null`), `header_position` (`above_body` or `above_image`), `products[]` (`id`,
 `store_id`, `title`, `period`, `association`: `type` `promo_offer` or `plan_switch`, `id`,
-`store_id`, `title`, or `null`), `bullet_points[]` (`bullet_id`, `image`, `alt_text`, `text`),
+`store_id`, `title`, and for a `promo_offer` the product that has the offer, `product_store_id` and
+`product_title`; or `null`), `bullet_points[]` (`bullet_id`, `image`, `alt_text`, `text`),
 `localizations[]` (`locale`, `title`, `body`, `status`, `bullet_points[]` with `text`), `audiences[]`
 (`audience_id`, `title`: the ones that show it) and `ab_tests[]` (`ab_test_id`, `name`, `status`: its
 Draft and Live tests). `pending_changes` counts the edits not live yet (`in_review`, `rejected`,
@@ -62,8 +63,11 @@ file's folder), never `image_index`:
 }
 ```
 
-A promo product carries its link: `{"store_id": "<product>", "association": {"type": "promo_offer", "store_id": "<offer>"}}`
-(or `plan_switch` with the other plan's store id), from the suggest commands.
+A promo product carries its link: `{"store_id": "<product>", "association": {"type": "promo_offer", "store_id": "<offer>", "product_store_id": "<offer's product>"}}`
+(or `plan_switch` with the other plan's store id and no `product_store_id`), from the suggest
+commands. `<product>` is the plan the subscriber cancels; `<offer's product>` is that plan or another
+one in its subscription group. Take both values of the offer from one row: two plans can have
+offers with the same `store_id`.
 
 Over MCP, `messages_create` takes the same fields as parameters (`message_type` for `type`), with
 no image and no bullet points; add those afterwards with the CLI or the dashboard.
@@ -79,7 +83,8 @@ products).
 - `localizations[]` by `locale` (adds a new one or changes that one), with `bullet_texts` by
   `bullet_id`.
 - `bullet_points[]` by `bullet_id` (`text`, `alt_text`); `products[]` by `store_id` (a new one is
-  added; leave out `association` to keep it, `null` removes it).
+  added; leave out `association` to keep it, `null` removes it; a `promo_offer` you write again keeps
+  its `product_store_id` from `messages get`).
 - Removes, only explicit: `remove_localizations`, `remove_bullet_points`, `remove_products`,
   `remove_image` (CLI also `--remove-image`). Removing a bullet point removes its text in every
   language.
@@ -203,6 +208,7 @@ Refusals of an audience, Show to or a test: `references/audiences.md`, "Refusals
 | `retention_message_invalid_status_transition` | activate a message that is not inactive, or deactivate one that is not live | read its state; say so |
 | `retention_bullets_not_allowed`, `retention_image_not_allowed` | bullets or an image on a promo | drop them |
 | `retention_default_association_invalid`, `retention_promo_association_invalid`, `retention_message_type_immutable` | the wrong link for the type | fix the links |
+| `retention_promo_offer_invalid` | the named product does not have this offer, or is not in the subscription group of the canceled plan | `promo-offers suggest` for the canceled plan, then both values from one row |
 | `retention_message_not_found` | no such message in this app; in a report, no such message in this environment | take the id from the list, or from a report by message |
 | `retention_ab_test_locked` | a Live A/B test, named in the text, uses the message; an edit, a status change, a retry, a resubmit or a discard | name the test and offer to stop it: `references/audiences.md`, "A/B tests of an audience". A pause of its audience does not unlock it. After the stop, offer the write again with its card |
 | `retention_report_busy`, `throttled` | other reports run, or too many requests | wait the seconds it names, then once more |
