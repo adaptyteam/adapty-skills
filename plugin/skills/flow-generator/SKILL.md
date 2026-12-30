@@ -337,8 +337,8 @@ same shell (verified), or call `npx --yes adapty@latest` in full. That error is 
 never evidence the command or the CLI is missing. A letter after `$VAR:` is a zsh modifier too
 (`$FLOW:l` lowercases the value), so a colon that follows a variable gets braces: `${FLOW}:`.
 `status` is read-only in zsh, so a publish poll keeps the flow's status under another name.
-`gates.sh` and `shoot.sh` run in `bash` and split it themselves, so hand them the command as a
-prefix: `ADAPTY='npx --yes adapty@latest' references/gates.sh …`.
+`gates.sh`, `shoot.sh` and `native-check.sh` run in `bash` and split it themselves, so hand them
+the command as a prefix: `ADAPTY='npx --yes adapty@latest' references/gates.sh …`.
 
 **Install once; do not wrap every call in `npx`.** The wrapper costs ~1 s *per call* against
 0.07 s installed, and a run makes dozens. Where the global prefix is not writable the `npx` form
@@ -843,7 +843,7 @@ render quota, so it is never part of the edit loop:
   an action changed.
 
 ```bash
-APP=<APP_UUID> FLOW=<FLOW_ID> references/native-check.sh draft.json scr_a   # one screen a call
+ADAPTY="$ADAPTY" APP=<APP_UUID> FLOW=<FLOW_ID> references/native-check.sh draft.json scr_a   # one screen a call
 ```
 
 Open every image it names: web preview, iOS and Android, side by side in one. **The device has to look
