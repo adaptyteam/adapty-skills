@@ -96,12 +96,28 @@ def where_used(d):
     return out
 
 
+def lids_used(node, out):
+    """Every `_lid` the document points at outside its catalog."""
+    if isinstance(node, dict):
+        if isinstance(node.get('_lid'), str):
+            out.add(node['_lid'])
+        for k, v in node.items():
+            if k != 'localization':
+                lids_used(v, out)
+    elif isinstance(node, list):
+        for v in node:
+            lids_used(v, out)
+    return out
+
+
 def media_entries(d):
     """Yield (key, kind, {locale: value}) for every localizable media value, both forms: the
     stored catalog (`localization.content`) and the inline `_localizable` map older documents
-    carry."""
+    carry. The catalog is shared by every layout of the flow, so an entry no element of THIS
+    config points at belongs to another layout (or to none): a device never downloads it here."""
+    used = lids_used(d, set())
     for lid, e in ((d.get('localization') or {}).get('content') or {}).items():
-        if isinstance(e, dict) and e.get('kind') in MEDIA_KINDS:
+        if isinstance(e, dict) and e.get('kind') in MEDIA_KINDS and lid in used:
             yield lid, e['kind'], e.get('values') or {}
     for s in d.get('screens') or []:
         for el in ((s.get('elements') or {}).get('map') or {}).values():

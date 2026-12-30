@@ -4,6 +4,7 @@
 Repo-only. Runs the shipped script as a subprocess. File sizes come from a local HTTP server
 this suite starts, so nothing reaches the network.
 
+    SILENT  -- a clip in the shared catalog that only another layout shows
     FIRES   -- an image file over the threshold, named by its screen, with the WebP fix
             -- an image stored one byte over 1 MiB; a video stored at 5 MiB
             -- an HLS video whose largest version is 5 MiB, weighed by its segments, naming
@@ -147,6 +148,12 @@ check('SILENT on a video one byte under 5 MiB', 'The video on Welcome is a' not 
 code, out = weigh(video('/at.mp4'))
 check('FIRES on a video stored at 5 MiB', code == 1 and 'The video on Welcome is a 5.0 MB' in out,
       out)
+other = video('/at.mp4')   # the shared catalog keeps another layout's clip; no element here shows it
+other['screens'][0]['elements']['map'].pop('el_900M')
+other['screens'][0]['elements']['hierarchy']['children'].remove({'id': 'el_900M'})
+code, out = weigh(other)
+check("SILENT on a 5 MiB video in the catalog that only another layout's element shows",
+      code == 0 and 'video' not in out.lower(), out)
 code, out = weigh(video('/under/master.m3u8'))
 check('SILENT on an HLS video whose largest version is one byte under 5 MiB',
       'The video on Welcome is a' not in out, out)
