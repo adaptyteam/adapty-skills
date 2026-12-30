@@ -1708,6 +1708,12 @@ def check_fake_carousel(config):
                             and kids[at[i] + 1].get('id') not in dots and texty(kids[at[i] + 1])
                             for i in dots):
                 dots = []
+            # An indicator's dots come in at most two colours (active and inactive); a row of
+            # colour swatches, a palette or a theme picker, shows a different one in each.
+            colours = {json.dumps((m.get(i, {}).get('props') or {}).get('fill'), sort_keys=True)
+                       for i in dots if m.get(i, {}).get('type') == 'stack'}
+            if len(colours) > 2:
+                dots = []
             # A single text node of bullet glyphs IS the whole indicator row, so it
             # counts alone; two is the floor otherwise, because a two-slide carousel
             # gets exactly two dots.

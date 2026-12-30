@@ -194,6 +194,19 @@ def column(blocks):
 silent('an equalizer bar drawn as a column of five equal blocks', column(5))
 silent('a column of two equal blocks', column(2))
 
+# A palette or theme picker: small round swatches, each its own colour. An indicator row has
+# two colours at most, active and inactive.
+def swatches(colours):
+    d = fake([dot(i, w=12, h=12, r=6) for i in range(len(colours))])
+    for i, c in enumerate(colours):
+        d['screens'][0]['elements']['map'][f'el_dot{i}']['props']['fill'] = [
+            {'type': 'color', 'color': {'type': 'hex', 'value': c}}]
+    return d
+silent('five colour swatches in a palette row', swatches(['#E53935', '#FB8C00', '#FDD835',
+                                                          '#43A047', '#1E88E5']))
+fires('three dots in two colours, active and inactive, still fire',
+      swatches(['#111111', '#CCCCCC', '#CCCCCC']), FAKE)
+
 # The boundary is deliberately two, so an active dot MAY be a different height from the
 # inactive ones without the row becoming artwork.
 fires('an active dot taller than the others — two heights is still an indicator row',
@@ -293,6 +306,8 @@ audits('an active pill beside two dots', fake([dot(0, w=20, h=8), dot(1), dot(2)
 audits('phosphor `Circle` icon dots', fake([icon_dot(i) for i in range(3)]))
 audits('a text node of bullet glyphs', fake([text_dots()]))
 audits('three 300pt cards wider than the screen', fake(keep_slides=3, card_w=300))
+audits('five colour swatches are NOT flagged',
+       swatches(['#E53935', '#FB8C00', '#FDD835', '#43A047', '#1E88E5']), expect=False)
 audits('a real carousel is NOT flagged', json.load(open(CAROUSEL)), expect=False)
 audits('Restore · Terms · Privacy with stack separators is NOT flagged', links(tiny),
        expect=False)
