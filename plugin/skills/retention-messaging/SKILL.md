@@ -44,8 +44,9 @@ test, and a Draft test locks nothing.
 
 It does not own:
 
-- **Apple's approval of the app** and the App Store keys: the user requests access from Apple
-  and sets the keys in the dashboard (step 1 of the Workflow names the page).
+- **Apple's approval of the app** and the App Store keys: the user requests access from Apple;
+  `store-connection` writes the keys on a yes, else the user sets them in the dashboard (step 1 of
+  the Workflow).
 - **A promotional offer** for a promo message: a new one created in the App Store and on the
   product, or one already in the store added to the product → `adapty-integration`. **A plan**
   for a plan switch is made in App Store Connect and added to Adapty first.

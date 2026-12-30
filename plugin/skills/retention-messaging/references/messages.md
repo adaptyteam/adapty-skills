@@ -189,7 +189,7 @@ Refusals of an audience, Show to or a test: `references/audiences.md`, "Refusals
 
 | `error_code` | It means | You do |
 |---|---|---|
-| `app_store_credentials_missing` | no App Store keys | the dashboard's App Store setup first |
+| `app_store_credentials_missing` | no App Store keys | the App Store setup first (`SKILL.md`, step 1 of the Workflow) |
 | `apple_rm_api_access_denied` | Apple has not approved the app | Apple's request form, with `realtime-url get` |
 | `realtime_url_unavailable` | the app has no App Store notification setup | the dashboard's App Store setup |
 | `performance_test_required` | production before a passed test | run the test first |
