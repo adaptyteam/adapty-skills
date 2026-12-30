@@ -42,7 +42,16 @@ user: give the server's text and say this read is not available there.
 for a credit, negative for a debit; `balance_after`: that currency's balance right after the row;
 `expires_at`: when the coins of a credit expire, `null` when they do not), `operation`, `feature`,
 `customer_placement_id`, `reference_id`, `metadata`, `is_sandbox`, `store`,
-`store_transaction_id`, `created_at` (UTC).
+`store_transaction_id`, `created_at` (UTC), and three keys of a scheduled credit, each `null` on
+every other `transaction_type`:
+
+- `slot_index`: which slot of the paid streak the credit is, from 0 (slot 0 is the credit at the
+  first payment).
+- `scheduled_at`: the time the slot was due (UTC). The row's `created_at` can come a little later.
+- `is_top_up`: `false` for a regular slot; `true` for a top-up of the difference in the current
+  interval after a paid change of product.
+
+On a scheduled credit, `store_transaction_id` is the store payment that covers the slot.
 
 What wrote the row, `transaction_type`:
 
@@ -50,6 +59,7 @@ What wrote the row, `transaction_type`:
 |---|---|
 | `store_purchase` | a purchase of a mapped product |
 | `subscription_renewal` | a renewal of a mapped subscription |
+| `scheduled_credit` | a scheduled credit of a schedule rule: one slot of the grid of a paid subscription (`references/mappings.md`, "How a scheduled credit runs"); its operation is `top_up` |
 | `trial_start` | a trial start of a subscription with trial coins |
 | `api_transaction` | a write through the Server API |
 | `sdk_debit` | a spend from the app through the SDK |
@@ -62,12 +72,27 @@ What wrote the row, `transaction_type`:
 `spend`, `spend_reversal`, `reward`, `reward_reversal`, `exchange`, `expiry`, `migration`,
 `adjustment`.
 
+## The spend order
+
+A spend takes coins in this order:
+
+1. **Included coins first:** the coins of subscription payments, scheduled credits, free periods,
+   the Server API and manual adjustments.
+2. **Then purchased coins:** the coins of one-time packs.
+
+Inside each group, the coins that expire soonest go first, coins with no expiry last, and among
+equal ones the oldest first. So a spend can leave a pack whole while it takes subscription coins.
+At a renewal only the coins whose rule expires at the period end expire; scheduled credits, packs
+and Server API grants keep their own expiry. A store refund takes back only the coins of the
+refunded payment.
+
 ## A user's balances
 
 `profiles balances get` returns one entry for each currency of the app: `code`, `name`, `balance`
 (all coins, held ones too), `held` (reserved by active holds), `available` (what the user can spend
-now) and `expiry`: `non_expiring`, `expiring[]` (`amount`, `expires_at`, soonest first, at most
-10), `expiring_later` (expiring coins the list does not show) and `expired` (past expiry, normally
+now) and `expiry`: `non_expiring`, `expiring[]` (`amount`, `expires_at`, `source_class`, soonest first,
+at most 10; `source_class` is `included` or `purchased`, as in "The spend order", and coins of the two
+classes with the same expiry are two items), `expiring_later` (expiring coins the list does not show) and `expired` (past expiry, normally
 0, gone from `balance` within minutes).
 
 ## Why a user has N coins
@@ -83,11 +108,13 @@ Read it by profile id when the user can give it; the lasting fix is identifying 
    balance entry (the case counts; a code the app does not have gives an empty page, not an
    error). The newest row's `balance_after` is the balance at that moment. Walk back until the
    rows explain the number: each credit with what wrote it (the product's purchase, a renewal, a
-   trial, the app's server, a manual adjustment), each spend with its `feature`, each refund and
+   scheduled credit, a trial, the app's server, a manual adjustment), each spend with its `feature`, each refund and
    expiry. Read the next page only while the rows do not yet explain it, and say how far back you read.
 3. **When the user expected another number,** read the currency (`get`) and compare: a purchase
-   credits the mapping of that moment; a product with no mapping credits nothing and leaves no row;
-   coins of an `expiring` subscription expire when it ends or renews.
+   credits the rules of that moment, and a rule change reaches a subscriber at their next payment;
+   a product with no mapping credits nothing and leaves no row; coins whose rule expires at the
+   period end expire when the subscription ends or renews; a scheduled credit comes only on its
+   slot and only while the subscription is paid; spends follow "The spend order".
 4. **Sandbox rows** (`is_sandbox: true`) come from sandbox purchases and sandbox calls; say when
    the rows you explain are sandbox ones.
 5. **When the user expected another number or asks for a fix,** end on one next step: the
