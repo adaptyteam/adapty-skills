@@ -23,9 +23,12 @@ comes from, and that is the half an agent turns into "well, the field must be op
     FIRES   -- an image the draft added, element form and fill form
             -- a fill inside `components`, not just under `screens`
             -- an image whose baseline DID carry a preview and the draft dropped it
+            -- a locale with a DIFFERENT file or a preview only in a separate entry
     SAYS    -- the finding names the upload and the lift-it-from-another-config route
-    SILENT  -- all 12 real exports with no baseline, and each against itself
+    SILENT  -- all real exports with no baseline, and each against itself
             -- an image inherited from the baseline already missing its preview
+            -- the saved form: one locale of the entry holds the preview of a file, and the others
+               with the same url hold `id` and `url` only (publishing gives each its preview)
             -- a placeholder (empty `values`), which the empty-image check owns
             -- a `_meta.fonts` url, which is a url and is not an image
 
@@ -40,7 +43,7 @@ VERIFY = os.path.join(ROOT, 'plugin', 'skills', 'flow-generator', 'references', 
 CORPUS = os.path.join(ROOT, 'tests', 'fixtures')
 RAW = os.path.join(ROOT, 'tests', 'fixtures-raw')
 
-MARKER = 'previewValue'
+MARKER = 'NO previewValue'
 URL = 'https://public-media.adapty.io/public/ef/9b/ef9b995d/hero.png'
 PREVIEW = 'UklGRhQJAABXRUJQVlA4IAgJAAAwSQCdASos'
 
@@ -150,6 +153,30 @@ _regressed = doc_with(image_el(preview=False))
 fires('the baseline HAD a preview for this url and the draft dropped it',
       _regressed, doc_with(image_el(preview=True)))
 
+
+def two_locales(fr, en_preview=True):
+    el = image_el(preview=en_preview)
+    el['props']['image']['values']['fr'] = fr
+    d = doc_with(el)
+    d['locales'].append({'id': 'fr', 'code': 'fr', 'name': 'French'})
+    return d
+
+
+OTHER_URL = 'https://public-media.adapty.io/public/ef/9b/ef9b995d/hero-fr.png'
+fires('another locale has a DIFFERENT file with no preview',
+      two_locales(img_value(preview=False, url=OTHER_URL)), EMPTY_BASE)
+fires('two locales show one file and neither holds a preview',
+      two_locales(img_value(preview=False), en_preview=False), EMPTY_BASE)
+separate = doc_with(image_el())
+elements = separate['screens'][0]['elements']
+elements['map']['el_other'] = image_el('el_other', preview=False)
+elements['hierarchy']['children'].append({'id': 'el_other'})
+fires('the same URL has a preview only in a separate image entry', separate, EMPTY_BASE)
+undeclared = catalogued(two_locales(img_value(), en_preview=False))
+undeclared['localization']['locales'] = undeclared['localization']['locales'][:1]
+fires('a preview under an undeclared locale cannot supply a published image',
+      undeclared, EMPTY_BASE)
+
 # -------------------------------------------------------------------------- SAYS
 print('\nSAYS where to get the value back, because a dead end is what gets rationalised away:')
 says('the finding names the upload, the config lookup, and what an empty lookup means',
@@ -161,6 +188,12 @@ print('\nSILENT where the finding would be wrong or unactionable:')
 silent('element form, preview present', doc_with(image_el()), EMPTY_BASE)
 silent('inherited: baseline carries the same url already without a preview',
        doc_with(image_el(preview=False)), doc_with(image_el(preview=False)))
+_saved = two_locales(img_value(preview=False))
+silent('the saved form: the default locale holds the preview of the file for both',
+       _saved, EMPTY_BASE)
+silent('the saved form, fetched and written back', _saved, _saved)
+silent('the saved form with the preview held by the other locale',
+       two_locales(img_value(), en_preview=False), EMPTY_BASE)
 silent('a placeholder — the empty-values check owns that one, not this one',
        doc_with(image_el(empty=True)), EMPTY_BASE)
 silent('a `_meta.fonts` url is a url and is not an image',

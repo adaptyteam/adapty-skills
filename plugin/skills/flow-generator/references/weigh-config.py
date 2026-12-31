@@ -16,8 +16,8 @@ Two things decide how fast a flow loads on a phone:
   behind one image element costs the user more than the rest of the flow together. A video is an
   HLS playlist: its versions are read from it and each segment HEADed; the largest version is what
   a phone on a good connection downloads, the smallest what it falls back to on a slow one. A copy
-  of the default's image in another locale is reported too: it adds weight and changes nothing on
-  screen;
+  of the default's file in another locale is reported too when it adds weight: a video, or an
+  image with another preview. Publishing drops an image copy with the same preview;
 - the CONFIG the app downloads before the first screen shows. Only the server knows its size: it
   measures it at each publish and marks it heavy (`config_size.is_heavy`), which `live` reads. The
   file on disk is not what the app downloads, so the weigh does not guess.
@@ -229,24 +229,36 @@ def weigh(path, offline):
     d = unwrap(raw)
     lz = d.get('localization') or {}
     dflt = lz.get('defaultLocale') or d.get('defaultLocale')
+    locales = lz.get('locales') if lz else d.get('locales')
     names = {l.get('id'): l.get('name') or l.get('code') or l.get('id')
-             for l in (lz.get('locales') or []) if isinstance(l, dict)}
+             for l in (locales or []) if isinstance(l, dict)}
     used = where_used(d)
 
     files = {}            # url -> {kind, screens, locales}
-    copies = []           # (screen, locale) holding the default's own file again
+    copies = []           # (kind, locale) holding the default's own file, published again
+    different_preview = False
     for key, kind, vals in media_entries(d):
         screen = used.get(key, 'a shared component')
-        base = urls_in(vals.get(dflt))
+        default = vals.get(dflt)
+        base = urls_in(default)
+        preview = (default.get('previewValue') or '') if base else ''
+        if kind == 'image' and base and not preview:
+            # Publishing fills a missing preview in declared locale order, not JSON key order.
+            preview = next((vals[l]['previewValue'] for l in names
+                            if urls_in(vals.get(l)) == base and vals[l].get('previewValue')), '')
         for loc, v in vals.items():
             for u in urls_in(v):
                 f = files.setdefault(u, {'kind': kind, 'screens': set(), 'locales': set()})
                 f['screens'].add(screen)
                 f['locales'].add(loc)
                 f['preview'] = f.get('preview') or bool(v.get('previewValue'))
-            if loc != dflt and base:
-                if urls_in(v) == base:
-                    copies.append((screen, loc))
+            if loc == dflt or (names and loc not in names) or not base or urls_in(v) != base:
+                continue
+            inline = v.get('previewValue') or ''
+            if kind == 'image' and inline in ('', preview):
+                continue  # publishing omits this copy
+            copies.append((kind, loc))
+            different_preview |= inline != preview or v.get('previewUrl') != default.get('previewUrl')
     for kind, v, where in placed_fills(d):
         for u in urls_in(v):
             f = files.setdefault(u, {'kind': kind, 'screens': set(), 'locales': set()})
@@ -266,15 +278,19 @@ def weigh(path, offline):
     lang = lambda l: names.get(l, l)
     if copies:
         locs = sorted({lang(l) for _, l in copies})
-        lines.append(f'{len(copies)} image(s) are stored again in {", ".join(locs)} with the same '
-                     f'file as {lang(dflt)}. Those languages already show the {lang(dflt)} image, '
-                     f'so each copy only adds weight.')
-        fixes.append('Delete the repeated copies; nothing on screen changes. I can do it.')
-        what.append((4, f'{len(copies)} image(s) are stored again in other languages with the '
-                        f'same file'))
-        effects.append((1, 'Each copy makes the flow every user downloads heavier and changes '
-                           'nothing on screen.'))
-        offers.append('delete the repeated copies')
+        kinds = {k for k, _ in copies}
+        noun = kinds.pop() if len(kinds) == 1 else 'file'
+        repeated = f'{len(copies)} {noun}' + (' uses' if len(copies) == 1 else 's use')
+        lines.append(f'{repeated} the {lang(dflt)} file again in {", ".join(locs)}.')
+        what.append((4, f'{repeated} the {lang(dflt)} file again in other languages'))
+        effects.append((1, 'The extra data makes the published flow larger.'))
+        if different_preview:
+            fixes.append(f'Some copies have a different preview. Removing them replaces it with '
+                         f'the {lang(dflt)} preview.')
+            offers.append(f'use the {lang(dflt)} preview instead and remove the repeated copies')
+        else:
+            fixes.append('The files and previews match. I can remove the repeated copies.')
+            offers.append('remove the repeated copies')
     heavy = [(u, f) for u, f in files.items() if f.get('bytes') and (
         f['bytes'] >= VIDEO_HEAVY if f['kind'] == 'video' else f['bytes'] > IMAGE_HEAVY)]
     heavy_top = max((f for _, f in heavy), key=lambda f: f['bytes'], default=None)

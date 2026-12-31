@@ -8,14 +8,17 @@ this suite starts, so nothing reaches the network.
             -- an image stored one byte over 1 MiB; a video stored at 5 MiB
             -- an HLS video whose largest version is 5 MiB, weighed by its segments, naming
                both versions and timing the slow link by the smallest
-            -- the default's image copied into other locales
+            -- a copy of the default's file that is published again: a video, or an image with
+               another preview
             -- a three-sentence summary: what is heavy, what it does, what I can do
+    SAYS    -- when a copy has a different preview, removing it changes that preview
     CLIP    -- the weight of a light clip, and of an HLS clip by its largest version; not said
                twice when the clip is heavy; no number when it is unreachable
     SILENT  -- every real export, offline
             -- a config over 1 MB and an image with its own file in three locales: the config's
                own download is the server's to measure, read by `live` after a publish
             -- an image bound in the default locale only, a small file
+            -- the default's image copied into another locale, with its preview or without one
             -- one locale with its own file in a light config
             -- an image stored at 700 KB, 900 KB or exactly 1 MiB; a video one byte under 5 MiB
             -- an HLS video whose largest version is one byte under 5 MiB (its playlist is tiny)
@@ -187,8 +190,33 @@ check('SAYS three sentences: what, what it does, what I can do',
       say.count('. ') + say.endswith('.') == 3 and 'placeholder' in say and 'I can' in say, say)
 
 code, out = weigh(flow({'en': img('/small.png'), 'es': img('/small.png')}, ('en', 'es')))
-check('FIRES on the default copied into another locale', code == 1 and 'stored again in ES' in out,
-      out)
+check('SILENT on the default image copied into another locale', code == 0, out)
+bare = {k: v for k, v in img('/small.png').items() if k != 'previewValue'}
+code, out = weigh(flow({'en': img('/small.png'), 'es': bare}, ('en', 'es')))
+check('SILENT on the saved form, one preview per file', code == 0, out)
+code, out = weigh(flow({'en': bare, 'es': img('/small.png')}, ('en', 'es')))
+check('SILENT when another locale holds the preview for both', code == 0, out)
+code, out = weigh(flow({'en': img('/small.png'), 'es': img('/small.png', PREVIEW[::-1])}, ('en', 'es')))
+check('FIRES on an image copy with another preview',
+      code == 1 and '1 image' in out and 'in ES' in out, out)
+check('SAYS removing the copy changes the preview in the user-facing summary',
+      'use the EN preview' in out.split('Details,')[0] and 'nothing on screen' not in out, out)
+unordered = {'en': bare, 'es': img('/small.png', PREVIEW[::-1]), 'fr': img('/small.png')}
+code, out = weigh(flow(unordered, ('en', 'fr', 'es')))
+check('FIRES only on ES: FR supplies the shared preview in declared order, not JSON key order',
+      code == 1 and 'in ES' in out and 'in FR' not in out, out)
+undeclared = flow(unordered, ('en', 'fr', 'es'))
+undeclared['localization']['locales'].pop()
+code, out = weigh(undeclared)
+check('SILENT on a different preview under an undeclared locale', code == 0, out)
+clip = {'videoUrl': HOST + '/light.mp4', 'previewUrl': HOST + '/small.png', 'previewValue': PREVIEW}
+code, out = weigh(flow({'en': clip, 'es': dict(clip)}, ('en', 'es'), kind='video'))
+check('FIRES on a copied video, and calls it a video',
+      code == 1 and '1 video' in out and 'in ES' in out and 'remove the repeated' in out, out)
+other_poster = dict(clip, previewUrl=HOST + '/es.png')
+code, out = weigh(flow({'en': clip, 'es': other_poster}, ('en', 'es'), kind='video'))
+check('SAYS removing a video copy replaces its different poster',
+      code == 1 and 'use the EN preview' in out.split('Details,')[0], out)
 
 code, out = weigh(flow({'en': img('/small.png'), 'es': img('/es.png')}, ('en', 'es')))
 check('SILENT on one locale with its own file in a light config', code == 0, out)

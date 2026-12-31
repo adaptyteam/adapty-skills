@@ -9,10 +9,10 @@ resolves a locale's assets on top of the default locale's (iOS merges the defaul
 under the locale's own; Android loads the default's first and lets the locale override), and the
 transformer drops empty media values for non-default locales for that reason. So a locale with no
 image entry shows the default's file, and a copy of the default's `{id, url, previewValue}` in
-another locale changes nothing on screen while repeating the base64 preview in the published
-config once per locale. A flow with ~9 small previews copied into ~78 locales reached ~75 MB and
-timed out at publish. The locale parity check used to ERROR on a missing image locale, which left
-copying the image into every locale as the only way to clear it.
+another locale keeps the old file if only the default locale changes. Publishing drops an image
+copy with the same URL and preview as the default. It keeps video copies and distinct previews.
+The locale parity check used to ERROR on a missing image locale, which left copying the image
+into every locale as the only way to clear it.
 
     verify-config.py
       FIRES   -- the default's image copied into every other locale
@@ -20,7 +20,9 @@ copying the image into every locale as the only way to clear it.
               -- a video copied the same way
               -- an image or video bound under a non-default locale only (the default and
                  every other locale fall back to nothing)
-      SAYS    -- names the duplicated weight and the different-file exception
+      SAYS    -- the different-file exception, and extra weight only where a copy is
+                 published again: a video, or an image with another preview
+              -- when removing a copy would discard a shared or a distinct preview
       SILENT  -- an image bound in the default locale only (no parity error, no copy warning)
               -- a locale that really does get a different file
               -- all real exports
@@ -108,8 +110,11 @@ print('verify-config.py')
 every = {'en': img(), 'sr': img(), 'sr-Latn': img()}
 out = verify(with_media(every))
 check('FIRES on the default image copied into every other locale', copy_lines(out), out[-3:])
-check('SAYS the duplicated weight in KB', any('KB of duplicated previewValue' in l
-                                               for l in copy_lines(out)))
+WEIGHT = 'KB of extra preview data in the published config'
+check('SAYS no weight for image copies, which publishing drops',
+      not any('KB of' in l for l in copy_lines(out)), copy_lines(out))
+check('SAYS the copy keeps the old file when only the default is replaced',
+      any('keeps the old file if you replace only the en file' in l for l in copy_lines(out)))
 check('SAYS a per-locale value is for a DIFFERENT file',
       any('DIFFERENT file' in l for l in copy_lines(out)))
 check('SAYS both locales, once, in one line',
@@ -122,6 +127,27 @@ check('FIRES on a copy that differs only in its preview (same url, same asset)',
 video = {'en': {'videoUrl': 'https://x.test/a.mp4', 'previewUrl': 'https://x.test/a.png'}}
 video['sr'] = dict(video['en'])
 check('FIRES on a video copied the same way', copy_lines(verify(with_media(video, 'video'))))
+
+video['en']['previewValue'] = video['sr']['previewValue'] = PREVIEW
+check('SAYS the weight of a copied video in KB',
+      any(WEIGHT in l for l in copy_lines(verify(with_media(video, 'video')))))
+video['sr']['previewUrl'] = 'https://x.test/b.png'
+check('SAYS a different poster changes if the video copy is removed',
+      any('different preview' in l for l in copy_lines(verify(with_media(video, 'video')))))
+reprev['sr'] = img(preview=PREVIEW[::-1])
+out = copy_lines(verify(with_media(reprev)))
+check('SAYS the weight of an image copy with another preview in KB',
+      any(WEIGHT in l for l in out), out)
+check('SAYS a different preview changes if the copy is removed',
+      any('different preview' in l and 'delete them' not in l for l in out), out)
+saved = {'en': img(), 'sr': {k: v for k, v in img().items() if k != 'previewValue'}}
+out = verify(with_media(saved))
+check('SAYS no weight for the saved form, with the preview in the default locale only',
+      copy_lines(out) and not any('KB of' in l for l in copy_lines(out)), copy_lines(out))
+donor = {'en': saved['sr'], 'sr': img()}
+out = copy_lines(verify(with_media(donor)))
+check('SAYS to keep the only preview under the default before removing its source',
+      any('keep the shared preview under en' in l and 'KB of' not in l for l in out), out)
 
 only_default = verify(with_media({'en': img()}))
 check('SILENT: an image bound in the default locale only raises no parity error',
