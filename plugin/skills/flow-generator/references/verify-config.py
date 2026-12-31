@@ -3975,6 +3975,13 @@ def check(path, baseline_text=None, baseline_images=None, reserved=frozenset(), 
             _dot_h = {h for h in _dot_h if isinstance(h, (int, float))}
             if len(_dot_h) > 2 and not solo_text:
                 dots = []
+            # SWATCH GUARD. The same reasoning by colour: an indicator's dots are drawn in at most
+            # two colours (active and inactive), while a row of colour swatches (a palette, a
+            # theme picker) shows a different colour in each, and has no slide to page through.
+            _dot_c = {json.dumps(((m.get(i) or {}).get('props') or {}).get('fill'), sort_keys=True)
+                      for i in dots if (m.get(i) or {}).get('type') == 'stack'}
+            if len(_dot_c) > 2 and not solo_text:
+                dots = []
             # COLUMN GUARD. An indicator row runs across the screen, as a carousel pages. Equal
             # small blocks stacked in a vertical column are one bar of an equalizer or a level
             # meter, artwork with no slide to page through.
