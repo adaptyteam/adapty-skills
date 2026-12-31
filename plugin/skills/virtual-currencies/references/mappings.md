@@ -131,7 +131,7 @@ items in one upsert, one item for each product.
   is deleted. To change one rule, send every other rule as the read shows it.
 - **Send each rule you keep with its `id` as read;** a new rule goes without an `id`, and the
   server gives it one (read the currency again to see it). A stop or a change of a rule keeps its
-  `id`. Never make up an `id`: the server keeps an unknown one as sent, as a new rule.
+  `id`. Never make up an `id`: the server saves an unknown one as a new rule with another `id`.
 - Send `rules` and none of the old fields. When the MCP tool's schema has no `rules`, a rule write
   goes through the CLI or the dashboard: say so, and never squeeze a schedule or an expiry into
   `credit_per_cycle` or `expiring`.

@@ -57,8 +57,8 @@ What wrote the row, `transaction_type`:
 
 | Value | Meaning |
 |---|---|
-| `store_purchase` | a purchase of a mapped product |
-| `subscription_renewal` | a renewal of a mapped subscription |
+| `store_purchase` | a purchase of a mapped one-time product |
+| `subscription_renewal` | a payment of a mapped subscription, the first one too |
 | `scheduled_credit` | a scheduled credit of a schedule rule: one slot of the grid of a paid subscription (`references/mappings.md`, "How a scheduled credit runs"); its operation is `top_up` |
 | `trial_start` | a trial start of a subscription with trial coins |
 | `api_transaction` | a write through the Server API |
@@ -74,14 +74,14 @@ What wrote the row, `transaction_type`:
 
 ## The spend order
 
-A spend takes coins in this order:
-
-1. **Included coins first:** the coins of subscription payments, scheduled credits, free periods,
-   the Server API and manual adjustments.
-2. **Then purchased coins:** the coins of one-time packs.
-
-Inside each group, the coins that expire soonest go first, coins with no expiry last, and among
-equal ones the oldest first. So a spend can leave a pack whole while it takes subscription coins.
+A spend takes the coins that expire soonest first, coins with no expiry last, and among equal ones
+the oldest first. Some apps spend in two groups, each in that order: **included coins** first
+(subscription payments, scheduled credits, free periods, the Server API, manual adjustments), then
+**purchased coins** (one-time packs). A pack or Server API credit that expires, or a
+`scheduled_credit` row, shows that the app has the groups; without one you cannot tell. Then say which
+coins a spend took only when both orders agree: included coins that expire, or are older, go before a
+pack with no expiry. When they differ, give the total, and say that you cannot tell how much of the
+pack is left.
 At a renewal only the coins whose rule expires at the period end expire; scheduled credits, packs
 and Server API grants keep their own expiry. A store refund takes back only the coins of the
 refunded payment.
@@ -107,8 +107,8 @@ Read it by profile id when the user can give it; the lasting fix is identifying 
 2. **Read the user's transactions** of that currency, newest first, filtered by the `code` of its
    balance entry (the case counts; a code the app does not have gives an empty page, not an
    error). The newest row's `balance_after` is the balance at that moment. Walk back until the
-   rows explain the number: each credit with what wrote it (the product's purchase, a renewal, a
-   scheduled credit, a trial, the app's server, a manual adjustment), each spend with its `feature`, each refund and
+   rows explain the number: each credit with what wrote it (the product's purchase, a subscription
+   payment, a scheduled credit, a trial, the app's server, a manual adjustment), each spend with its `feature`, each refund and
    expiry. Read the next page only while the rows do not yet explain it, and say how far back you read.
 3. **When the user expected another number,** read the currency (`get`) and compare: a purchase
    credits the rules of that moment, and a rule change reaches a subscriber at their next payment;
