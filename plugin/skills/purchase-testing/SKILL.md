@@ -389,8 +389,9 @@ check each one:
   the tester opted in, or what the purchase sheet showed. Every phone or account finding
   is a question you ask, never a check you ran.
 - **Whether the store console matches.** `products list` tells you what Adapty believes
-  the store ID is. Only the console tells you whether a product with that ID exists,
-  is priced, and is active — name the ID and where to look it up.
+  the store ID is. `stores catalog` (over MCP `store_catalog_list`) shows whether that ID
+  exists in the store; only the console tells you whether it is priced and active — name
+  the ID and where to look it up.
 - **Events and profiles without an ID.** `profiles search` matches only an exact ID or
   email, so without one from the user, step 4 is the user's.
 - **The store connection itself.** Check 1 sees only the bundle ID. When the CLI has the
